@@ -58,6 +58,11 @@ The Argo checkout is only read. If the patch no longer applies, make the new fil
 
 ## Results
 
+Windows (GitHub's windows-latest): the build needs `-j 1`; with parallel compile jobs it stops with a bare
+`fatalError` and no message. `core/.gitattributes` keeps files' line endings as Argo has them, because several tests
+compare saved files byte for byte. `FavoritesLayout.columns` spells out one closure that Swift 6.3 timed out on.
+
+
 Linux, Swift 6.2: 2,683 tests in 475 suites pass, 16 known issues in the 3 tests above.
 
 ## Next

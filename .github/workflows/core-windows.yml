@@ -22,8 +22,8 @@ jobs:
           branch: swift-${{ matrix.swift }}-release
           tag: ${{ matrix.swift }}-RELEASE
       - name: Build
-        # One job at a time, so the last command printed is the one that fails.
-        run: swift build --build-tests --package-path core/Packages/ArgoCore -j 1 -v
+        # One compile job at a time: with the runner's parallel jobs the build stops with a bare fatalError.
+        run: swift build --build-tests --package-path core/Packages/ArgoCore -j 1
       - name: Test
         run: swift test --skip-build --package-path core/Packages/ArgoCore
 

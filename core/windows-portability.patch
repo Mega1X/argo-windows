@@ -349,7 +349,7 @@ index a304f74..6ac0cb3 100644
  /// The titled window Argo puts around an extension's popup (Arc's BrowserExtensionWindow, #701): the
  /// popup's page sits `border` inside the window's sides and bottom, so the window's own border line
 diff --git Packages/ArgoCore/Sources/ArgoCore/FavoritesLayout.swift Packages/ArgoCore/Sources/ArgoCore/FavoritesLayout.swift
-index 4b02da1..a6ef9c5 100644
+index 4b02da1..b79bc64 100644
 --- Packages/ArgoCore/Sources/ArgoCore/FavoritesLayout.swift
 +++ Packages/ArgoCore/Sources/ArgoCore/FavoritesLayout.swift
 @@ -1,4 +1,8 @@
@@ -361,6 +361,19 @@ index 4b02da1..a6ef9c5 100644
  
  /// Where a space's favorite tiles go in a grid `width` points wide (the sidebar less 8 pt each side).
  ///
+@@ -23,7 +27,11 @@ public struct FavoritesLayout: Equatable {
+     }
+ 
+     public var columns: Int {
+-        let widest = (1...4).last { (width - CGFloat($0 - 1) * spacing) / CGFloat($0) >= rowHeight } ?? 1
++        // Spelled out: Swift 6.3 on Windows times out type-checking the one-line closure.
++        let widest = (1...4).last { (n: Int) -> Bool in
++            let tile: CGFloat = (width - CGFloat(n - 1) * spacing) / CGFloat(n)
++            return tile >= rowHeight
++        } ?? 1
+         guard count > 0 else { return widest }
+         let rows = (count + widest - 1) / widest
+         return (count + rows - 1) / rows
 diff --git Packages/ArgoCore/Sources/ArgoCore/FindBarPlacement.swift Packages/ArgoCore/Sources/ArgoCore/FindBarPlacement.swift
 index 398d7af..f9ef4e9 100644
 --- Packages/ArgoCore/Sources/ArgoCore/FindBarPlacement.swift

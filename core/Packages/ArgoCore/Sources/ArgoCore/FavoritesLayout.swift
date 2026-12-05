@@ -27,7 +27,11 @@ public struct FavoritesLayout: Equatable {
     }
 
     public var columns: Int {
-        let widest = (1...4).last { (width - CGFloat($0 - 1) * spacing) / CGFloat($0) >= rowHeight } ?? 1
+        // Spelled out: Swift 6.3 on Windows times out type-checking the one-line closure.
+        let widest = (1...4).last { (n: Int) -> Bool in
+            let tile: CGFloat = (width - CGFloat(n - 1) * spacing) / CGFloat(n)
+            return tile >= rowHeight
+        } ?? 1
         guard count > 0 else { return widest }
         let rows = (count + widest - 1) / widest
         return (count + rows - 1) / rows
