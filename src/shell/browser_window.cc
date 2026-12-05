@@ -445,6 +445,7 @@ void BrowserWindow::Navigate(const std::string& typed) {
   tab->url = url;
   browser->GetMainFrame()->LoadURL(url);
   tab->view->RequestFocus();
+  address_->SetText(ShownAddress(url));
 }
 
 BrowserWindow::Tab* BrowserWindow::FindTab(int id) {
@@ -519,6 +520,9 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   CHECK_TRACE("address " << url.ToString().substr(0, 80));
   Tab* tab = FindTab(browser);
   if (!tab) return;
+  // A new page brings its own title, if it has one; until then the tab shows
+  // the host rather than the previous page's title.
+  if (tab->url != url.ToString()) tab->title.clear();
   tab->url = url.ToString();
   RefreshTabRow(*tab);
   if (tab->id == shown_) RefreshToolbar();
