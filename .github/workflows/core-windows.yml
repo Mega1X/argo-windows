@@ -9,16 +9,21 @@ on:
 
 jobs:
   windows:
-    name: ArgoCore tests (Windows)
+    name: ArgoCore tests (Windows, Swift ${{ matrix.swift }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        swift: ["6.2", "6.3"]
     steps:
       - uses: actions/checkout@v4
       - uses: compnerd/gha-setup-swift@main
         with:
-          branch: swift-6.2-release
-          tag: 6.2-RELEASE
+          branch: swift-${{ matrix.swift }}-release
+          tag: ${{ matrix.swift }}-RELEASE
       - name: Build
-        run: swift build --build-tests --package-path core/Packages/ArgoCore -v
+        # One job at a time, so the last command printed is the one that fails.
+        run: swift build --build-tests --package-path core/Packages/ArgoCore -j 1 -v
       - name: Test
         run: swift test --skip-build --package-path core/Packages/ArgoCore
 
