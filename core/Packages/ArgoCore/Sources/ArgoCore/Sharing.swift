@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(CoreFoundation)
-import CoreFoundation
-#endif
 
 /// Settings ▸ Privacy ▸ Sharing and onboarding's Privacy step: Dia's DisclosureView has a second
 /// row, "Help improve Dia by sharing content data". Argo's shares less: a daily report of ranges
@@ -210,7 +207,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         var out: [String: String] = [:]
         for (key, value) in json {
             if let n = value as? NSNumber {
-                out[key] = CFGetTypeID(n) == CFBooleanGetTypeID() ? (n.boolValue ? "true" : "false") : n.stringValue
+                out[key] = JSONBoolean.isBoolean(n) ? (n.boolValue ? "true" : "false") : n.stringValue
             } else if let s = value as? String, s.count <= 40, !s.contains("/"), !s.contains(".") {
                 out[key] = s
             }

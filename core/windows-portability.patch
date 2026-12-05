@@ -440,6 +440,30 @@ index 71c5b29..128e8a0 100644
  
  /// Whether a mouse-entered or mouse-moved over a list counts as hover. A list that opens or
  /// changes under a pointer that hasn't moved (⌘T's bar ordering in under it, rows arriving, the
+diff --git Packages/ArgoCore/Sources/ArgoCore/JSONBoolean.swift Packages/ArgoCore/Sources/ArgoCore/JSONBoolean.swift
+new file mode 100644
+index 0000000..f5f8770
+--- /dev/null
++++ Packages/ArgoCore/Sources/ArgoCore/JSONBoolean.swift
+@@ -0,0 +1,18 @@
++import Foundation
++#if canImport(Darwin)
++import CoreFoundation
++#endif
++
++/// Whether a number JSONSerialization read was written `true` or `false`, not a number. Both arrive as
++/// NSNumber; Windows and Linux have no CoreFoundation type ids to tell them apart, but keep booleans as
++/// `c` (char) numbers, which JSON never produces otherwise.
++enum JSONBoolean {
++    static func isBoolean(_ value: Any) -> Bool {
++        guard let number = value as? NSNumber else { return false }
++        #if canImport(Darwin)
++        return CFGetTypeID(number) == CFBooleanGetTypeID()
++        #else
++        return String(cString: number.objCType) == "c"
++        #endif
++    }
++}
 diff --git Packages/ArgoCore/Sources/ArgoCore/LibraryGlyphMotion.swift Packages/ArgoCore/Sources/ArgoCore/LibraryGlyphMotion.swift
 index b130c6f..d12b7c9 100644
 --- Packages/ArgoCore/Sources/ArgoCore/LibraryGlyphMotion.swift
@@ -606,6 +630,47 @@ index 3b8535a..02165fb 100644
  
  /// Human pacing is data, so bounds and endpoints can be tested without a real clock.
  public enum MCPInputPlan {
+diff --git Packages/ArgoCore/Sources/ArgoCore/MCPProtocol.swift Packages/ArgoCore/Sources/ArgoCore/MCPProtocol.swift
+index 8ab10c0..190954c 100644
+--- Packages/ArgoCore/Sources/ArgoCore/MCPProtocol.swift
++++ Packages/ArgoCore/Sources/ArgoCore/MCPProtocol.swift
+@@ -1,5 +1,4 @@
+ import Foundation
+-import CoreFoundation
+ 
+ /// MCP's stdio JSON-RPC envelope and the tools exposed by the running browser.
+ public enum MCPProtocol {
+@@ -126,9 +125,9 @@ public enum MCPProtocol {
+             } else if type == "array" {
+                 guard let paths = value as? [String], (1...8).contains(paths.count), paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\0") && $0.utf8.count <= 4096 }) else { return "paths must be 1–8 absolute file paths." }
+             } else if type == "boolean" {
+-                guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return "\(key) must be true or false." }
++                guard let number = value as? NSNumber, JSONBoolean.isBoolean(number) else { return "\(key) must be true or false." }
+             } else {
+-                guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
++                guard let number = value as? NSNumber, !JSONBoolean.isBoolean(number), number.doubleValue.isFinite,
+                       type == "number" || number.doubleValue.rounded() == number.doubleValue else { return "\(key) must be a \(type == "number" ? "number" : "whole number")." }
+                 if let minimum = (property["minimum"] as? NSNumber)?.doubleValue, number.doubleValue < minimum { return "\(key) must be at least \(Int(minimum))." }
+                 if let maximum = (property["maximum"] as? NSNumber)?.doubleValue, number.doubleValue > maximum { return "\(key) must be at most \(Int(maximum))." }
+diff --git Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift
+index d8406cb..4e440fe 100644
+--- Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift
++++ Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift
+@@ -1,5 +1,4 @@
+ import Foundation
+-import CoreFoundation
+ 
+ /// One MCP connection's handshake and request validation, independent of browser I/O.
+ @MainActor
+@@ -43,7 +42,7 @@ public final class MCPSession {
+             return
+         }
+         let validID = (id as? String).map { $0.utf8.count <= 256 }
+-            ?? (id is NSNumber && CFGetTypeID(id as CFTypeRef) != CFBooleanGetTypeID())
++            ?? (id is NSNumber && !JSONBoolean.isBoolean(id))
+         guard validID else {
+             send(MCPProtocol.error(id: NSNull(), code: -32600, message: "Invalid request ID"))
+             return
 diff --git Packages/ArgoCore/Sources/ArgoCore/MediaPreview.swift Packages/ArgoCore/Sources/ArgoCore/MediaPreview.swift
 index e7067cf..6f8441a 100644
 --- Packages/ArgoCore/Sources/ArgoCore/MediaPreview.swift
@@ -1254,17 +1319,18 @@ index 59b290b..fc71a3d 100644
  }
 +#endif
 diff --git Packages/ArgoCore/Sources/ArgoCore/Sharing.swift Packages/ArgoCore/Sources/ArgoCore/Sharing.swift
-index c00aeba..5f3ad48 100644
+index c00aeba..ef70875 100644
 --- Packages/ArgoCore/Sources/ArgoCore/Sharing.swift
 +++ Packages/ArgoCore/Sources/ArgoCore/Sharing.swift
-@@ -1,4 +1,7 @@
- import Foundation
-+#if canImport(CoreFoundation)
-+import CoreFoundation
-+#endif
- 
- /// Settings ▸ Privacy ▸ Sharing and onboarding's Privacy step: Dia's DisclosureView has a second
- /// row, "Help improve Dia by sharing content data". Argo's shares less: a daily report of ranges
+@@ -207,7 +207,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
+         var out: [String: String] = [:]
+         for (key, value) in json {
+             if let n = value as? NSNumber {
+-                out[key] = CFGetTypeID(n) == CFBooleanGetTypeID() ? (n.boolValue ? "true" : "false") : n.stringValue
++                out[key] = JSONBoolean.isBoolean(n) ? (n.boolValue ? "true" : "false") : n.stringValue
+             } else if let s = value as? String, s.count <= 40, !s.contains("/"), !s.contains(".") {
+                 out[key] = s
+             }
 diff --git Packages/ArgoCore/Sources/ArgoCore/SidebarEdgeDrag.swift Packages/ArgoCore/Sources/ArgoCore/SidebarEdgeDrag.swift
 index 12959ac..a934148 100644
 --- Packages/ArgoCore/Sources/ArgoCore/SidebarEdgeDrag.swift
