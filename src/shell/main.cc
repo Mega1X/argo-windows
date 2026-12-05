@@ -2,12 +2,20 @@
 // helper process (renderer, GPU, network), which run this same executable.
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <filesystem>
 #include <optional>
 #include <string>
 
 #if defined(_WIN32)
 #include <windows.h>
+
+#include <aclapi.h>
+#include <sddl.h>
+
+#if defined(_MSC_VER)
+#pragma comment(lib, "advapi32.lib")
+#endif
 
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version_info.h"
@@ -35,12 +43,75 @@ std::optional<std::string> Env(const char* name) {
 #endif
 }
 
-int Run(const CefMainArgs& main_args, void* sandbox_info) {
-  CefRefPtr<argo::ArgoApp> app = new argo::ArgoApp;
+#if defined(_WIN32)
+// Chromium's network service runs in a "less privileged app container", which
+// can read only folders that grant ALL RESTRICTED APPLICATION PACKAGES
+// (S-1-15-2-2) read and execute. A folder Argo was unzipped into doesn't, and then
+// no site loads. Grants it on Argo's own folder, as `icacls <dir> /grant
+// *S-1-15-2-2:(OI)(CI)(RX)` would. True when the folder already had it or now has it.
+bool GrantSandboxReadAccess() {
+  wchar_t exe[MAX_PATH * 4];
+  const DWORD length = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+  if (length == 0 || length >= std::size(exe)) return false;
+  std::wstring dir(exe, length);
+  dir.erase(dir.find_last_of(L"\\/"));
 
-  // A helper process does its work here and returns.
-  const int helper_exit = CefExecuteProcess(main_args, app, sandbox_info);
+  PSID sid = nullptr;
+  if (!ConvertStringSidToSidW(L"S-1-15-2-2", &sid)) return false;
+  constexpr DWORD kNeeded = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+
+  bool granted = false;
+  PACL acl = nullptr;
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  if (GetNamedSecurityInfoW(dir.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr,
+                            nullptr, &acl, nullptr, &descriptor) == ERROR_SUCCESS) {
+    ACL_SIZE_INFORMATION info{};
+    if (acl && GetAclInformation(acl, &info, sizeof(info), AclSizeInformation)) {
+      for (DWORD i = 0; i < info.AceCount && !granted; ++i) {
+        void* ace = nullptr;
+        if (!GetAce(acl, i, &ace)) continue;
+        auto* allowed = static_cast<ACCESS_ALLOWED_ACE*>(ace);
+        granted = allowed->Header.AceType == ACCESS_ALLOWED_ACE_TYPE &&
+                  EqualSid(&allowed->SidStart, sid) && (allowed->Mask & kNeeded) == kNeeded;
+      }
+    }
+    if (!granted) {
+      EXPLICIT_ACCESS_W access{};
+      access.grfAccessPermissions = kNeeded;
+      access.grfAccessMode = GRANT_ACCESS;
+      access.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+      access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+      access.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+      access.Trustee.ptstrName = static_cast<LPWSTR>(sid);
+      PACL updated = nullptr;
+      if (SetEntriesInAclW(1, &access, acl, &updated) == ERROR_SUCCESS) {
+        // Also passes the grant down to the files already in the folder.
+        granted = SetNamedSecurityInfoW(dir.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                        nullptr, nullptr, updated, nullptr) == ERROR_SUCCESS;
+        LocalFree(updated);
+      }
+    }
+    LocalFree(descriptor);
+  }
+  LocalFree(sid);
+  return granted;
+}
+#endif
+
+int Run(const CefMainArgs& main_args, void* sandbox_info) {
+  // A helper process (renderer, GPU, network) does its work here and returns.
+  const int helper_exit = CefExecuteProcess(main_args, nullptr, sandbox_info);
   if (helper_exit >= 0) return helper_exit;
+
+  bool network_sandbox_off = false;
+#if defined(_WIN32)
+  // If the folder can't be opened to the sandbox (a read-only or FAT drive), the
+  // network service runs unsandboxed rather than no site loading at all.
+  if (sandbox_info && !GrantSandboxReadAccess()) network_sandbox_off = true;
+#endif
+  // ARGO_CHECK_FILE is for the build's website check only.
+  CefRefPtr<argo::ArgoApp> app =
+      new argo::ArgoApp(network_sandbox_off, Env("ARGO_CHECK_FILE").value_or(std::string()));
 
   const std::optional<argo::core::ProfilePaths> paths =
       argo::core::ResolveProfile(Env("ARGO_DATA_DIR"), Env("LOCALAPPDATA"), Env("HOME"));

@@ -29,7 +29,10 @@ builds behave the same.
 - **Sealed command line** in Release builds: Chromium's switches (a debugging port, another data
   folder) are ignored. The only argument read is a page to open: `argo.exe example.com`.
 - **Sandbox**: Windows builds run Chromium's sandbox through CEF's `bootstrap.exe`,
-  which is copied in as `argo.exe` and loads `argo.dll`. Configure with `-DUSE_SANDBOX=OFF` to get a
+  which is copied in as `argo.exe` and loads `argo.dll`. The sandboxed network service can only
+  read a folder that grants Windows' app containers access, so on start Argo grants that on its own
+  folder (as `icacls <folder> /grant *S-1-15-2-2:(OI)(CI)(RX)` would). Where it can't, the network
+  service runs unsandboxed rather than no page loading. Configure with `-DUSE_SANDBOX=OFF` to get a
   plain `argo.exe` instead.
 
 ## Build on Windows
@@ -59,7 +62,10 @@ ctest --test-dir build-core
 ```
 
 GitHub Actions (`.github/workflows/build.yml`) runs those tests on Linux, and builds the whole
-browser on Windows and keeps `build/Release` as a downloadable artifact for 7 days.
+browser on Windows. It then copies the build to a new folder, as a download would be, opens
+example.com in it and fails unless the page loads (`ARGO_CHECK_FILE` makes Argo write the result
+and close). A screenshot and Argo's log are kept as the "website-check" artifact, and the build
+as "argo-windows-x64", for 7 days.
 
 ## Linux, for development
 

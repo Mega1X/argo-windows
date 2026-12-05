@@ -12,6 +12,9 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   // No first-run or default-browser prompts from the engine.
   command_line->AppendSwitch("no-first-run");
   command_line->AppendSwitch("no-default-browser-check");
+  if (network_sandbox_off_) {
+    command_line->AppendSwitchWithValue("disable-features", "NetworkServiceSandbox");
+  }
 }
 
 void ArgoApp::OnContextInitialized() {
@@ -22,7 +25,7 @@ void ArgoApp::OnContextInitialized() {
   CefCommandLine::ArgumentList args;
   command_line->GetArguments(args);
   if (!args.empty()) first = args.front().ToString();
-  BrowserWindow::Open(first);
+  BrowserWindow::Open(first, check_file_);
 }
 
 }  // namespace argo

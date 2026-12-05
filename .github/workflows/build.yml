@@ -29,6 +29,38 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Core tests
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Open a website from an unzipped copy
+        shell: pwsh
+        run: |
+          # A copy, like a downloaded zip, has none of the build folder's
+          # permissions, so this is what a person who downloads Argo gets.
+          $copy = Join-Path $env:RUNNER_TEMP "argo"
+          Copy-Item build/Release $copy -Recurse
+          $env:ARGO_DATA_DIR = Join-Path $env:RUNNER_TEMP "argo-data"
+          $env:ARGO_CHECK_FILE = Join-Path $env:RUNNER_TEMP "argo-check.txt"
+          $argo = Start-Process (Join-Path $copy "argo.exe") -ArgumentList "https://example.com/" -PassThru
+          $deadline = (Get-Date).AddSeconds(120)
+          while (-not (Test-Path $env:ARGO_CHECK_FILE) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+          Start-Sleep 2
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          New-Item -ItemType Directory -Force check | Out-Null
+          $shot.Save((Join-Path (Get-Location) "check/screen.png"))
+          if (-not $argo.WaitForExit(30000)) { $argo.Kill() }
+          icacls $copy | Select-Object -First 6
+          Copy-Item (Join-Path $env:ARGO_DATA_DIR "argo.log") check -ErrorAction SilentlyContinue
+          if (-not (Test-Path $env:ARGO_CHECK_FILE)) { throw "Argo never finished loading the page" }
+          $result = (Get-Content $env:ARGO_CHECK_FILE -Raw).Trim()
+          Write-Host "Argo: $result"
+          if (-not $result.StartsWith("loaded 200 ")) { throw "The page didn't load: $result" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: website-check
+          path: check/
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: argo-windows-x64

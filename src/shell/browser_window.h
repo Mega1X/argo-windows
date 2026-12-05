@@ -29,7 +29,9 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefLoadHandler {
  public:
   // Opens a window with one tab: `first` (an address or a search) or the start page.
-  static void Open(const std::string& first);
+  // With `check_file` set (the build's website check), the first page's result is
+  // written there once it loads or fails, and the window closes.
+  static void Open(const std::string& first, const std::string& check_file);
 
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
@@ -71,6 +73,10 @@ class BrowserWindow : public CefWindowDelegate,
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading, bool can_go_back,
                             bool can_go_forward) override;
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                 int http_status_code) override;
+  void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error_code,
+                   const CefString& error_text, const CefString& failed_url) override;
 
  private:
   struct Tab {
@@ -87,7 +93,11 @@ class BrowserWindow : public CefWindowDelegate,
     bool can_go_forward = false;
   };
 
-  explicit BrowserWindow(std::string first) : first_(std::move(first)) {}
+  BrowserWindow(std::string first, std::string check_file)
+      : first_(std::move(first)), check_file_(std::move(check_file)) {}
+
+  // Writes the website check's result and closes the window.
+  void FinishCheck(const std::string& result);
 
   void BuildSidebar();
   CefRefPtr<CefLabelButton> MakeButton(const std::string& text, const std::string& name, bool icon);
@@ -111,6 +121,7 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshWindowTitle();
 
   std::string first_;
+  std::string check_file_;
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> sidebar_;
   CefRefPtr<CefScrollView> tab_scroll_;

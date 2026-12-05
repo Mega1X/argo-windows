@@ -1,14 +1,19 @@
 #include "shell/browser_window.h"
 
 #include <ctime>
+#include <fstream>
 #include <random>
 
 #include "core/address.h"
+#include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
 #include "include/cef_app.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_fill_layout.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 namespace argo {
@@ -47,30 +52,13 @@ constexpr int kKeyLeft = 0x25;
 constexpr int kKeyRight = 0x27;
 constexpr int kKeyF5 = 0x74;
 
-// Icons are glyphs of Windows' own icon font, Segoe Fluent Icons (Windows 11),
-// which shares code points with Segoe MDL2 Assets (Windows 10).
-#if defined(_WIN32)
-constexpr bool kHasIconFont = true;
-#else
-constexpr bool kHasIconFont = false;
-#endif
-constexpr char kIconFont[] = "Segoe Fluent Icons, Segoe MDL2 Assets, 12px";
-
-std::string Glyph(char32_t icon_font_code, const char* fallback) {
-  if (!kHasIconFont) return fallback;
-  // Code points E700-E8FF are three bytes in UTF-8.
-  std::string s;
-  s += static_cast<char>(0xE0 | (icon_font_code >> 12));
-  s += static_cast<char>(0x80 | ((icon_font_code >> 6) & 0x3F));
-  s += static_cast<char>(0x80 | (icon_font_code & 0x3F));
-  return s;
-}
-
-std::string BackIcon() { return Glyph(0xE72B, "<"); }
-std::string ForwardIcon() { return Glyph(0xE72A, ">"); }
-std::string ReloadIcon() { return Glyph(0xE72C, "Reload"); }
-std::string StopIcon() { return Glyph(0xE711, "Stop"); }
-std::string CloseIcon() { return Glyph(0xE8BB, "x"); }
+// Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
+// and Segoe UI Symbol), so they never show as missing-glyph boxes.
+std::string BackIcon() { return "\xE2\x86\x90"; }    // ← U+2190
+std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
+std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
+std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
+std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
 
 std::string NewStartPage() {
   static std::mt19937 random{std::random_device{}()};
@@ -91,9 +79,9 @@ std::string ShownAddress(const std::string& url) {
 }  // namespace
 
 // static
-void BrowserWindow::Open(const std::string& first) {
+void BrowserWindow::Open(const std::string& first, const std::string& check_file) {
   CEF_REQUIRE_UI_THREAD();
-  CefWindow::CreateTopLevelWindow(new BrowserWindow(first));
+  CefWindow::CreateTopLevelWindow(new BrowserWindow(first, check_file));
 }
 
 // ---- Window ----------------------------------------------------------------
@@ -203,7 +191,7 @@ CefRefPtr<CefLabelButton> BrowserWindow::MakeButton(const std::string& text,
   button->SetTooltipText(name);
   button->SetEnabledTextColors(kInk);
   button->SetTextColor(CEF_BUTTON_STATE_DISABLED, kSecondary);
-  if (icon && kHasIconFont) button->SetFontList(kIconFont);
+  if (icon) button->SetFontList("Segoe UI, Segoe UI Symbol, 14px");
   return button;
 }
 
@@ -540,6 +528,31 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
   tab->can_go_back = can_go_back;
   tab->can_go_forward = can_go_forward;
   if (tab->id == shown_) RefreshToolbar();
+}
+
+void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                              int http_status_code) {
+  if (check_file_.empty() || !frame->IsMain()) return;
+  const std::string url = frame->GetURL().ToString();
+  if (core::IsStartPage(url)) return;
+  FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
+}
+
+void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                ErrorCode error_code, const CefString& error_text,
+                                const CefString& failed_url) {
+  if (check_file_.empty() || !frame->IsMain() || error_code == ERR_ABORTED) return;
+  FinishCheck("failed " + std::to_string(static_cast<int>(error_code)) + " " +
+              error_text.ToString() + " " + failed_url.ToString());
+}
+
+void BrowserWindow::FinishCheck(const std::string& result) {
+  std::ofstream(core::PathFromUtf8(check_file_), std::ios::binary) << result << "\n";
+  check_file_.clear();
+  // Leave the page on screen a moment so the build can take a screenshot.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (self->window_) self->window_->Close();
+  }, CefRefPtr<BrowserWindow>(this)), 5000);
 }
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
