@@ -443,6 +443,9 @@ void BrowserWindow::Navigate(const std::string& typed) {
     return;
   }
   tab->url = url;
+  tab->title.clear();  // the new page names itself, or shows its host
+  RefreshTabRow(*tab);
+  RefreshWindowTitle();
   browser->GetMainFrame()->LoadURL(url);
   tab->view->RequestFocus();
   address_->SetText(ShownAddress(url));
