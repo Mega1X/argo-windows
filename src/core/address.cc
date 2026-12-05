@@ -117,6 +117,15 @@ std::string NavigationFor(std::string_view typed, SearchEngine engine) {
   return LooksLikeUrl(t) ? FromInput(t) : SearchUrl(engine, t);
 }
 
+std::string FirstPageArgument(const std::vector<std::string>& args) {
+  for (const std::string& arg : args) {
+    const std::string t = Trim(arg);
+    if (t.empty() || t[0] == '-') continue;
+    return t;
+  }
+  return {};
+}
+
 std::string HostOf(std::string_view url) {
   std::string_view rest;
   if (StartsWith(url, "https://")) {

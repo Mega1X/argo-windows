@@ -1,7 +1,6 @@
 #include "shell/app.h"
 
 #include "include/base/cef_logging.h"
-#include "include/cef_command_line.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/browser_window.h"
 
@@ -20,17 +19,13 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
 
 void ArgoApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
-  // A page to open may be passed as the only argument ("argo.exe example.com").
-  std::string first;
-  CefRefPtr<CefCommandLine> command_line = CefCommandLine::GetGlobalCommandLine();
-  CefCommandLine::ArgumentList args;
-  command_line->GetArguments(args);
-  if (!args.empty()) first = args.front().ToString();
+  // A page to open may be passed as an argument ("argo.exe example.com").
+  // main.cc reads it from the process's own command line: CEF's copy drops it
+  // when command-line switches are turned off.
   if (!check_file_.empty()) {
-    LOG(WARNING) << "check: context ready, " << args.size() << " argument(s), command line "
-                 << command_line->GetCommandLineString().ToString();
+    LOG(WARNING) << "check: context ready, first page '" << first_page_ << "'";
   }
-  BrowserWindow::Open(first, check_file_);
+  BrowserWindow::Open(first_page_, check_file_);
 }
 
 }  // namespace argo

@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace argo::core {
 
@@ -25,6 +26,10 @@ std::string SearchUrl(SearchEngine engine, std::string_view query);
 
 // What pressing Enter in the address bar opens. Empty when there is nothing to open.
 std::string NavigationFor(std::string_view typed, SearchEngine engine);
+
+// The page to open from Argo's command-line arguments (without the program's own
+// name): the first that isn't a switch. Empty when there is none.
+std::string FirstPageArgument(const std::vector<std::string>& args);
 
 // The host of an http(s) address, or empty.
 std::string HostOf(std::string_view url);

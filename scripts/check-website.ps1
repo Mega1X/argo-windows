@@ -1,0 +1,78 @@
+# Opens example.com in a built Argo, the way a person would, and fails unless it
+# loads. Used by the Windows build; runs on any Windows desktop.
+#
+#   scripts\check-website.ps1 build\Release
+#
+# The build is first copied to a new folder, as a downloaded zip would be, so it
+# has none of the build folder's permissions. Two checks:
+#   typed     - starts Argo, types example.com in the address bar, presses Enter
+#   argument  - starts Argo with https://example.com/ as its argument
+# Each leaves a screenshot and Argo's log in .\check, and prints a half-size
+# screenshot as base64 between "screenshot-base64-begin/end" lines.
+param([Parameter(Mandatory)][string]$Build)
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+
+$copy = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-copy"
+if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
+Copy-Item $Build $copy -Recurse
+$exe = Join-Path $copy "argo.exe"
+$out = Join-Path (Get-Location) "check"
+New-Item -ItemType Directory -Force $out | Out-Null
+
+function Save-Screen($name) {
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $shot = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+  [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+  $shot.Save((Join-Path $out "$name.png"))
+  $small = New-Object System.Drawing.Bitmap $shot, ([int]($screen.Width / 2)), ([int]($screen.Height / 2))
+  $stream = New-Object System.IO.MemoryStream
+  $small.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+  Write-Host "screenshot-base64-begin $name"
+  Write-Host ([Convert]::ToBase64String($stream.ToArray()))
+  Write-Host "screenshot-base64-end"
+}
+
+function Test-Argo($name, $argument, $typed) {
+  $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$name"
+  $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
+  Remove-Item $data, $result -Recurse -Force -ErrorAction SilentlyContinue
+  $env:ARGO_DATA_DIR = $data
+  $env:ARGO_CHECK_FILE = $result
+  if ($argument) {
+    $argo = Start-Process $exe -ArgumentList $argument -PassThru
+  } else {
+    $argo = Start-Process $exe -PassThru
+  }
+  if ($typed) {
+    # The start page puts the cursor in the address bar.
+    Start-Sleep 10
+    $shell = New-Object -ComObject WScript.Shell
+    $null = $shell.AppActivate($argo.Id)
+    Start-Sleep 1
+    $shell.SendKeys($typed)
+  }
+  $deadline = (Get-Date).AddSeconds(90)
+  while (-not (Test-Path $result) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+  Start-Sleep 2
+  Save-Screen $name
+  if (-not $argo.WaitForExit(30000)) { $argo.Kill(); Write-Host "$name`: Argo was still running" }
+  $log = Join-Path $data "argo.log"
+  if (Test-Path $log) {
+    Copy-Item $log (Join-Path $out "$name.log")
+    Get-Content $log | Select-String "check:" | ForEach-Object { Write-Host "$name`: $_" }
+  }
+  if (-not (Test-Path $result)) { return "$name`: never finished loading" }
+  $text = (Get-Content $result -Raw).Trim()
+  Write-Host "$name`: $text"
+  if ($text.StartsWith("loaded 200 ")) { return $null }
+  return "$name`: $text"
+}
+
+$failures = @(
+  (Test-Argo "typed" $null "example.com{ENTER}"),
+  (Test-Argo "argument" "https://example.com/" $null)
+) | Where-Object { $_ }
+icacls $copy | Select-Object -First 2
+if ($failures) { throw ($failures -join "; ") }
+Write-Host "Both checks loaded example.com"

@@ -249,7 +249,9 @@ void BrowserWindow::BuildSidebar() {
 }
 
 CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
-  if (sidebar_ && view->IsSame(sidebar_)) return CefSize(kSidebarWidth, 0);
+  // Both sides must be non-zero, or CEF treats the size as unset and the sidebar
+  // takes its content's width, which can be the whole window.
+  if (sidebar_ && view->IsSame(sidebar_)) return CefSize(kSidebarWidth, kSidebarWidth);
   return CefSize();
 }
 

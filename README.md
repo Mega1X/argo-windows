@@ -62,9 +62,9 @@ ctest --test-dir build-core
 ```
 
 GitHub Actions (`.github/workflows/build.yml`) runs those tests on Linux, and builds the whole
-browser on Windows. It then copies the build to a new folder, as a download would be, opens
-example.com in it and fails unless the page loads (`ARGO_CHECK_FILE` makes Argo write the result
-and close). A screenshot and Argo's log are kept as the "website-check" artifact, and the build
+browser on Windows. Then `scripts/check-website.ps1` copies the build to a new folder, as a
+download would be, and opens example.com in it twice: typed into the address bar, and as an
+argument. It fails unless both load (`ARGO_CHECK_FILE` makes Argo write the result and close). A screenshot and Argo's log are kept as the "website-check" artifact, and the build
 as "argo-windows-x64", for 7 days.
 
 ## Linux, for development

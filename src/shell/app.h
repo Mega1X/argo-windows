@@ -11,9 +11,12 @@ class ArgoApp : public CefApp, public CefBrowserProcessHandler {
  public:
   // `network_sandbox_off`: Chromium's network service runs outside its sandbox,
   // for when Windows wouldn't let the sandbox read Argo's folder.
-  // `check_file`: see BrowserWindow::Open.
-  ArgoApp(bool network_sandbox_off, std::string check_file)
-      : network_sandbox_off_(network_sandbox_off), check_file_(std::move(check_file)) {}
+  // `first_page`: what the first tab opens (an address or a search), or empty
+  // for the start page. `check_file`: see BrowserWindow::Open.
+  ArgoApp(bool network_sandbox_off, std::string first_page, std::string check_file)
+      : network_sandbox_off_(network_sandbox_off),
+        first_page_(std::move(first_page)),
+        check_file_(std::move(check_file)) {}
 
   // CefApp
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
@@ -25,6 +28,7 @@ class ArgoApp : public CefApp, public CefBrowserProcessHandler {
 
  private:
   bool network_sandbox_off_;
+  std::string first_page_;
   std::string check_file_;
   IMPLEMENT_REFCOUNTING(ArgoApp);
 };

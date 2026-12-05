@@ -6,21 +6,25 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 #if defined(_WIN32)
 #include <windows.h>
 
 #include <aclapi.h>
 #include <sddl.h>
+#include <shellapi.h>
 
 #if defined(_MSC_VER)
 #pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "shell32.lib")
 #endif
 
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version_info.h"
 #endif
 
+#include "core/address.h"
 #include "core/profile.h"
 #include "include/cef_app.h"
 #include "shell/app.h"
@@ -98,7 +102,28 @@ bool GrantSandboxReadAccess() {
 }
 #endif
 
-int Run(const CefMainArgs& main_args, void* sandbox_info) {
+// The program's arguments after its own name, as UTF-8.
+std::vector<std::string> Arguments(int argc, char* argv[]) {
+  std::vector<std::string> args;
+#if defined(_WIN32)
+  (void)argc;
+  (void)argv;
+  int count = 0;
+  wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count);
+  for (int i = 1; wide && i < count; ++i) {
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
+    std::string utf8(bytes > 0 ? bytes - 1 : 0, '\0');
+    if (bytes > 1) WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, utf8.data(), bytes, nullptr, nullptr);
+    args.push_back(utf8);
+  }
+  LocalFree(wide);
+#else
+  for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+#endif
+  return args;
+}
+
+int Run(const CefMainArgs& main_args, void* sandbox_info, std::vector<std::string> args) {
   // A helper process (renderer, GPU, network) does its work here and returns.
   const int helper_exit = CefExecuteProcess(main_args, nullptr, sandbox_info);
   if (helper_exit >= 0) return helper_exit;
@@ -111,7 +136,8 @@ int Run(const CefMainArgs& main_args, void* sandbox_info) {
 #endif
   // ARGO_CHECK_FILE is for the build's website check only.
   CefRefPtr<argo::ArgoApp> app =
-      new argo::ArgoApp(network_sandbox_off, Env("ARGO_CHECK_FILE").value_or(std::string()));
+      new argo::ArgoApp(network_sandbox_off, argo::core::FirstPageArgument(args),
+                        Env("ARGO_CHECK_FILE").value_or(std::string()));
 
   const std::optional<argo::core::ProfilePaths> paths =
       argo::core::ResolveProfile(Env("ARGO_DATA_DIR"), Env("LOCALAPPDATA"), Env("HOME"));
@@ -148,14 +174,14 @@ int Run(const CefMainArgs& main_args, void* sandbox_info) {
 // Called by bootstrap.exe with the sandbox it has started.
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandbox_info,
                                     cef_version_info_t*) {
-  return Run(CefMainArgs(instance), sandbox_info);
+  return Run(CefMainArgs(instance), sandbox_info, Arguments(0, nullptr));
 }
 #elif defined(_WIN32)
 int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
-  return Run(CefMainArgs(instance), nullptr);
+  return Run(CefMainArgs(instance), nullptr, Arguments(0, nullptr));
 }
 #else
 int main(int argc, char* argv[]) {
-  return Run(CefMainArgs(argc, argv), nullptr);
+  return Run(CefMainArgs(argc, argv), nullptr, Arguments(argc, argv));
 }
 #endif

@@ -71,6 +71,14 @@ void SearchesAreEscaped() {
   CHECK_EQ(NavigationFor("example.com", SearchEngine::kKagi), std::string("https://example.com"));
 }
 
+void PageArguments() {
+  CHECK_EQ(FirstPageArgument({}), std::string());
+  CHECK_EQ(FirstPageArgument({"https://example.com/"}), std::string("https://example.com/"));
+  CHECK_EQ(FirstPageArgument({"--lang=en-US", "-v", " ", "example.com", "other.com"}),
+           std::string("example.com"));
+  CHECK_EQ(FirstPageArgument({"--remote-debugging-port=9222"}), std::string());
+}
+
 void Hosts() {
   CHECK_EQ(HostOf("https://user@www.example.com:8443/a?b#c"), std::string("www.example.com"));
   CHECK_EQ(HostOf("http://example.com"), std::string("example.com"));
@@ -147,6 +155,7 @@ int main() {
       {"typed addresses", TypedAddresses},
       {"addresses get schemes", AddressesGetSchemes},
       {"searches are escaped", SearchesAreEscaped},
+      {"page arguments", PageArguments},
       {"hosts", Hosts},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
