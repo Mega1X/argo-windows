@@ -17,8 +17,10 @@ jobs:
         with:
           branch: swift-6.2-release
           tag: 6.2-RELEASE
+      - name: Build
+        run: swift build --build-tests --package-path core/Packages/ArgoCore -v
       - name: Test
-        run: swift test --package-path core/Packages/ArgoCore
+        run: swift test --skip-build --package-path core/Packages/ArgoCore
 
   linux:
     name: ArgoCore tests (Linux)
