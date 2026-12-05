@@ -33,6 +33,9 @@ The Argo checkout is only read. If the patch no longer applies, make the new fil
   and CGRect; `PortableGeometry.swift` adds the few members of CGVector and CGAffineTransform ArgoCore uses.
 - `PortableFoundation.swift` adds an English RelativeDateTimeFormatter ("5 minutes ago"), which Foundation lacks
   off Apple platforms.
+- `IPAddressText` reads IP addresses as inet_pton and inet_aton do, for Windows, whose C library lacks inet_aton
+  (`SiteIcon`, `MobileLoadFailure`); elsewhere the C functions stay, and `IPAddressTextTests` checks the two agree.
+  `JSONBoolean` tells JSON booleans from numbers without CoreFoundation, which Windows' Swift doesn't have.
 - Small rewrites with the same result: a byte search in place of `memmem` (`CommandBarScore`), JSON equality in
   place of `isEqual` (`SettingsMerge`), a link pattern in place of NSDataDetector (`CalendarPreview`), and
   imports of FoundationNetworking, FoundationXML and CoreFoundation where those types live.
@@ -55,7 +58,7 @@ The Argo checkout is only read. If the patch no longer applies, make the new fil
 
 ## Results
 
-Linux, Swift 6.2: 2,681 tests in 474 suites pass, 16 known issues in the 3 tests above.
+Linux, Swift 6.2: 2,683 tests in 475 suites pass, 16 known issues in the 3 tests above.
 
 ## Next
 

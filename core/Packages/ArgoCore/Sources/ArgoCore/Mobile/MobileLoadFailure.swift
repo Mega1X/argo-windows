@@ -91,9 +91,14 @@ public enum MobileLoadFailure {
         guard let url = URLComponents(string: address), let scheme = url.scheme?.lowercased(), scheme != "file" else { return false }
         if let port = url.port, restrictedPorts.contains(port), !(scheme == "ftp" && (port == 21 || port == 22)) { return true }
         guard let host = url.host?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return false }
+        #if os(Windows)
+        if let v4 = IPAddressText.strictV4(host) { return v4.allSatisfy { $0 == 0 } }
+        if let v6 = IPAddressText.v6(host) { return v6.allSatisfy { $0 == 0 } }
+        #else
         var v4 = in_addr(), v6 = in6_addr()
         if inet_pton(AF_INET, host, &v4) == 1 { return v4.s_addr == 0 }
         if inet_pton(AF_INET6, host, &v6) == 1 { return withUnsafeBytes(of: &v6) { $0.allSatisfy { $0 == 0 } } }
+        #endif
         return false
     }
 

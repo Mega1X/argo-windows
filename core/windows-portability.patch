@@ -440,6 +440,96 @@ index 71c5b29..128e8a0 100644
  
  /// Whether a mouse-entered or mouse-moved over a list counts as hover. A list that opens or
  /// changes under a pointer that hasn't moved (⌘T's bar ordering in under it, rows arriving, the
+diff --git Packages/ArgoCore/Sources/ArgoCore/IPAddressText.swift Packages/ArgoCore/Sources/ArgoCore/IPAddressText.swift
+new file mode 100644
+index 0000000..45dc008
+--- /dev/null
++++ Packages/ArgoCore/Sources/ArgoCore/IPAddressText.swift
+@@ -0,0 +1,84 @@
++import Foundation
++
++/// IP addresses read from text the way the C library's inet_pton and inet_aton read them, in Swift, because
++/// Windows' C library has no inet_aton and its in_addr differs. Apple platforms and Linux keep calling the
++/// C functions; IPAddressTextTests checks these against them there.
++public enum IPAddressText {
++    /// inet_pton(AF_INET): exactly four decimal parts of 0–255, without leading zeros.
++    public static func strictV4(_ s: String) -> [UInt8]? {
++        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
++        guard parts.count == 4 else { return nil }
++        var out: [UInt8] = []
++        for p in parts {
++            guard !p.isEmpty, p.count <= 3, p.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
++            if p.count > 1, p.first == "0" { return nil }
++            guard let v = Int(p), v <= 255 else { return nil }
++            out.append(UInt8(v))
++        }
++        return out
++    }
++
++    /// inet_aton: one to four parts, each decimal, octal (leading 0) or hex (0x); the last part fills the
++    /// bytes the others leave (127.1 is 127.0.0.1, 2130706433 is too). The address as a host-order number.
++    public static func looseV4(_ s: String) -> UInt32? {
++        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
++        guard (1...4).contains(parts.count) else { return nil }
++        var values: [UInt64] = []
++        for p in parts {
++            var digits = Substring(p), radix = 10
++            if digits.lowercased().hasPrefix("0x") { digits = digits.dropFirst(2); radix = 16 }
++            else if digits.count > 1, digits.first == "0" { digits = digits.dropFirst(); radix = 8 }
++            guard !digits.isEmpty || p == "0" else { return nil }
++            guard digits.allSatisfy({ $0.isASCII }), let v = UInt64(digits, radix: radix), v <= UInt64(UInt32.max) else { return nil }
++            values.append(v)
++        }
++        let last = values.removeLast()
++        guard values.allSatisfy({ $0 <= 255 }) else { return nil }
++        let lastBits = 32 - 8 * values.count
++        guard lastBits == 32 || last < (UInt64(1) << UInt64(lastBits)) else { return nil }
++        var a: UInt64 = 0
++        for (i, v) in values.enumerated() { a |= v << UInt64(24 - 8 * i) }
++        return UInt32(a | last)
++    }
++
++    /// inet_pton(AF_INET6): eight groups of up to four hex digits, one `::` for a run of zero groups, and an
++    /// IPv4 address in place of the last two groups. The sixteen bytes.
++    public static func v6(_ s: String) -> [UInt8]? {
++        guard !s.isEmpty else { return nil }
++        var head: [UInt16] = [], tail: [UInt16] = [], sawGap = false
++        let halves = s.components(separatedBy: "::")
++        guard halves.count <= 2 else { return nil }
++        sawGap = halves.count == 2
++        func groups(_ text: String, allowV4: Bool) -> [UInt16]? {
++            if text.isEmpty { return [] }
++            let items = text.split(separator: ":", omittingEmptySubsequences: false)
++            var out: [UInt16] = []
++            for (i, item) in items.enumerated() {
++                if allowV4, i == items.count - 1, item.contains(".") {
++                    guard let b = strictV4(String(item)) else { return nil }
++                    out.append(UInt16(b[0]) << 8 | UInt16(b[1])); out.append(UInt16(b[2]) << 8 | UInt16(b[3]))
++                    continue
++                }
++                guard (1...4).contains(item.count), item.allSatisfy({ $0.isHexDigit && $0.isASCII }), let v = UInt16(item, radix: 16) else { return nil }
++                out.append(v)
++            }
++            return out
++        }
++        if sawGap {
++            guard let h = groups(halves[0], allowV4: false), let t = groups(halves[1], allowV4: true) else { return nil }
++            head = h; tail = t
++            guard head.count + tail.count <= 7 else { return nil }
++        } else {
++            guard let h = groups(halves[0], allowV4: true), h.count == 8 else { return nil }
++            head = h
++        }
++        let all = head + Array(repeating: 0, count: 8 - head.count - tail.count) + tail
++        return all.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xff)] }
++    }
++}
++
++#if os(Windows)
++// sysexits.h, which Windows' C library doesn't have.
++let EX_USAGE: Int32 = 64
++let EX_CONFIG: Int32 = 78
++#endif
 diff --git Packages/ArgoCore/Sources/ArgoCore/JSONBoolean.swift Packages/ArgoCore/Sources/ArgoCore/JSONBoolean.swift
 new file mode 100644
 index 0000000..f5f8770
@@ -549,7 +639,7 @@ index 3d0040a..b5af707 100644
  
  /// Arc's LittleBrowserMoveMenu: the Little Window's "Open in" menu (its ⌄ and ⇧⌘O), a "Search
 diff --git Packages/ArgoCore/Sources/ArgoCore/LittleWindowRaise.swift Packages/ArgoCore/Sources/ArgoCore/LittleWindowRaise.swift
-index 8c5af4a..3763ee5 100644
+index 8c5af4a..4419b96 100644
 --- Packages/ArgoCore/Sources/ArgoCore/LittleWindowRaise.swift
 +++ Packages/ArgoCore/Sources/ArgoCore/LittleWindowRaise.swift
 @@ -1,4 +1,8 @@
@@ -561,6 +651,15 @@ index 8c5af4a..3763ee5 100644
  import Foundation
  
  /// A window in the window server's list (CGWindowListCopyWindowInfo, front to back).
+@@ -46,7 +50,7 @@ public enum LittleWindowRaise {
+ 
+     #if os(macOS)
+     // The window server's list exists only on the Mac (the iPhone app builds ArgoCore too).
+-    public static func othersOver(_ number: Int, in info: [[String: Any]], pid: Int32 = getpid()) -> Int {
++    public static func othersOver(_ number: Int, in info: [[String: Any]], pid: Int32 = ProcessInfo.processInfo.processIdentifier) -> Int {
+         othersOver(number, in: StackedWindow.stack(from: info), pid: pid)
+     }
+     #endif
 diff --git Packages/ArgoCore/Sources/ArgoCore/LiveFolderPluginArchive.swift Packages/ArgoCore/Sources/ArgoCore/LiveFolderPluginArchive.swift
 index 336a31b..2fab966 100644
 --- Packages/ArgoCore/Sources/ArgoCore/LiveFolderPluginArchive.swift
@@ -762,6 +861,25 @@ index ee9d2aa..2b5fae9 100644
  
  /// How much of the iPhone app's screen the keyboard covers, from UIKit's keyboard notifications.
  ///
+diff --git Packages/ArgoCore/Sources/ArgoCore/Mobile/MobileLoadFailure.swift Packages/ArgoCore/Sources/ArgoCore/Mobile/MobileLoadFailure.swift
+index e522f54..2eac88c 100644
+--- Packages/ArgoCore/Sources/ArgoCore/Mobile/MobileLoadFailure.swift
++++ Packages/ArgoCore/Sources/ArgoCore/Mobile/MobileLoadFailure.swift
+@@ -91,9 +91,14 @@ public enum MobileLoadFailure {
+         guard let url = URLComponents(string: address), let scheme = url.scheme?.lowercased(), scheme != "file" else { return false }
+         if let port = url.port, restrictedPorts.contains(port), !(scheme == "ftp" && (port == 21 || port == 22)) { return true }
+         guard let host = url.host?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return false }
++        #if os(Windows)
++        if let v4 = IPAddressText.strictV4(host) { return v4.allSatisfy { $0 == 0 } }
++        if let v6 = IPAddressText.v6(host) { return v6.allSatisfy { $0 == 0 } }
++        #else
+         var v4 = in_addr(), v6 = in6_addr()
+         if inet_pton(AF_INET, host, &v4) == 1 { return v4.s_addr == 0 }
+         if inet_pton(AF_INET6, host, &v6) == 1 { return withUnsafeBytes(of: &v6) { $0.allSatisfy { $0 == 0 } } }
++        #endif
+         return false
+     }
+ 
 diff --git Packages/ArgoCore/Sources/ArgoCore/Mobile/MobileMotion.swift Packages/ArgoCore/Sources/ArgoCore/Mobile/MobileMotion.swift
 index ac4725a..f2dfd32 100644
 --- Packages/ArgoCore/Sources/ArgoCore/Mobile/MobileMotion.swift
@@ -1370,6 +1488,37 @@ index d9fa6f2..062ba3e 100644
  
  /// An embedded page's frames in the window during a ⌘S slide; it should not move while its card does.
  public struct SidebarSlidePage: Equatable, Sendable {
+diff --git Packages/ArgoCore/Sources/ArgoCore/SiteIcon.swift Packages/ArgoCore/Sources/ArgoCore/SiteIcon.swift
+index 97d52f9..483f3cb 100644
+--- Packages/ArgoCore/Sources/ArgoCore/SiteIcon.swift
++++ Packages/ArgoCore/Sources/ArgoCore/SiteIcon.swift
+@@ -86,17 +86,25 @@ public enum SiteIcon {
+         if name.contains(":") {
+             // A resolved link-local address names its interface: fe80::1%en0.
+             if let zone = name.firstIndex(of: "%") { name = String(name[..<zone]) }
++            #if os(Windows)
++            guard let b = IPAddressText.v6(name) else { return false }
++            #else
+             var v6 = in6_addr()
+             guard inet_pton(AF_INET6, name, &v6) == 1 else { return false }
+             let b = withUnsafeBytes(of: v6) { Array($0) }
++            #endif
+             if b[0..<10].allSatisfy({ $0 == 0 }), b[10] == 0xff, b[11] == 0xff { return isLocal(v4: b[12...].reduce(0) { $0 << 8 | UInt32($1) }) }
+             return b[0..<15].allSatisfy { $0 == 0 } && b[15] <= 1  // :: and ::1
+                 || b[0] & 0xfe == 0xfc  // fc00::/7
+                 || (b[0] == 0xfe && b[1] & 0xc0 == 0x80)  // fe80::/10
+         }
+-        var v4 = in_addr()
+         // inet_aton also reads the short and numeric forms URLSession connects to (127.1, 2130706433).
++        #if os(Windows)
++        if let v4 = IPAddressText.looseV4(name) { return isLocal(v4: v4) }
++        #else
++        var v4 = in_addr()
+         if inet_aton(name, &v4) != 0 { return isLocal(v4: UInt32(bigEndian: v4.s_addr)) }
++        #endif
+         return name == "localhost" || name.hasSuffix(".localhost") || name.hasSuffix(".local") || !name.contains(".")
+     }
+ 
 diff --git Packages/ArgoCore/Sources/ArgoCore/SpaceCreation.swift Packages/ArgoCore/Sources/ArgoCore/SpaceCreation.swift
 index 24489be..e9408e1 100644
 --- Packages/ArgoCore/Sources/ArgoCore/SpaceCreation.swift
@@ -1955,6 +2104,47 @@ index 11b8b9c..a42ff56 100644
  import ArgoCore
  import Testing
  
+diff --git Packages/ArgoCore/Tests/ArgoCoreTests/IPAddressTextTests.swift Packages/ArgoCore/Tests/ArgoCoreTests/IPAddressTextTests.swift
+new file mode 100644
+index 0000000..031badf
+--- /dev/null
++++ Packages/ArgoCore/Tests/ArgoCoreTests/IPAddressTextTests.swift
+@@ -0,0 +1,35 @@
++import ArgoCore
++import Foundation
++import Testing
++
++/// Windows reads addresses with IPAddressText instead of inet_pton and inet_aton; here, where the C library has
++/// both, the two must agree.
++struct IPAddressTextTests {
++    static let inputs = [
++        "127.0.0.1", "0.0.0.0", "255.255.255.255", "256.0.0.1", "1.2.3", "1.2.3.4.5", "01.2.3.4", "1..2.3", "",
++        "127.1", "127.0.1", "2130706433", "0x7f.1", "0x7f000001", "017700000001", "010.0.0.1", "08.0.0.1", "0x", "0",
++        "4294967295", "4294967296", "1.16777215", "1.16777216", "1.2.65535", "1.2.65536", "a.b.c.d", "1.2.3.4 ",
++        "::", "::1", "1::", "fe80::1", "fc00::abcd", "::ffff:127.0.0.1", "::ffff:7f00:1", "1:2:3:4:5:6:7:8",
++        "1:2:3:4:5:6:7:8:9", "1::2::3", ":::", "12345::", "1:2:3:4:5:6:1.2.3.4", "::1.2.3.4", "1:2:3:4:5:6:7:1.2.3.4",
++        "g::1", "2001:db8::", "2001:DB8:0:0:8:800:200C:417A", ":1::", "1::2:", "::01.2.3.4", "1:2:3:4:5:6:7::",
++    ]
++
++    #if !os(Windows)
++    @Test(arguments: inputs)
++    func readsAsTheCLibraryDoes(text: String) {
++        var p4 = in_addr(), p6 = in6_addr(), a4 = in_addr()
++        let c4 = inet_pton(AF_INET, text, &p4) == 1 ? withUnsafeBytes(of: p4) { Array($0) } : nil
++        let c6 = inet_pton(AF_INET6, text, &p6) == 1 ? withUnsafeBytes(of: p6) { Array($0) } : nil
++        let cLoose = inet_aton(text, &a4) != 0 ? UInt32(bigEndian: a4.s_addr) : nil
++        #expect(IPAddressText.strictV4(text) == c4)
++        #expect(IPAddressText.v6(text) == c6)
++        if !text.hasSuffix(" ") { #expect(IPAddressText.looseV4(text) == cLoose) }  // glibc stops at a space
++    }
++    #endif
++
++    @Test func localAddressesStayLocal() {
++        #expect(IPAddressText.looseV4("127.1") == 0x7f00_0001)
++        #expect(IPAddressText.v6("::1") == Array(repeating: 0, count: 15) + [1])
++        #expect(IPAddressText.strictV4("01.2.3.4") == nil)
++    }
++}
 diff --git Packages/ArgoCore/Tests/ArgoCoreTests/LibraryGlyphMotionTests.swift Packages/ArgoCore/Tests/ArgoCoreTests/LibraryGlyphMotionTests.swift
 index b635357..ae39cda 100644
 --- Packages/ArgoCore/Tests/ArgoCoreTests/LibraryGlyphMotionTests.swift

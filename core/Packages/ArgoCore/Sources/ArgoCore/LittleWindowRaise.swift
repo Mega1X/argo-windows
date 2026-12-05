@@ -50,7 +50,7 @@ public enum LittleWindowRaise {
 
     #if os(macOS)
     // The window server's list exists only on the Mac (the iPhone app builds ArgoCore too).
-    public static func othersOver(_ number: Int, in info: [[String: Any]], pid: Int32 = getpid()) -> Int {
+    public static func othersOver(_ number: Int, in info: [[String: Any]], pid: Int32 = ProcessInfo.processInfo.processIdentifier) -> Int {
         othersOver(number, in: StackedWindow.stack(from: info), pid: pid)
     }
     #endif
