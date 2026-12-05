@@ -1,0 +1,134 @@
+// Argo's window: a sidebar with the address bar and the tabs on the left, the
+// shown tab's page on the right. Built from CEF's Views, so it is one code path
+// on Windows and, for development, on Linux.
+//
+// Everything here runs on CEF's UI thread.
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "include/cef_client.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_label_button.h"
+#include "include/views/cef_panel.h"
+#include "include/views/cef_scroll_view.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_window.h"
+
+namespace argo {
+
+class BrowserWindow : public CefWindowDelegate,
+                      public CefBrowserViewDelegate,
+                      public CefButtonDelegate,
+                      public CefTextfieldDelegate,
+                      public CefClient,
+                      public CefDisplayHandler,
+                      public CefLifeSpanHandler,
+                      public CefLoadHandler {
+ public:
+  // Opens a window with one tab: `first` (an address or a search) or the start page.
+  static void Open(const std::string& first);
+
+  // CefWindowDelegate
+  void OnWindowCreated(CefRefPtr<CefWindow> window) override;
+  void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  bool CanClose(CefRefPtr<CefWindow> window) override;
+  bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
+
+  // CefBrowserViewDelegate
+  void OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
+                        CefRefPtr<CefBrowser> browser) override;
+  bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> browser_view,
+                                 CefRefPtr<CefBrowserView> popup_browser_view,
+                                 bool is_devtools) override;
+
+  // CefButtonDelegate
+  void OnButtonPressed(CefRefPtr<CefButton> button) override;
+
+  // CefTextfieldDelegate
+  bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override;
+
+  // CefViewDelegate (shared by the delegates above)
+  CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
+  void OnFocus(CefRefPtr<CefView> view) override;
+  void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) override;
+
+  // CefClient
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+
+  // CefDisplayHandler
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                       const CefString& url) override;
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+
+  // CefLifeSpanHandler
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+  // CefLoadHandler
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading, bool can_go_back,
+                            bool can_go_forward) override;
+
+ private:
+  struct Tab {
+    int id = 0;
+    int browser_id = 0;                   // CefBrowser::GetIdentifier, once created
+    CefRefPtr<CefBrowserView> view;
+    CefRefPtr<CefPanel> row;              // the tab's row in the sidebar
+    CefRefPtr<CefLabelButton> label;      // shows the tab when pressed
+    CefRefPtr<CefLabelButton> close;      // closes it
+    std::string title;
+    std::string url;
+    bool loading = false;
+    bool can_go_back = false;
+    bool can_go_forward = false;
+  };
+
+  explicit BrowserWindow(std::string first) : first_(std::move(first)) {}
+
+  void BuildSidebar();
+  CefRefPtr<CefLabelButton> MakeButton(const std::string& text, const std::string& name, bool icon);
+  void Relayout();
+  void RemoveTab(int id);
+  // Adds a tab for `view`, which may already hold a browser (a popup).
+  int AddTab(CefRefPtr<CefBrowserView> view);
+  void NewTab(const std::string& address);
+  void ShowTab(int id);
+  void CloseTab(int id);
+  void Navigate(const std::string& typed);
+  void ShowNeighbourTab(int step);
+
+  Tab* FindTab(int id);
+  Tab* FindTab(CefRefPtr<CefBrowser> browser);
+  Tab* ShownTab() { return FindTab(shown_); }
+  CefRefPtr<CefBrowser> ShownBrowser();
+
+  void RefreshTabRow(const Tab& tab);
+  void RefreshToolbar();
+  void RefreshWindowTitle();
+
+  std::string first_;
+  CefRefPtr<CefWindow> window_;
+  CefRefPtr<CefPanel> sidebar_;
+  CefRefPtr<CefScrollView> tab_scroll_;
+  CefRefPtr<CefPanel> tab_list_;
+  CefRefPtr<CefPanel> content_;
+  CefRefPtr<CefTextfield> address_;
+  CefRefPtr<CefLabelButton> back_;
+  CefRefPtr<CefLabelButton> forward_;
+  CefRefPtr<CefLabelButton> reload_;
+  CefRefPtr<CefLabelButton> new_tab_;
+
+  std::vector<Tab> tabs_;           // in sidebar order
+  int shown_ = 0;
+  std::optional<int> previous_;     // the tab shown before `shown_`
+  int next_id_ = 1;
+  bool window_closing_ = false;
+
+  IMPLEMENT_REFCOUNTING(BrowserWindow);
+};
+
+}  // namespace argo

@@ -1,0 +1,163 @@
+// Tests for the decisions in src/core. They need no CEF and no window:
+//   cmake -S . -B build-core -DARGO_CORE_ONLY=ON && cmake --build build-core && ctest --test-dir build-core
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "core/address.h"
+#include "core/profile.h"
+#include "core/start_page.h"
+#include "core/tabs.h"
+
+using namespace argo::core;
+
+namespace {
+
+int g_failures = 0;
+int g_checks = 0;
+
+void Check(bool ok, const char* expr, const char* file, int line) {
+  ++g_checks;
+  if (!ok) {
+    ++g_failures;
+    std::fprintf(stderr, "%s:%d: failed: %s\n", file, line, expr);
+  }
+}
+
+template <typename A, typename B>
+void CheckEq(const A& a, const B& b, const char* expr, const char* file, int line) {
+  ++g_checks;
+  if (!(a == b)) {
+    ++g_failures;
+    std::fprintf(stderr, "%s:%d: failed: %s\n", file, line, expr);
+  }
+}
+
+#define CHECK(x) Check((x), #x, __FILE__, __LINE__)
+#define CHECK_EQ(a, b) CheckEq((a), (b), #a " == " #b, __FILE__, __LINE__)
+
+void TypedAddresses() {
+  CHECK(LooksLikeUrl("example.com"));
+  CHECK(LooksLikeUrl("  example.com/path?q=1  "));
+  CHECK(LooksLikeUrl("https://example.com"));
+  CHECK(LooksLikeUrl("localhost:3000"));
+  CHECK(LooksLikeUrl("192.168.1.1:8080/admin"));
+  CHECK(LooksLikeUrl("about:blank"));
+  CHECK(LooksLikeUrl("sub.domain.co.uk:443"));
+  CHECK(!LooksLikeUrl(""));
+  CHECK(!LooksLikeUrl("how tall is everest"));
+  CHECK(!LooksLikeUrl("3.14"));         // a number, not a site
+  CHECK(!LooksLikeUrl("chapter-2.16")); // a TLD is never all digits
+  CHECK(!LooksLikeUrl("hello"));
+}
+
+void AddressesGetSchemes() {
+  CHECK_EQ(FromInput("example.com"), std::string("https://example.com"));
+  CHECK_EQ(FromInput("localhost:3000"), std::string("http://localhost:3000"));
+  CHECK_EQ(FromInput("10.0.0.1"), std::string("http://10.0.0.1"));
+  CHECK_EQ(FromInput("http://a.b"), std::string("http://a.b"));
+  CHECK_EQ(FromInput("about:blank"), std::string("about:blank"));
+}
+
+void SearchesAreEscaped() {
+  CHECK_EQ(SearchUrl(SearchEngine::kGoogle, "a&b c+d"),
+           std::string("https://www.google.com/search?q=a%26b%20c%2Bd"));
+  CHECK_EQ(SearchUrl(SearchEngine::kDuckDuckGo, "caf\xC3\xA9"),
+           std::string("https://duckduckgo.com/?q=caf%C3%A9"));
+  CHECK_EQ(NavigationFor("  ", SearchEngine::kGoogle), std::string());
+  CHECK_EQ(NavigationFor("3.14", SearchEngine::kBing),
+           std::string("https://www.bing.com/search?q=3.14"));
+  CHECK_EQ(NavigationFor("example.com", SearchEngine::kKagi), std::string("https://example.com"));
+}
+
+void Hosts() {
+  CHECK_EQ(HostOf("https://user@www.example.com:8443/a?b#c"), std::string("www.example.com"));
+  CHECK_EQ(HostOf("http://example.com"), std::string("example.com"));
+  CHECK_EQ(HostOf("about:blank"), std::string());
+}
+
+void TabLabels() {
+  CHECK_EQ(TabLabel("Example Domain", "https://example.com/"), std::string("Example Domain"));
+  CHECK_EQ(TabLabel("", "https://www.example.com/a"), std::string("example.com"));
+  CHECK_EQ(TabLabel("https://example.com/", "https://example.com/"), std::string("example.com"));
+  CHECK_EQ(TabLabel("", "about:blank"), std::string("New tab"));
+  CHECK_EQ(TabLabel("New tab", StartPageUrl("Good evening")), std::string("New tab"));
+  const std::string exactly24(24, 'x');
+  CHECK_EQ(TabLabel(exactly24, ""), exactly24);
+  CHECK_EQ(TabLabel(std::string(30, 'x'), ""), std::string(23, 'x') + "\xE2\x80\xA6");
+  // Never cuts a character in half.
+  std::string accents;
+  for (int i = 0; i < 30; ++i) accents += "\xC3\xA9";
+  const std::string label = TabLabel(accents, "");
+  CHECK_EQ(label.size(), size_t{23 * 2 + 3});
+}
+
+void ClosingTabs() {
+  const std::vector<int> tabs = {1, 2, 3};
+  CHECK(CloseSuccessor<int>(2, 3, tabs) == std::optional<int>(3));  // back to the one shown before
+  CHECK(CloseSuccessor<int>(2, std::nullopt, tabs) == std::optional<int>(1));  // left neighbour
+  CHECK(CloseSuccessor<int>(1, std::nullopt, tabs) == std::optional<int>(2));  // else right
+  CHECK(CloseSuccessor<int>(2, 9, tabs) == std::optional<int>(1));  // previous already closed
+  CHECK(CloseSuccessor<int>(2, 2, tabs) == std::optional<int>(1));
+  CHECK(!CloseSuccessor<int>(1, std::nullopt, {1}).has_value());     // last tab
+}
+
+void ProfileFolder() {
+  namespace fs = std::filesystem;
+  const auto test = ResolveProfile(std::string("/tmp/argo-test"), std::string("C:/Users/h/AppData/Local"),
+                                   std::string("/home/h"));
+  CHECK(test.has_value());
+  CHECK_EQ(test->data_dir, fs::path("/tmp/argo-test"));
+  CHECK_EQ(test->profile_dir, fs::path("/tmp/argo-test") / "Profile");
+  CHECK_EQ(test->log_file, fs::path("/tmp/argo-test") / "argo.log");
+
+  const auto win = ResolveProfile(std::string(""), std::string("C:/Users/h/AppData/Local"), std::nullopt);
+  CHECK_EQ(win->data_dir, fs::path("C:/Users/h/AppData/Local") / "Argo");
+
+  const auto home = ResolveProfile(std::nullopt, std::nullopt, std::string("/home/h"));
+  CHECK_EQ(home->data_dir, fs::path("/home/h") / ".argo");
+
+  CHECK(!ResolveProfile(std::nullopt, std::string(""), std::nullopt).has_value());
+
+  // A user name outside ASCII survives the trip through a path.
+  const std::string name = "C:/Users/Hass\xC3\xA1n";
+  CHECK_EQ(PathToUtf8(PathFromUtf8(name)), name);
+}
+
+void StartPage() {
+  const std::string url = StartPageUrl("Good <evening>");
+  CHECK(IsStartPage(url));
+  CHECK(!IsStartPage("data:text/html,hello"));
+  CHECK(url.find("%26lt%3Bevening%26gt%3B") != std::string::npos);  // escaped, then encoded
+  CHECK(url.find(' ') == std::string::npos);
+  CHECK_EQ(Greeting(8, 0), std::string("Good morning"));
+  CHECK_EQ(Greeting(21, 0), std::string("Good evening"));
+  CHECK(Greeting(14, 1) != Greeting(14, 2));
+  for (int h = 0; h < 24; ++h) {
+    const std::string g = Greeting(h, 7);
+    CHECK(!g.empty() && g.find('!') == std::string::npos);
+  }
+}
+
+}  // namespace
+
+int main() {
+  const std::vector<std::pair<const char*, std::function<void()>>> tests = {
+      {"typed addresses", TypedAddresses},
+      {"addresses get schemes", AddressesGetSchemes},
+      {"searches are escaped", SearchesAreEscaped},
+      {"hosts", Hosts},
+      {"tab labels", TabLabels},
+      {"closing tabs", ClosingTabs},
+      {"profile folder", ProfileFolder},
+      {"start page", StartPage},
+  };
+  for (const auto& [name, run] : tests) {
+    const int before = g_failures;
+    run();
+    std::printf("%s %s\n", g_failures == before ? "ok  " : "FAIL", name);
+  }
+  std::printf("%d checks, %d failed\n", g_checks, g_failures);
+  return g_failures == 0 ? 0 : 1;
+}

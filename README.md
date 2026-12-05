@@ -1,0 +1,101 @@
+# Argo for Windows
+
+A first, minimal Windows build of Argo: a calm, private browser on the Chromium Embedded
+Framework (CEF). This version has a window with a sidebar, tabs, an address bar that opens an
+address or searches, and its own profile folder. It is written in C++ on CEF's Views, so the
+same code also runs on Linux for development.
+
+It shares no code with the Mac app. The rules for the address bar and for which tab shows after
+one closes follow ArgoCore on the Mac (`TypedURL`, `SearchEngine`, `CloseSuccessor`), so both
+builds behave the same.
+
+## What it does
+
+- **Tabs** in a sidebar on the left. New tab with the button or Ctrl+T; close with the tab's
+  close button or Ctrl+W; Ctrl+Tab and Ctrl+Shift+Tab move between them. Closing the shown tab
+  goes back to the tab shown before it, else its neighbour. Closing the last tab closes Argo.
+- **Address bar**: type an address or a search and press Enter. Ctrl+L or Ctrl+K puts the cursor
+  there, Esc puts the page's address back. "3.14" is a search; "example.com" and
+  "localhost:3000" are addresses.
+- **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
+  into stop while a page loads.
+- **Pop-ups** open as tabs and keep their link to the page that opened them, so sign-in windows
+  still work.
+- **New tabs** open on a greeting over Argo's navy-to-Aegean glow. The page is built into the
+  app, so a new tab sends nothing over the network.
+- **Profile folder**: `%LOCALAPPDATA%\Argo`, with Chromium's profile (cookies, history, storage)
+  in `Profile` and the log in `argo.log`. Set `ARGO_DATA_DIR` to use another folder, for example
+  for a test copy that must not touch the real profile.
+- **Sealed command line** in Release builds: Chromium's switches (a debugging port, another data
+  folder) are ignored. The only argument read is a page to open: `argo.exe example.com`.
+- **Sandbox**: Windows builds run Chromium's sandbox through CEF's `bootstrap.exe`,
+  which is copied in as `argo.exe` and loads `argo.dll`. Configure with `-DUSE_SANDBOX=OFF` to get a
+  plain `argo.exe` instead.
+
+## Build on Windows
+
+You need Windows 10 or 11 (x64), Visual Studio 2022 or newer with "Desktop development with C++",
+and CMake 3.21 or newer.
+
+```powershell
+scripts\fetch-cef.ps1                          # once: the newest stable CEF into third_party\cef
+cmake -S . -B build -A x64
+cmake --build build --config Release
+build\Release\argo.exe
+```
+
+`fetch-cef.ps1 -Version <cef_version>` pins a version. It checks the download's SHA-1 against
+CEF's index. The default "minimal" download has Release files only; pass `-Type standard` for
+Debug builds.
+
+## Tests
+
+The decisions in `src/core` need no CEF and no window, and every one has a test:
+
+```sh
+cmake -S . -B build-core -DARGO_CORE_ONLY=ON
+cmake --build build-core
+ctest --test-dir build-core
+```
+
+GitHub Actions (`.github/workflows/build.yml`) runs those tests on Linux, and builds the whole
+browser on Windows and keeps `build/Release` as a downloadable artifact for 7 days.
+
+## Linux, for development
+
+```sh
+scripts/fetch-cef.sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build && build/Release/argo
+```
+
+The icons use Windows' own icon font, so on Linux the buttons show plain text instead.
+
+## Layout
+
+| Folder | What it holds |
+|---|---|
+| `src/core` | Decisions with no window or engine: typed text to address or search, tab labels, the next tab after a close, the profile folder, the start page. Plain C++20. |
+| `src/shell` | The CEF app: `main.cc` (start-up, profile, sandbox), `app.cc` (browser process), `browser_window.cc` (window, sidebar, tabs, page events). |
+| `tests` | Tests for `src/core`. |
+| `scripts` | `fetch-cef.ps1` and `fetch-cef.sh`. |
+| `resources/win` | The Windows manifest: Windows 10 and 11, per-monitor DPI. |
+
+## Guesses in this version
+
+These were chosen without asking. Each is marked `GUESS` in the code where it applies.
+
+- The app is called Argo and keeps its data in `%LOCALAPPDATA%\Argo`. The name belongs to the
+  Mac app's owner.
+- Google is the search engine, as on the Mac by default. There is no setting yet.
+- The sidebar is a plain light surface (#F2F0EB) instead of the Mac's glass.
+- One window. Closing it quits Argo.
+- Every pop-up becomes a tab, including small sign-in windows.
+- The CEF version is the newest stable one when you fetch it, not a pinned one.
+
+## Not yet
+
+Settings, history and bookmarks screens, downloads UI, find in page, zoom, more than one window,
+an app icon and installer, code signing, updates, spaces, the command center, ad blocking and the
+rest of Argo's protections (Stronghold, Lookout's rules, the unfamiliar-site shield). The Mac
+app's `ArgoCore` and its tests are the specification to port them from.

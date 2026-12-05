@@ -1,0 +1,32 @@
+// What text typed in the address bar means: an address to open or a search.
+// The rules follow ArgoCore's TypedURL and SearchEngine on the Mac, so the two
+// builds agree on what "3.14" or "localhost:3000" opens.
+#pragma once
+
+#include <string>
+#include <string_view>
+
+namespace argo::core {
+
+enum class SearchEngine { kGoogle, kDuckDuckGo, kBing, kKagi };
+
+// Leading and trailing spaces and tabs removed.
+std::string Trim(std::string_view s);
+
+// True when the typed text is an address rather than a search.
+bool LooksLikeUrl(std::string_view typed);
+
+// The address typed text opens, with a scheme added when it has none:
+// http for localhost and IPv4 hosts, https otherwise.
+std::string FromInput(std::string_view typed);
+
+// The engine's results page for a query.
+std::string SearchUrl(SearchEngine engine, std::string_view query);
+
+// What pressing Enter in the address bar opens. Empty when there is nothing to open.
+std::string NavigationFor(std::string_view typed, SearchEngine engine);
+
+// The host of an http(s) address, or empty.
+std::string HostOf(std::string_view url);
+
+}  // namespace argo::core

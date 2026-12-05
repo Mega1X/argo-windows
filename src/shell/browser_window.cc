@@ -1,0 +1,549 @@
+#include "shell/browser_window.h"
+
+#include <ctime>
+#include <random>
+
+#include "core/address.h"
+#include "core/start_page.h"
+#include "core/tabs.h"
+#include "include/cef_app.h"
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_fill_layout.h"
+#include "include/wrapper/cef_helpers.h"
+
+namespace argo {
+namespace {
+
+// GUESS: Argo on the Mac defaults to Google; a setting comes later.
+constexpr core::SearchEngine kSearchEngine = core::SearchEngine::kGoogle;
+
+constexpr int kSidebarWidth = 248;  // on the 4 pt grid
+constexpr int kPadding = 12;
+
+// Argo's palette (CLAUDE.md, "Design"). GUESS: the Mac's glass sidebar becomes a
+// plain light surface here until the window gets Mica or acrylic.
+constexpr cef_color_t kSidebar = CefColorSetARGB(255, 0xF2, 0xF0, 0xEB);
+constexpr cef_color_t kShownRow = CefColorSetARGB(255, 0xFF, 0xFF, 0xFF);
+constexpr cef_color_t kInk = CefColorSetARGB(255, 0x11, 0x18, 0x27);
+constexpr cef_color_t kSecondary = CefColorSetARGB(255, 0x4B, 0x55, 0x63);
+
+// Keyboard commands (CefWindow::SetAccelerator).
+enum Command {
+  kCommandNewTab = 1,
+  kCommandCloseTab,
+  kCommandFocusAddress,
+  kCommandReload,
+  kCommandBack,
+  kCommandForward,
+  kCommandNextTab,
+  kCommandPreviousTab,
+};
+
+// Windows virtual-key codes, which CEF uses on every platform.
+constexpr int kKeyTab = 0x09;
+constexpr int kKeyReturn = 0x0D;
+constexpr int kKeyEscape = 0x1B;
+constexpr int kKeyLeft = 0x25;
+constexpr int kKeyRight = 0x27;
+constexpr int kKeyF5 = 0x74;
+
+// Icons are glyphs of Windows' own icon font, Segoe Fluent Icons (Windows 11),
+// which shares code points with Segoe MDL2 Assets (Windows 10).
+#if defined(_WIN32)
+constexpr bool kHasIconFont = true;
+#else
+constexpr bool kHasIconFont = false;
+#endif
+constexpr char kIconFont[] = "Segoe Fluent Icons, Segoe MDL2 Assets, 12px";
+
+std::string Glyph(char32_t icon_font_code, const char* fallback) {
+  if (!kHasIconFont) return fallback;
+  // Code points E700-E8FF are three bytes in UTF-8.
+  std::string s;
+  s += static_cast<char>(0xE0 | (icon_font_code >> 12));
+  s += static_cast<char>(0x80 | ((icon_font_code >> 6) & 0x3F));
+  s += static_cast<char>(0x80 | (icon_font_code & 0x3F));
+  return s;
+}
+
+std::string BackIcon() { return Glyph(0xE72B, "<"); }
+std::string ForwardIcon() { return Glyph(0xE72A, ">"); }
+std::string ReloadIcon() { return Glyph(0xE72C, "Reload"); }
+std::string StopIcon() { return Glyph(0xE711, "Stop"); }
+std::string CloseIcon() { return Glyph(0xE8BB, "x"); }
+
+std::string NewStartPage() {
+  static std::mt19937 random{std::random_device{}()};
+  const std::time_t now = std::time(nullptr);
+  std::tm local{};
+#if defined(_WIN32)
+  localtime_s(&local, &now);
+#else
+  localtime_r(&now, &local);
+#endif
+  return core::StartPageUrl(core::Greeting(local.tm_hour, random()));
+}
+
+std::string ShownAddress(const std::string& url) {
+  return core::IsStartPage(url) || url == "about:blank" ? std::string() : url;
+}
+
+}  // namespace
+
+// static
+void BrowserWindow::Open(const std::string& first) {
+  CEF_REQUIRE_UI_THREAD();
+  CefWindow::CreateTopLevelWindow(new BrowserWindow(first));
+}
+
+// ---- Window ----------------------------------------------------------------
+
+void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  window_ = window;
+  window->SetTitle("Argo");
+
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  CefRefPtr<CefBoxLayout> layout = window->SetToBoxLayout(row);
+
+  BuildSidebar();
+  window->AddChildView(sidebar_);
+
+  content_ = CefPanel::CreatePanel(nullptr);
+  content_->SetToFillLayout();
+  window->AddChildView(content_);
+  layout->SetFlexForView(content_, 1);
+
+  // high_priority: these work while a page has focus, before the page sees them.
+  window->SetAccelerator(kCommandNewTab, 'T', false, true, false, true);
+  window->SetAccelerator(kCommandCloseTab, 'W', false, true, false, true);
+  window->SetAccelerator(kCommandFocusAddress, 'L', false, true, false, true);
+  window->SetAccelerator(kCommandFocusAddress, 'K', false, true, false, true);
+  window->SetAccelerator(kCommandReload, 'R', false, true, false, true);
+  window->SetAccelerator(kCommandReload, kKeyF5, false, false, false, true);
+  window->SetAccelerator(kCommandBack, kKeyLeft, false, false, true, true);
+  window->SetAccelerator(kCommandForward, kKeyRight, false, false, true, true);
+  window->SetAccelerator(kCommandNextTab, kKeyTab, false, true, false, true);
+  window->SetAccelerator(kCommandPreviousTab, kKeyTab, true, true, false, true);
+
+  NewTab(first_);
+  window->CenterWindow(CefSize(1280, 820));
+  window->Show();
+  if (const Tab* tab = ShownTab(); tab && core::IsStartPage(tab->url)) {
+    address_->RequestFocus();
+  }
+}
+
+void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
+  window_ = nullptr;
+  sidebar_ = nullptr;
+  tab_scroll_ = nullptr;
+  tab_list_ = nullptr;
+  content_ = nullptr;
+  address_ = nullptr;
+  back_ = forward_ = reload_ = new_tab_ = nullptr;
+  tabs_.clear();
+  // GUESS: one window for now, so the app ends with it.
+  CefQuitMessageLoop();
+}
+
+bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
+  // Each page gets its chance to ask "leave this page?". The window closes once
+  // every browser has gone: OnBeforeClose closes it again then.
+  window_closing_ = true;
+  bool all_closed = true;
+  for (const Tab& tab : tabs_) {
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+      if (!browser->GetHost()->TryCloseBrowser()) all_closed = false;
+    }
+  }
+  return all_closed;
+}
+
+bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  switch (command_id) {
+    case kCommandNewTab:
+      NewTab(std::string());
+      return true;
+    case kCommandCloseTab:
+      if (shown_) CloseTab(shown_);
+      return true;
+    case kCommandFocusAddress:
+      address_->RequestFocus();
+      address_->SelectAll(false);
+      return true;
+    case kCommandReload:
+      if (browser) browser->Reload();
+      return true;
+    case kCommandBack:
+      if (browser) browser->GoBack();
+      return true;
+    case kCommandForward:
+      if (browser) browser->GoForward();
+      return true;
+    case kCommandNextTab:
+      ShowNeighbourTab(1);
+      return true;
+    case kCommandPreviousTab:
+      ShowNeighbourTab(-1);
+      return true;
+    default:
+      return false;
+  }
+}
+
+// ---- Sidebar ---------------------------------------------------------------
+
+CefRefPtr<CefLabelButton> BrowserWindow::MakeButton(const std::string& text,
+                                                    const std::string& name, bool icon) {
+  CefRefPtr<CefLabelButton> button = CefLabelButton::CreateLabelButton(this, text);
+  button->SetInkDropEnabled(true);
+  button->SetAccessibleName(name);
+  button->SetTooltipText(name);
+  button->SetEnabledTextColors(kInk);
+  button->SetTextColor(CEF_BUTTON_STATE_DISABLED, kSecondary);
+  if (icon && kHasIconFont) button->SetFontList(kIconFont);
+  return button;
+}
+
+void BrowserWindow::BuildSidebar() {
+  sidebar_ = CefPanel::CreatePanel(this);
+  sidebar_->SetBackgroundColor(kSidebar);
+  CefBoxLayoutSettings column;
+  column.horizontal = false;
+  column.inside_border_insets = {kPadding, kPadding, kPadding, kPadding};
+  column.between_child_spacing = 8;
+  CefRefPtr<CefBoxLayout> layout = sidebar_->SetToBoxLayout(column);
+
+  CefRefPtr<CefPanel> nav = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings nav_row;
+  nav_row.horizontal = true;
+  nav_row.between_child_spacing = 4;
+  nav_row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  nav->SetToBoxLayout(nav_row);
+  back_ = MakeButton(BackIcon(), "Back", true);
+  forward_ = MakeButton(ForwardIcon(), "Forward", true);
+  reload_ = MakeButton(ReloadIcon(), "Reload", true);
+  nav->AddChildView(back_);
+  nav->AddChildView(forward_);
+  nav->AddChildView(reload_);
+  sidebar_->AddChildView(nav);
+
+  address_ = CefTextfield::CreateTextfield(this);
+  address_->SetPlaceholderText("Search or enter an address");
+  address_->SetAccessibleName("Address");
+  sidebar_->AddChildView(address_);
+
+  new_tab_ = MakeButton("New tab", "New tab", false);
+  new_tab_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  new_tab_->SetEnabledTextColors(kSecondary);
+  sidebar_->AddChildView(new_tab_);
+
+  tab_list_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings list;
+  list.horizontal = false;
+  list.between_child_spacing = 2;
+  tab_list_->SetToBoxLayout(list);
+  // The scroll view reports its size changes to OnLayoutChanged.
+  tab_scroll_ = CefScrollView::CreateScrollView(static_cast<CefPanelDelegate*>(this));
+  tab_scroll_->SetContentView(tab_list_);
+  sidebar_->AddChildView(tab_scroll_);
+  layout->SetFlexForView(tab_scroll_, 1);
+}
+
+CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
+  if (sidebar_ && view->IsSame(sidebar_)) return CefSize(kSidebarWidth, 0);
+  return CefSize();
+}
+
+void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) {
+  // A scroll view's content keeps its own size: as wide as the sidebar, as tall
+  // as its rows.
+  if (tab_scroll_ && view->IsSame(tab_scroll_)) {
+    const int width = new_bounds.width - tab_scroll_->GetVerticalScrollbarWidth();
+    tab_list_->SetSize(CefSize(width, tab_list_->GetPreferredSize().height));
+  }
+}
+
+void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
+  if (address_ && view->IsSame(address_)) address_->SelectAll(false);
+}
+
+void BrowserWindow::Relayout() {
+  if (!window_) return;
+  window_->Layout();
+  if (tab_scroll_) OnLayoutChanged(tab_scroll_, tab_scroll_->GetBounds());
+}
+
+void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (button->IsSame(back_)) {
+    if (browser) browser->GoBack();
+  } else if (button->IsSame(forward_)) {
+    if (browser) browser->GoForward();
+  } else if (button->IsSame(reload_)) {
+    const Tab* tab = ShownTab();
+    if (browser && tab && tab->loading) {
+      browser->StopLoad();
+    } else if (browser) {
+      browser->Reload();
+    }
+  } else if (button->IsSame(new_tab_)) {
+    NewTab(std::string());
+  } else {
+    for (const Tab& tab : tabs_) {
+      if (button->IsSame(tab.label)) {
+        ShowTab(tab.id);
+        return;
+      }
+      if (button->IsSame(tab.close)) {
+        CloseTab(tab.id);
+        return;
+      }
+    }
+  }
+}
+
+bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
+  if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  if (event.windows_key_code == kKeyReturn) {
+    Navigate(textfield->GetText().ToString());
+    return true;
+  }
+  if (event.windows_key_code == kKeyEscape) {
+    // Put back the shown page's address and hand focus back to the page.
+    const Tab* tab = ShownTab();
+    textfield->SetText(tab ? ShownAddress(tab->url) : std::string());
+    if (tab) tab->view->RequestFocus();
+    return true;
+  }
+  return false;
+}
+
+// ---- Tabs ------------------------------------------------------------------
+
+int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view) {
+  Tab tab;
+  tab.id = next_id_++;
+  tab.view = view;
+  if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) {
+    tab.browser_id = browser->GetIdentifier();
+  }
+
+  tab.row = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  row.inside_border_insets = {2, 4, 2, 4};
+  CefRefPtr<CefBoxLayout> layout = tab.row->SetToBoxLayout(row);
+  tab.label = MakeButton("New tab", "Show tab", false);
+  tab.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  tab.close = MakeButton(CloseIcon(), "Close tab", true);
+  tab.row->AddChildView(tab.label);
+  tab.row->AddChildView(tab.close);
+  layout->SetFlexForView(tab.label, 1);
+
+  tab_list_->AddChildView(tab.row);
+  view->SetVisible(false);
+  content_->AddChildView(view);
+
+  tabs_.push_back(tab);
+  RefreshTabRow(tabs_.back());
+  Relayout();
+  return tab.id;
+}
+
+void BrowserWindow::NewTab(const std::string& address) {
+  std::string url = core::NavigationFor(address, kSearchEngine);
+  if (url.empty()) url = NewStartPage();
+  CefBrowserSettings settings;
+  CefRefPtr<CefBrowserView> view =
+      CefBrowserView::CreateBrowserView(this, url, settings, nullptr, nullptr, this);
+  const int id = AddTab(view);
+  FindTab(id)->url = url;
+  ShowTab(id);
+  if (core::IsStartPage(url) && address_) {
+    address_->RequestFocus();
+  }
+}
+
+void BrowserWindow::ShowTab(int id) {
+  Tab* tab = FindTab(id);
+  if (!tab) return;
+  if (shown_ != id) {
+    if (shown_) previous_ = shown_;
+    shown_ = id;
+  }
+  for (Tab& t : tabs_) {
+    t.view->SetVisible(t.id == id);
+    RefreshTabRow(t);
+  }
+  RefreshToolbar();
+  RefreshWindowTitle();
+  Relayout();
+  if (!core::IsStartPage(tab->url)) tab->view->RequestFocus();
+}
+
+void BrowserWindow::ShowNeighbourTab(int step) {
+  if (tabs_.size() < 2) return;
+  const int count = static_cast<int>(tabs_.size());
+  for (int i = 0; i < count; ++i) {
+    if (tabs_[i].id == shown_) {
+      ShowTab(tabs_[((i + step) % count + count) % count].id);
+      return;
+    }
+  }
+}
+
+void BrowserWindow::CloseTab(int id) {
+  Tab* tab = FindTab(id);
+  if (!tab) return;
+  // The tab stays until its browser has gone (OnBeforeClose), so a page that
+  // asks "leave this page?" is still on screen to ask.
+  if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) {
+    browser->GetHost()->CloseBrowser(false);
+  } else {
+    RemoveTab(id);
+  }
+}
+
+void BrowserWindow::RemoveTab(int id) {
+  Tab* tab = FindTab(id);
+  if (!tab) return;
+
+  std::vector<int> ids;
+  for (const Tab& t : tabs_) ids.push_back(t.id);
+  const std::optional<int> next =
+      shown_ == id ? core::CloseSuccessor<int>(id, previous_, ids) : std::optional<int>();
+
+  if (tab_list_) tab_list_->RemoveChildView(tab->row);
+  if (content_) content_->RemoveChildView(tab->view);
+  tabs_.erase(tabs_.begin() + (tab - tabs_.data()));
+  if (previous_ == id) previous_.reset();
+
+  if (shown_ == id) {
+    shown_ = 0;
+    if (next) {
+      ShowTab(*next);
+      previous_.reset();
+    }
+  }
+  Relayout();
+
+  // The last tab closes the window, as does a close that waited for the pages.
+  if (tabs_.empty() && window_) window_->Close();
+}
+
+void BrowserWindow::Navigate(const std::string& typed) {
+  const std::string url = core::NavigationFor(typed, kSearchEngine);
+  if (url.empty()) return;
+  Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!tab || !browser) {
+    NewTab(typed);
+    return;
+  }
+  tab->url = url;
+  browser->GetMainFrame()->LoadURL(url);
+  tab->view->RequestFocus();
+}
+
+BrowserWindow::Tab* BrowserWindow::FindTab(int id) {
+  for (Tab& tab : tabs_) {
+    if (tab.id == id) return &tab;
+  }
+  return nullptr;
+}
+
+BrowserWindow::Tab* BrowserWindow::FindTab(CefRefPtr<CefBrowser> browser) {
+  const int browser_id = browser->GetIdentifier();
+  for (Tab& tab : tabs_) {
+    if (tab.browser_id == browser_id) return &tab;
+  }
+  return nullptr;
+}
+
+CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
+  Tab* tab = ShownTab();
+  return tab ? tab->view->GetBrowser() : nullptr;
+}
+
+void BrowserWindow::RefreshTabRow(const Tab& tab) {
+  const bool shown = tab.id == shown_;
+  tab.row->SetBackgroundColor(shown ? kShownRow : kSidebar);
+  tab.label->SetText(core::TabLabel(tab.title, tab.url));
+  tab.label->SetEnabledTextColors(shown ? kInk : kSecondary);
+}
+
+void BrowserWindow::RefreshToolbar() {
+  const Tab* tab = ShownTab();
+  if (!tab || !address_) return;
+  back_->SetEnabled(tab->can_go_back);
+  forward_->SetEnabled(tab->can_go_forward);
+  reload_->SetText(tab->loading ? StopIcon() : ReloadIcon());
+  reload_->SetAccessibleName(tab->loading ? "Stop" : "Reload");
+  reload_->SetTooltipText(tab->loading ? "Stop" : "Reload");
+  if (!address_->HasFocus()) address_->SetText(ShownAddress(tab->url));
+}
+
+void BrowserWindow::RefreshWindowTitle() {
+  const Tab* tab = ShownTab();
+  if (!tab || !window_) return;
+  // The page's whole title, or just "Argo" for a new tab.
+  const std::string title = core::Trim(tab->title);
+  window_->SetTitle(title.empty() || core::IsStartPage(tab->url) ? std::string("Argo") : title);
+}
+
+// ---- Browsers --------------------------------------------------------------
+
+void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
+                                     CefRefPtr<CefBrowser> browser) {
+  for (Tab& tab : tabs_) {
+    if (tab.view->IsSame(browser_view)) tab.browser_id = browser->GetIdentifier();
+  }
+}
+
+bool BrowserWindow::OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> browser_view,
+                                              CefRefPtr<CefBrowserView> popup_browser_view,
+                                              bool is_devtools) {
+  if (is_devtools || !window_) return false;  // DevTools gets its own window
+  // GUESS: every popup, even a small sign-in window, opens as a tab for now. It
+  // keeps window.opener, so sign-in flows that post back to the opener work.
+  ShowTab(AddTab(popup_browser_view));
+  return true;
+}
+
+void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                    const CefString& url) {
+  if (!frame->IsMain()) return;
+  Tab* tab = FindTab(browser);
+  if (!tab) return;
+  tab->url = url.ToString();
+  RefreshTabRow(*tab);
+  if (tab->id == shown_) RefreshToolbar();
+}
+
+void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
+  Tab* tab = FindTab(browser);
+  if (!tab) return;
+  tab->title = title.ToString();
+  RefreshTabRow(*tab);
+  if (tab->id == shown_) RefreshWindowTitle();
+}
+
+void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading,
+                                         bool can_go_back, bool can_go_forward) {
+  Tab* tab = FindTab(browser);
+  if (!tab) return;
+  tab->loading = is_loading;
+  tab->can_go_back = can_go_back;
+  tab->can_go_forward = can_go_forward;
+  if (tab->id == shown_) RefreshToolbar();
+}
+
+void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  if (Tab* tab = FindTab(browser)) RemoveTab(tab->id);
+}
+
+}  // namespace argo

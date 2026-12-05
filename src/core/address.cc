@@ -1,0 +1,135 @@
+#include "core/address.h"
+
+#include <cctype>
+#include <regex>
+
+namespace argo::core {
+namespace {
+
+bool StartsWith(std::string_view s, std::string_view prefix) {
+  return s.substr(0, prefix.size()) == prefix;
+}
+
+const std::regex& SchemeWithSlashes() {
+  static const std::regex re(R"(^[a-zA-Z][a-zA-Z0-9+.\-]*://)");
+  return re;
+}
+
+const std::regex& BareScheme() {
+  static const std::regex re(R"(^[a-zA-Z][a-zA-Z0-9+.\-]*:)");
+  return re;
+}
+
+const std::regex& Ipv4Address() {
+  static const std::regex re(R"(^(\d{1,3}\.){3}\d{1,3}(:\d+)?(/.*)?$)");
+  return re;
+}
+
+const std::regex& Ipv4Start() {
+  static const std::regex re(R"(^(\d{1,3}\.){3}\d{1,3})");
+  return re;
+}
+
+const std::regex& HostWithDots() {
+  static const std::regex re(R"(^[\w\-]+(\.[\w\-]+)+(:\d+)?(/\S*)?$)");
+  return re;
+}
+
+bool Search(const std::string& s, const std::regex& re) {
+  return std::regex_search(s, re);
+}
+
+// Characters Foundation's urlQueryAllowed keeps, minus '&' and '+', which
+// ArgoCore escapes so they stay part of the query.
+bool KeptInQuery(unsigned char c) {
+  if (std::isalnum(c)) return true;
+  switch (c) {
+    case '!': case '$': case '\'': case '(': case ')': case '*': case ',':
+    case '-': case '.': case '/': case ':': case ';': case '=': case '?':
+    case '@': case '_': case '~':
+      return true;
+    default:
+      return false;
+  }
+}
+
+}  // namespace
+
+std::string Trim(std::string_view s) {
+  size_t start = 0;
+  size_t end = s.size();
+  while (start < end && (s[start] == ' ' || s[start] == '\t')) ++start;
+  while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t')) --end;
+  return std::string(s.substr(start, end - start));
+}
+
+bool LooksLikeUrl(std::string_view typed) {
+  const std::string t = Trim(typed);
+  if (t.empty() || t.find(' ') != std::string::npos) return false;
+  if (Search(t, SchemeWithSlashes())) return true;
+  for (std::string_view p : {"localhost", "about:", "view-source:", "data:", "file:"}) {
+    if (StartsWith(t, p)) return true;
+  }
+  if (Search(t, Ipv4Address())) return true;
+  if (!Search(t, HostWithDots())) return false;
+  // A top-level domain is never all digits: "3.14" or "chapter-2.16" is a search.
+  const std::string host = t.substr(0, t.find_first_of("/:"));
+  const std::string tld = host.substr(host.rfind('.') + 1);
+  for (unsigned char c : tld) {
+    if (std::isalpha(c)) return true;
+  }
+  return false;
+}
+
+std::string FromInput(std::string_view typed) {
+  const std::string t = Trim(typed);
+  if (Search(t, SchemeWithSlashes())) return t;
+  // Before the bare-scheme check: "localhost:3000" is a host and port.
+  if (StartsWith(t, "localhost") || Search(t, Ipv4Start())) return "http://" + t;
+  if (Search(t, BareScheme())) return t;
+  return "https://" + t;
+}
+
+std::string SearchUrl(SearchEngine engine, std::string_view query) {
+  static const char kHex[] = "0123456789ABCDEF";
+  std::string q;
+  for (unsigned char c : query) {
+    if (KeptInQuery(c)) {
+      q += static_cast<char>(c);
+    } else {
+      q += '%';
+      q += kHex[c >> 4];
+      q += kHex[c & 0xF];
+    }
+  }
+  switch (engine) {
+    case SearchEngine::kDuckDuckGo: return "https://duckduckgo.com/?q=" + q;
+    case SearchEngine::kBing: return "https://www.bing.com/search?q=" + q;
+    case SearchEngine::kKagi: return "https://kagi.com/search?q=" + q;
+    case SearchEngine::kGoogle: break;
+  }
+  return "https://www.google.com/search?q=" + q;
+}
+
+std::string NavigationFor(std::string_view typed, SearchEngine engine) {
+  const std::string t = Trim(typed);
+  if (t.empty()) return {};
+  return LooksLikeUrl(t) ? FromInput(t) : SearchUrl(engine, t);
+}
+
+std::string HostOf(std::string_view url) {
+  std::string_view rest;
+  if (StartsWith(url, "https://")) {
+    rest = url.substr(8);
+  } else if (StartsWith(url, "http://")) {
+    rest = url.substr(7);
+  } else {
+    return {};
+  }
+  rest = rest.substr(0, rest.find_first_of("/?#"));
+  if (const size_t at = rest.rfind('@'); at != std::string_view::npos) rest = rest.substr(at + 1);
+  if (!rest.empty() && rest.front() != '[') rest = rest.substr(0, rest.find(':'));
+  return std::string(rest);
+}
+
+}  // namespace argo::core
