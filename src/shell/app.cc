@@ -1,5 +1,6 @@
 #include "shell/app.h"
 
+#include "include/base/cef_logging.h"
 #include "include/cef_command_line.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/browser_window.h"
@@ -25,6 +26,10 @@ void ArgoApp::OnContextInitialized() {
   CefCommandLine::ArgumentList args;
   command_line->GetArguments(args);
   if (!args.empty()) first = args.front().ToString();
+  if (!check_file_.empty()) {
+    LOG(WARNING) << "check: context ready, " << args.size() << " argument(s), command line "
+                 << command_line->GetCommandLineString().ToString();
+  }
   BrowserWindow::Open(first, check_file_);
 }
 

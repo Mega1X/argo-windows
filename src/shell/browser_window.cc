@@ -12,6 +12,7 @@
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_fill_layout.h"
 #include "include/base/cef_callback.h"
+#include "include/base/cef_logging.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
@@ -78,6 +79,12 @@ std::string ShownAddress(const std::string& url) {
 
 }  // namespace
 
+// In the build's website check, notes each step in argo.log.
+#define CHECK_TRACE(msg) \
+  do {                     \
+    if (!check_file_.empty()) LOG(WARNING) << "check: " << msg; \
+  } while (false)
+
 // static
 void BrowserWindow::Open(const std::string& first, const std::string& check_file) {
   CEF_REQUIRE_UI_THREAD();
@@ -114,6 +121,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->SetAccelerator(kCommandNextTab, kKeyTab, false, true, false, true);
   window->SetAccelerator(kCommandPreviousTab, kKeyTab, true, true, false, true);
 
+  CHECK_TRACE("window created, first tab for '" << first_ << "'");
   NewTab(first_);
   window->CenterWindow(CefSize(1280, 820));
   window->Show();
@@ -487,6 +495,7 @@ void BrowserWindow::RefreshWindowTitle() {
 
 void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
                                      CefRefPtr<CefBrowser> browser) {
+  CHECK_TRACE("browser created " << browser->GetIdentifier());
   for (Tab& tab : tabs_) {
     if (tab.view->IsSame(browser_view)) tab.browser_id = browser->GetIdentifier();
   }
@@ -505,6 +514,7 @@ bool BrowserWindow::OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> browser_
 void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                     const CefString& url) {
   if (!frame->IsMain()) return;
+  CHECK_TRACE("address " << url.ToString().substr(0, 80));
   Tab* tab = FindTab(browser);
   if (!tab) return;
   tab->url = url.ToString();
@@ -522,6 +532,7 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
 
 void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading,
                                          bool can_go_back, bool can_go_forward) {
+  CHECK_TRACE("loading " << is_loading);
   Tab* tab = FindTab(browser);
   if (!tab) return;
   tab->loading = is_loading;
@@ -534,6 +545,7 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
                               int http_status_code) {
   if (check_file_.empty() || !frame->IsMain()) return;
   const std::string url = frame->GetURL().ToString();
+  CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80));
   if (core::IsStartPage(url)) return;
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }
@@ -541,7 +553,9 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
 void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                 ErrorCode error_code, const CefString& error_text,
                                 const CefString& failed_url) {
-  if (check_file_.empty() || !frame->IsMain() || error_code == ERR_ABORTED) return;
+  if (check_file_.empty() || !frame->IsMain()) return;
+  CHECK_TRACE("load error " << static_cast<int>(error_code) << " " << failed_url.ToString());
+  if (error_code == ERR_ABORTED) return;
   FinishCheck("failed " + std::to_string(static_cast<int>(error_code)) + " " +
               error_text.ToString() + " " + failed_url.ToString());
 }

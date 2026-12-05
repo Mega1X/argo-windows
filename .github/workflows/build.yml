@@ -48,9 +48,17 @@ jobs:
           [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
           New-Item -ItemType Directory -Force check | Out-Null
           $shot.Save((Join-Path (Get-Location) "check/screen.png"))
-          if (-not $argo.WaitForExit(30000)) { $argo.Kill() }
+          # A small copy of the screenshot goes into the log as base64, to read without the artifact.
+          $small = New-Object System.Drawing.Bitmap $shot, ([int]($screen.Width / 2)), ([int]($screen.Height / 2))
+          $stream = New-Object System.IO.MemoryStream
+          $small.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+          Write-Host "screenshot-base64-begin"
+          Write-Host ([Convert]::ToBase64String($stream.ToArray()))
+          Write-Host "screenshot-base64-end"
+          if (-not $argo.WaitForExit(30000)) { $argo.Kill(); Write-Host "Argo was still running" } else { Write-Host "Argo exited with $($argo.ExitCode)" }
           icacls $copy | Select-Object -First 6
-          Copy-Item (Join-Path $env:ARGO_DATA_DIR "argo.log") check -ErrorAction SilentlyContinue
+          $log = Join-Path $env:ARGO_DATA_DIR "argo.log"
+          if (Test-Path $log) { Copy-Item $log check; Get-Content $log -Tail 80 }
           if (-not (Test-Path $env:ARGO_CHECK_FILE)) { throw "Argo never finished loading the page" }
           $result = (Get-Content $env:ARGO_CHECK_FILE -Raw).Trim()
           Write-Host "Argo: $result"
