@@ -1,0 +1,202 @@
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences.h b/third_party/blink/public/common/web_preferences/web_preferences.h
+--- a/third_party/blink/public/common/web_preferences/web_preferences.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences.h
+@@ -119,6 +119,10 @@
+   // (cc::ColorFilter::MakeCraColorize) every colour the page draws goes
+   // through, but not its images. Empty when the page has no Boost colour.
+   std::string cra_boost_tint;
++  // Cra: other sites' async scripts wait for the page's first largest paint
++  // (DelayAsyncScriptExecution, cross-site), except payments, robot checks and
++  // sign-in. Off for a site the person turned it off for.
++  bool cra_hold_third_party_scripts = false;
+   // Strict mixed content checking disables both displaying and running insecure
+   // mixed content, and disables embedder notifications that such content was
+   // requested (thereby preventing user override).
+diff --git a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+--- a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
++++ b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+@@ -176,6 +176,8 @@
+   uint64 cra_fingerprinting_seed;
+   // Cra: a Boost's colorize (6 numbers), empty when none.
+   string cra_boost_tint;
++  // Cra: other sites' async scripts wait for the page's first paint.
++  bool cra_hold_third_party_scripts;
+   // Strict mixed content checking disables both displaying and running insecure
+   // mixed content, and disables embedder notifications that such content was
+   // requested (thereby preventing user override).
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+--- a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+@@ -268,6 +268,11 @@
+     return r.cra_boost_tint;
+   }
+ 
++  static bool cra_hold_third_party_scripts(
++      const blink::web_pref::WebPreferences& r) {
++    return r.cra_hold_third_party_scripts;
++  }
++
+   static bool strict_mixed_content_checking(
+       const blink::web_pref::WebPreferences& r) {
+     return r.strict_mixed_content_checking;
+diff --git a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+--- a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
++++ b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+@@ -102,6 +102,7 @@
+   out->allow_running_insecure_content = data.allow_running_insecure_content();
+   out->disable_reading_from_canvas = data.disable_reading_from_canvas();
+   out->cra_fingerprinting_seed = data.cra_fingerprinting_seed();
++  out->cra_hold_third_party_scripts = data.cra_hold_third_party_scripts();
+   if (!data.ReadCraBoostTint(&out->cra_boost_tint)) {
+     return false;
+   }
+diff --git a/third_party/blink/renderer/core/frame/settings.json5 b/third_party/blink/renderer/core/frame/settings.json5
+--- a/third_party/blink/renderer/core/frame/settings.json5
++++ b/third_party/blink/renderer/core/frame/settings.json5
+@@ -853,6 +853,12 @@
+     },
+     // Cra: a Boost's colorize, Arc's 6 numbers comma-separated
+     // (cc::ColorFilter::MakeCraColorize); empty when none. GraphicsContext draws every colour but images through it (#602).
++    // Cra: other sites' async scripts wait for the page's first largest paint,
++    // except payments, robot checks and sign-in (ScriptLoader's IsEligibleForDelay).
++    {
++      name: "craHoldThirdPartyScripts",
++      initial: false,
++    },
+     {
+       name: "craBoostTint",
+       type: "String",
+diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
+--- a/third_party/blink/renderer/core/exported/web_view_impl.cc
++++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
+@@ -1766,6 +1766,8 @@
+   settings->SetDisableReadingFromCanvas(prefs.disable_reading_from_canvas);
+   web_view_impl->GetPage()->GetSettings().SetCraFingerprintingSeed(
+       prefs.cra_fingerprinting_seed);
++  web_view_impl->GetPage()->GetSettings().SetCraHoldThirdPartyScripts(
++      prefs.cra_hold_third_party_scripts);
+   web_view_impl->GetPage()->GetSettings().SetCraBoostTint(
+       String::FromUtf8(std::string_view(prefs.cra_boost_tint)));
+   settings->SetStrictMixedContentChecking(prefs.strict_mixed_content_checking);
+diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.h b/third_party/blink/renderer/core/exported/web_settings_impl.h
+--- a/third_party/blink/renderer/core/exported/web_settings_impl.h
++++ b/third_party/blink/renderer/core/exported/web_settings_impl.h
+@@ -79,6 +79,8 @@
+   void SetCraFingerprintingSeed(uint64_t);
+   // Cra: a Boost's colorize, empty for none (settings.json5's craBoostTint, #602).
+   void SetCraBoostTint(const String&);
++  // Cra: other sites' async scripts wait their turn (settings.json5's craHoldThirdPartyScripts).
++  void SetCraHoldThirdPartyScripts(bool);
+   void SetCaretBrowsingEnabled(bool) override;
+   void SetDNSPrefetchingEnabled(bool) override;
+   void SetDOMPasteAllowed(bool) override;
+diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.cc b/third_party/blink/renderer/core/exported/web_settings_impl.cc
+--- a/third_party/blink/renderer/core/exported/web_settings_impl.cc
++++ b/third_party/blink/renderer/core/exported/web_settings_impl.cc
+@@ -665,6 +665,10 @@
+ 
+ void WebSettingsImpl::SetCraBoostTint(const String& tint) {
+   settings_->SetCraBoostTint(tint);
++}
++
++void WebSettingsImpl::SetCraHoldThirdPartyScripts(bool hold) {
++  settings_->SetCraHoldThirdPartyScripts(hold);
+ }
+ 
+ void WebSettingsImpl::SetAllowCustomScrollbarInMainFrame(bool enabled) {
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -4930,6 +4930,12 @@
+   if (cra::g_boost_tint && web_contents) {
+     web_prefs->cra_boost_tint = cra::g_boost_tint(web_contents);
+   }
++  // Cra: other sites' async scripts wait their turn on this page's site, unless
++  // the person turned it off for the site (cra_engine_hooks.h).
++  if (cra::g_holds_third_party_scripts && web_contents) {
++    web_prefs->cra_hold_third_party_scripts = cra::g_holds_third_party_scripts(
++        web_contents, web_contents->GetLastCommittedURL());
++  }
+ 
+   web_prefs->data_saver_enabled = IsDataSaverEnabled(profile);
+   web_prefs->battery_saver_enabled = battery::IsBatterySaverEnabled();
+@@ -5211,6 +5217,14 @@
+   for (auto& parts : extra_parts_) {
+     prefs_changed |= parts->OverrideWebPreferencesAfterNavigation(
+         web_contents, main_frame_site, web_prefs);
++  }
++
++  // Cra: the new page's site decides whether other sites' scripts wait.
++  if (cra::g_holds_third_party_scripts) {
++    const bool hold = cra::g_holds_third_party_scripts(
++        web_contents, web_contents->GetPrimaryMainFrame()->GetLastCommittedURL());
++    prefs_changed |= web_prefs->cra_hold_third_party_scripts != hold;
++    web_prefs->cra_hold_third_party_scripts = hold;
+   }
+ 
+   const auto old_in_forced_colors = web_prefs->in_forced_colors;
+diff --git a/third_party/blink/renderer/core/script/script_loader.cc b/third_party/blink/renderer/core/script/script_loader.cc
+--- a/third_party/blink/renderer/core/script/script_loader.cc
++++ b/third_party/blink/renderer/core/script/script_loader.cc
+@@ -24,6 +24,10 @@
+ 
+ #include "third_party/blink/renderer/core/script/script_loader.h"
+ 
++#include "third_party/blink/renderer/core/frame/settings.h"
++
++#include "base/strings/string_util.h"
++
+ #include <variant>
+ 
+ #include "base/feature_list.h"
+@@ -329,6 +333,35 @@
+   return true;
+ }
+ 
++// Cra: scripts that payments, robot checks and sign-in run on, which never wait
++// for the page's first paint (the person is waiting on them).
++bool CraNeverHeld(const KURL& url) {
++  static constexpr const char* kNeverHeld[] = {
++      // Payments
++      "stripe.com", "stripe.network", "paypal.com", "paypalobjects.com",
++      "braintreegateway.com", "braintree-api.com", "adyen.com",
++      "adyenpayments.com", "checkout.com", "squareup.com", "squarecdn.com",
++      "klarna.com", "klarnaservices.com", "affirm.com", "afterpay.com",
++      "payments-amazon.com", "pay.google.com", "cdn-apple.com",
++      // Robot checks
++      "recaptcha.net", "www.google.com", "www.gstatic.com", "hcaptcha.com",
++      "challenges.cloudflare.com", "arkoselabs.com", "funcaptcha.com",
++      "geetest.com", "friendlycaptcha.com",
++      // Sign-in
++      "accounts.google.com", "apple.com", "microsoftonline.com", "msauth.net",
++      "live.com", "auth0.com", "okta.com", "oktacdn.com", "clerk.com",
++      "clerk.accounts.dev", "firebaseapp.com", "accounts.dev"};
++  const std::string host = base::ToLowerASCII(url.Host().Utf8());
++  for (const char* domain : kNeverHeld) {
++    const std::string_view d(domain);
++    if (host == d || (host.size() > d.size() && host.ends_with(d) &&
++                      host[host.size() - d.size() - 1] == '.')) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ // [Intervention, DelayAsyncScriptExecution, crbug.com/1340837]
+ bool IsEligibleForDelay(const Resource& resource,
+                         const Document& element_document,
+@@ -347,6 +380,14 @@
+     return false;
+   }
+ 
++  // Cra: only on pages whose site holds other sites' scripts (on unless the
++  // person turned it off), and never a payment, robot check or sign-in.
++  if (!element_document.GetSettings() ||
++      !element_document.GetSettings()->GetCraHoldThirdPartyScripts() ||
++      CraNeverHeld(resource.Url())) {
++    return false;
++  }
++
+   static const bool delay_async_script_execution_cross_site_only =
+       features::kDelayAsyncScriptExecutionCrossSiteOnlyParam.Get();
+   if (delay_async_script_execution_cross_site_only) {

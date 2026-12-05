@@ -1,0 +1,65 @@
+# ArgoCore on Windows
+
+`core/Packages/ArgoCore` is the Mac app's ArgoCore package: the decisions Argo makes without a window or a page
+(spaces and the sidebar, settings, command bar ranking, block lists, privacy rules), each with its tests. It is
+copied from Argo at the commit in `UPSTREAM` and changed only as `windows-portability.patch` records, so that it
+builds and its tests run with Swift on Windows (and Linux). The tests are the spec: when they pass here, those
+decisions behave as they do on the Mac.
+
+`core/resources/blocklist/filters.txt` and `core/engine/chromium/patches/cra-third-parties-wait.patch` are there
+because two tests read them from the repository, at the same places as in Argo.
+
+## Run the tests
+
+```
+swift test --package-path core/Packages/ArgoCore
+```
+
+Swift 6.2 or newer (swift.org has the Windows installer). CI runs this on Windows and Linux
+(`.github/workflows/core-windows.yml`).
+
+## Update from a newer Argo
+
+```
+core/sync-from-argo.sh /path/to/argo-browser
+```
+
+The Argo checkout is only read. If the patch no longer applies, make the new files build again by hand, then
+`core/sync-from-argo.sh --record /path/to/argo-browser` rewrites the patch.
+
+## What the patch changes
+
+- `import CoreGraphics` becomes conditional. Foundation off Apple platforms already has CGFloat, CGPoint, CGSize
+  and CGRect; `PortableGeometry.swift` adds the few members of CGVector and CGAffineTransform ArgoCore uses.
+- `PortableFoundation.swift` adds an English RelativeDateTimeFormatter ("5 minutes ago"), which Foundation lacks
+  off Apple platforms.
+- Small rewrites with the same result: a byte search in place of `memmem` (`CommandBarScore`), JSON equality in
+  place of `isEqual` (`SettingsMerge`), a link pattern in place of NSDataDetector (`CalendarPreview`), and
+  imports of FoundationNetworking, FoundationXML and CoreFoundation where those types live.
+- Files that need an Apple-only API compile only on Apple platforms (`#if canImport(Darwin) // apple-only file`).
+  None of them is in spaces, settings, ranking, blocking or privacy:
+  - share links that compress with Foundation's zlib: `EaselShareLink`, `FolderShareLink`, `SharedBoost`
+    (to bring back: zlib through a small C module);
+  - reading aloud and page passages, which split text by sentences: `ArgoSpeakRules`, `ArgoPagePassages`;
+  - Mac process and pipe plumbing: `LiveFolderPluginProcess`, `LiveFolderPluginArchive`, `DevToolsPipeDescriptors`;
+  - `LibraryGlyphMotion` (CGPath) and the iPhone's `MobileShareInbox`.
+- Tests: the tests of those files go with them, and so do two that read the iPhone app's files. Three tests that
+  run page JavaScript through JavaScriptCore run only on Apple platforms; the scripts get checked in the Windows
+  browser instead. Three tests record a known difference off Apple platforms (`withKnownIssue`), so they still
+  run and say so:
+  - `ChromiumLocaleTests.followsMacOS`: no real `Bundle.preferredLocalizations`. Windows should choose Chromium's
+    language from the system's preferred languages in the shell.
+  - `WindowCoverageTests.pageHostWindowInFrontIsTheWindowsOwn`: reads macOS's window list.
+  - `ArcThemeImportTests.vibrantLightGradient`: one number from Arc's JSON reads one bit (1 ulp) off; the test
+    accepts exactly that.
+
+## Results
+
+Linux, Swift 6.2: 2,681 tests in 474 suites pass, 16 known issues in the 3 tests above.
+
+## Next
+
+1. Move what the Mac app still decides itself into a package beside ArgoCore: the sidebar's tree edits
+   (`SidebarStore`), the command bar's `SuggestionEngine` and the key-binding table.
+2. Connect ArgoCore to the C++ shell, through a small C interface or Swift's C++ interop, so the shell stops
+   re-implementing rules that ArgoCore already has (`TypedURL`, `CloseSuccessor`).

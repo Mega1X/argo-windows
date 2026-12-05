@@ -1,0 +1,30 @@
+name: ArgoCore
+
+on:
+  push:
+    paths: ["core/**", ".github/workflows/core-windows.yml"]
+  pull_request:
+    paths: ["core/**", ".github/workflows/core-windows.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: ArgoCore tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: compnerd/gha-setup-swift@main
+        with:
+          branch: swift-6.2-release
+          tag: 6.2-RELEASE
+      - name: Test
+        run: swift test --package-path core/Packages/ArgoCore
+
+  linux:
+    name: ArgoCore tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test --package-path core/Packages/ArgoCore
