@@ -74,6 +74,19 @@ if(ARGO_SWIFT_CORE)
       message(FATAL_ERROR "No Swift runtime DLLs in '${ARGO_SWIFT_RUNTIME_DIR}'; set ARGO_SWIFT_RUNTIME_DIR.")
     endif()
     message(STATUS "Swift runtime for ArgoCore: ${ARGO_SWIFT_RUNTIME_DIR}")
+    # The Swift runtime needs the Visual C++ runtime (vcruntime140, msvcp140 and
+    # friends), which a fresh Windows doesn't have: ship the copy from the compiler's
+    # own redistributable folder beside it. argo.exe itself uses the static one (/MT).
+    # The Universal CRT is part of Windows 10 and later.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)
+    set(CMAKE_INSTALL_DEBUG_LIBRARIES FALSE)
+    include(InstallRequiredSystemLibraries)
+    if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+      message(FATAL_ERROR "The Visual C++ runtime's redistributable DLLs weren't found.")
+    endif()
+    message(STATUS "Visual C++ runtime for ArgoCore: ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}")
+    list(APPEND ARGOCORE_RUNTIME_DLLS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS})
   else()
     set(ARGOCORE_LIBRARY_NAME "libArgoCoreC.so")
     set(ARGOCORE_RUNTIME_DLLS "")

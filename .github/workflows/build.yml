@@ -33,6 +33,9 @@ jobs:
         run: cmake --build build --config Release --parallel
       - name: Core tests
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Ships every DLL a fresh Windows lacks
+        shell: pwsh
+        run: scripts/check-dependencies.ps1 build/Release
       - name: Open a website, typed and as an argument
         shell: pwsh
         run: scripts/check-website.ps1 build/Release

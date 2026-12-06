@@ -80,7 +80,9 @@ beside argo.exe. `src/core/argocore.cc` loads it at run time in the browser proc
 helpers), and the shell asks it what Enter in the address bar opens (with the search engine in `settings.json`) and
 which tab shows after one closes. Without the library, the same calls fall back to the C++ rules in `src/core`, and
 `tests/argocore_tests.cc` checks that the two agree. An installed (release) Argo loads only the ArgoCoreC beside it.
-Argo logs `argocore: ...` at start, and the Windows build's website check fails if a shipped ArgoCoreC didn't load.
+The Swift runtime needs the Visual C++ runtime, so CMake copies it too, from the compiler's redistributable folder
+(`InstallRequiredSystemLibraries`); `scripts/check-dependencies.ps1` fails the Windows build if any file beside argo.exe
+needs a Visual C++ DLL that isn't shipped with it. Argo logs `argocore: ...` at start, and the Windows build's website check fails if a shipped ArgoCoreC didn't load.
 
 With ArgoCore, the window's tabs live in `sidebar.json` in the data folder, in the Mac's own format: they are the
 first space's Today tabs (`TodayTabs.swift`). Opening, closing, navigating or a new title rewrites the file (through a
