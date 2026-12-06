@@ -33,18 +33,31 @@ struct ProfilesTests {
 
     @Test func throughTheCFunctions() throws {
         let json = take(argo_core_sidebar_add_space(nil))
+        print("step 1"); fflush(stdout)
         let spaces = take(argo_core_sidebar_spaces(json)).split(separator: "\n")
+        print("step 2"); fflush(stdout)
         try #require(spaces.count == 2)
+        print("step 3"); fflush(stdout)
         let second = String(spaces[1].prefix(36))
+        print("step 4"); fflush(stdout)
         let made = take(argo_core_sidebar_space_profile(json, second, "", "Work"))
+        print("step 5"); fflush(stdout)
         let lines = take(argo_core_sidebar_profiles(made)).split(separator: "\n")
+        print("step 6"); fflush(stdout)
         try #require(lines.count == 2, "profiles: \(lines)")
+        print("step 7"); fflush(stdout)
         #expect(lines[1].contains("\tWork\tProfile "))
+        print("step 8"); fflush(stdout)
         let profile = String(lines[1].prefix(36))
+        print("step 9"); fflush(stdout)
         let other = String(spaces[0].prefix(36))
+        print("step 10"); fflush(stdout)
         let both = take(argo_core_sidebar_space_profile(made, other, profile, ""))
+        print("step 11"); fflush(stdout)
         #expect(take(argo_core_sidebar_spaces(both)).split(separator: "\n").allSatisfy { $0.hasSuffix("\tProfile \(profile)") })
+        print("step 12"); fflush(stdout)
         #expect(take(argo_core_sidebar_space_profile(both, other, "not an id", "")) == both)
+        print("step 13"); fflush(stdout)
     }
 
     @Test func theBarOffersANewProfile() {
