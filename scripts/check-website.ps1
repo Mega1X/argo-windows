@@ -151,6 +151,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "folders" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
+  # The archive clock: the typed run's example.com tab, made and last shown long ago, goes to the archive at launch.
+  $typedData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-typed"
+  $agedData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-aged"
+  Remove-Item $agedData -Recurse -Force -ErrorAction SilentlyContinue
+  Copy-Item $typedData $agedData -Recurse
+  $agedSidebar = Join-Path $agedData "sidebar.json"
+  $aged = [System.IO.File]::ReadAllText($agedSidebar) -replace '"(createdAt|timeLastActiveAt)"\s*:\s*"[^"]*"', '"$1" : "2026-01-01T00:00:00Z"'
+  [System.IO.File]::WriteAllText($agedSidebar, $aged)
+  $checks += Test-Argo "archived" "https://example.org/" $null "aged" $null "loaded * https://example.org/" "check: auto archived 1 tabs at launch"
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

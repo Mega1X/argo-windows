@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 15
+#define ARGO_CORE_ABI 16
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -76,6 +76,13 @@ char *argo_core_sidebar_spaces(const char *json);
  * colour's theme; -1 keeps the theme. */
 char *argo_core_sidebar_style_space(const char *json, const char *space, const char *emoji, int swatch);
 
+/* Archiving tabs left unused (ABI 16): the Today tabs of every space idle longer than its profile's "Archive tabs
+ * after" in settings (settings.json's text, NULL for the defaults: 12 hours), counted from when each was last shown or
+ * made, as "space\tid\turl\ttitle" lines. selected: the ids of tabs shown in a window, a line each, which stay. now:
+ * seconds since 1970, 0 for now. sidebar_remove: sidebar.json without the items ids (a line each). */
+char *argo_core_auto_archive_due(const char *json, const char *settings, const char *selected, double now);
+char *argo_core_sidebar_remove(const char *json, const char *ids);
+
 /* The editor's swatches, a "#RRGGBB" line each, in order (ABI 15). */
 char *argo_core_space_swatches(void);
 
@@ -93,6 +100,8 @@ char *argo_core_sidebar_add_today_tab(const char *json, const char *space, const
  * folder keeps its item when it moves, a newly pinned tab takes its page as the pinned page, a new folder takes the id
  * it brings, and live folders and Today's groups stay after the rest. */
 char *argo_core_sidebar_tabs(const char *json, const char *space);
+/* (ABI 16) Each tab line ends with a seventh field, lastActive: when the tab was last shown, in whole seconds since
+ * 1970, empty for never. set_tabs keeps it as the tab's timeLastActiveAt, which the archive clock counts from. */
 char *argo_core_sidebar_set_tabs(const char *json, const char *space, const char *tabs);
 
 /* The space editor and Delete Space (ABI 12). rename_space: sidebar.json with space named title (trimmed, at most

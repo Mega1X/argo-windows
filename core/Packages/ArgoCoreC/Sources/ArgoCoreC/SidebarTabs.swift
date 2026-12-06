@@ -27,14 +27,18 @@ public enum SidebarTabs {
         public var kind: Kind
         /// The folder it is in, nil at the top of its place.
         public var folder: UUID?
+        /// When it was last shown (TabData.timeLastActiveAt), what the archive clock counts from; nil if never.
+        public var lastActive: Date?
 
-        public init(section: Section, id: UUID?, url: String, title: String, kind: Kind = .tab, folder: UUID? = nil) {
+        public init(section: Section, id: UUID?, url: String, title: String, kind: Kind = .tab, folder: UUID? = nil,
+                    lastActive: Date? = nil) {
             self.section = section
             self.id = id
             self.url = url
             self.title = title
             self.kind = kind
             self.folder = folder
+            self.lastActive = lastActive
         }
 
         public static func folder(_ section: Section, id: UUID?, name: String, in parent: UUID? = nil) -> Tab {
@@ -72,7 +76,8 @@ public enum SidebarTabs {
             for child in children {
                 guard let item = byID[child], seen.insert(child).inserted else { continue }
                 if let tab = item.tab {
-                    out.append(Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle, folder: folder))
+                    out.append(Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle, folder: folder,
+                                   lastActive: tab.timeLastActiveAt))
                 } else if plainFolder(item), section != .today {
                     out.append(.folder(section, id: item.id, name: item.displayTitle, in: folder))
                     walk(item.children, section, item.id)
@@ -148,14 +153,16 @@ public enum SidebarTabs {
                     if data.url != tab.url { data.url = tab.url }
                     if tab.section == .pinned && was != .pinned { data.makeCurrentPageHome() }
                     data.noteTitle(tab.title, pinned: pinned)
+                    if let at = tab.lastActive { data.timeLastActiveAt = at }
                     document.items[i].data = .tab(data)
                     document.items[i].parentID = parent
                     kept.insert(id)
                     order[parent, default: []].append(id)
                 } else {
                     var item = SidebarItem.tab(tab.url, title: tab.title, parent: parent)
-                    if pinned, case .tab(var data) = item.data {
-                        data.makeCurrentPageHome()
+                    if case .tab(var data) = item.data {
+                        if pinned { data.makeCurrentPageHome() }
+                        data.timeLastActiveAt = tab.lastActive
                         item.data = .tab(data)
                     }
                     document.items.append(item)
@@ -182,11 +189,13 @@ public enum SidebarTabs {
         return document
     }
 
-    /// One line per tab or folder, "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder": the C interface's form.
+    /// One line per tab or folder, "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder<TAB>lastActive" (whole
+    /// seconds since 1970, empty for never): the C interface's form.
     public static func lines(_ tabs: [Tab]) -> String {
         tabs.map { tab in
             let title = String(tab.title.map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 })
-            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(title)\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")"
+            let active = tab.lastActive.map { String(Int64($0.timeIntervalSince1970.rounded(.down))) } ?? ""
+            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(title)\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)"
         }.joined(separator: "\n")
     }
 
@@ -200,7 +209,8 @@ public enum SidebarTabs {
             guard kind == .folder || !parts[2].isEmpty else { return nil }
             return Tab(section: section, id: UUID(uuidString: parts[1]), url: kind == .folder ? "" : parts[2],
                        title: parts.count > 3 ? parts[3] : "", kind: kind,
-                       folder: parts.count > 5 ? UUID(uuidString: parts[5]) : nil)
+                       folder: parts.count > 5 ? UUID(uuidString: parts[5]) : nil,
+                       lastActive: parts.count > 6 ? Int64(parts[6]).map { Date(timeIntervalSince1970: TimeInterval($0)) } : nil)
         }
     }
 }

@@ -210,6 +210,16 @@ int main(int argc, char* argv[]) {
       Check(foldered.size() == 4 && foldered[2].folder && foldered[2].title == "Work" &&
                 foldered[2].id == folder_id && foldered[3].parent == folder_id && foldered[3].id == all[3].id,
             "and comes back before the tab it holds");
+      // The archive clock: a Today tab last shown long ago is due, unless it's shown.
+      all.push_back({"", "https://old.example/", "Old", "today"});
+      all.back().last_active = 1000;  // 1970
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().last_active == 1000,
+            "when a tab was last shown is kept");
+      std::vector<DueTab> due = AutoArchiveDue({});
+      Check(due.size() == 1 && due[0].id == all.back().id && due[0].space == added, "a tab left unused is due");
+      Check(AutoArchiveDue({all.back().id}).empty(), "the shown tab isn't");
+      Check(RemoveFromSidebar({all.back().id}) && AutoArchiveDue({}).empty() && LoadSidebarTabs(added).size() == 4,
+            "and it can leave sidebar.json");
       // The editor names it; Delete Space hands its tabs to the archive and removes it.
       Check(RenameSpace(added, "Work"), "the editor saves a name");
       Check(LoadSpaces().back().title == "Work", "the space has its name");
