@@ -180,7 +180,7 @@ std::string ShownAddress(const std::string& url) {
 // In the build's website check, notes each step in argo.log.
 #define CHECK_TRACE(msg) \
   do {                     \
-    if (!check_file_.empty()) LOG(WARNING) << "check: " << msg; \
+    if (checking_) LOG(WARNING) << "check: " << msg; \
   } while (false)
 
 // static
@@ -1083,8 +1083,7 @@ void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::st
   if (script == filter.script && (!again || script.empty())) return;
   CefRefPtr<CefBrowserHost> host = browser->GetHost();
   if (!filter.observer) {
-    const bool probe = check_file_.ends_with("argo-check-hidden.txt");
-    filter.observer = new PageFilterAdded(probe);
+    filter.observer = new PageFilterAdded(probe_hiding_);
     filter.registration = host->AddDevToolsMessageObserver(filter.observer);
     // Scripts for new documents run only while the Page domain is on.
     host->ExecuteDevToolsMethod(0, "Page.enable", nullptr);

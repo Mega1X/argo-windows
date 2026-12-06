@@ -116,6 +116,8 @@ class BrowserWindow : public CefWindowDelegate,
   BrowserWindow(std::string first, std::string check_file)
       : first_(std::move(first)),
         check_file_(std::move(check_file)),
+        checking_(!check_file_.empty()),
+        probe_hiding_(check_file_.ends_with("argo-check-hidden.txt")),
         request_filter_(new RequestFilter(!check_file_.empty())) {}
 
   // Writes the website check's result and closes the window.
@@ -169,7 +171,9 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshWindowTitle();
 
   std::string first_;
-  std::string check_file_;
+  std::string check_file_;  // cleared once the check's result is written
+  bool checking_;           // the build's website check: steps go to the log
+  bool probe_hiding_;       // the check named "hidden" (PageFilterAdded)
   CefRefPtr<RequestFilter> request_filter_;
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> sidebar_;
