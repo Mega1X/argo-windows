@@ -1349,7 +1349,11 @@ void BrowserWindow::CloseSpacePanel() {
   // Back to where typing goes: the field on a start page, else the page.
   if (const Tab* tab = ShownTab()) {
     if (core::IsStartPage(tab->url) && address_) {
+      // Its address, selected, so what's typed next replaces anything the bar left.
+      address_->SetText(ShownAddress(tab->url));
+      address_->SelectAll(false);
       address_->RequestFocus();
+      CHECK_TRACE("field after the panel: '" << address_->GetText().ToString() << "'");
     } else if (tab->view) {
       tab->view->RequestFocus();
     }
