@@ -9,6 +9,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -169,6 +170,8 @@ class BrowserWindow : public CefWindowDelegate,
   void NewFolder();
   void OpenFolderEditor(const std::string& id);
   void RefreshFolderRow(const Folder& folder);
+  // Opens or closes it and saves which are open (windows.json, as on the Mac).
+  void SetFolderOpen(Folder& folder, bool open);
   // order_: where an entry goes (the end of its folder, or of its place), and
   // whether it sits inside `folder`, however deep.
   void PlaceEntry(const std::string& key, const std::string& section, const std::string& parent);
@@ -300,6 +303,7 @@ class BrowserWindow : public CefWindowDelegate,
   // holds: "t<tab id>" or "f<folder id>". Today's order is tabs_'.
   std::vector<std::string> order_;
   std::string editing_folder_;  // the folder the editor names
+  std::set<std::string> expanded_;  // the open folders, every space's
 
   struct Parked {
     std::vector<Tab> tabs;

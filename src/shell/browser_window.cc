@@ -306,6 +306,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // The tabs from last time (the first space's), then the page Argo was asked to
   // open; the start page only when there is neither.
   core::EnsureSidebar();  // the first space keeps its id from here
+  expanded_ = core::LoadExpandedFolders();
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
   RefreshSpaceLabel();
@@ -636,7 +637,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     }
     for (Folder& folder : folders_) {
       if (button->IsSame(folder.label)) {
-        folder.open = !folder.open;
+        SetFolderOpen(folder, !folder.open);
         RebuildTabRows();
         Relayout();
         return;
@@ -1278,7 +1279,7 @@ void BrowserWindow::MoveToSection(int id, const std::string& section, const std:
   }
   std::string folder_name;
   if (Folder* holder = FindFolder(folder)) {
-    holder->open = true;
+    SetFolderOpen(*holder, true);
     folder_name = " in folder " + holder->name;
   }
   RebuildTabRows();
@@ -1311,6 +1312,16 @@ std::string BrowserWindow::AddFolder(const std::string& id, const std::string& n
   return folder.id;
 }
 
+void BrowserWindow::SetFolderOpen(Folder& folder, bool open) {
+  folder.open = open;
+  if (open) {
+    expanded_.insert(folder.id);
+  } else {
+    expanded_.erase(folder.id);
+  }
+  if (core::SaveExpandedFolders(expanded_)) CHECK_TRACE("folder " << folder.name << (open ? " open" : " closed"));
+}
+
 void BrowserWindow::RefreshFolderRow(const Folder& folder) {
   // ▾ open, ▸ closed (U+25BE, U+25B8), then the name.
   folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
@@ -1322,6 +1333,7 @@ void BrowserWindow::RefreshFolderRow(const Folder& folder) {
 void BrowserWindow::NewFolder() {
   if (!core::ArgoCoreLoaded()) return;
   const std::string id = AddFolder(std::string(), "Untitled", "pinned", std::string());
+  SetFolderOpen(*FindFolder(id), true);
   RebuildTabRows();
   Relayout();
   SaveTabs();
@@ -1419,8 +1431,9 @@ std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
   for (const core::SavedTab& saved : core::LoadSidebarTabs(space_)) {
     if (saved.folder) {
-      AddFolder(saved.id, saved.title, saved.section, saved.parent);
-      CHECK_TRACE("restored the folder " << saved.title);
+      // Open only if windows.json lists it, as on the Mac.
+      FindFolder(AddFolder(saved.id, saved.title, saved.section, saved.parent))->open = expanded_.count(saved.id) > 0;
+      CHECK_TRACE("restored the folder " << saved.title << (expanded_.count(saved.id) ? ", open" : ", closed"));
       continue;
     }
     // Favorites and pinned tabs wait until they're shown; Today tabs open.

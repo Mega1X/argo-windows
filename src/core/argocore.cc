@@ -7,6 +7,7 @@
 #include <functional>
 #include <iterator>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -60,13 +61,15 @@ struct Api {
   char* (*space_swatches)() = nullptr;
   char* (*auto_archive_due)(const char*, const char*, const char*, double) = nullptr;
   char* (*sidebar_remove)(const char*, const char*) = nullptr;
+  char* (*windows_expanded_folders)(const char*) = nullptr;
+  char* (*windows_set_expanded_folders)(const char*, const char*) = nullptr;
   char* (*sidebar_space_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_delete_space)(const char*, const char*) = nullptr;
   char* (*sidebar_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 16;
+constexpr int kAbi = 17;
 
 struct State {
   std::once_flag once;
@@ -195,6 +198,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_space_swatches", &api.space_swatches) &&
                      Bind(library, "argo_core_auto_archive_due", &api.auto_archive_due) &&
                      Bind(library, "argo_core_sidebar_remove", &api.sidebar_remove) &&
+                     Bind(library, "argo_core_windows_expanded_folders", &api.windows_expanded_folders) &&
+                     Bind(library, "argo_core_windows_set_expanded_folders", &api.windows_set_expanded_folders) &&
                      Bind(library, "argo_core_sidebar_space_tabs", &api.sidebar_space_tabs) &&
                      Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space) &&
                      Bind(library, "argo_core_sidebar_tabs", &api.sidebar_tabs) &&
@@ -527,6 +532,30 @@ bool RemoveFromSidebar(const std::vector<std::string>& ids) {
   std::string lines;
   for (const std::string& id : ids) lines += id + '\n';
   return ChangeSidebar(state, [&](const char* json) { return state.api.sidebar_remove(json, lines.c_str()); });
+}
+
+std::set<std::string> LoadExpandedFolders() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "windows.json");
+  std::set<std::string> open;
+  for (const std::string& id : Split(Take(state.api, state.api.windows_expanded_folders(json ? json->c_str() : nullptr)), '\n')) {
+    if (!id.empty()) open.insert(id);
+  }
+  return open;
+}
+
+bool SaveExpandedFolders(const std::set<std::string>& open) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "windows.json";
+  const std::optional<std::string> json = ReadFile(path);
+  std::string ids;
+  for (const std::string& id : open) ids += id + '\n';
+  const std::string written =
+      Take(state.api, state.api.windows_set_expanded_folders(json ? json->c_str() : nullptr, ids.c_str()));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
 }
 
 std::vector<std::string> SpaceSwatches() {

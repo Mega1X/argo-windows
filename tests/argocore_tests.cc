@@ -5,7 +5,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -160,6 +163,19 @@ int main(int argc, char* argv[]) {
             "without ArgoCore only the typed row");
       Check(!std::filesystem::exists(data / "history.json"), "no history without ArgoCore");
     }
+  }
+
+  // Open folders, kept in windows.json beside what the Mac keeps there.
+  if (require) {
+    const std::filesystem::path windows = data / "windows.json";
+    std::filesystem::remove(windows);
+    Check(LoadExpandedFolders().empty(), "no folder is open without windows.json");
+    { std::ofstream(windows) << "{\"sidebarWidth\": 280}"; }
+    Check(SaveExpandedFolders({"0F000000-0000-0000-0000-0000000000F1"}), "open folders are saved");
+    Check(LoadExpandedFolders() == std::set<std::string>{"0F000000-0000-0000-0000-0000000000F1"}, "and read back");
+    std::ifstream kept(windows);
+    const std::string text((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
+    Check(text.find("sidebarWidth") != std::string::npos, "the rest of windows.json stays");
   }
 
   // A first launch: the first space keeps its id once sidebar.json is written, so
