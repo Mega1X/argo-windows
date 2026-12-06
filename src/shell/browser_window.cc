@@ -194,6 +194,7 @@ constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
 constexpr int kKeyDown = 0x28;
 constexpr int kKeyF5 = 0x74;
+constexpr int kKeyF6 = 0x75;
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -208,6 +209,7 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandCloseTab, 'W', false, true, false},
     {kCommandFocusAddress, 'L', false, true, false},
     {kCommandFocusAddress, 'K', false, true, false},
+    {kCommandFocusAddress, kKeyF6, false, false, false},  // as Windows browsers have it
     {kCommandReload, 'R', false, true, false},
     {kCommandReload, kKeyF5, false, false, false},
     {kCommandBack, kKeyLeft, false, false, true},

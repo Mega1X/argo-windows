@@ -145,8 +145,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $closed = '[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]'
   $checks += Test-Argo "reopened" $null "^+t" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed
   $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
+  # F6 rather than Ctrl+L: the runner's typed Ctrl can come up before the L reaches the page.
   # Pin/Unpin Tab from the bar, then a launch that keeps the pinned tab without loading it.
-  $checks += Test-Argo "pinned" $null "example.com{ENTER}||^l||pin tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" $null $null 20
+  $checks += Test-Argo "pinned" $null "example.com{ENTER}||{F6}||pin tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" $null $null 20
   $checks += Test-Argo "kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: restored the pinned tab https://example.com/, not loaded"
   # New Folder… named Recipes, then Move Tab to Recipes from the bar; a new launch keeps the folder.
   $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||^l||example.com{ENTER}||^l||move tab to recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}' $null 20
