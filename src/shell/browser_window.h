@@ -119,6 +119,7 @@ class BrowserWindow : public CefWindowDelegate,
     std::string saved_id;                 // its item in sidebar.json, once saved
     std::string section = "today";        // favorite, pinned or today; tabs_ keeps them in that order
     std::string parent;                   // the folder it is in, if any (favorites and pinned)
+    long long last_active = 0;            // when it was last shown, seconds since 1970 (the archive clock)
     bool unloading = false;               // a favorite or pinned tab whose page is closing
     std::optional<std::chrono::steady_clock::time_point> last_shown;
     bool loading = false;
@@ -186,6 +187,10 @@ class BrowserWindow : public CefWindowDelegate,
   std::optional<int> RestoreTabs();
   // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
   void SaveTabs();
+  // Archives the Today tabs left unused (the Mac's archive clock), in every space;
+  // at launch, before any loads. Runs again every ten minutes.
+  void ArchiveUnusedTabs(bool at_launch);
+  void ArchiveUnusedTabsLater();
   void ShowTab(int id);
   // Close Tab ("manual") and Clear Today ("clear") put a page in the archive
   // first; nullptr archives nothing (Move Tab to). A favorite or pinned tab

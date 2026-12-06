@@ -58,13 +58,15 @@ struct Api {
   char* (*sidebar_rename_space)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_style_space)(const char*, const char*, const char*, int) = nullptr;
   char* (*space_swatches)() = nullptr;
+  char* (*auto_archive_due)(const char*, const char*, const char*, double) = nullptr;
+  char* (*sidebar_remove)(const char*, const char*) = nullptr;
   char* (*sidebar_space_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_delete_space)(const char*, const char*) = nullptr;
   char* (*sidebar_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 15;
+constexpr int kAbi = 16;
 
 struct State {
   std::once_flag once;
@@ -191,6 +193,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_rename_space", &api.sidebar_rename_space) &&
                      Bind(library, "argo_core_sidebar_style_space", &api.sidebar_style_space) &&
                      Bind(library, "argo_core_space_swatches", &api.space_swatches) &&
+                     Bind(library, "argo_core_auto_archive_due", &api.auto_archive_due) &&
+                     Bind(library, "argo_core_sidebar_remove", &api.sidebar_remove) &&
                      Bind(library, "argo_core_sidebar_space_tabs", &api.sidebar_space_tabs) &&
                      Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space) &&
                      Bind(library, "argo_core_sidebar_tabs", &api.sidebar_tabs) &&
@@ -500,6 +504,31 @@ bool StyleSpace(const std::string& space, const std::string& emoji, int swatch) 
   });
 }
 
+std::vector<DueTab> AutoArchiveDue(const std::vector<std::string>& selected) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  if (!json) return {};
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  std::string shown;
+  for (const std::string& id : selected) shown += id + '\n';
+  std::vector<DueTab> due;
+  for (const std::string& line : Split(Take(state.api, state.api.auto_archive_due(
+           json->c_str(), settings ? settings->c_str() : nullptr, shown.c_str(), 0)), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() >= 4 && !parts[1].empty()) due.push_back({parts[0], parts[1], parts[2], parts[3]});
+  }
+  return due;
+}
+
+bool RemoveFromSidebar(const std::vector<std::string>& ids) {
+  State& state = Shared();
+  if (!state.loaded || ids.empty()) return false;
+  std::string lines;
+  for (const std::string& id : ids) lines += id + '\n';
+  return ChangeSidebar(state, [&](const char* json) { return state.api.sidebar_remove(json, lines.c_str()); });
+}
+
 std::vector<std::string> SpaceSwatches() {
   const State& state = Shared();
   if (!state.loaded) return {};
@@ -575,6 +604,7 @@ std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
     if (parts.size() > 3) tab.title = parts[3];
     tab.folder = parts.size() > 4 && parts[4] == "folder";
     if (parts.size() > 5) tab.parent = parts[5];
+    if (parts.size() > 6 && !parts[6].empty()) tab.last_active = std::atoll(parts[6].c_str());
     if (tab.folder) tab.url.clear();
     if (!tab.folder && tab.url.empty()) continue;
     tabs.push_back(std::move(tab));
@@ -600,7 +630,8 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
   for (const SavedTab& tab : tabs) {
     if (!lines.empty()) lines += '\n';
     lines += OneLine(tab.section) + '\t' + OneLine(tab.id) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title) +
-             (tab.folder ? "\tfolder\t" : "\ttab\t") + OneLine(tab.parent);
+             (tab.folder ? "\tfolder\t" : "\ttab\t") + OneLine(tab.parent) + '\t' +
+             (tab.last_active > 0 ? std::to_string(tab.last_active) : std::string());
   }
   const std::filesystem::path path = state.data_dir / "sidebar.json";
   const std::optional<std::string> json = ReadFile(path);

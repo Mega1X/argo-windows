@@ -142,7 +142,12 @@ Closed tabs go to the archive as on the Mac (`Archive.swift`): Close Tab and Cle
 folder's `archive.json`, in the Mac's format (`ArchivedItem`, newest first, at most `ArchiveLimit.kept`), keeping its
 sidebar.json item id and space; start pages aren't kept. Restore Last Closed Tab (Ctrl+Shift+T, and the command bar's
 command of that name) opens the newest again in a new tab, and the bar lists archived tabs the text names, scored as
-the Mac scores them, as "Restore" rows. The Mac's automatic archiving of tabs left unused isn't on Windows yet. The
+the Mac scores them, as "Restore" rows. Today tabs left unused go to the archive as on the Mac (`AutoArchivePass.swift`, on `AutoArchive.due`): each space by
+its profile's "Archive tabs after" in settings.json (12 hours unless changed, or never), counted from when the tab was
+last shown (`timeLastActiveAt`, which Windows now writes) or made; the shown tab, favorites, pinned tabs and what
+folders hold stay. The pass runs at launch before any tab loads, then every ten minutes, over every space, with reason
+`auto`. Windows has no toast for it yet. The website check's `archived` run starts on the typed run's data with its
+dates set back and expects the tab archived at launch. The
 website check's `reopened` run starts with example.com in archive.json, presses Ctrl+Shift+T and expects it to load.
 
 The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):

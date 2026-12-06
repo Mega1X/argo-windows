@@ -56,7 +56,23 @@ struct SavedTab {
   std::string section = "today";  // favorite, pinned or today (LoadSidebarTabs)
   bool folder = false;            // a folder: `title` its name, `url` empty
   std::string parent;             // the folder it is in, empty at the top of its place
+  long long last_active = 0;      // when it was last shown, seconds since 1970; 0 for never
 };
+
+// A Today tab the archive clock says is due.
+struct DueTab {
+  std::string space;
+  std::string id;
+  std::string url;
+  std::string title;
+};
+
+// The Today tabs, in every space, unused for longer than settings.json's "Archive
+// tabs after" (selected: the ids of the shown tabs, which stay). Empty without ArgoCore.
+std::vector<DueTab> AutoArchiveDue(const std::vector<std::string>& selected);
+
+// Takes these items out of sidebar.json.
+bool RemoveFromSidebar(const std::vector<std::string>& ids);
 
 // The tabs `data_dir`/sidebar.json holds, in order. Empty when ArgoCore isn't loaded
 // or the file has none.

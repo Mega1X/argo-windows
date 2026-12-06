@@ -309,6 +309,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
   RefreshSpaceLabel();
+  ArchiveUnusedTabs(true);
   const std::optional<int> restored = RestoreTabs();
   CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
   if (restored && first_.empty()) {
@@ -318,6 +319,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   }
   window->CenterWindow(CefSize(1280, 820));
   window->Show();
+  ArchiveUnusedTabsLater();
   if (const Tab* tab = ShownTab(); tab && core::IsStartPage(tab->url)) {
     address_->RequestFocus();
   }
@@ -349,6 +351,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   // Each page gets its chance to ask "leave this page?". The window closes once
   // every browser has gone: OnBeforeClose closes it again then.
   CHECK_TRACE("window closes, " << tabs_.size() << " tabs");
+  if (!window_closing_) SaveTabs();  // when each tab was last shown
   window_closing_ = true;
   core::SaveHistory();  // titles that came after their visits
   bool all_closed = true;
@@ -1431,6 +1434,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     tab->url = saved.url;
     tab->title = saved.title;
     tab->saved_id = saved.id;
+    tab->last_active = saved.last_active;
     if (saved.section != "today" && FindFolder(saved.parent)) {
       tab->parent = saved.parent;
       PlaceEntry("t" + std::to_string(id), saved.section, saved.parent);
@@ -1453,7 +1457,7 @@ void BrowserWindow::SaveTabs() {
   std::vector<Tab*> kept;  // a tab for each saved line, null for a folder
   auto save_tab = [&](Tab& tab) {
     if (tab.url.empty() || tab.url == "about:blank" || core::IsStartPage(tab.url)) return;
-    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent});
+    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent, tab.last_active});
     kept.push_back(&tab);
   };
   // Favorites and pinned tabs with their folders, in the sidebar's order, then Today.
@@ -1481,6 +1485,52 @@ void BrowserWindow::SaveTabs() {
   }
 }
 
+void BrowserWindow::ArchiveUnusedTabs(bool at_launch) {
+  if (!core::ArgoCoreLoaded() || window_closing_) return;
+  // The file first has what the window knows (at launch it is all there is).
+  if (!at_launch) SaveTabs();
+  std::vector<std::string> selected;
+  if (const Tab* shown = ShownTab(); shown && !shown->saved_id.empty()) selected.push_back(shown->saved_id);
+  std::vector<std::string> gone;  // tabs no window holds: out of the file here
+  int archived = 0;
+  for (const core::DueTab& due : core::AutoArchiveDue(selected)) {
+    if (due.space == space_) {
+      auto it = std::find_if(tabs_.begin(), tabs_.end(),
+                             [&](const Tab& t) { return t.saved_id == due.id && t.section == "today"; });
+      if (it != tabs_.end()) {
+        const int id = it->id;  // NewTab can move tabs_
+        if (tabs_.size() == 1) NewTab(std::string());  // the window keeps a tab
+        CloseTab(id, "auto");
+        ++archived;
+        continue;
+      }
+    } else if (auto parked = parked_.find(due.space); parked != parked_.end()) {
+      auto& held = parked->second.tabs;
+      auto it = std::find_if(held.begin(), held.end(), [&](const Tab& t) { return t.saved_id == due.id; });
+      if (it != held.end()) {
+        if (CefRefPtr<CefBrowser> browser = it->view ? it->view->GetBrowser() : nullptr) {
+          browser->GetHost()->CloseBrowser(true);  // OnBeforeClose takes it off the parked list
+        } else {
+          held.erase(it);
+        }
+      }
+    }
+    core::ArchiveTab(due.url, due.title, due.id, due.space, "auto");
+    gone.push_back(due.id);
+    ++archived;
+  }
+  core::RemoveFromSidebar(gone);
+  if (archived) CHECK_TRACE("auto archived " << archived << " tabs" << (at_launch ? " at launch" : ""));
+}
+
+void BrowserWindow::ArchiveUnusedTabsLater() {
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (!self->window_) return;
+    self->ArchiveUnusedTabs(false);
+    self->ArchiveUnusedTabsLater();
+  }, CefRefPtr<BrowserWindow>(this)), 10 * 60 * 1000);
+}
+
 void BrowserWindow::ShowTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
@@ -1500,6 +1550,7 @@ void BrowserWindow::ShowTab(int id) {
     shown_ = id;
   }
   tab->last_shown = now;
+  tab->last_active = static_cast<long long>(std::time(nullptr));
   for (Tab& t : tabs_) {
     if (t.view) t.view->SetVisible(t.id == id);
     RefreshTabRow(t);
