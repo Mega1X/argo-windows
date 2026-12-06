@@ -99,6 +99,15 @@ void RecordTitle(const std::string& url, const std::string& title);
 void RecordTyped(const std::string& url);
 void SaveHistory();
 
+// ---- Privacy switches -------------------------------------------------------
+
+// Settings > Privacy > "Always use secure connections" (Chrome's HTTPS-Only Mode).
+// On by default, as on the Mac, also without ArgoCore.
+bool HttpsOnly();
+
+// Settings > Privacy > "Block cookie banners". Off by default.
+bool BlockCookieBanners();
+
 // ---- Blocking ---------------------------------------------------------------
 
 // Settings > Privacy > "Block third-party ads and trackers" from Argo's lists in

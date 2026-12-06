@@ -5,7 +5,7 @@ import Foundation
 // decides anything here. A returned string is allocated here and freed by argo_core_free, so callers built with
 // another C runtime (the shell links it statically) never free memory they didn't allocate.
 
-let abi: Int32 = 4
+let abi: Int32 = 5
 let upstream = "7780b48"
 
 /// JSONStore's coders on the Mac (Sources/Argo/Services/Persistence.swift): what Argo writes and reads.
@@ -122,4 +122,19 @@ public func argo_core_settings_normalized(_ json: UnsafePointer<CChar>?, _ ok: U
 @_cdecl("argo_core_settings_search_engine")
 public func argo_core_settings_search_engine(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     returned(settingsLoaded(json.map { String(cString: $0) }).settings.searchEngine.rawValue)
+}
+
+/// Settings ▸ Privacy's switches the shell applies itself, as "name=0|1" lines: httpsOnly ("Always use secure
+/// connections", Chrome's HTTPS-Only Mode), blockCookieBanners and blockAdsAndTrackers. The Mac's defaults when
+/// settings.json is missing or unreadable.
+public func privacySwitches(_ json: String?) -> String {
+    let s = settingsLoaded(json).settings
+    func bit(_ on: Bool) -> String { on ? "1" : "0" }
+    return ["httpsOnly=\(bit(s.httpsOnly))", "blockCookieBanners=\(bit(s.blockCookieBanners))",
+            "blockAdsAndTrackers=\(bit(s.blockAdsAndTrackers))"].joined(separator: "\n")
+}
+
+@_cdecl("argo_core_settings_privacy")
+public func argo_core_settings_privacy(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(privacySwitches(json.map { String(cString: $0) }))
 }

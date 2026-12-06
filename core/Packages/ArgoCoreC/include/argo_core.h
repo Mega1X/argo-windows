@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 4
+#define ARGO_CORE_ABI 5
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -69,6 +69,10 @@ char *argo_core_sidebar_set_today_tabs(const char *json, const char *tabs);
 /* settings.json the same way: Argo's settings as the Mac reads and writes them, the defaults when json is NULL or
  * can't be read. */
 char *argo_core_settings_normalized(const char *json, int *ok);
+
+/* Settings > Privacy's switches the shell applies, from settings.json's text (NULL: the defaults), as "name=0" or
+ * "name=1" lines: httpsOnly ("Always use secure connections"), blockCookieBanners, blockAdsAndTrackers. */
+char *argo_core_settings_privacy(const char *json);
 
 /* Settings' search engine ("google", "duckduckgo", "bing" or "kagi") from settings.json's text, or "google". */
 char *argo_core_settings_search_engine(const char *json);
