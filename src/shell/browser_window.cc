@@ -1024,6 +1024,14 @@ void BrowserWindow::CloseAfterCheck(int waited_ms) {
                                             CefRefPtr<BrowserWindow>(this), waited_ms + 1000), 1000);
 }
 
+bool BrowserWindow::DoClose(CefRefPtr<CefBrowser> browser) {
+  // A tab's page closing on its own (Close Tab, a space switch) leaves the
+  // window open; CEF's default would close the window with it. While the
+  // window closes, the default goes on: it closes once every page has gone.
+  CHECK_TRACE("page " << browser->GetIdentifier() << " closes" << (window_closing_ ? " with the window" : ""));
+  return !window_closing_;
+}
+
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   script_observers_.erase(browser->GetIdentifier());
   if (Tab* tab = FindTab(browser)) {

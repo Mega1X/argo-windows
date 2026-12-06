@@ -77,6 +77,7 @@ class BrowserWindow : public CefWindowDelegate,
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
 
   // CefLifeSpanHandler
+  bool DoClose(CefRefPtr<CefBrowser> browser) override;
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
   // CefLoadHandler
