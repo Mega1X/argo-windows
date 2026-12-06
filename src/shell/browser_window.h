@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "include/cef_client.h"
+#include "include/cef_urlrequest.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_label_button.h"
@@ -41,6 +42,8 @@ class BrowserWindow : public CefWindowDelegate,
   // The blocker was loaded again (a list fetched): every open page gets the
   // lists' hiding rules now, not at its next load. UI thread.
   static void BlockerReloaded();
+  // The search engine answered about `query` (`body` nullptr: no answer).
+  void SearchSuggestionsAnswered(const std::string& query, const std::string* body);
 
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
@@ -146,8 +149,12 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenInShownTab(const std::string& url);
 
   // The command bar: the rows under the address field while typing in it.
-  void UpdateBar(bool complete);
+  // `keep`: the row chosen stays chosen, if it is still listed.
+  void UpdateBar(bool complete, bool keep = false);
   void ShowBarRows();
+  // Asks the search engine about what was typed, when ArgoCore says to.
+  void AskForSuggestions();
+  CefRefPtr<CefURLRequest> suggest_request_;  // the one in flight
   void SelectBarRow(size_t index);
   void OpenBarRow(size_t index);
   void HideBar();

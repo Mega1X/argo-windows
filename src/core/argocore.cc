@@ -39,7 +39,7 @@ struct Api {
   void (*history_load)(const char*) = nullptr;
   void (*history_record)(const char*, const char*, int) = nullptr;
   char* (*history_json)() = nullptr;
-  char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*, const char*, const char*) = nullptr;
+  char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*, const char*, const char*, int) = nullptr;
   char* (*blocker_load)(const char*, const char*, const char*, const char*) = nullptr;
   int (*blocker_verdict)(const char*, const char*, const char*) = nullptr;
   char* (*settings_privacy)(const char*) = nullptr;
@@ -47,9 +47,12 @@ struct Api {
   char* (*block_lists_due)(const char*, const char*, int) = nullptr;
   char* (*block_list_store)(const char*, const char*, const char*) = nullptr;
   char* (*page_filter)(const char*) = nullptr;
+  char* (*search_suggest_url)(const char*, const char*, int) = nullptr;
+  int (*search_suggestions_answered)(const char*, const char*, const char*) = nullptr;
+  void (*search_suggestions_reset)() = nullptr;
 };
 
-constexpr int kAbi = 9;
+constexpr int kAbi = 10;
 
 struct State {
   std::once_flag once;
@@ -67,6 +70,7 @@ struct State {
   std::atomic<bool> blocking{false};
   bool https_only = true;
   bool block_cookie_banners = false;
+  bool search_suggestions = true;
   std::string cookie_banner_script;
 };
 
@@ -163,7 +167,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_cookie_banner_script", &api.cookie_banner_script) &&
                      Bind(library, "argo_core_block_lists_due", &api.block_lists_due) &&
                      Bind(library, "argo_core_block_list_store", &api.block_list_store) &&
-                     Bind(library, "argo_core_page_filter", &api.page_filter);
+                     Bind(library, "argo_core_page_filter", &api.page_filter) &&
+                     Bind(library, "argo_core_search_suggest_url", &api.search_suggest_url) &&
+                     Bind(library, "argo_core_search_suggestions_answered", &api.search_suggestions_answered) &&
+                     Bind(library, "argo_core_search_suggestions_reset", &api.search_suggestions_reset);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -183,6 +190,7 @@ void Load(State& state, const std::filesystem::path& folder,
   for (const std::string& line : Split(Take(api, api.settings_privacy(settings ? settings->c_str() : nullptr)), '\n')) {
     if (line == "httpsOnly=0") state.https_only = false;
     if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
+    if (line == "searchSuggestions=0") state.search_suggestions = false;
   }
   state.cookie_banner_script = Take(api, api.cookie_banner_script(settings ? settings->c_str() : nullptr));
   const std::optional<std::string> history = ReadFile(data_dir / "history.json");
@@ -471,6 +479,27 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs, const std::string& space) {
 
 std::string ArgoCoreLastSave() { return Shared().last_save; }
 
+std::string SearchSuggestURL(std::string_view query) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::string text(query);
+  return Take(state.api, state.api.search_suggest_url(text.c_str(), state.engine_name.c_str(),
+                                                      state.search_suggestions ? 1 : 0));
+}
+
+int SearchSuggestionsAnswered(std::string_view query, const std::string* body) {
+  const State& state = Shared();
+  if (!state.loaded) return 0;
+  const std::string text(query);
+  return state.api.search_suggestions_answered(text.c_str(), state.engine_name.c_str(),
+                                               body ? body->c_str() : nullptr);
+}
+
+void ResetSearchSuggestions() {
+  const State& state = Shared();
+  if (state.loaded) state.api.search_suggestions_reset();
+}
+
 BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs,
                          std::optional<size_t> shown, const std::vector<SpaceInfo>& spaces,
                          const std::string& shown_space) {
@@ -500,7 +529,7 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
   const std::string text(query);
   const std::string answer = Take(state.api, state.api.command_bar(
       text.c_str(), lines.c_str(), shown ? static_cast<std::ptrdiff_t>(*shown) : -1, state.engine_name.c_str(),
-      space_lines.c_str(), shown_space.c_str()));
+      space_lines.c_str(), shown_space.c_str(), state.search_suggestions ? 1 : 0));
   std::istringstream in(answer);
   std::string line;
   std::getline(in, result.completion);

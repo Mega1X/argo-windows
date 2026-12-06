@@ -129,7 +129,19 @@ int main(int argc, char* argv[]) {
       Check(found, "an open tab is offered by its place");
       for (const BarRow& row : CommandBarRows("shown", tabs, 0).rows)
         Check(row.kind != "tab", "the shown tab isn't offered");
+      // The search engine's suggestions fill the bar once they're in.
+      Check(SearchSuggestURL("argo ship").rfind("https://", 0) == 0, "words are asked about");
+      Check(SearchSuggestURL("https://example.com/").empty(), "an address isn't");
+      const std::string answer = "[\"argo ship\",[\"argo ship model\",\"argo ship myth\"]]";
+      Check(SearchSuggestionsAnswered("argo ship", &answer) == 2, "the answer is read");
+      const BarResult suggested = CommandBarRows("argo ship", {}, std::nullopt);
+      Check(suggested.rows.size() == 3 && suggested.rows[1].title == "argo ship model" &&
+                suggested.rows[1].kind == "search",
+            "they follow what was typed");
+      ResetSearchSuggestions();
+      Check(CommandBarRows("argo ship", {}, std::nullopt).rows.size() == 1, "and go when the bar closes");
     } else {
+      Check(SearchSuggestURL("argo ship").empty(), "nothing is asked without ArgoCore");
       Check(typed.completion.empty() && typed.rows.size() == 1 && typed.rows[0].kind == "search",
             "without ArgoCore only the typed row");
       Check(!std::filesystem::exists(data / "history.json"), "no history without ArgoCore");

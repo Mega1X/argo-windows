@@ -105,6 +105,47 @@ class PageFilterAdded : public CefDevToolsMessageObserver {
   IMPLEMENT_REFCOUNTING(PageFilterAdded);
 };
 
+// Fetches the search engine's suggestions for what was typed, without cookies
+// (no UR_FLAG_ALLOW_STORED_CREDENTIALS): the request says nothing about who is
+// typing beyond the text itself.
+class SuggestFetch : public CefURLRequestClient {
+ public:
+  SuggestFetch(CefRefPtr<BrowserWindow> window, std::string query)
+      : window_(std::move(window)), query_(std::move(query)) {}
+
+  void OnRequestComplete(CefRefPtr<CefURLRequest> request) override {
+    if (request->GetRequestStatus() == UR_CANCELED) return;  // a newer one asks
+    CefRefPtr<CefResponse> response = request->GetResponse();
+    const bool answered = request->GetRequestStatus() == UR_SUCCESS && response &&
+                          response->GetStatus() == 200 && !too_big_;
+    window_->SearchSuggestionsAnswered(query_, answered ? &body_ : nullptr);
+  }
+
+  void OnDownloadData(CefRefPtr<CefURLRequest> request, const void* data, size_t length) override {
+    if (too_big_) return;
+    if (body_.size() + length > (256 << 10)) {
+      too_big_ = true;
+      body_.clear();
+      return;
+    }
+    body_.append(static_cast<const char*>(data), length);
+  }
+
+  void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&,
+                          CefRefPtr<CefAuthCallback>) override {
+    return false;
+  }
+
+ private:
+  CefRefPtr<BrowserWindow> window_;
+  std::string query_;
+  std::string body_;
+  bool too_big_ = false;
+  IMPLEMENT_REFCOUNTING(SuggestFetch);
+};
+
 // The open windows, for BlockerReloaded.
 std::vector<BrowserWindow*>& OpenWindows() {
   static std::vector<BrowserWindow*> windows;
@@ -483,6 +524,7 @@ void BrowserWindow::OnAfterUserAction(CefRefPtr<CefTextfield> textfield) {
   bar_typed_ = text;
   bar_text_ = text;
   UpdateBar(grew);
+  AskForSuggestions();
 }
 
 void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
@@ -495,7 +537,7 @@ void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
 
 // ---- Command bar -----------------------------------------------------------
 
-void BrowserWindow::UpdateBar(bool complete) {
+void BrowserWindow::UpdateBar(bool complete, bool keep) {
   const std::string typed = core::Trim(bar_typed_);
   if (typed.empty()) {
     HideBar();
@@ -512,6 +554,8 @@ void BrowserWindow::UpdateBar(bool complete) {
     tabs.push_back({core::IsStartPage(tab.url) ? std::string() : tab.url, tab.title, age});
   }
   const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, spaces_, space_);
+  std::optional<core::BarRow> chosen;
+  if (keep && bar_selected_ < bar_rows_.size()) chosen = bar_rows_[bar_selected_];
   bar_rows_ = result.rows;
   // The completion goes in the field, selected, so typing on replaces it.
   if (complete && !result.completion.empty() && result.completion.size() > bar_typed_.size() &&
@@ -524,6 +568,30 @@ void BrowserWindow::UpdateBar(bool complete) {
   CHECK_TRACE("bar '" << bar_typed_ << "': " << bar_rows_.size() << " rows, completion '"
                       << result.completion << "'");
   ShowBarRows();
+  if (!chosen) return;
+  for (size_t i = 0; i < bar_rows_.size() && i < bar_buttons_.size(); ++i) {
+    if (bar_rows_[i].kind == chosen->kind && bar_rows_[i].url == chosen->url) SelectBarRow(i);
+  }
+}
+
+void BrowserWindow::AskForSuggestions() {
+  const std::string url = core::SearchSuggestURL(bar_typed_);
+  if (url.empty()) return;
+  if (suggest_request_) suggest_request_->Cancel();
+  CefRefPtr<CefRequest> request = CefRequest::Create();
+  request->SetURL(url);
+  request->SetMethod("GET");
+  request->SetFlags(UR_FLAG_DISABLE_CACHE);
+  suggest_request_ = CefURLRequest::Create(request, new SuggestFetch(this, bar_typed_), nullptr);
+}
+
+void BrowserWindow::SearchSuggestionsAnswered(const std::string& query, const std::string* body) {
+  suggest_request_ = nullptr;
+  const int count = core::SearchSuggestionsAnswered(query, body);
+  CHECK_TRACE("search suggestions for '" << query << "': " << (body ? std::to_string(count) : "no answer"));
+  // The rows again, if the bar is still open: the one chosen stays chosen.
+  if (!address_ || !address_->HasFocus() || core::Trim(bar_typed_).empty()) return;
+  UpdateBar(false, true);
 }
 
 void BrowserWindow::ShowBarRows() {
@@ -557,6 +625,7 @@ void BrowserWindow::OpenBarRow(size_t index) {
   if (index >= bar_rows_.size()) return;
   const core::BarRow row = bar_rows_[index];
   CHECK_TRACE("bar opens " << row.kind << " " << row.url.substr(0, 80));
+  CHECK_TRACE("bar opens row " << index << ", " << row.kind);
   HideBar();
   if (row.kind == "command" || row.kind == "space" || row.kind == "move") {
     // The field goes back to the shown page's address before the action runs.
@@ -592,6 +661,9 @@ void BrowserWindow::OpenBarRow(size_t index) {
 }
 
 void BrowserWindow::HideBar() {
+  if (suggest_request_) suggest_request_->Cancel();
+  suggest_request_ = nullptr;
+  core::ResetSearchSuggestions();
   bar_rows_.clear();
   bar_buttons_.clear();
   bar_text_.clear();

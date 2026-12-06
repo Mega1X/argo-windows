@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 9
+#define ARGO_CORE_ABI 10
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -81,7 +81,8 @@ char *argo_core_sidebar_add_today_tab(const char *json, const char *space, const
 char *argo_core_settings_normalized(const char *json, int *ok);
 
 /* Settings > Privacy's switches the shell applies, from settings.json's text (NULL: the defaults), as "name=0" or
- * "name=1" lines: httpsOnly ("Always use secure connections"), blockCookieBanners, blockAdsAndTrackers. */
+ * "name=1" lines: httpsOnly ("Always use secure connections"), blockCookieBanners, blockAdsAndTrackers,
+ * searchSuggestions (the search engine's suggestions in the command bar). */
 char *argo_core_settings_privacy(const char *json);
 
 /* Settings > Privacy > "Block cookie banners": the script to run at the start of every document in Argo's own
@@ -110,7 +111,16 @@ char *argo_core_history_json(void);
  * url: the space's id), and tab the tab's place for a tab row, else -1. The row for the completion comes first;
  * Enter with nothing chosen opens the first row. */
 char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown, const char *engine,
-                            const char *spaces, const char *shown_space);
+                            const char *spaces, const char *shown_space, int suggestions);
+
+/* The search engine's own suggestions (ABI 10), as the Mac asks for them. suggest_url answers the address to fetch
+ * for query, without cookies, or "" for none: on 0 (searchSuggestions off), nothing typed, an address with a
+ * scheme, or an answer already in. answered hands over the fetched body (NULL when the fetch failed) and returns
+ * how many suggestions the query now has. argo_core_command_bar with suggestions 1 lists them as search rows (or
+ * history rows for a site) to fill the bar's five rows. reset forgets them when the bar closes. */
+char *argo_core_search_suggest_url(const char *query, const char *engine, int on);
+int argo_core_search_suggestions_answered(const char *query, const char *engine, const char *body);
+void argo_core_search_suggestions_reset(void);
 
 /* Settings > Privacy > "Block third-party ads and trackers". load reads Argo's lists (domains.txt and filters.txt's
  * text), settings.json (the switch, the downloaded lists switched on, and pausedFilterHosts) and the downloaded
