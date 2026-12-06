@@ -119,8 +119,15 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->SetAccelerator(kCommandNextTab, kKeyTab, false, true, false, true);
   window->SetAccelerator(kCommandPreviousTab, kKeyTab, true, true, false, true);
 
-  CHECK_TRACE("window created, first tab for '" << first_ << "'");
-  NewTab(first_);
+  // The tabs from last time, then the page Argo was asked to open; the start page
+  // only when there is neither.
+  const std::optional<int> restored = RestoreTabs();
+  CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
+  if (restored && first_.empty()) {
+    ShowTab(*restored);
+  } else {
+    NewTab(first_);
+  }
   window->CenterWindow(CefSize(1280, 820));
   window->Show();
   if (const Tab* tab = ShownTab(); tab && core::IsStartPage(tab->url)) {
@@ -345,6 +352,12 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view) {
   content_->AddChildView(view);
 
   tabs_.push_back(tab);
+  // Adding the view to the window creates its browser, and OnBrowserCreated runs
+  // before the tab is in tabs_: take the id here, or the page's address and title
+  // never reach the tab.
+  if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) {
+    tabs_.back().browser_id = browser->GetIdentifier();
+  }
   RefreshTabRow(tabs_.back());
   Relayout();
   return tab.id;
@@ -359,9 +372,49 @@ void BrowserWindow::NewTab(const std::string& address) {
   const int id = AddTab(view);
   FindTab(id)->url = url;
   ShowTab(id);
+  SaveTabs();
   if (core::IsStartPage(url) && address_) {
     address_->RequestFocus();
   }
+}
+
+std::optional<int> BrowserWindow::RestoreTabs() {
+  std::optional<int> first;
+  for (const core::SavedTab& saved : core::LoadTodayTabs()) {
+    CefBrowserSettings settings;
+    CefRefPtr<CefBrowserView> view =
+        CefBrowserView::CreateBrowserView(this, saved.url, settings, nullptr, nullptr, this);
+    const int id = AddTab(view);
+    Tab* tab = FindTab(id);
+    tab->url = saved.url;
+    tab->title = saved.title;
+    tab->saved_id = saved.id;
+    RefreshTabRow(*tab);
+    if (!first) first = id;
+  }
+  return first;
+}
+
+void BrowserWindow::SaveTabs() {
+  // Closing the window closes every tab; the file keeps them for next time.
+  if (window_closing_ || !core::ArgoCoreLoaded()) {
+    CHECK_TRACE("not saving: " << (window_closing_ ? "window closing" : "no ArgoCore"));
+    return;
+  }
+  std::vector<core::SavedTab> saved;
+  std::vector<Tab*> kept;
+  for (Tab& tab : tabs_) {
+    if (tab.url.empty() || tab.url == "about:blank" || core::IsStartPage(tab.url)) continue;
+    saved.push_back({tab.saved_id, tab.url, tab.title});
+    kept.push_back(&tab);
+  }
+  CHECK_TRACE("saving " << saved.size() << " tabs");
+  if (!core::SaveTodayTabs(saved)) {
+    LOG(WARNING) << "argocore: couldn't save the tabs to sidebar.json: " << core::ArgoCoreLastSave();
+    return;
+  }
+  CHECK_TRACE("saved " << saved.size() << " tabs: " << core::ArgoCoreLastSave());
+  for (size_t i = 0; i < kept.size(); ++i) kept[i]->saved_id = saved[i].id;
 }
 
 void BrowserWindow::ShowTab(int id) {
@@ -437,6 +490,7 @@ void BrowserWindow::RemoveTab(int id) {
     }
   }
   Relayout();
+  SaveTabs();
 
   // The last tab closes the window, as does a close that waited for the pages.
   if (tabs_.empty() && window_) window_->Close();
@@ -538,14 +592,17 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   tab->url = url.ToString();
   RefreshTabRow(*tab);
   if (tab->id == shown_) RefreshToolbar();
+  SaveTabs();
 }
 
 void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
   Tab* tab = FindTab(browser);
   if (!tab) return;
+  if (tab->title == title.ToString()) return;
   tab->title = title.ToString();
   RefreshTabRow(*tab);
   if (tab->id == shown_) RefreshWindowTitle();
+  SaveTabs();
 }
 
 void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading,

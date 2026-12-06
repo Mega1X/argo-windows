@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 1
+#define ARGO_CORE_ABI 2
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -53,6 +53,18 @@ int argo_core_lookout_is_safe(const char *url);
  * included) and written back the way the Mac writes it. A fresh sidebar (one space, nothing in it) when json is NULL
  * or can't be read; *ok is then 0, else 1 (ok may be NULL). */
 char *argo_core_sidebar_normalized(const char *json, int *ok);
+
+/* The window's tabs as sidebar.json holds them: the first space's Today tabs, top to bottom, one line each,
+ * "id<TAB>url<TAB>title" (tabs and line breaks in a title are spaces). Empty when there are none; a missing or
+ * unreadable file (json NULL) has none. */
+char *argo_core_sidebar_today_tabs(const char *json);
+
+/* sidebar.json with the first space's Today tabs replaced by tabs, given in the form above. A line whose id is one
+ * of the Today tabs keeps that tab (with the new address and title); a line with an empty id is a new tab. Today
+ * tabs that aren't listed leave the file. Pinned tabs, favorites, folders and other spaces stay as they are. A
+ * missing or unreadable file (json NULL) starts from a fresh sidebar. Read the tabs back with
+ * argo_core_sidebar_today_tabs to learn the new tabs' ids. */
+char *argo_core_sidebar_set_today_tabs(const char *json, const char *tabs);
 
 /* settings.json the same way: Argo's settings as the Mac reads and writes them, the defaults when json is NULL or
  * can't be read. */

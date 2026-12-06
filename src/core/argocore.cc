@@ -28,9 +28,11 @@ struct Api {
   std::ptrdiff_t (*close_successor)(std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
   char* (*clean_url)(const char*) = nullptr;
   char* (*settings_search_engine)(const char*) = nullptr;
+  char* (*sidebar_today_tabs)(const char*) = nullptr;
+  char* (*sidebar_set_today_tabs)(const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 1;
+constexpr int kAbi = 2;
 
 struct State {
   std::once_flag once;
@@ -39,6 +41,8 @@ struct State {
   std::string status = "ArgoCore not loaded: LoadArgoCore was not called";
   SearchEngine engine = SearchEngine::kGoogle;
   std::string engine_name = "google";
+  std::filesystem::path data_dir;
+  std::string last_save;
 };
 
 State& Shared() {
@@ -116,7 +120,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_navigation_for", &api.navigation_for) &&
                      Bind(library, "argo_core_close_successor", &api.close_successor) &&
                      Bind(library, "argo_core_clean_url", &api.clean_url) &&
-                     Bind(library, "argo_core_settings_search_engine", &api.settings_search_engine);
+                     Bind(library, "argo_core_settings_search_engine", &api.settings_search_engine) &&
+                     Bind(library, "argo_core_sidebar_today_tabs", &api.sidebar_today_tabs) &&
+                     Bind(library, "argo_core_sidebar_set_today_tabs", &api.sidebar_set_today_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -129,11 +135,36 @@ void Load(State& state, const std::filesystem::path& folder,
   // The library stays loaded for the life of the process.
   state.api = api;
   state.loaded = true;
+  state.data_dir = data_dir;
   const std::optional<std::string> settings = ReadFile(data_dir / "settings.json");
   state.engine_name = Take(api, api.settings_search_engine(settings ? settings->c_str() : nullptr));
   state.engine = EngineNamed(state.engine_name);
   state.status = "ArgoCore " + Take(api, api.upstream()) + " (ABI " + std::to_string(kAbi) +
                  "), search engine " + state.engine_name;
+}
+
+// "id\turl\ttitle" lines, as argo_core_sidebar_today_tabs returns them.
+std::vector<SavedTab> ParseTabs(const std::string& text) {
+  std::vector<SavedTab> tabs;
+  std::istringstream lines(text);
+  std::string line;
+  while (std::getline(lines, line)) {
+    const size_t first = line.find('\t');
+    if (first == std::string::npos) continue;
+    const size_t second = line.find('\t', first + 1);
+    SavedTab tab;
+    tab.id = line.substr(0, first);
+    tab.url = line.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+    if (second != std::string::npos) tab.title = line.substr(second + 1);
+    if (!tab.url.empty()) tabs.push_back(std::move(tab));
+  }
+  return tabs;
+}
+
+std::string OneLine(std::string text) {
+  for (char& c : text)
+    if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+  return text;
 }
 
 }  // namespace
@@ -180,6 +211,64 @@ std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> 
   if (next < 0) return std::nullopt;
   return static_cast<size_t>(next);
 }
+
+std::vector<SavedTab> LoadTodayTabs() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  if (!json) return {};
+  return ParseTabs(Take(state.api, state.api.sidebar_today_tabs(json->c_str())));
+}
+
+bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
+  State& state = Shared();
+  std::string& note = state.last_save;
+  note = "not loaded";
+  if (!state.loaded) return false;
+  std::string lines;
+  for (const SavedTab& tab : tabs) {
+    if (!lines.empty()) lines += '\n';
+    lines += OneLine(tab.id) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title);
+  }
+  const std::filesystem::path path = state.data_dir / "sidebar.json";
+  const std::optional<std::string> json = ReadFile(path);
+  note = json ? "read " + std::to_string(json->size()) + " bytes" : "no file";
+  const std::string written =
+      Take(state.api, state.api.sidebar_set_today_tabs(json ? json->c_str() : nullptr, lines.c_str()));
+  note += ", made " + std::to_string(written.size()) + " bytes";
+  if (written.empty()) return false;
+  // Written beside it, then moved over it, so a crash never leaves half a file.
+  const std::filesystem::path temporary = state.data_dir / "sidebar.json.tmp";
+  {
+    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      note += ", can't open the .tmp file";
+      return false;
+    }
+    out << written;
+    if (!out.flush()) {
+      note += ", can't write the .tmp file";
+      return false;
+    }
+  }
+  std::error_code error;
+  std::filesystem::rename(temporary, path, error);
+  if (error) {
+    note += ", rename failed: " + error.message();
+    std::filesystem::remove(temporary, error);
+    return false;
+  }
+  note += ", renamed";
+  // The new tabs' ids, in the same order.
+  const std::vector<SavedTab> saved =
+      ParseTabs(Take(state.api, state.api.sidebar_today_tabs(written.c_str())));
+  note += ", " + std::to_string(saved.size()) + " tabs read back";
+  if (saved.size() == tabs.size())
+    for (size_t i = 0; i < tabs.size(); ++i) tabs[i].id = saved[i].id;
+  return true;
+}
+
+std::string ArgoCoreLastSave() { return Shared().last_save; }
 
 std::string CleanUrl(std::string_view url) {
   const State& state = Shared();

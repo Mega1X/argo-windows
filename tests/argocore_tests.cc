@@ -74,6 +74,34 @@ int main(int argc, char* argv[]) {
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";
   Check(CleanUrl(link) == (require ? "https://example.com/a?id=4#top" : link), "copied links");
 
+  // Tabs go into sidebar.json and come back in order, keeping their ids.
+  std::vector<SavedTab> tabs = {{"", "https://a.example/", "A\tfirst"}, {"", "https://b.example/", "B"}};
+  Check(SaveTodayTabs(tabs) == require, "tabs are saved only with ArgoCore");
+  const std::vector<SavedTab> loaded = LoadTodayTabs();
+  if (require) {
+    Check(std::filesystem::exists(data / "sidebar.json"), "sidebar.json is written");
+    Check(!std::filesystem::exists(data / "sidebar.json.tmp"), "no half-written file is left");
+    Check(!tabs[0].id.empty() && !tabs[1].id.empty() && tabs[0].id != tabs[1].id,
+          "saved tabs get their own ids");
+    Check(loaded.size() == 2, "two tabs come back");
+    if (loaded.size() == 2) {
+      Check(loaded[0].url == "https://a.example/" && loaded[1].url == "https://b.example/",
+            "in the order they were saved");
+      Check(loaded[0].title == "A first", "a title stays on one line");
+      Check(loaded[0].id == tabs[0].id && loaded[1].id == tabs[1].id, "with the ids given back");
+    }
+    // The first tab navigates, the second closes, a new one opens above.
+    std::vector<SavedTab> next = {{"", "https://c.example/", "C"}, {tabs[0].id, "https://a.example/2", "A2"}};
+    Check(SaveTodayTabs(next), "saved again");
+    const std::vector<SavedTab> again = LoadTodayTabs();
+    Check(again.size() == 2 && again[0].url == "https://c.example/" && again[1].id == tabs[0].id &&
+              again[1].url == "https://a.example/2",
+          "a kept tab keeps its item, a closed one leaves");
+  } else {
+    Check(loaded.empty(), "no tabs come back without ArgoCore");
+    Check(!std::filesystem::exists(data / "sidebar.json"), "nothing is written without ArgoCore");
+  }
+
   std::filesystem::remove_all(data);
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

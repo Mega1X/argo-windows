@@ -81,3 +81,10 @@ helpers), and the shell asks it what Enter in the address bar opens (with the se
 which tab shows after one closes. Without the library, the same calls fall back to the C++ rules in `src/core`, and
 `tests/argocore_tests.cc` checks that the two agree. An installed (release) Argo loads only the ArgoCoreC beside it.
 Argo logs `argocore: ...` at start, and the Windows build's website check fails if a shipped ArgoCoreC didn't load.
+
+With ArgoCore, the window's tabs live in `sidebar.json` in the data folder, in the Mac's own format: they are the
+first space's Today tabs (`TodayTabs.swift`). Opening, closing, navigating or a new title rewrites the file (through a
+`.tmp` file, then a rename); closing the window leaves it as it was, so the next launch reopens those tabs. Pinned
+tabs, favorites, folders and other spaces in the file are kept as they are. A page given at launch opens as a new tab
+after them, and the start page only when there is nothing else. Without the library nothing is saved. The website
+check's `restored` run starts Argo again on the typed run's data and expects example.com back.
