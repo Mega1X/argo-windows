@@ -25,6 +25,7 @@
 #endif
 
 #include "core/address.h"
+#include "core/argocore.h"
 #include "core/profile.h"
 #include "include/cef_app.h"
 #include "shell/app.h"
@@ -102,6 +103,19 @@ bool GrantSandboxReadAccess() {
 }
 #endif
 
+// The folder argo.exe (or, on Linux, argo) is in.
+std::filesystem::path ExeFolder() {
+#if defined(_WIN32)
+  wchar_t exe[MAX_PATH * 4];
+  const DWORD length = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+  if (length == 0 || length >= std::size(exe)) return {};
+  return std::filesystem::path(std::wstring(exe, length)).parent_path();
+#else
+  std::error_code error;
+  return std::filesystem::read_symlink("/proc/self/exe", error).parent_path();
+#endif
+}
+
 // The program's arguments after its own name, as UTF-8.
 std::vector<std::string> Arguments(int argc, char* argv[]) {
   std::vector<std::string> args;
@@ -144,6 +158,15 @@ int Run(const CefMainArgs& main_args, void* sandbox_info, std::vector<std::strin
   if (!paths) return 1;
   std::error_code error;
   std::filesystem::create_directories(paths->profile_dir, error);
+
+  // ArgoCore's library, from Argo's own folder. Only a development build takes
+  // another file (ARGO_CORE_LIBRARY): an installed Argo loads no code it didn't ship.
+#if defined(NDEBUG)
+  const std::optional<std::string> core_override;
+#else
+  const std::optional<std::string> core_override = Env("ARGO_CORE_LIBRARY");
+#endif
+  argo::core::LoadArgoCore(ExeFolder(), core_override, paths->data_dir);
   const std::filesystem::path profile = std::filesystem::absolute(paths->profile_dir, error);
 
   CefSettings settings;

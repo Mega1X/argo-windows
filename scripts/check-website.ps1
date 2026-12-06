@@ -7,6 +7,7 @@
 # has none of the build folder's permissions. Two checks:
 #   typed     - starts Argo, types example.com in the address bar, presses Enter
 #   argument  - starts Argo with https://example.com/ as its argument
+# A build with ArgoCoreC.dll beside argo.exe must also log that ArgoCore loaded.
 # Each leaves a screenshot and Argo's log in .\check, and prints a half-size
 # screenshot as base64 between "screenshot-base64-begin/end" lines.
 param([Parameter(Mandatory)][string]$Build)
@@ -60,7 +61,12 @@ function Test-Argo($name, $argument, $typed) {
   $log = Join-Path $data "argo.log"
   if (Test-Path $log) {
     Copy-Item $log (Join-Path $out "$name.log")
-    Get-Content $log | Select-String "check:" | ForEach-Object { Write-Host "$name`: $_" }
+    Get-Content $log | Select-String "check:|argocore:" | ForEach-Object { Write-Host "$name`: $_" }
+  }
+  # A build that ships ArgoCore must run on it, not on the C++ stand-ins.
+  if ((Test-Path (Join-Path $copy "ArgoCoreC.dll")) -and
+      -not ((Test-Path $log) -and (Select-String -Path $log -Pattern "argocore: ArgoCore " -Quiet))) {
+    return "$name`: ArgoCoreC.dll is there but Argo didn't load it"
   }
   if (-not (Test-Path $result)) { return "$name`: never finished loading" }
   $text = (Get-Content $result -Raw).Trim()

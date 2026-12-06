@@ -6,6 +6,10 @@
 #
 # Without CEF, only the decisions in src/core and their tests build:
 #   cmake -S . -B build-core -DARGO_CORE_ONLY=ON && cmake --build build-core && ctest --test-dir build-core
+#
+# -DARGO_SWIFT_CORE=ON also builds ArgoCore (core/Packages/ArgoCoreC) with Swift and
+# puts ArgoCoreC with the Swift runtime beside argo.exe, so Argo uses the Mac app's own
+# decisions. Without it Argo runs on the C++ stand-ins in src/core.
 cmake_minimum_required(VERSION 3.21)
 project(argo LANGUAGES C CXX)
 
@@ -16,21 +20,81 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 option(ARGO_CORE_ONLY "Build only src/core and its tests, without CEF" OFF)
+option(ARGO_SWIFT_CORE "Build ArgoCore with Swift and ship it beside Argo" OFF)
 
 # ---- Core: decisions with no window and no engine, each with a test ----------
 
 add_library(argo_core STATIC
   src/core/address.cc
+  src/core/argocore.cc
   src/core/profile.cc
   src/core/start_page.cc
   src/core/tabs.cc
 )
 target_include_directories(argo_core PUBLIC src)
+target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})
 
 enable_testing()
 add_executable(argo_core_tests tests/core_tests.cc)
 target_link_libraries(argo_core_tests argo_core)
 add_test(NAME core COMMAND argo_core_tests)
+
+add_executable(argocore_tests tests/argocore_tests.cc)
+target_link_libraries(argocore_tests argo_core)
+add_test(NAME argocore-stand-ins COMMAND argocore_tests)
+
+# ---- ArgoCore, built with Swift (core/Packages/ArgoCoreC) -------------------
+
+if(ARGO_SWIFT_CORE)
+  find_program(SWIFT_EXECUTABLE swift REQUIRED)
+  set(ARGOCORE_PACKAGE "${CMAKE_CURRENT_SOURCE_DIR}/core/Packages/ArgoCoreC")
+  set(ARGOCORE_SCRATCH "${CMAKE_BINARY_DIR}/argocore-swift")
+  # ArgoCoreC and the Swift runtime it needs, gathered in one folder: the tests load
+  # it from there, and the Windows build copies the folder beside argo.exe.
+  set(ARGOCORE_STAGE "${CMAKE_BINARY_DIR}/argocore")
+  # One compile job at a time: on Windows, parallel jobs stop with a bare fatalError.
+  set(ARGOCORE_SWIFT_BUILD ${SWIFT_EXECUTABLE} build -c release -j 1
+      --package-path "${ARGOCORE_PACKAGE}" --scratch-path "${ARGOCORE_SCRATCH}")
+  execute_process(COMMAND ${ARGOCORE_SWIFT_BUILD} --show-bin-path
+                  OUTPUT_VARIABLE ARGOCORE_BIN OUTPUT_STRIP_TRAILING_WHITESPACE
+                  COMMAND_ERROR_IS_FATAL ANY)
+  if(WIN32)
+    set(ARGOCORE_LIBRARY_NAME "ArgoCoreC.dll")
+    # The Swift runtime's DLLs: Swift\Runtimes\<version>\usr\bin, beside the
+    # toolchain swift.exe comes from (Swift\Toolchains\<version>\usr\bin).
+    if(NOT ARGO_SWIFT_RUNTIME_DIR)
+      get_filename_component(_swift_bin "${SWIFT_EXECUTABLE}" DIRECTORY)
+      get_filename_component(_swift_root "${_swift_bin}/../../../.." ABSOLUTE)
+      file(GLOB _runtimes LIST_DIRECTORIES true "${_swift_root}/Runtimes/*/usr/bin")
+      list(SORT _runtimes COMPARE NATURAL ORDER DESCENDING)
+      list(GET _runtimes 0 ARGO_SWIFT_RUNTIME_DIR)
+    endif()
+    file(GLOB ARGOCORE_RUNTIME_DLLS "${ARGO_SWIFT_RUNTIME_DIR}/*.dll")
+    if(NOT ARGOCORE_RUNTIME_DLLS)
+      message(FATAL_ERROR "No Swift runtime DLLs in '${ARGO_SWIFT_RUNTIME_DIR}'; set ARGO_SWIFT_RUNTIME_DIR.")
+    endif()
+    message(STATUS "Swift runtime for ArgoCore: ${ARGO_SWIFT_RUNTIME_DIR}")
+  else()
+    set(ARGOCORE_LIBRARY_NAME "libArgoCoreC.so")
+    set(ARGOCORE_RUNTIME_DLLS "")
+  endif()
+  file(GLOB_RECURSE ARGOCORE_SOURCES CONFIGURE_DEPENDS
+       "${CMAKE_CURRENT_SOURCE_DIR}/core/Packages/ArgoCore/Sources/*.swift"
+       "${ARGOCORE_PACKAGE}/Sources/*.swift")
+  add_custom_command(
+    OUTPUT "${ARGOCORE_STAGE}/${ARGOCORE_LIBRARY_NAME}"
+    COMMAND ${ARGOCORE_SWIFT_BUILD} --product ArgoCoreC
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${ARGOCORE_STAGE}"
+    COMMAND ${CMAKE_COMMAND} -E copy "${ARGOCORE_BIN}/${ARGOCORE_LIBRARY_NAME}" ${ARGOCORE_RUNTIME_DLLS} "${ARGOCORE_STAGE}/"
+    DEPENDS ${ARGOCORE_SOURCES} "${ARGOCORE_PACKAGE}/Package.swift"
+    COMMENT "Building ArgoCore with Swift"
+    VERBATIM)
+  add_custom_target(argocore_swift ALL DEPENDS "${ARGOCORE_STAGE}/${ARGOCORE_LIBRARY_NAME}")
+  add_dependencies(argocore_tests argocore_swift)
+  add_test(NAME argocore-swift COMMAND argocore_tests --require-library)
+  set_tests_properties(argocore-swift PROPERTIES
+    ENVIRONMENT "ARGO_CORE_LIBRARY=${ARGOCORE_STAGE}/${ARGOCORE_LIBRARY_NAME}")
+endif()
 
 if(ARGO_CORE_ONLY)
   return()
@@ -80,6 +144,12 @@ if(OS_WINDOWS)
   target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
+  if(ARGO_SWIFT_CORE)
+    add_dependencies(argo argocore_swift)
+    add_custom_command(TARGET argo POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${ARGOCORE_STAGE}" "${CEF_TARGET_OUT_DIR}"
+      VERBATIM)
+  endif()
   if(USE_SANDBOX)
     SET_LPAC_ACLS(argo)
   endif()

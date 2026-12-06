@@ -1,5 +1,6 @@
 #include "shell/app.h"
 
+#include "core/argocore.h"
 #include "include/base/cef_logging.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/browser_window.h"
@@ -19,6 +20,8 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
 
 void ArgoApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
+  // Whether Argo's own decisions (ArgoCore) are in use, or the C++ stand-ins.
+  LOG(WARNING) << "argocore: " << core::ArgoCoreStatus();
   // A page to open may be passed as an argument ("argo.exe example.com").
   // main.cc reads it from the process's own command line: CEF's copy drops it
   // when command-line switches are turned off.

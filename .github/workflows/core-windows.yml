@@ -26,6 +26,8 @@ jobs:
         run: swift build --build-tests --package-path core/Packages/ArgoCore -j 1
       - name: Test
         run: swift test --skip-build --package-path core/Packages/ArgoCore
+      - name: Test the C library
+        run: swift test --package-path core/Packages/ArgoCoreC -j 1
 
   linux:
     name: ArgoCore tests (Linux)
@@ -35,3 +37,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test
         run: swift test --package-path core/Packages/ArgoCore
+      - name: Test the C library
+        run: swift test --package-path core/Packages/ArgoCoreC
