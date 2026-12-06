@@ -305,6 +305,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // The tabs from last time (the first space's), then the page Argo was asked to
   // open; the start page only when there is neither.
+  core::EnsureSidebar();  // the first space keeps its id from here
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
   RefreshSpaceLabel();

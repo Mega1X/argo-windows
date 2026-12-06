@@ -162,6 +162,22 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // A first launch: the first space keeps its id once sidebar.json is written, so
+  // the editor can change it.
+  if (require) {
+    const std::filesystem::path sidebar = data / "sidebar.json";
+    const std::filesystem::path aside = data / "sidebar.json.aside";
+    std::error_code error;
+    std::filesystem::rename(sidebar, aside, error);
+    Check(!std::filesystem::exists(sidebar), "no sidebar.json yet");
+    Check(EnsureSidebar() && std::filesystem::exists(sidebar), "a fresh one is written");
+    const std::string first = LoadSpaces().front().id;
+    Check(RenameSpace(first, "Home") && LoadSpaces().front().id == first && LoadSpaces().front().title == "Home",
+          "and its first space can be renamed");
+    std::filesystem::remove(sidebar, error);
+    std::filesystem::rename(aside, sidebar, error);
+  }
+
   // Spaces: a new one, its own Today tabs, a tab moved to it, and the bar's rows for it.
   {
     const std::vector<SpaceInfo> before = LoadSpaces();

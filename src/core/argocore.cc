@@ -467,6 +467,15 @@ bool ChangeSidebar(State& state, const std::function<char*(const char*)>& change
 
 }  // namespace
 
+bool EnsureSidebar() {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  std::error_code error;
+  if (std::filesystem::exists(state.data_dir / "sidebar.json", error)) return true;
+  // A fresh sidebar, written once: until then each read makes up new ids.
+  return ChangeSidebar(state, [&](const char* json) { return state.api.sidebar_set_tabs(json, "", ""); });
+}
+
 std::string AddSpace() {
   State& state = Shared();
   if (!state.loaded) return {};
