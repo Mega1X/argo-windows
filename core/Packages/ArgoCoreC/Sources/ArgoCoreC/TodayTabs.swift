@@ -1,8 +1,8 @@
 import ArgoCore
 import Foundation
 
-/// The Windows window's tabs, kept in sidebar.json as the Mac keeps them: the Today tabs of the first space, top to
-/// bottom. The window has no pinned tabs, favorites or folders yet, so those are left exactly as they are, and a
+/// The Windows window's tabs, kept in sidebar.json as the Mac keeps them: the Today tabs of the space the window
+/// shows (the first space unless the command bar switched), top to bottom. The window has no pinned tabs, favorites or folders yet, so those are left exactly as they are, and a
 /// folder or split among the Today rows stays after the tabs.
 public struct TodayTab: Equatable {
     /// The sidebar item's id, or nil for a tab the file doesn't hold yet.
@@ -18,14 +18,15 @@ public struct TodayTab: Equatable {
 }
 
 public enum TodayTabs {
-    static func todayContainer(_ document: SidebarDocument) -> UUID? {
-        let first = document.spaceOrder.lazy.compactMap { id in document.spaces.first { $0.id == id } }.first
-        return (first ?? document.spaces.first)?.todayContainerID
+    /// The Today container of `space`, or of the first space for nil or a space the file doesn't hold.
+    static func todayContainer(_ document: SidebarDocument, space: UUID? = nil) -> UUID? {
+        if let space, let found = document.spaces.first(where: { $0.id == space }) { return found.todayContainerID }
+        return Spaces.ordered(document).first?.todayContainerID
     }
 
-    /// The Today tabs of the first space, top to bottom.
-    public static func read(_ document: SidebarDocument) -> [TodayTab] {
-        guard let today = todayContainer(document), let container = document.items.first(where: { $0.id == today }) else { return [] }
+    /// The Today tabs of `space` (nil: the first space), top to bottom.
+    public static func read(_ document: SidebarDocument, space: UUID? = nil) -> [TodayTab] {
+        guard let today = todayContainer(document, space: space), let container = document.items.first(where: { $0.id == today }) else { return [] }
         let byID = Dictionary(document.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return container.children.compactMap { id in
             guard let item = byID[id], let tab = item.tab else { return nil }
@@ -33,12 +34,12 @@ public enum TodayTabs {
         }
     }
 
-    /// The document with the first space's Today tabs replaced by `tabs`, in their order. A tab with the id of one
+    /// The document with `space`'s (nil: the first space's) Today tabs replaced by `tabs`, in their order. A tab with the id of one
     /// already there keeps that item (its creation time, icon, mute) with the new address and title; any other gets
     /// a new item. Today tabs not among `tabs` leave the file, as a closed tab does.
-    public static func write(_ tabs: [TodayTab], into document: SidebarDocument) -> SidebarDocument {
+    public static func write(_ tabs: [TodayTab], into document: SidebarDocument, space: UUID? = nil) -> SidebarDocument {
         var document = document
-        guard let today = todayContainer(document), let c = document.items.firstIndex(where: { $0.id == today }) else { return document }
+        guard let today = todayContainer(document, space: space), let c = document.items.firstIndex(where: { $0.id == today }) else { return document }
         let oldChildren = document.items[c].children
         let oldTabs = Set(oldChildren.filter { id in document.items.contains { $0.id == id && $0.isTab } })
         var kept = Set<UUID>()
@@ -89,14 +90,18 @@ func document(_ json: UnsafePointer<CChar>?) -> SidebarDocument {
     return read
 }
 
+func encoded(_ document: SidebarDocument) -> UnsafeMutablePointer<CChar> {
+    let data = (try? Store.encoder.encode(document)) ?? Data("{}".utf8)
+    return returned(String(decoding: data, as: UTF8.self))
+}
+
 @_cdecl("argo_core_sidebar_today_tabs")
-public func argo_core_sidebar_today_tabs(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
-    returned(TodayTabs.lines(TodayTabs.read(document(json))))
+public func argo_core_sidebar_today_tabs(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(TodayTabs.lines(TodayTabs.read(document(json), space: UUID(uuidString: string(space)))))
 }
 
 @_cdecl("argo_core_sidebar_set_today_tabs")
-public func argo_core_sidebar_set_today_tabs(_ json: UnsafePointer<CChar>?, _ tabs: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
-    let updated = TodayTabs.write(TodayTabs.parse(string(tabs)), into: document(json))
-    let data = (try? Store.encoder.encode(updated)) ?? Data("{}".utf8)
-    return returned(String(decoding: data, as: UTF8.self))
+public func argo_core_sidebar_set_today_tabs(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?,
+                                             _ tabs: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    encoded(TodayTabs.write(TodayTabs.parse(string(tabs)), into: document(json), space: UUID(uuidString: string(space))))
 }

@@ -96,9 +96,19 @@ The address field is the command bar. As you type, ArgoCore ranks the rows the w
 standing for its page, and the site completion (the address typed most on a site, else the best row's host) selected
 in the field. Up and Down choose a row, Enter opens it, Escape closes the rows. `history.json` is the Mac's format:
 each page that loads adds a visit, and an address entered or a visited page picked adds to its typed count, so the
-next time its site's first letters complete to it. The Mac's archive, spaces, commands and a search engine's own
-suggestions aren't on Windows yet. The website check's `completed` run types "exam" on a history that has
+next time its site's first letters complete to it. The website check's `completed` run types "exam" on a history that has
 example.com and expects example.com to open.
+
+The bar also lists the commands the text names, scored as the Mac scores them (a name's start, a word's start, a
+trigger, anywhere in the name; two letters at least), with the Mac's names and triggers for the ones Windows has: New
+Tab, New Space, Close Tab, Duplicate Tab, Clear Today, Copy URL, Print, Refresh the Page, Force Refresh the Page, the
+zooms, View Source and Developer Tools. A command the text names leads, above what was typed. The window shows one
+space's Today tabs (the first space's at launch): "Switch to" another space saves these and shows that space's,
+"Move Tab to" adds the shown tab to the end of another space's Today tabs, and New Space adds one after the others
+("Space 2", as Windows has no space editor yet). Clear Today closes the tabs, since Windows has no archive yet. The
+Mac's archive and a search engine's own suggestions aren't on Windows yet. The website check's `spaces` run types
+"new spa", Enter and example.com, and `switched` starts again on its data and switches to Space 2, whose example.com
+tab must load.
 
 Settings ▸ Privacy ▸ "Block third-party ads and trackers" works as on the Mac (`Blocker.swift`): Argo's own lists
 (`core/resources/blocklist`: domains.txt from AdAway and Anudeep's list, see NOTICE.txt, and Argo's filters.txt)

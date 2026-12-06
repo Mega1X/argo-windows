@@ -100,7 +100,7 @@ import Testing
         argo_core_history_load(nil)
         argo_core_history_record("https://example.com/", "Example Domain", 0)
         argo_core_history_record("https://example.com/", nil, 2)
-        let p = argo_core_command_bar("exam", "", -1, "google")
+        let p = argo_core_command_bar("exam", "", -1, "google", nil, nil)
         defer { argo_core_free(p) }
         #expect(String(cString: p).hasPrefix("example.com\nhistory\t-1\thttps://example.com/\tExample Domain"))
         argo_core_history_load(nil)

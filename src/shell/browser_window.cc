@@ -22,6 +22,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/block_lists.h"
+#include "shell/clipboard.h"
 
 namespace argo {
 namespace {
@@ -145,8 +146,10 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->SetAccelerator(kCommandNextTab, kKeyTab, false, true, false, true);
   window->SetAccelerator(kCommandPreviousTab, kKeyTab, true, true, false, true);
 
-  // The tabs from last time, then the page Argo was asked to open; the start page
-  // only when there is neither.
+  // The tabs from last time (the first space's), then the page Argo was asked to
+  // open; the start page only when there is neither.
+  spaces_ = core::LoadSpaces();
+  if (!spaces_.empty()) space_ = spaces_.front().id;
   const std::optional<int> restored = RestoreTabs();
   CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
   if (restored && first_.empty()) {
@@ -181,7 +184,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   // every browser has gone: OnBeforeClose closes it again then.
   window_closing_ = true;
   core::SaveHistory();  // titles that came after their visits
-  bool all_closed = true;
+  bool all_closed = leaving_.empty();
   for (const Tab& tab : tabs_) {
     if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
       if (!browser->GetHost()->TryCloseBrowser()) all_closed = false;
@@ -428,7 +431,7 @@ void BrowserWindow::UpdateBar(bool complete) {
         ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
     tabs.push_back({core::IsStartPage(tab.url) ? std::string() : tab.url, tab.title, age});
   }
-  const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown);
+  const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, spaces_, space_);
   bar_rows_ = result.rows;
   // The completion goes in the field, selected, so typing on replaces it.
   if (complete && !result.completion.empty() && result.completion.size() > bar_typed_.size() &&
@@ -475,6 +478,15 @@ void BrowserWindow::OpenBarRow(size_t index) {
   const core::BarRow row = bar_rows_[index];
   CHECK_TRACE("bar opens " << row.kind << " " << row.url.substr(0, 80));
   HideBar();
+  if (row.kind == "command" || row.kind == "space" || row.kind == "move") {
+    // The field goes back to the shown page's address before the action runs.
+    const Tab* shown = ShownTab();
+    if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
+    if (row.kind == "command") RunCommand(row.url);
+    if (row.kind == "space") SwitchSpace(row.url);
+    if (row.kind == "move") MoveShownTab(row.url);
+    return;
+  }
   if (row.kind == "tab" && row.tab && *row.tab < tabs_.size()) {
     const Tab* shown = ShownTab();
     if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
@@ -499,6 +511,104 @@ void BrowserWindow::HideBar() {
   CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
     if (self->bar_ && !self->bar_->IsVisible()) self->bar_->RemoveAllChildViews();
   }, CefRefPtr<BrowserWindow>(this)));
+}
+
+// ---- Commands and spaces ---------------------------------------------------
+
+void BrowserWindow::RunCommand(const std::string& id) {
+  CHECK_TRACE("command " << id);
+  Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
+  const bool page = tab && !tab->url.empty() && !core::IsStartPage(tab->url);
+  if (id == "newTab") {
+    NewTab(std::string());
+  } else if (id == "newSpace") {
+    const std::string space = core::AddSpace();
+    if (space.empty()) return;
+    spaces_ = core::LoadSpaces();
+    SwitchSpace(space);
+  } else if (id == "closeTab") {
+    if (shown_) CloseTab(shown_);
+  } else if (id == "duplicateTab") {
+    if (page) {
+      const std::string url = tab->url;  // AddTab moves the tabs
+      OpenTab(url);
+    } else {
+      NewTab(std::string());
+    }
+  } else if (id == "clearToday") {
+    // Windows has no archive yet: Today's tabs close, and a start page stays.
+    std::vector<int> today;
+    for (const Tab& t : tabs_) today.push_back(t.id);
+    NewTab(std::string());
+    DropTabs(today);
+    SaveTabs();
+  } else if (id == "copyURL") {
+    if (page) CopyToClipboard(core::CleanUrl(tab->url));
+  } else if (id == "print") {
+    if (host) host->Print();
+  } else if (id == "reload") {
+    if (browser) browser->Reload();
+  } else if (id == "hardReload") {
+    if (browser) browser->ReloadIgnoreCache();
+  } else if (id == "zoomIn" || id == "zoomOut" || id == "resetZoom") {
+    if (host) {
+      host->Zoom(id == "zoomIn" ? CEF_ZOOM_COMMAND_IN
+                 : id == "zoomOut" ? CEF_ZOOM_COMMAND_OUT : CEF_ZOOM_COMMAND_RESET);
+    }
+  } else if (id == "viewSource") {
+    if (page) OpenTab("view-source:" + tab->url);
+  } else if (id == "devTools") {
+    if (host) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
+  }
+}
+
+void BrowserWindow::SwitchSpace(const std::string& space) {
+  if (space == space_ || !core::ArgoCoreLoaded()) return;
+  SaveTabs();  // this space's tabs, as they are
+  std::vector<int> old;
+  for (const Tab& tab : tabs_) old.push_back(tab.id);
+  space_ = space;
+  const std::optional<int> first = RestoreTabs();
+  DropTabs(old);
+  CHECK_TRACE("space " << space << ", " << tabs_.size() << " tabs");
+  if (first) {
+    ShowTab(*first);
+  } else {
+    NewTab(std::string());
+  }
+}
+
+void BrowserWindow::MoveShownTab(const std::string& space) {
+  Tab* tab = ShownTab();
+  if (!tab || space == space_ || tab->url.empty() || core::IsStartPage(tab->url)) return;
+  if (!core::AddTodayTab(space, tab->url, tab->title)) return;
+  const int id = tab->id;
+  CHECK_TRACE("moved a tab to " << space);
+  // The window keeps a tab: the last one moving leaves a start page.
+  if (tabs_.size() == 1) NewTab(std::string());
+  CloseTab(id);
+}
+
+void BrowserWindow::DropTabs(const std::vector<int>& ids) {
+  for (int id : ids) {
+    auto it = std::find_if(tabs_.begin(), tabs_.end(), [id](const Tab& t) { return t.id == id; });
+    if (it == tabs_.end()) continue;
+    Tab tab = *it;
+    tabs_.erase(it);
+    if (tab_list_) tab_list_->RemoveChildView(tab.row);
+    tab.view->SetVisible(false);
+    if (previous_ == id) previous_.reset();
+    if (shown_ == id) shown_ = 0;
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+      leaving_.push_back(tab);
+      browser->GetHost()->CloseBrowser(true);
+    } else if (content_) {
+      content_->RemoveChildView(tab.view);
+    }
+  }
+  Relayout();
 }
 
 // ---- Tabs ------------------------------------------------------------------
@@ -543,6 +653,10 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view) {
 void BrowserWindow::NewTab(const std::string& address) {
   std::string url = core::NavigationForTyped(address);
   if (url.empty()) url = NewStartPage();
+  OpenTab(url);
+}
+
+void BrowserWindow::OpenTab(const std::string& url) {
   CefBrowserSettings settings;
   CefRefPtr<CefBrowserView> view =
       CefBrowserView::CreateBrowserView(this, url, settings, nullptr, nullptr, this);
@@ -557,7 +671,7 @@ void BrowserWindow::NewTab(const std::string& address) {
 
 std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
-  for (const core::SavedTab& saved : core::LoadTodayTabs()) {
+  for (const core::SavedTab& saved : core::LoadTodayTabs(space_)) {
     CefBrowserSettings settings;
     CefRefPtr<CefBrowserView> view =
         CefBrowserView::CreateBrowserView(this, saved.url, settings, nullptr, nullptr, this);
@@ -586,7 +700,7 @@ void BrowserWindow::SaveTabs() {
     kept.push_back(&tab);
   }
   CHECK_TRACE("saving " << saved.size() << " tabs");
-  if (!core::SaveTodayTabs(saved)) {
+  if (!core::SaveTodayTabs(saved, space_)) {
     LOG(WARNING) << "argocore: couldn't save the tabs to sidebar.json: " << core::ArgoCoreLastSave();
     return;
   }
@@ -859,7 +973,19 @@ void BrowserWindow::CloseAfterCheck(int waited_ms) {
 }
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
-  if (Tab* tab = FindTab(browser)) RemoveTab(tab->id);
+  if (Tab* tab = FindTab(browser)) {
+    RemoveTab(tab->id);
+    return;
+  }
+  const int browser_id = browser->GetIdentifier();
+  for (auto it = leaving_.begin(); it != leaving_.end(); ++it) {
+    if (it->browser_id != browser_id) continue;
+    if (content_) content_->RemoveChildView(it->view);
+    leaving_.erase(it);
+    break;
+  }
+  // A window closing while dropped pages were still going closes once they have.
+  if (window_closing_ && tabs_.empty() && leaving_.empty() && window_) window_->Close();
 }
 
 }  // namespace argo

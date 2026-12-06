@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <mutex>
 #include <sstream>
@@ -30,12 +31,15 @@ struct Api {
   std::ptrdiff_t (*close_successor)(std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
   char* (*clean_url)(const char*) = nullptr;
   char* (*settings_search_engine)(const char*) = nullptr;
-  char* (*sidebar_today_tabs)(const char*) = nullptr;
-  char* (*sidebar_set_today_tabs)(const char*, const char*) = nullptr;
+  char* (*sidebar_today_tabs)(const char*, const char*) = nullptr;
+  char* (*sidebar_set_today_tabs)(const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_spaces)(const char*) = nullptr;
+  char* (*sidebar_add_space)(const char*) = nullptr;
+  char* (*sidebar_add_today_tab)(const char*, const char*, const char*, const char*) = nullptr;
   void (*history_load)(const char*) = nullptr;
   void (*history_record)(const char*, const char*, int) = nullptr;
   char* (*history_json)() = nullptr;
-  char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*) = nullptr;
+  char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*, const char*, const char*) = nullptr;
   char* (*blocker_load)(const char*, const char*, const char*, const char*) = nullptr;
   int (*blocker_verdict)(const char*, const char*, const char*) = nullptr;
   char* (*settings_privacy)(const char*) = nullptr;
@@ -44,7 +48,7 @@ struct Api {
   char* (*block_list_store)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 7;
+constexpr int kAbi = 8;
 
 struct State {
   std::once_flag once;
@@ -145,6 +149,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_settings_search_engine", &api.settings_search_engine) &&
                      Bind(library, "argo_core_sidebar_today_tabs", &api.sidebar_today_tabs) &&
                      Bind(library, "argo_core_sidebar_set_today_tabs", &api.sidebar_set_today_tabs) &&
+                     Bind(library, "argo_core_sidebar_spaces", &api.sidebar_spaces) &&
+                     Bind(library, "argo_core_sidebar_add_space", &api.sidebar_add_space) &&
+                     Bind(library, "argo_core_sidebar_add_today_tab", &api.sidebar_add_today_tab) &&
                      Bind(library, "argo_core_history_load", &api.history_load) &&
                      Bind(library, "argo_core_history_record", &api.history_record) &&
                      Bind(library, "argo_core_history_json", &api.history_json) &&
@@ -376,15 +383,57 @@ std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> 
   return static_cast<size_t>(next);
 }
 
-std::vector<SavedTab> LoadTodayTabs() {
+std::vector<SavedTab> LoadTodayTabs(const std::string& space) {
   const State& state = Shared();
   if (!state.loaded) return {};
   const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
   if (!json) return {};
-  return ParseTabs(Take(state.api, state.api.sidebar_today_tabs(json->c_str())));
+  return ParseTabs(Take(state.api, state.api.sidebar_today_tabs(json->c_str(), space.c_str())));
 }
 
-bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
+std::vector<SpaceInfo> LoadSpaces() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  std::vector<SpaceInfo> spaces;
+  for (const std::string& line :
+       Split(Take(state.api, state.api.sidebar_spaces(json ? json->c_str() : nullptr)), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() >= 2 && !parts[0].empty()) spaces.push_back({parts[0], parts[1]});
+  }
+  return spaces;
+}
+
+namespace {
+
+// Writes what `change` makes of sidebar.json (a fresh one when there's none).
+bool ChangeSidebar(State& state, const std::function<char*(const char*)>& change) {
+  const std::filesystem::path path = state.data_dir / "sidebar.json";
+  const std::optional<std::string> json = ReadFile(path);
+  const std::string written = Take(state.api, change(json ? json->c_str() : nullptr));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+}  // namespace
+
+std::string AddSpace() {
+  State& state = Shared();
+  if (!state.loaded) return {};
+  if (!ChangeSidebar(state, [&](const char* json) { return state.api.sidebar_add_space(json); })) return {};
+  const std::vector<SpaceInfo> spaces = LoadSpaces();
+  return spaces.empty() ? std::string() : spaces.back().id;
+}
+
+bool AddTodayTab(const std::string& space, const std::string& url, const std::string& title) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_add_today_tab(json, space.c_str(), url.c_str(), title.c_str());
+  });
+}
+
+bool SaveTodayTabs(std::vector<SavedTab>& tabs, const std::string& space) {
   State& state = Shared();
   std::string& note = state.last_save;
   note = "not loaded";
@@ -398,14 +447,14 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
   const std::optional<std::string> json = ReadFile(path);
   note = json ? "read " + std::to_string(json->size()) + " bytes" : "no file";
   const std::string written =
-      Take(state.api, state.api.sidebar_set_today_tabs(json ? json->c_str() : nullptr, lines.c_str()));
+      Take(state.api, state.api.sidebar_set_today_tabs(json ? json->c_str() : nullptr, space.c_str(), lines.c_str()));
   note += ", made " + std::to_string(written.size()) + " bytes";
   if (written.empty()) return false;
   if (!WriteAtomically(path, written, &note)) return false;
   note += ", renamed";
   // The new tabs' ids, in the same order.
   const std::vector<SavedTab> saved =
-      ParseTabs(Take(state.api, state.api.sidebar_today_tabs(written.c_str())));
+      ParseTabs(Take(state.api, state.api.sidebar_today_tabs(written.c_str(), space.c_str())));
   note += ", " + std::to_string(saved.size()) + " tabs read back";
   if (saved.size() == tabs.size())
     for (size_t i = 0; i < tabs.size(); ++i) tabs[i].id = saved[i].id;
@@ -415,7 +464,8 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
 std::string ArgoCoreLastSave() { return Shared().last_save; }
 
 BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs,
-                         std::optional<size_t> shown) {
+                         std::optional<size_t> shown, const std::vector<SpaceInfo>& spaces,
+                         const std::string& shown_space) {
   const State& state = Shared();
   BarResult result;
   if (!state.loaded) {
@@ -434,9 +484,15 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
     if (!lines.empty()) lines += '\n';
     lines += std::to_string(static_cast<long long>(tab.age)) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title);
   }
+  std::string space_lines;
+  for (const SpaceInfo& space : spaces) {
+    if (!space_lines.empty()) space_lines += '\n';
+    space_lines += OneLine(space.id) + '\t' + OneLine(space.title);
+  }
   const std::string text(query);
   const std::string answer = Take(state.api, state.api.command_bar(
-      text.c_str(), lines.c_str(), shown ? static_cast<std::ptrdiff_t>(*shown) : -1, state.engine_name.c_str()));
+      text.c_str(), lines.c_str(), shown ? static_cast<std::ptrdiff_t>(*shown) : -1, state.engine_name.c_str(),
+      space_lines.c_str(), shown_space.c_str()));
   std::istringstream in(answer);
   std::string line;
   std::getline(in, result.completion);

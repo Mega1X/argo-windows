@@ -117,6 +117,11 @@ class BrowserWindow : public CefWindowDelegate,
   // Adds a tab for `view`, which may already hold a browser (a popup).
   int AddTab(CefRefPtr<CefBrowserView> view);
   void NewTab(const std::string& address);
+  // Opens `url` exactly as given (view-source:, a duplicate) in a new tab, shown.
+  void OpenTab(const std::string& url);
+  // Takes tabs out of the window at once and closes their pages without asking
+  // (Clear Today, a space switch); they stay in `leaving_` until their pages go.
+  void DropTabs(const std::vector<int>& ids);
   // Opens the tabs sidebar.json kept, without showing them. Returns the first one's id.
   std::optional<int> RestoreTabs();
   // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
@@ -133,6 +138,12 @@ class BrowserWindow : public CefWindowDelegate,
   void SelectBarRow(size_t index);
   void OpenBarRow(size_t index);
   void HideBar();
+  // A command row: the Mac's command id ("newTab", "duplicateTab", ...).
+  void RunCommand(const std::string& id);
+  // Shows `space`'s Today tabs in place of these, which stay saved in theirs.
+  void SwitchSpace(const std::string& space);
+  // Moves the shown tab to the end of `space`'s Today tabs.
+  void MoveShownTab(const std::string& space);
   void ShowNeighbourTab(int step);
 
   Tab* FindTab(int id);
@@ -165,6 +176,9 @@ class BrowserWindow : public CefWindowDelegate,
   std::string bar_text_;                          // the field's text as the bar last set or saw it
 
   std::vector<Tab> tabs_;           // in sidebar order
+  std::vector<Tab> leaving_;        // dropped tabs whose pages are closing
+  std::string space_;               // the shown space's id in sidebar.json
+  std::vector<core::SpaceInfo> spaces_;
   int shown_ = 0;
   std::optional<int> previous_;     // the tab shown before `shown_`
   int next_id_ = 1;
