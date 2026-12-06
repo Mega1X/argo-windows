@@ -1319,6 +1319,25 @@ bool BrowserWindow::Within(const std::string& key, const std::string& folder) {
   return false;
 }
 
+void BrowserWindow::NewTab(const std::string& address) {
+  std::string url = core::NavigationForTyped(address);
+  if (url.empty()) url = NewStartPage();
+  OpenTab(url);
+}
+
+void BrowserWindow::OpenTab(const std::string& url) {
+  CefBrowserSettings settings;
+  CefRefPtr<CefBrowserView> view =
+      CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, nullptr, this);
+  const int id = AddTab(view);
+  FindTab(id)->url = url;
+  ShowTab(id);
+  SaveTabs();
+  if (core::IsStartPage(url) && address_) {
+    address_->RequestFocus();
+  }
+}
+
 std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
   for (const core::SavedTab& saved : core::LoadSidebarTabs(space_)) {
