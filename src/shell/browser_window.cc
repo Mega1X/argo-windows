@@ -1056,6 +1056,8 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
 // static
 void BrowserWindow::BlockerReloaded() {
   CEF_REQUIRE_UI_THREAD();
+  LOG(WARNING) << "blocker: the lists' hiding rules go to the open pages of " << OpenWindows().size()
+               << (OpenWindows().size() == 1 ? " window" : " windows");
   for (BrowserWindow* window : OpenWindows()) window->ApplyPageFilters();
 }
 
@@ -1077,6 +1079,7 @@ void BrowserWindow::ApplyPageFilters() {
 void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again) {
   const std::string script = core::PageFilterScript(url);
   PageFilter& filter = page_filters_[browser->GetIdentifier()];
+  if (again) CHECK_TRACE("page filter again for " << url.substr(0, 60) << ": " << script.size() << " bytes");
   if (script == filter.script && (!again || script.empty())) return;
   CefRefPtr<CefBrowserHost> host = browser->GetHost();
   if (!filter.observer) {
