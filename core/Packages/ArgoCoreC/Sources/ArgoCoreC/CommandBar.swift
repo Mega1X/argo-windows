@@ -35,6 +35,8 @@ public enum CommandBar {
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
+        // The space editor with New profile chosen (Space ▸ Profile on the Mac).
+        Command(id: "newProfile", name: "New Profile for This Space…", triggers: ["profile"]),
         // The space's own engine (Space ▸ Search Engine on the Mac).
         Command(id: "spaceEngine:", name: "Search This Space With the Default Engine", triggers: ["search engine", "default engine"]),
         Command(id: "spaceEngine:google", name: "Search This Space With Google", triggers: ["search engine", "google"]),

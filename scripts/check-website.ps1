@@ -157,6 +157,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Search This Space With DuckDuckGo from the bar: words typed in the space search there, and still do at the next launch.
   $checks += Test-Argo "engined" $null "search this space with duckduckgo{ENTER}||{F6}||argo ship{ENTER}" $null $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo" '{"searchSuggestions": false}'
   $checks += Test-Argo "searched" $null "{F6}||argo ship{ENTER}" "engined" $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo"
+  # New Profile for This Space… from the bar, named Work: the space's pages load again in their own profile.
+  $checks += Test-Argo "profiled" $null "new profile{ENTER}||Work{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space profile Profile " '{"searchSuggestions": false}'
   # The archive clock: the typed run's example.com tab, made and last shown long ago, goes to the archive at launch.
   $typedData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-typed"
   $agedData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-aged"

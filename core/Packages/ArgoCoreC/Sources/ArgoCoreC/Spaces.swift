@@ -10,9 +10,9 @@ public enum Spaces {
         return listed + document.spaces.filter { !document.spaceOrder.contains($0.id) }
     }
 
-    /// One line per space, "id<TAB>title<TAB>emoji<TAB>sidebar<TAB>shown<TAB>colour<TAB>engine", in order: the C
-    /// interface's form. `sidebar` and `shown` are the window's colours for the space (`style`), `colour` the editor's
-    /// swatch, `engine` the space's own search engine (`engine(of:)`), empty for the default.
+    /// One line per space, "id<TAB>title<TAB>emoji<TAB>sidebar<TAB>shown<TAB>colour<TAB>engine<TAB>profile", in
+    /// order: the C interface's form. `sidebar` and `shown` are the window's colours for the space (`style`), `colour` the editor's
+    /// swatch, `engine` the space's own search engine (`engine(of:)`), empty for the default, `profile` its profile's Chromium folder (`Profiles.folder`), empty for Default.
     public static func lines(_ document: SidebarDocument) -> String {
         ordered(document).map { space in
             let clean = { (text: String) in
@@ -20,7 +20,7 @@ public enum Spaces {
                     .replacingOccurrences(of: "\r", with: " ")
             }
             let look = style(space.theme)
-            return "\(space.id.uuidString)\t\(clean(space.title))\t\(clean(space.emoji))\t\(look.sidebar)\t\(look.shown)\t\(swatch(of: space.theme) ?? -1)\t\(engine(of: space)?.rawValue ?? "")"
+            return "\(space.id.uuidString)\t\(clean(space.title))\t\(clean(space.emoji))\t\(look.sidebar)\t\(look.shown)\t\(swatch(of: space.theme) ?? -1)\t\(engine(of: space)?.rawValue ?? "")\t\(Profiles.folder(of: space, in: document))"
         }.joined(separator: "\n")
     }
 

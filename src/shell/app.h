@@ -4,8 +4,17 @@
 #include <string>
 
 #include "include/cef_app.h"
+#include "include/cef_request_context.h"
 
 namespace argo {
+
+// Settings > Privacy > "Always use secure connections" on `context`: the global one
+// at start, and each space profile's once it's ready. Logs what the engine took.
+void ApplyHttpsOnly(CefRefPtr<CefRequestContext> context);
+
+// The context of a space's profile: its own cookies and site storage in the engine's
+// folder `folder` ("Profile <id>"), made once and kept. Empty: the global context.
+CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder);
 
 class ArgoApp : public CefApp, public CefBrowserProcessHandler {
  public:

@@ -15,6 +15,7 @@
 #include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
+#include "shell/app.h"
 #include "include/cef_app.h"
 #include "include/cef_parser.h"
 #include "include/cef_values.h"
@@ -341,8 +342,10 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
   notice_ = nullptr;
-  space_name_ = space_icon_ = nullptr;
+  space_name_ = space_icon_ = space_profile_name_ = nullptr;
   space_swatches_ = nullptr;
+  space_profile_ = nullptr;
+  retiring_.clear();
   swatch_buttons_.clear();
   tabs_.clear();
   // GUESS: one window for now, so the app ends with it.
@@ -519,6 +522,14 @@ void BrowserWindow::BuildSidebar() {
     space_swatches_->AddChildView(swatch);
   }
   space_panel_->AddChildView(space_swatches_);
+  // The space's profile, and a new one's name when New profile is chosen.
+  space_profile_ = MakeButton("Profile: Default", "Profile", false);
+  space_profile_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  space_panel_->AddChildView(space_profile_);
+  space_profile_name_ = CefTextfield::CreateTextfield(this);
+  space_profile_name_->SetPlaceholderText("Profile name");
+  space_profile_name_->SetAccessibleName("Profile name");
+  space_panel_->AddChildView(space_profile_name_);
   space_note_ = text_line("Message");
   space_note_more_ = text_line("Message");
   space_panel_->AddChildView(space_note_);
@@ -650,6 +661,10 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     else CloseSpacePanel();
   } else if (button->IsSame(space_cancel_)) {
     CloseSpacePanel();
+  } else if (space_profile_ && button->IsSame(space_profile_)) {
+    chosen_profile_ = (chosen_profile_ + 1) % (profiles_.size() + 1);
+    RefreshProfileChoice();
+    if (chosen_profile_ == profiles_.size()) space_profile_name_->RequestFocus();
   } else if (notice_ && button->IsSame(notice_)) {
     notice_->SetVisible(false);
     Relayout();
@@ -690,7 +705,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
-  if ((space_name_ && textfield->IsSame(space_name_)) || (space_icon_ && textfield->IsSame(space_icon_))) {
+  if ((space_name_ && textfield->IsSame(space_name_)) || (space_icon_ && textfield->IsSame(space_icon_)) ||
+      (space_profile_name_ && textfield->IsSame(space_profile_name_))) {
     if (event.windows_key_code == kKeyReturn) {
       SaveSpaceName();
       return true;
@@ -932,6 +948,14 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenSpaceEditor();
   } else if (id == "editSpace") {
     OpenSpaceEditor();
+  } else if (id == "newProfile") {
+    // The editor, with New profile chosen and its name to type.
+    OpenSpaceEditor();
+    if (space_profile_ && space_profile_->IsVisible()) {
+      chosen_profile_ = profiles_.size();
+      RefreshProfileChoice();
+      space_profile_name_->RequestFocus();
+    }
   } else if (id == "deleteSpace") {
     AskDeleteSpace();
   } else if (id == "closeTab") {
@@ -1094,6 +1118,17 @@ void BrowserWindow::OpenSpaceEditor() {
   space_icon_->SetVisible(true);
   space_swatches_->SetVisible(!swatch_buttons_.empty());
   RefreshSwatches();
+  profiles_ = core::LoadProfiles();
+  chosen_profile_ = 0;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id != space_) continue;
+    for (size_t i = 0; i < profiles_.size(); ++i) {
+      if (profiles_[i].folder == space.profile) chosen_profile_ = i;
+    }
+  }
+  space_profile_name_->SetText(std::string());
+  space_profile_->SetVisible(!profiles_.empty());
+  RefreshProfileChoice();
   space_note_->SetVisible(false);
   space_note_more_->SetVisible(false);
   space_confirm_->SetText("Save");
@@ -1105,6 +1140,51 @@ void BrowserWindow::OpenSpaceEditor() {
   CHECK_TRACE("space editor open");
 }
 
+void BrowserWindow::RefreshProfileChoice() {
+  if (!space_profile_) return;
+  const bool made = chosen_profile_ >= profiles_.size();
+  space_profile_->SetText(made ? std::string("Profile: New profile")
+                               : "Profile: " + profiles_[chosen_profile_].name);
+  space_profile_name_->SetVisible(made && space_profile_->IsVisible());
+  Relayout();
+}
+
+CefRefPtr<CefRequestContext> BrowserWindow::SpaceContext() const {
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_) return ProfileContext(space.profile);
+  }
+  return nullptr;
+}
+
+void BrowserWindow::ReloadInProfile() {
+  std::string profile = "Default";
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_ && !space.profile.empty()) profile = space.profile;
+  }
+  CHECK_TRACE("space profile " << profile);
+  // Each loaded page opens again at its address in the new profile; the old one closes.
+  CefRefPtr<CefRequestContext> context = SpaceContext();
+  for (Tab& tab : tabs_) {
+    if (!tab.view || tab.unloading) continue;
+    CefRefPtr<CefBrowserView> old = tab.view;
+    CefBrowserSettings settings;
+    tab.view = CefBrowserView::CreateBrowserView(this, FirstLoad(tab.url), settings, nullptr, context, this);
+    tab.view->SetVisible(false);
+    content_->AddChildView(tab.view);
+    tab.browser_id = 0;
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) tab.browser_id = browser->GetIdentifier();
+    old->SetVisible(false);
+    if (CefRefPtr<CefBrowser> browser = old->GetBrowser()) {
+      retiring_.emplace_back(browser->GetIdentifier(), old);
+      browser->GetHost()->CloseBrowser(true);
+    } else {
+      content_->RemoveChildView(old);
+    }
+  }
+  if (shown_) ShowTab(shown_);
+  Relayout();
+}
+
 void BrowserWindow::AskDeleteSpace() {
   if (!space_panel_ || space_.empty() || !core::ArgoCoreLoaded()) return;
   std::string title;
@@ -1114,6 +1194,8 @@ void BrowserWindow::AskDeleteSpace() {
   space_name_->SetVisible(false);
   space_icon_->SetVisible(false);
   space_swatches_->SetVisible(false);
+  space_profile_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
   if (spaces_.size() < 2) {
     space_panel_mode_ = SpacePanel::kOnlyOne;
     space_heading_->SetText("You need at least one space.");
@@ -1169,9 +1251,22 @@ void BrowserWindow::SaveSpaceName() {
   const std::string icon = space_icon_ ? core::Trim(space_icon_->GetText().ToString()) : std::string();
   if (core::RenameSpace(space_, title)) CHECK_TRACE("space renamed to " << title);
   if (core::StyleSpace(space_, icon, chosen_swatch_)) CHECK_TRACE("space icon '" << icon << "', colour " << chosen_swatch_);
+  // The profile: one of the list, or a new one when a name was typed for it.
+  std::string profile_before;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_) profile_before = space.profile;
+  }
+  if (chosen_profile_ < profiles_.size()) {
+    core::SetSpaceProfile(space_, profiles_[chosen_profile_].id, std::string());
+  } else if (!core::Trim(space_profile_name_->GetText().ToString()).empty()) {
+    core::SetSpaceProfile(space_, std::string(), space_profile_name_->GetText().ToString());
+  }
   spaces_ = core::LoadSpaces();
   RefreshSpaceLabel();
   CloseSpacePanel();
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_ && space.profile != profile_before) ReloadInProfile();
+  }
 }
 
 void BrowserWindow::DeleteShownSpace() {
@@ -1392,6 +1487,8 @@ void BrowserWindow::OpenFolderEditor(const std::string& id) {
   space_name_->SetVisible(true);
   space_icon_->SetVisible(false);
   space_swatches_->SetVisible(false);
+  space_profile_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
   space_note_->SetVisible(false);
   space_note_more_->SetVisible(false);
   space_confirm_->SetText("Save");
@@ -1458,7 +1555,7 @@ void BrowserWindow::NewTab(const std::string& address) {
 void BrowserWindow::OpenTab(const std::string& url) {
   CefBrowserSettings settings;
   CefRefPtr<CefBrowserView> view =
-      CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, nullptr, this);
+      CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this);
   const int id = AddTab(view);
   FindTab(id)->url = url;
   ShowTab(id);
@@ -1481,7 +1578,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     CefRefPtr<CefBrowserView> view;
     if (saved.section == "today") {
       CefBrowserSettings settings;
-      view = CefBrowserView::CreateBrowserView(this, FirstLoad(saved.url), settings, nullptr, nullptr, this);
+      view = CefBrowserView::CreateBrowserView(this, FirstLoad(saved.url), settings, nullptr, SpaceContext(), this);
     }
     const int id = AddTab(view, saved.section);
     Tab* tab = FindTab(id);
@@ -1593,7 +1690,7 @@ void BrowserWindow::ShowTab(int id) {
   if (!tab->view) {
     // A favorite or pinned tab loads when it's first shown.
     CefBrowserSettings settings;
-    tab->view = CefBrowserView::CreateBrowserView(this, FirstLoad(tab->url), settings, nullptr, nullptr, this);
+    tab->view = CefBrowserView::CreateBrowserView(this, FirstLoad(tab->url), settings, nullptr, SpaceContext(), this);
     tab->view->SetVisible(false);
     content_->AddChildView(tab->view);
     if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) tab->browser_id = browser->GetIdentifier();
@@ -2028,6 +2125,13 @@ bool BrowserWindow::DoClose(CefRefPtr<CefBrowser> browser) {
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   script_observers_.erase(browser->GetIdentifier());
   page_filters_.erase(browser->GetIdentifier());
+  // A page of the profile its space left.
+  for (auto it = retiring_.begin(); it != retiring_.end(); ++it) {
+    if (it->first != browser->GetIdentifier()) continue;
+    if (content_) content_->RemoveChildView(it->second);
+    retiring_.erase(it);
+    break;  // the window may be waiting for its last page
+  }
   if (Tab* tab = FindTab(browser)) {
     if (tab->unloading && !window_closing_) {
       // A favorite or pinned tab's page went: the tab stays, without it.
