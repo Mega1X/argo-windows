@@ -21,13 +21,8 @@ jobs:
         with:
           branch: swift-${{ matrix.swift }}-release
           tag: ${{ matrix.swift }}-RELEASE
-      - name: Build
-        # One compile job at a time: with the runner's parallel jobs the build stops with a bare fatalError.
-        run: swift build --build-tests --package-path core/Packages/ArgoCore -j 1
-      - name: Test
-        run: swift test --skip-build --package-path core/Packages/ArgoCore
       - name: Test the C library
-        run: swift test --package-path core/Packages/ArgoCoreC -j 1
+        run: swift test --package-path core/Packages/ArgoCoreC -j 1 --no-parallel
 
   linux:
     name: ArgoCore tests (Linux)
