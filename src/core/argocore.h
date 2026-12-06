@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/address.h"
 
@@ -44,6 +45,23 @@ std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> 
 
 // The address without tracking parameters, for copying a link.
 std::string CleanUrl(std::string_view url);
+
+// A tab of the window as sidebar.json keeps it: one of the first space's Today tabs.
+// `id` is the sidebar item's id, empty for a tab not saved yet.
+struct SavedTab {
+  std::string id;
+  std::string url;
+  std::string title;
+};
+
+// The tabs `data_dir`/sidebar.json holds, in order. Empty when ArgoCore isn't loaded
+// or the file has none.
+std::vector<SavedTab> LoadTodayTabs();
+
+// Writes `tabs` as the Today tabs of `data_dir`/sidebar.json, leaving everything else
+// in the file as it is, and fills in the ids of tabs that had none. Does nothing and
+// returns false when ArgoCore isn't loaded or the file can't be written.
+bool SaveTodayTabs(std::vector<SavedTab>& tabs);
 
 // The library's file name on this system: ArgoCoreC.dll or libArgoCoreC.so.
 const char* ArgoCoreLibraryName();

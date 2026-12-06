@@ -4,9 +4,11 @@
 #   scripts\check-website.ps1 build\Release
 #
 # The build is first copied to a new folder, as a downloaded zip would be, so it
-# has none of the build folder's permissions. Two checks:
+# has none of the build folder's permissions. The checks:
 #   typed     - starts Argo, types example.com in the address bar, presses Enter
 #   argument  - starts Argo with https://example.com/ as its argument
+#   restored  - with ArgoCoreC.dll: starts Argo again on typed's data, with nothing
+#               typed or given, and expects the saved example.com tab to come back
 # A build with ArgoCoreC.dll beside argo.exe must also log that ArgoCore loaded.
 # Each leaves a screenshot and Argo's log in .\check, and prints a half-size
 # screenshot as base64 between "screenshot-base64-begin/end" lines.
@@ -34,10 +36,11 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
-function Test-Argo($name, $argument, $typed) {
-  $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$name"
+function Test-Argo($name, $argument, $typed, $reuse) {
+  $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
-  Remove-Item $data, $result -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item $result -Force -ErrorAction SilentlyContinue
+  if (-not $reuse) { Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
   $env:ARGO_DATA_DIR = $data
   $env:ARGO_CHECK_FILE = $result
   if ($argument) {
@@ -75,10 +78,14 @@ function Test-Argo($name, $argument, $typed) {
   return "$name`: $text"
 }
 
-$failures = @(
+$checks = @(
   (Test-Argo "typed" $null "example.com{ENTER}"),
   (Test-Argo "argument" "https://example.com/" $null)
-) | Where-Object { $_ }
+)
+if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
+  $checks += Test-Argo "restored" $null $null "typed"
+}
+$failures = $checks | Where-Object { $_ }
 icacls $copy | Select-Object -First 2
 if ($failures) { throw ($failures -join "; ") }
-Write-Host "Both checks loaded example.com"
+Write-Host "Every check loaded example.com"

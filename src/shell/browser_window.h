@@ -88,6 +88,7 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefLabelButton> close;      // closes it
     std::string title;
     std::string url;
+    std::string saved_id;                 // its item in sidebar.json, once saved
     bool loading = false;
     bool can_go_back = false;
     bool can_go_forward = false;
@@ -106,6 +107,10 @@ class BrowserWindow : public CefWindowDelegate,
   // Adds a tab for `view`, which may already hold a browser (a popup).
   int AddTab(CefRefPtr<CefBrowserView> view);
   void NewTab(const std::string& address);
+  // Opens the tabs sidebar.json kept, without showing them. Returns the first one's id.
+  std::optional<int> RestoreTabs();
+  // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
+  void SaveTabs();
   void ShowTab(int id);
   void CloseTab(int id);
   void Navigate(const std::string& typed);
