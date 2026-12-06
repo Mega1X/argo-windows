@@ -124,9 +124,6 @@ class BrowserWindow : public CefWindowDelegate,
   void NewTab(const std::string& address);
   // Opens `url` exactly as given (view-source:, a duplicate) in a new tab, shown.
   void OpenTab(const std::string& url);
-  // Takes tabs out of the window at once and closes their pages without asking
-  // (Clear Today, a space switch); they stay in `leaving_` until their pages go.
-  void DropTabs(const std::vector<int>& ids);
   // What a new browser for `url` is created with: `url`, or about:blank while
   // OnBrowserCreated adds the banner script and then loads `url`.
   std::string FirstLoad(const std::string& url);
@@ -186,7 +183,12 @@ class BrowserWindow : public CefWindowDelegate,
   std::deque<std::string> first_loads_;  // FirstLoad's addresses, oldest first
   std::map<int, CefRefPtr<CefRegistration>> script_observers_;  // by browser id
   std::vector<Tab> tabs_;           // in sidebar order
-  std::vector<Tab> leaving_;        // dropped tabs whose pages are closing
+  // The tabs of spaces the window doesn't show, pages still open, by space id.
+  struct Parked {
+    std::vector<Tab> tabs;
+    int shown = 0;
+  };
+  std::map<std::string, Parked> parked_;
   std::string space_;               // the shown space's id in sidebar.json
   std::vector<core::SpaceInfo> spaces_;
   int shown_ = 0;

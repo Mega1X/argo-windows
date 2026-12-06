@@ -206,13 +206,18 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   // Each page gets its chance to ask "leave this page?". The window closes once
   // every browser has gone: OnBeforeClose closes it again then.
+  CHECK_TRACE("window closes, " << tabs_.size() << " tabs");
   window_closing_ = true;
   core::SaveHistory();  // titles that came after their visits
-  bool all_closed = leaving_.empty();
-  for (const Tab& tab : tabs_) {
+  bool all_closed = true;
+  auto try_close = [&](const Tab& tab) {
     if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
       if (!browser->GetHost()->TryCloseBrowser()) all_closed = false;
     }
+  };
+  for (const Tab& tab : tabs_) try_close(tab);
+  for (const auto& [space, parked] : parked_) {
+    for (const Tab& tab : parked.tabs) try_close(tab);
   }
   return all_closed;
 }
@@ -566,8 +571,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
     std::vector<int> today;
     for (const Tab& t : tabs_) today.push_back(t.id);
     NewTab(std::string());
-    DropTabs(today);
-    SaveTabs();
+    for (int closing : today) CloseTab(closing);
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
   } else if (id == "print") {
@@ -591,17 +595,39 @@ void BrowserWindow::RunCommand(const std::string& id) {
 void BrowserWindow::SwitchSpace(const std::string& space) {
   if (space == space_ || !core::ArgoCoreLoaded()) return;
   SaveTabs();  // this space's tabs, as they are
-  std::vector<int> old;
-  for (const Tab& tab : tabs_) old.push_back(tab.id);
+  // This space's pages stay open, out of sight, for coming back to.
+  Parked& leaving = parked_[space_];
+  leaving.shown = shown_;
+  for (Tab& tab : tabs_) {
+    if (tab_list_) tab_list_->RemoveChildView(tab.row);
+    tab.view->SetVisible(false);
+    leaving.tabs.push_back(tab);
+  }
+  tabs_.clear();
+  shown_ = 0;
+  previous_.reset();
   space_ = space;
-  const std::optional<int> first = RestoreTabs();
-  DropTabs(old);
+  std::optional<int> first;
+  if (auto it = parked_.find(space); it != parked_.end()) {
+    tabs_ = std::move(it->second.tabs);
+    first = it->second.shown;
+    parked_.erase(it);
+    for (Tab& tab : tabs_) {
+      if (tab_list_) tab_list_->AddChildView(tab.row);
+      RefreshTabRow(tab);
+    }
+  } else {
+    first = RestoreTabs();
+  }
   CHECK_TRACE("space " << space << ", " << tabs_.size() << " tabs");
-  if (first) {
+  if (first && FindTab(*first)) {
     ShowTab(*first);
+  } else if (!tabs_.empty()) {
+    ShowTab(tabs_.front().id);
   } else {
     NewTab(std::string());
   }
+  Relayout();
 }
 
 void BrowserWindow::MoveShownTab(const std::string& space) {
@@ -613,26 +639,6 @@ void BrowserWindow::MoveShownTab(const std::string& space) {
   // The window keeps a tab: the last one moving leaves a start page.
   if (tabs_.size() == 1) NewTab(std::string());
   CloseTab(id);
-}
-
-void BrowserWindow::DropTabs(const std::vector<int>& ids) {
-  for (int id : ids) {
-    auto it = std::find_if(tabs_.begin(), tabs_.end(), [id](const Tab& t) { return t.id == id; });
-    if (it == tabs_.end()) continue;
-    Tab tab = *it;
-    tabs_.erase(it);
-    if (tab_list_) tab_list_->RemoveChildView(tab.row);
-    tab.view->SetVisible(false);
-    if (previous_ == id) previous_.reset();
-    if (shown_ == id) shown_ = 0;
-    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
-      leaving_.push_back(tab);
-      browser->GetHost()->CloseBrowser(true);
-    } else if (content_) {
-      content_->RemoveChildView(tab.view);
-    }
-  }
-  Relayout();
 }
 
 // ---- Tabs ------------------------------------------------------------------
@@ -1042,15 +1048,19 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     RemoveTab(tab->id);
     return;
   }
+  // A page of a space the window doesn't show: it closes with the window.
   const int browser_id = browser->GetIdentifier();
-  for (auto it = leaving_.begin(); it != leaving_.end(); ++it) {
-    if (it->browser_id != browser_id) continue;
+  for (auto& [space, parked] : parked_) {
+    auto& tabs = parked.tabs;
+    auto it = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& t) { return t.browser_id == browser_id; });
+    if (it == tabs.end()) continue;
     if (content_) content_->RemoveChildView(it->view);
-    leaving_.erase(it);
+    tabs.erase(it);
     break;
   }
-  // A window closing while dropped pages were still going closes once they have.
-  if (window_closing_ && tabs_.empty() && leaving_.empty() && window_) window_->Close();
+  bool parked_left = false;
+  for (const auto& [space, parked] : parked_) parked_left |= !parked.tabs.empty();
+  if (window_closing_ && tabs_.empty() && !parked_left && window_) window_->Close();
 }
 
 }  // namespace argo
