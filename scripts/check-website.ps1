@@ -12,6 +12,8 @@
 #   completed - with ArgoCoreC.dll: a history.json that has example.com typed twice,
 #               then "exam" and Enter in the address bar: the command bar completes
 #               it and opens https://example.com/ (without it, Enter would search)
+#   blocked   - with ArgoCoreC.dll: a page on this PC that loads a script from
+#               doubleclick.net, which Argo's list stops before it leaves
 # A build with ArgoCoreC.dll beside argo.exe must also log that ArgoCore loaded.
 # Each leaves a screenshot and Argo's log in .\check, and prints a half-size
 # screenshot as base64 between "screenshot-base64-begin/end" lines.
@@ -39,7 +41,7 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
-function Test-Argo($name, $argument, $typed, $reuse, $history, $expect) {
+function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged) {
   $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
   Remove-Item $result -Force -ErrorAction SilentlyContinue
@@ -71,7 +73,7 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect) {
   $log = Join-Path $data "argo.log"
   if (Test-Path $log) {
     Copy-Item $log (Join-Path $out "$name.log")
-    Get-Content $log | Select-String "check:|argocore:" | ForEach-Object { Write-Host "$name`: $_" }
+    Get-Content $log | Select-String "check:|argocore:|blocker:" | ForEach-Object { Write-Host "$name`: $_" }
   }
   # A build that ships ArgoCore must run on it, not on the C++ stand-ins.
   if ((Test-Path (Join-Path $copy "ArgoCoreC.dll")) -and
@@ -83,8 +85,11 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect) {
   if (-not (Test-Path $result)) { return "$name`: never finished loading" }
   $text = (Get-Content $result -Raw).Trim()
   Write-Host "$name`: $text"
+  if ($logged -and -not ((Test-Path $log) -and (Select-String -Path $log -Pattern $logged -SimpleMatch -Quiet))) {
+    return "$name`: the log has no '$logged'"
+  }
   if ($expect) {
-    if ($text -eq $expect) { return $null }
+    if ($text -like $expect) { return $null }
     return "$name`: $text, expected $expect"
   }
   if ($text.StartsWith("loaded 200 ")) { return $null }
@@ -99,6 +104,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "restored" $null $null "typed"
   $seen = '[{"url":"https://example.com/","title":"Example Domain","lastVisit":"2026-12-01T09:00:00Z","visitCount":3,"typedCount":2}]'
   $checks += Test-Argo "completed" $null "exam{ENTER}" $null $seen "loaded 200 https://example.com/"
+  $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
+  [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')
+  $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }
 icacls $copy | Select-Object -First 2

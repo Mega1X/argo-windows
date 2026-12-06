@@ -1,0 +1,73 @@
+#include "shell/request_filter.h"
+
+#include "core/argocore.h"
+#include "include/base/cef_logging.h"
+
+namespace argo {
+namespace {
+
+// Chromium's resource type names, as filter lists and ArgoCore use them.
+const char* TypeName(cef_resource_type_t type) {
+  switch (type) {
+    case RT_MAIN_FRAME: return "main_frame";
+    case RT_SUB_FRAME: return "subdocument";
+    case RT_STYLESHEET: return "stylesheet";
+    case RT_SCRIPT: return "script";
+    case RT_IMAGE: return "image";
+    case RT_FONT_RESOURCE: return "font";
+    case RT_OBJECT: return "object";
+    case RT_MEDIA: return "media";
+    case RT_WORKER:
+    case RT_SHARED_WORKER:
+    case RT_SERVICE_WORKER: return "worker";
+    case RT_PREFETCH: return "prefetch";
+    case RT_FAVICON: return "favicon";
+    case RT_XHR: return "xmlhttprequest";
+    case RT_PING: return "ping";
+    case RT_CSP_REPORT: return "csp_report";
+    default: return "other";
+  }
+}
+
+}  // namespace
+
+CefRefPtr<CefResourceRequestHandler> RequestFilter::GetResourceRequestHandler(
+    CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+    bool is_navigation, bool is_download, const CefString& request_initiator,
+    bool& disable_default_handling) {
+  return this;
+}
+
+CefResourceRequestHandler::ReturnValue RequestFilter::OnBeforeResourceLoad(
+    CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+    CefRefPtr<CefCallback> callback) {
+  const cef_resource_type_t type = request->GetResourceType();
+  if (type == RT_MAIN_FRAME) return RV_CONTINUE;
+  // The top-level page the request is made for: what "first-party" is measured against.
+  const std::string page = request->GetFirstPartyForCookies().ToString();
+  const core::Verdict verdict = core::BlockVerdict(request->GetURL().ToString(), page, TypeName(type));
+  if (verdict == core::Verdict::kAllow) return RV_CONTINUE;
+  const size_t slot = static_cast<size_t>(type) < kTypes ? static_cast<size_t>(type) : kTypes - 1;
+  blocked_[slot].fetch_add(1, std::memory_order_relaxed);
+  if (trace_) {
+    LOG(WARNING) << "check: blocked " << TypeName(type) << " by "
+                 << (verdict == core::Verdict::kDomain ? "domain" : "filter");
+  }
+  return RV_CANCEL;
+}
+
+std::string RequestFilter::Summary() const {
+  int total = 0;
+  std::string parts;
+  for (size_t i = 0; i < kTypes; ++i) {
+    const int n = blocked_[i].load(std::memory_order_relaxed);
+    if (n == 0) continue;
+    total += n;
+    parts += (parts.empty() ? "" : ", ") + std::to_string(n) + " " +
+             TypeName(static_cast<cef_resource_type_t>(i));
+  }
+  if (total == 0) return "nothing blocked";
+  return std::to_string(total) + " blocked: " + parts;
+}
+
+}  // namespace argo

@@ -160,6 +160,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 }
 
 void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
+  // Counts by type only: what was stopped, never where it was going.
+  LOG(WARNING) << "blocker: " << request_filter_->Summary();
   window_ = nullptr;
   sidebar_ = nullptr;
   tab_scroll_ = nullptr;

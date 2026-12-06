@@ -136,6 +136,20 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Blocking: Argo's lists, third-party only, nothing without ArgoCore.
+  {
+    const std::string status = LoadBlocker(std::filesystem::path(ARGO_SOURCE_DIR) / "core" / "resources" / "blocklist");
+    std::printf("%s\n", status.c_str());
+    const Verdict ad = BlockVerdict("https://doubleclick.net/ad.js", "https://news.example/", "script");
+    const Verdict own = BlockVerdict("https://ad.doubleclick.net/x.js", "https://www.doubleclick.net/", "script");
+    const Verdict page = BlockVerdict("https://doubleclick.net/", "https://news.example/", "main_frame");
+    const Verdict plain = BlockVerdict("https://example.com/app.js", "https://news.example/", "script");
+    Check(ad == (require ? Verdict::kDomain : Verdict::kAllow), "a listed domain on another site");
+    Check(own == Verdict::kAllow, "first-party requests go");
+    Check(page == Verdict::kAllow, "a page's own document goes");
+    Check(plain == Verdict::kAllow, "unlisted requests go");
+  }
+
   std::filesystem::remove_all(data);
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

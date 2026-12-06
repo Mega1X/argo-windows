@@ -1,0 +1,44 @@
+// Asks ArgoCore's blocker about each request a page makes, before it leaves:
+// a blocked request is cancelled before any DNS lookup or connection. Counts
+// what it stopped by type only; addresses are never kept or logged.
+//
+// CEF calls this on its network (IO) thread.
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <string>
+
+#include "include/cef_request_handler.h"
+#include "include/cef_resource_request_handler.h"
+
+namespace argo {
+
+class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler {
+ public:
+  // `trace`: the build's website check, which logs each block's type.
+  explicit RequestFilter(bool trace) : trace_(trace) {}
+
+  // CefRequestHandler
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+      CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+      bool is_navigation, bool is_download, const CefString& request_initiator,
+      bool& disable_default_handling) override;
+
+  // CefResourceRequestHandler
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request,
+                                   CefRefPtr<CefCallback> callback) override;
+
+  // "12 blocked: 7 script, 5 image", or "nothing blocked".
+  std::string Summary() const;
+
+ private:
+  static constexpr size_t kTypes = 32;
+  std::array<std::atomic<int>, kTypes> blocked_{};
+  const bool trace_;
+
+  IMPLEMENT_REFCOUNTING(RequestFilter);
+};
+
+}  // namespace argo

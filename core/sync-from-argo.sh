@@ -13,7 +13,7 @@ record=0
 if [ "${1:-}" = "--record" ]; then record=1; shift; fi
 upstream=${1:?usage: core/sync-from-argo.sh [--record] /path/to/argo-browser}
 core=$(cd "$(dirname "$0")" && pwd)
-files="Packages/ArgoCore resources/blocklist/filters.txt engine/chromium/patches/cra-third-parties-wait.patch"
+files="Packages/ArgoCore resources/blocklist/filters.txt resources/blocklist/domains.txt resources/blocklist/NOTICE.txt engine/chromium/patches/cra-third-parties-wait.patch"
 
 copy_upstream() { # $1: destination folder
     for f in $files; do

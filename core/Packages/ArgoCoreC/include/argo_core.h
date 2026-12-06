@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 3
+#define ARGO_CORE_ABI 4
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -88,6 +88,15 @@ char *argo_core_history_json(void);
  * "kind\ttab\turl\ttitle\tsubtitle", kind one of navigate, search, tab, history, site, and tab the tab's place
  * for a tab row, else -1. The row for the completion comes first; Enter with nothing chosen opens the first row. */
 char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown, const char *engine);
+
+/* Settings > Privacy > "Block third-party ads and trackers". load reads Argo's lists (domains.txt and filters.txt's
+ * text) and settings.json (the switch, and pausedFilterHosts), once, before any request is asked about, and returns
+ * a line for the log. verdict may then be called from any thread: 0 lets the request go, 1 stops it as a listed
+ * domain (only when it isn't first-party), 2 as one of Argo's filters. page is the top-level page's address (NULL or
+ * empty for none); type a Chromium resource type name ("script", "image", "main_frame", ...): the page's own
+ * document is never stopped. */
+char *argo_core_blocker_load(const char *domains, const char *filters, const char *settings);
+int argo_core_blocker_verdict(const char *url, const char *page, const char *type);
 
 #ifdef __cplusplus
 }

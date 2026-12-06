@@ -35,9 +35,11 @@ struct Api {
   void (*history_record)(const char*, const char*, int) = nullptr;
   char* (*history_json)() = nullptr;
   char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*) = nullptr;
+  char* (*blocker_load)(const char*, const char*, const char*) = nullptr;
+  int (*blocker_verdict)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 3;
+constexpr int kAbi = 4;
 
 struct State {
   std::once_flag once;
@@ -48,6 +50,8 @@ struct State {
   std::string engine_name = "google";
   std::filesystem::path data_dir;
   std::string last_save;
+  std::string blocker = "blocker off: ArgoCore isn't loaded";
+  bool blocking = false;
 };
 
 State& Shared() {
@@ -131,7 +135,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_history_load", &api.history_load) &&
                      Bind(library, "argo_core_history_record", &api.history_record) &&
                      Bind(library, "argo_core_history_json", &api.history_json) &&
-                     Bind(library, "argo_core_command_bar", &api.command_bar);
+                     Bind(library, "argo_core_command_bar", &api.command_bar) &&
+                     Bind(library, "argo_core_blocker_load", &api.blocker_load) &&
+                     Bind(library, "argo_core_blocker_verdict", &api.blocker_verdict);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -230,7 +236,39 @@ void LoadArgoCore(const std::filesystem::path& folder,
                   const std::optional<std::string>& override_path,
                   const std::filesystem::path& data_dir) {
   State& state = Shared();
-  std::call_once(state.once, [&] { Load(state, folder, override_path, data_dir); });
+  std::call_once(state.once, [&] {
+    Load(state, folder, override_path, data_dir);
+    if (state.loaded) LoadBlocker(folder / "blocklist");
+  });
+}
+
+std::string LoadBlocker(const std::filesystem::path& folder) {
+  State& state = Shared();
+  if (!state.loaded) return state.blocker;
+  const std::optional<std::string> domains = ReadFile(folder / "domains.txt");
+  const std::optional<std::string> filters = ReadFile(folder / "filters.txt");
+  if (!domains) {
+    state.blocker = "blocker off: no list at " + PathToUtf8(folder / "domains.txt");
+    state.blocking = false;
+    return state.blocker;
+  }
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  state.blocker = "blocker: " + Take(state.api, state.api.blocker_load(
+      domains->c_str(), filters ? filters->c_str() : "", settings ? settings->c_str() : nullptr));
+  state.blocking = true;
+  return state.blocker;
+}
+
+std::string BlockerStatus() { return Shared().blocker; }
+
+Verdict BlockVerdict(const std::string& url, const std::string& page, const char* type) {
+  const State& state = Shared();
+  if (!state.loaded || !state.blocking) return Verdict::kAllow;
+  switch (state.api.blocker_verdict(url.c_str(), page.c_str(), type)) {
+    case 1: return Verdict::kDomain;
+    case 2: return Verdict::kFilter;
+    default: return Verdict::kAllow;
+  }
 }
 
 bool ArgoCoreLoaded() { return Shared().loaded; }
