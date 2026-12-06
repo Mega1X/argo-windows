@@ -352,6 +352,12 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view) {
   content_->AddChildView(view);
 
   tabs_.push_back(tab);
+  // Adding the view to the window creates its browser, and OnBrowserCreated runs
+  // before the tab is in tabs_: take the id here, or the page's address and title
+  // never reach the tab.
+  if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) {
+    tabs_.back().browser_id = browser->GetIdentifier();
+  }
   RefreshTabRow(tabs_.back());
   Relayout();
   return tab.id;
