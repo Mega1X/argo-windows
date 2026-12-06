@@ -305,6 +305,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // The tabs from last time (the first space's), then the page Argo was asked to
   // open; the start page only when there is neither.
+  core::EnsureSidebar();  // the first space keeps its id from here
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
   RefreshSpaceLabel();
@@ -336,7 +337,9 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   back_ = forward_ = reload_ = new_tab_ = nullptr;
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
-  space_name_ = nullptr;
+  space_name_ = space_icon_ = nullptr;
+  space_swatches_ = nullptr;
+  swatch_buttons_.clear();
   tabs_.clear();
   // GUESS: one window for now, so the app ends with it.
   CefQuitMessageLoop();
@@ -482,10 +485,35 @@ void BrowserWindow::BuildSidebar() {
   space_heading_ = text_line("Space");
   space_heading_->SetTextColor(CEF_BUTTON_STATE_DISABLED, kInk);
   space_panel_->AddChildView(space_heading_);
+  // The space editor's icon (an emoji) beside its name, and its colours below.
+  CefRefPtr<CefPanel> naming = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings naming_row;
+  naming_row.horizontal = true;
+  naming_row.between_child_spacing = 4;
+  CefRefPtr<CefBoxLayout> naming_layout = naming->SetToBoxLayout(naming_row);
+  space_icon_ = CefTextfield::CreateTextfield(this);
+  space_icon_->SetPlaceholderText("Icon");
+  space_icon_->SetAccessibleName("Space icon");
   space_name_ = CefTextfield::CreateTextfield(this);
   space_name_->SetPlaceholderText("Name");
   space_name_->SetAccessibleName("Space name");
-  space_panel_->AddChildView(space_name_);
+  naming->AddChildView(space_icon_);
+  naming->AddChildView(space_name_);
+  naming_layout->SetFlexForView(space_icon_, 1);
+  naming_layout->SetFlexForView(space_name_, 4);
+  space_panel_->AddChildView(naming);
+  space_swatches_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings swatch_row;
+  swatch_row.horizontal = true;
+  swatch_row.between_child_spacing = 0;
+  space_swatches_->SetToBoxLayout(swatch_row);
+  swatch_colors_ = core::SpaceSwatches();
+  for (size_t i = 0; i < swatch_colors_.size(); ++i) {
+    CefRefPtr<CefLabelButton> swatch = MakeButton(std::string(), "Color " + std::to_string(i + 1), true);
+    swatch_buttons_.push_back(swatch);
+    space_swatches_->AddChildView(swatch);
+  }
+  space_panel_->AddChildView(space_swatches_);
   space_note_ = text_line("Message");
   space_note_more_ = text_line("Message");
   space_panel_->AddChildView(space_note_);
@@ -596,6 +624,13 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
         return;
       }
     }
+    for (size_t i = 0; i < swatch_buttons_.size(); ++i) {
+      if (button->IsSame(swatch_buttons_[i])) {
+        chosen_swatch_ = static_cast<int>(i);
+        RefreshSwatches();
+        return;
+      }
+    }
     for (Folder& folder : folders_) {
       if (button->IsSame(folder.label)) {
         folder.open = !folder.open;
@@ -619,7 +654,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
-  if (space_name_ && textfield->IsSame(space_name_)) {
+  if ((space_name_ && textfield->IsSame(space_name_)) || (space_icon_ && textfield->IsSame(space_icon_))) {
     if (event.windows_key_code == kKeyReturn) {
       SaveSpaceName();
       return true;
@@ -766,7 +801,7 @@ void BrowserWindow::SelectBarRow(size_t index) {
   if (index >= bar_rows_.size()) return;
   bar_selected_ = index;
   for (size_t i = 0; i < bar_buttons_.size(); ++i) {
-    bar_buttons_[i]->SetBackgroundColor(i == index ? kShownRow : kSidebar);
+    bar_buttons_[i]->SetBackgroundColor(i == index ? ShownColor() : SidebarColor());
     bar_buttons_[i]->SetEnabledTextColors(i == index ? kInk : kSecondary);
   }
 }
@@ -961,12 +996,38 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
 
 void BrowserWindow::RefreshSpaceLabel() {
   if (!space_label_) return;
-  std::string title;
+  const core::SpaceInfo* shown = nullptr;
   for (const core::SpaceInfo& space : spaces_) {
-    if (space.id == space_) title = space.title;
+    if (space.id == space_) shown = &space;
   }
-  space_label_->SetText(title);
+  const std::string title = shown ? shown->title : std::string();
+  space_label_->SetText(shown && !shown->emoji.empty() ? shown->emoji + "  " + title : title);
   space_label_->SetVisible(!title.empty());
+  // The space's light tint over the sidebar, as its theme colours the Mac's.
+  auto parse = [](const std::string& hex) -> cef_color_t {
+    if (hex.size() != 7 || hex[0] != '#') return 0;
+    const unsigned long rgb = std::strtoul(hex.c_str() + 1, nullptr, 16);
+    return CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+  };
+  sidebar_color_ = shown ? parse(shown->sidebar) : 0;
+  shown_color_ = shown ? parse(shown->shown) : 0;
+  if (sidebar_) sidebar_->SetBackgroundColor(SidebarColor());
+  for (const Tab& tab : tabs_) RefreshTabRow(tab);
+  for (const Folder& folder : folders_) RefreshFolderRow(folder);
+  if (shown) CHECK_TRACE("space look '" << shown->emoji << "' " << shown->sidebar);
+}
+
+cef_color_t BrowserWindow::SidebarColor() const { return sidebar_color_ ? sidebar_color_ : kSidebar; }
+cef_color_t BrowserWindow::ShownColor() const { return shown_color_ ? shown_color_ : kShownRow; }
+
+void BrowserWindow::RefreshSwatches() {
+  // ● for each colour, ◉ for the chosen one (U+25CF, U+25C9).
+  for (size_t i = 0; i < swatch_buttons_.size() && i < swatch_colors_.size(); ++i) {
+    const unsigned long rgb = std::strtoul(swatch_colors_[i].c_str() + 1, nullptr, 16);
+    const cef_color_t color = CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+    swatch_buttons_[i]->SetText(static_cast<int>(i) == chosen_swatch_ ? "\xE2\x97\x89" : "\xE2\x97\x8F");
+    swatch_buttons_[i]->SetEnabledTextColors(color);
+  }
 }
 
 void BrowserWindow::OpenSpaceEditor() {
@@ -979,6 +1040,15 @@ void BrowserWindow::OpenSpaceEditor() {
   space_heading_->SetText("Edit space");
   space_name_->SetText(title);
   space_name_->SetVisible(true);
+  chosen_swatch_ = -1;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id != space_) continue;
+    space_icon_->SetText(space.emoji);
+    chosen_swatch_ = space.swatch;
+  }
+  space_icon_->SetVisible(true);
+  space_swatches_->SetVisible(!swatch_buttons_.empty());
+  RefreshSwatches();
   space_note_->SetVisible(false);
   space_note_more_->SetVisible(false);
   space_confirm_->SetText("Save");
@@ -997,6 +1067,8 @@ void BrowserWindow::AskDeleteSpace() {
     if (space.id == space_) title = space.title;
   }
   space_name_->SetVisible(false);
+  space_icon_->SetVisible(false);
+  space_swatches_->SetVisible(false);
   if (spaces_.size() < 2) {
     space_panel_mode_ = SpacePanel::kOnlyOne;
     space_heading_->SetText("You need at least one space.");
@@ -1049,11 +1121,11 @@ void BrowserWindow::SaveSpaceName() {
   }
   if (space_panel_mode_ != SpacePanel::kEdit || !space_name_) return;
   const std::string title = core::Trim(space_name_->GetText().ToString());
-  if (core::RenameSpace(space_, title)) {
-    spaces_ = core::LoadSpaces();
-    RefreshSpaceLabel();
-    CHECK_TRACE("space renamed to " << title);
-  }
+  const std::string icon = space_icon_ ? core::Trim(space_icon_->GetText().ToString()) : std::string();
+  if (core::RenameSpace(space_, title)) CHECK_TRACE("space renamed to " << title);
+  if (core::StyleSpace(space_, icon, chosen_swatch_)) CHECK_TRACE("space icon '" << icon << "', colour " << chosen_swatch_);
+  spaces_ = core::LoadSpaces();
+  RefreshSpaceLabel();
   CloseSpacePanel();
 }
 
@@ -1241,7 +1313,7 @@ void BrowserWindow::RefreshFolderRow(const Folder& folder) {
   folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
                         (folder.name.empty() ? std::string("Untitled") : folder.name));
   folder.label->SetEnabledTextColors(kSecondary);
-  folder.row->SetBackgroundColor(kSidebar);
+  folder.row->SetBackgroundColor(SidebarColor());
 }
 
 void BrowserWindow::NewFolder() {
@@ -1262,6 +1334,8 @@ void BrowserWindow::OpenFolderEditor(const std::string& id) {
   space_heading_->SetText("Rename folder");
   space_name_->SetText(folder->name);
   space_name_->SetVisible(true);
+  space_icon_->SetVisible(false);
+  space_swatches_->SetVisible(false);
   space_note_->SetVisible(false);
   space_note_more_->SetVisible(false);
   space_confirm_->SetText("Save");
@@ -1582,7 +1656,7 @@ CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
 
 void BrowserWindow::RefreshTabRow(const Tab& tab) {
   const bool shown = tab.id == shown_;
-  tab.row->SetBackgroundColor(shown ? kShownRow : kSidebar);
+  tab.row->SetBackgroundColor(shown ? ShownColor() : SidebarColor());
   tab.label->SetText(core::TabLabel(tab.title, tab.url));
   tab.label->SetEnabledTextColors(shown ? kInk : kSecondary);
 }

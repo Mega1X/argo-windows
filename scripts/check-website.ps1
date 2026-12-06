@@ -152,6 +152,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # New Folder… named Recipes, then Move Tab to Recipes from the bar; a new launch keeps the folder.
   $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||example.com{ENTER}||{F6}||move tab to recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "folders" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes"
+  # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
+  $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

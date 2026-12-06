@@ -72,6 +72,10 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs, const std::string& space = std::
 struct SpaceInfo {
   std::string id;
   std::string title;
+  std::string emoji;    // empty for a symbol, a picture or none
+  std::string sidebar;  // "#RRGGBB": the sidebar's colour, the theme's light tint
+  std::string shown;    // "#RRGGBB": the shown tab's row
+  int swatch = -1;      // the editor's colour the theme came from, or -1
 };
 
 // The spaces in the sidebar's order (a fresh sidebar has one, "Personal"). Empty
@@ -89,8 +93,20 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space);
 // when it couldn't.
 std::string AddSpace();
 
+// Writes a fresh sidebar.json when there is none, so the first space keeps its id:
+// without the file every read is a new fresh sidebar with new ids, and the
+// editor's changes to the first space went nowhere. True when the file is there.
+bool EnsureSidebar();
+
 // The space editor saved `title` as the space's name ("Space" for none).
 bool RenameSpace(const std::string& space, const std::string& title);
+
+// The space editor saved an icon (its first character; empty takes an emoji away)
+// and a colour (an index of SpaceSwatches(), -1 keeps the theme).
+bool StyleSpace(const std::string& space, const std::string& emoji, int swatch);
+
+// The editor's colours as "#RRGGBB", from ArgoCore; empty when it isn't loaded.
+std::vector<std::string> SpaceSwatches();
 // Every tab the space holds (pinned, folders, Today, its own favorites), for the
 // archive before Delete Space.
 std::vector<SavedTab> SpaceTabs(const std::string& space);
