@@ -20,8 +20,8 @@ public enum Spaces {
     }
 
     /// A new space after the others, as SidebarStore.createSpace makes one: its own favorites, pinned and Today
-    /// containers and the next preset theme. Windows has no space editor yet, so it's named by its place,
-    /// "Space 2", and renamed on the Mac or later here.
+    /// containers and the next preset theme. It's named by its place, "Space 2", until the editor that opens with
+    /// it names it.
     public static func adding(to document: SidebarDocument, now: Date = Date()) -> (document: SidebarDocument, id: UUID) {
         var document = document
         let id = UUID()
@@ -39,6 +39,52 @@ public enum Spaces {
         document.spaces.append(space)
         document.spaceOrder.append(id)
         return (document, id)
+    }
+
+    /// The space's editor saved a name (SpaceEditorView): at most Space.maximumTitleLength characters, and
+    /// "Space" for none.
+    public static func renaming(_ space: UUID, to title: String, in document: SidebarDocument) -> SidebarDocument {
+        var document = document
+        guard let i = document.spaces.firstIndex(where: { $0.id == space }) else { return document }
+        let name = Space.limitedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines))
+        document.spaces[i].title = name.isEmpty ? "Space" : name
+        return document
+    }
+
+    /// Every tab the space holds, its favorites (unless another space shares them), pinned tabs and folders and
+    /// Today tabs, in the sidebar's order: what deleting it sends to the archive.
+    public static func tabs(of space: UUID, in document: SidebarDocument) -> [TodayTab] {
+        containedItems(of: space, in: document).compactMap { item in
+            item.tab.map { TodayTab(id: item.id, url: $0.url, title: item.displayTitle) }
+        }
+    }
+
+    static func containedItems(of space: UUID, in document: SidebarDocument) -> [SidebarItem] {
+        guard let s = document.spaces.first(where: { $0.id == space }) else { return [] }
+        let byID = Dictionary(document.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // A profile's favorites stay with the profile (Arc): another space with the same list keeps them.
+        let shared = document.spaces.contains { $0.id != space && $0.favoritesContainerID == s.favoritesContainerID }
+        var seen = Set<UUID>()
+        var out: [SidebarItem] = []
+        func walk(_ id: UUID) {
+            guard seen.insert(id).inserted, let item = byID[id] else { return }
+            out.append(item)
+            item.children.forEach(walk)
+        }
+        for container in (shared ? [] : [s.favoritesContainerID]) + [s.pinnedContainerID, s.todayContainerID] { walk(container) }
+        return out
+    }
+
+    /// The document without the space and everything it held (SidebarStore.deleteSpace); nil when it's the only
+    /// space or isn't there. Its tabs go to the archive first (`tabs(of:in:)`).
+    public static func deleting(_ space: UUID, from document: SidebarDocument) -> SidebarDocument? {
+        guard ordered(document).count > 1, document.spaces.contains(where: { $0.id == space }) else { return nil }
+        var document = document
+        let gone = Set(containedItems(of: space, in: document).map(\.id))
+        document.items.removeAll { gone.contains($0.id) }
+        document.spaces.removeAll { $0.id == space }
+        document.spaceOrder.removeAll { $0 == space }
+        return document
     }
 
     /// The document with a tab for `url` added at the end of `space`'s Today tabs: "Move Tab to" a space.
@@ -65,4 +111,25 @@ public func argo_core_sidebar_add_today_tab(_ json: UnsafePointer<CChar>?, _ spa
                                             _ url: UnsafePointer<CChar>?, _ title: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
     return encoded(Spaces.addingTab(url: string(url), title: string(title), to: id, in: document(json)))
+}
+
+@_cdecl("argo_core_sidebar_rename_space")
+public func argo_core_sidebar_rename_space(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?,
+                                           _ title: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
+    return encoded(Spaces.renaming(id, to: string(title), in: document(json)))
+}
+
+/// "id\turl\ttitle" lines, as argo_core_sidebar_today_tabs gives them, for every tab the space holds.
+@_cdecl("argo_core_sidebar_space_tabs")
+public func argo_core_sidebar_space_tabs(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    guard let id = UUID(uuidString: string(space)) else { return returned("") }
+    return returned(TodayTabs.lines(Spaces.tabs(of: id, in: document(json))))
+}
+
+/// The document without the space, or "" when it can't go (the only space, or not there).
+@_cdecl("argo_core_sidebar_delete_space")
+public func argo_core_sidebar_delete_space(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    guard let id = UUID(uuidString: string(space)), let left = Spaces.deleting(id, from: document(json)) else { return returned("") }
+    return encoded(left)
 }

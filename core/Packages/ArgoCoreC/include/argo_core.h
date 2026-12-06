@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 11
+#define ARGO_CORE_ABI 12
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -76,6 +76,14 @@ char *argo_core_sidebar_add_space(const char *json);
  * leaves the file as it is. */
 char *argo_core_sidebar_add_today_tab(const char *json, const char *space, const char *url, const char *title);
 
+/* The space editor and Delete Space (ABI 12). rename_space: sidebar.json with space named title (trimmed, at most
+ * the Mac's length, "Space" for none). space_tabs: every tab space holds (favorites another space doesn't share,
+ * pinned, folders, Today) as "id\turl\ttitle" lines, for the archive. delete_space: sidebar.json without space and
+ * all it held, or "" when it can't go (the only space, or unknown). */
+char *argo_core_sidebar_rename_space(const char *json, const char *space, const char *title);
+char *argo_core_sidebar_space_tabs(const char *json, const char *space);
+char *argo_core_sidebar_delete_space(const char *json, const char *space);
+
 /* settings.json the same way: Argo's settings as the Mac reads and writes them, the defaults when json is NULL or
  * can't be read. */
 char *argo_core_settings_normalized(const char *json, int *ok);
@@ -124,7 +132,7 @@ void argo_core_search_suggestions_reset(void);
 
 /* archive.json, the Mac's archive of closed tabs (ABI 11), held in memory: load replaces it with the file's text
  * (NULL: empty), add puts a closed tab first (id: its item in sidebar.json or ""; space: its space's id or "";
- * reason "manual" for Close Tab, "clear" for Clear Today; a page that isn't http(s) isn't kept), restore_last takes
+ * reason "manual" for Close Tab, "clear" for Clear Today, "spaceDeleted" for Delete Space; a page that isn't http(s) isn't kept), restore_last takes
  * the newest back out as "url\ttitle" ("" for none), restore takes the newest for url back out (1, or 0 for
  * none), and json is the text to write back. argo_core_command_bar lists archived tabs as "archived" rows (url:
  * the address; restore it when one is picked) and Restore Last Closed Tab as the command reopenClosedTab. */

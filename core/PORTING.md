@@ -104,11 +104,18 @@ trigger, anywhere in the name; two letters at least), with the Mac's names and t
 Tab, New Space, Close Tab, Duplicate Tab, Clear Today, Copy URL, Print, Refresh the Page, Force Refresh the Page, the
 zooms, View Source and Developer Tools. A command the text names leads, above what was typed. The window shows one
 space's Today tabs (the first space's at launch): "Switch to" another space saves these and shows that space's,
-"Move Tab to" adds the shown tab to the end of another space's Today tabs, and New Space adds one after the others
-("Space 2", as Windows has no space editor yet). Clear Today sends the tabs to the archive. The website check's
-`spaces` run types
-"new spa", Enter and example.com, and `switched` starts again on its data and switches to Space 2, whose example.com
-tab must load.
+"Move Tab to" adds the shown tab to the end of another space's Today tabs, and New Space… adds one after the others
+("Space 2") and opens the space editor. Clear Today sends the tabs to the archive. The website check's
+`spaces` run types "new spa", Enter, a name and example.com, and `switched` starts again on its data and switches to
+that space, whose example.com tab must load.
+
+The space editor names a space, as the Mac's does (`SpaceEditorView`; on Windows the name only, not its icon, theme,
+profile or search engine): New Space…, Edit Space… and the space's name over its tabs open it in the sidebar, Enter
+or Save keeps the name (trimmed, at most the Mac's length, "Space" for none) and Escape or Cancel leaves it. Delete
+Space… asks first with the Mac's words, then sends every tab the space held to the archive (reason `spaceDeleted`),
+removes it from sidebar.json with all it held (`Spaces.deleting`, keeping favorites another space shares) and shows
+the next space; the only space stays. The website check's `spaces` run names the new space Work, and `switched` types
+"work" to switch to it.
 
 Closed tabs go to the archive as on the Mac (`Archive.swift`): Close Tab and Clear Today put the page in the data
 folder's `archive.json`, in the Mac's format (`ArchivedItem`, newest first, at most `ArchiveLimit.kept`), keeping its

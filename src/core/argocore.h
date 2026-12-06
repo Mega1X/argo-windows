@@ -79,6 +79,14 @@ std::vector<SpaceInfo> LoadSpaces();
 // when it couldn't.
 std::string AddSpace();
 
+// The space editor saved `title` as the space's name ("Space" for none).
+bool RenameSpace(const std::string& space, const std::string& title);
+// Every tab the space holds (pinned, folders, Today, its own favorites), for the
+// archive before Delete Space.
+std::vector<SavedTab> SpaceTabs(const std::string& space);
+// Removes the space and all it held; false for the only space.
+bool DeleteSpace(const std::string& space);
+
 // Adds a tab for `url` at the end of `space`'s Today tabs (Move Tab to a space).
 bool AddTodayTab(const std::string& space, const std::string& url, const std::string& title);
 
@@ -125,12 +133,13 @@ int SearchSuggestionsAnswered(std::string_view query, const std::string* body);
 void ResetSearchSuggestions();
 
 // archive.json in the data folder, the Mac's archive of closed tabs. A tab closed
-// with Close Tab (`cleared` false) or Clear Today goes in, `saved_id` its item in
+// with Close Tab (`reason` "manual"), Clear Today ("clear") or Delete Space
+// ("spaceDeleted") goes in, `saved_id` its item in
 // sidebar.json if it has one; start pages don't. RestoreLastClosedTab takes the
 // newest back out (address, title); RestoreArchived takes out the newest for
 // `url`, when the command bar's "archived" row for it is picked. Written at once.
 void ArchiveTab(const std::string& url, const std::string& title, const std::string& saved_id,
-                const std::string& space, bool cleared);
+                const std::string& space, const std::string& reason);
 std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab();
 bool RestoreArchived(const std::string& url);
 

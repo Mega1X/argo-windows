@@ -18,7 +18,7 @@ public enum CommandBar {
     }
 
     /// A command the Windows window can run: the Mac's id, name and triggers (Sources/Argo/App/KeyBindings.swift),
-    /// for the ones Windows has. New Space has no editor here, so it has no "…".
+    /// for the ones Windows has. Windows' space editor edits the name only, so Edit Space… has the triggers that name it.
     public struct Command: Equatable, Sendable {
         public var id: String
         public var name: String
@@ -27,7 +27,9 @@ public enum CommandBar {
 
     public static let commands: [Command] = [
         Command(id: "newTab", name: "New Tab", triggers: ["new tab"]),
-        Command(id: "newSpace", name: "New Space", triggers: ["space"]),
+        Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
+        Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
+        Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),
         Command(id: "closeTab", name: "Close Tab", triggers: ["close", "archive tab"]),
         Command(id: "duplicateTab", name: "Duplicate Tab", triggers: ["duplicate"]),
         Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
