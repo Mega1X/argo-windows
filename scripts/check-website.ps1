@@ -176,7 +176,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     Copy-Item $typedData $iconData -Recurse
     $iconSidebar = Join-Path $iconData "sidebar.json"
     [System.IO.File]::WriteAllText($iconSidebar, ([System.IO.File]::ReadAllText($iconSidebar) -replace '"emoji"', $icon[1]))
-    $checks += Test-Argo ($icon[0] + "-shown") "https://example.org/" $null $icon[0] $null "loaded * https://example.org/" $icon[2]
+    $checks += Test-Argo ($icon[0] + "-shown") $null $null $icon[0] $null "loaded 200 https://example.com/" $icon[2]
   }
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
