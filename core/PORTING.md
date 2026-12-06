@@ -147,8 +147,9 @@ the Mac scores them, as "Restore" rows. Today tabs left unused go to the archive
 its profile's "Archive tabs after" in settings.json (12 hours unless changed, or never), counted from when the tab was
 last shown (`timeLastActiveAt`, which Windows now writes) or made; the shown tab, favorites, pinned tabs and what
 folders hold stay. The pass runs at launch before any tab loads, then every ten minutes, over every space, with reason
-`auto`. Windows has no toast for it yet. The website check's `archived` run starts on the typed run's data with its
-dates set back and expects the tab archived at launch. The
+`auto`. Once someone is at the window (it is active), the sidebar's foot says "Auto archived 3 tabs" for a few seconds,
+the count adding up over passes until then (`AutoArchiveNotice`). The website check's `archived` run starts on the typed run's data with its
+dates set back and expects the tab archived at launch and the notice for it. The
 website check's `reopened` run starts with example.com in archive.json, presses Ctrl+Shift+T and expects it to load.
 
 The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):

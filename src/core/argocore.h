@@ -72,6 +72,10 @@ struct DueTab {
 // tabs after" (selected: the ids of the shown tabs, which stay). Empty without ArgoCore.
 std::vector<DueTab> AutoArchiveDue(const std::vector<std::string>& selected);
 
+// The words shown once someone is at the window after `count` tabs were archived
+// ("Auto archived 3 tabs"); empty for none.
+std::string AutoArchiveNotice(int count);
+
 // Takes these items out of sidebar.json.
 bool RemoveFromSidebar(const std::vector<std::string>& ids);
 

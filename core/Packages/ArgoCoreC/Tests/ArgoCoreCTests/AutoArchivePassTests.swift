@@ -56,6 +56,12 @@ struct AutoArchivePassTests {
         #expect(read.first { $0.url == "https://new.example/" }?.lastActive == now - 3600)
     }
 
+    @Test func theNoticeSaysHowMany() {
+        #expect(take(argo_core_auto_archive_notice(1)) == "Auto archived 1 tab")
+        #expect(take(argo_core_auto_archive_notice(3)) == "Auto archived 3 tabs")
+        #expect(take(argo_core_auto_archive_notice(0)) == "")
+    }
+
     @Test func throughTheCFunctions() throws {
         let json = String(decoding: try Store.encoder.encode(document()), as: UTF8.self)
         let lines = take(argo_core_auto_archive_due(json, nil, nil, now.timeIntervalSince1970))
