@@ -180,6 +180,7 @@ enum Command {
   kCommandForward,
   kCommandNextTab,
   kCommandPreviousTab,
+  kCommandReopenClosedTab,
 };
 
 // Windows virtual-key codes, which CEF uses on every platform.
@@ -251,6 +252,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // high_priority: these work while a page has focus, before the page sees them.
   window->SetAccelerator(kCommandNewTab, 'T', false, true, false, true);
+  window->SetAccelerator(kCommandReopenClosedTab, 'T', true, true, false, true);
   window->SetAccelerator(kCommandCloseTab, 'W', false, true, false, true);
   window->SetAccelerator(kCommandFocusAddress, 'L', false, true, false, true);
   window->SetAccelerator(kCommandFocusAddress, 'K', false, true, false, true);
@@ -341,6 +343,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandPreviousTab:
       ShowNeighbourTab(-1);
+      return true;
+    case kCommandReopenClosedTab:
+      RunCommand("reopenClosedTab");
       return true;
     default:
       return false;
@@ -648,6 +653,16 @@ void BrowserWindow::OpenBarRow(size_t index) {
     }, CefRefPtr<BrowserWindow>(this)));
     return;
   }
+  if (row.kind == "archived") {
+    // Back out of the archive, as a tab of its own.
+    core::RestoreArchived(row.url);
+    if (address_) {
+      const Tab* shown = ShownTab();
+      address_->SetText(shown ? ShownAddress(shown->url) : std::string());
+    }
+    OpenTab(row.url);
+    return;
+  }
   if (row.kind == "tab" && row.tab && *row.tab < tabs_.size()) {
     const Tab* shown = ShownTab();
     if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
@@ -694,6 +709,12 @@ void BrowserWindow::RunCommand(const std::string& id) {
     SwitchSpace(space);
   } else if (id == "closeTab") {
     if (shown_) CloseTab(shown_);
+  } else if (id == "reopenClosedTab") {
+    // The newest tab in the archive, in a new tab.
+    if (const auto closed = core::RestoreLastClosedTab()) {
+      CHECK_TRACE("restored closed tab " << closed->first.substr(0, 80));
+      OpenTab(closed->first);
+    }
   } else if (id == "duplicateTab") {
     if (page) {
       const std::string url = tab->url;  // AddTab moves the tabs
@@ -702,11 +723,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
       NewTab(std::string());
     }
   } else if (id == "clearToday") {
-    // Windows has no archive yet: Today's tabs close, and a start page stays.
+    // Today's tabs go to the archive, and a start page stays.
     std::vector<int> today;
     for (const Tab& t : tabs_) today.push_back(t.id);
     NewTab(std::string());
-    for (int closing : today) CloseTab(closing);
+    for (int closing : today) CloseTab(closing, true);
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
   } else if (id == "print") {
@@ -904,9 +925,13 @@ void BrowserWindow::ShowNeighbourTab(int step) {
   }
 }
 
-void BrowserWindow::CloseTab(int id) {
+void BrowserWindow::CloseTab(int id, bool cleared) {
   Tab* tab = FindTab(id);
   if (!tab) return;
+  if (!tab->url.empty() && !core::IsStartPage(tab->url)) {
+    core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, cleared);
+    CHECK_TRACE("archived " << tab->url.substr(0, 80));
+  }
   // The tab stays until its browser has gone (OnBeforeClose), so a page that
   // asks "leave this page?" is still on screen to ask.
   if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) {

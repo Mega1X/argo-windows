@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 10
+#define ARGO_CORE_ABI 11
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -107,7 +107,7 @@ char *argo_core_history_json(void);
  * argo_core_navigation_for. spaces: as argo_core_sidebar_spaces gives them; shown_space: the id of the space the
  * window shows (no "Switch to" it). The answer's first line is what the query completes to (empty for nothing);
  * then a line per row, best first: "kind\ttab\turl\ttitle\tsubtitle", kind one of navigate, search, tab,
- * history, site, command (url: the command's id), space (Switch to; url: the space's id) and move (Move Tab to;
+ * history, site, archived (a closed tab to restore), command (url: the command's id), space (Switch to; url: the space's id) and move (Move Tab to;
  * url: the space's id), and tab the tab's place for a tab row, else -1. The row for the completion comes first;
  * Enter with nothing chosen opens the first row. */
 char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown, const char *engine,
@@ -121,6 +121,18 @@ char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown
 char *argo_core_search_suggest_url(const char *query, const char *engine, int on);
 int argo_core_search_suggestions_answered(const char *query, const char *engine, const char *body);
 void argo_core_search_suggestions_reset(void);
+
+/* archive.json, the Mac's archive of closed tabs (ABI 11), held in memory: load replaces it with the file's text
+ * (NULL: empty), add puts a closed tab first (id: its item in sidebar.json or ""; space: its space's id or "";
+ * reason "manual" for Close Tab, "clear" for Clear Today; a page that isn't http(s) isn't kept), restore_last takes
+ * the newest back out as "url\ttitle" ("" for none), restore takes the newest for url back out (1, or 0 for
+ * none), and json is the text to write back. argo_core_command_bar lists archived tabs as "archived" rows (url:
+ * the address; restore it when one is picked) and Restore Last Closed Tab as the command reopenClosedTab. */
+void argo_core_archive_load(const char *json);
+void argo_core_archive_add(const char *url, const char *title, const char *id, const char *space, const char *reason);
+char *argo_core_archive_restore_last(void);
+int argo_core_archive_restore(const char *url);
+char *argo_core_archive_json(void);
 
 /* Settings > Privacy > "Block third-party ads and trackers". load reads Argo's lists (domains.txt and filters.txt's
  * text), settings.json (the switch, the downloaded lists switched on, and pausedFilterHosts) and the downloaded

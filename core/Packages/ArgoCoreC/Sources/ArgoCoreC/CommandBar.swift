@@ -6,10 +6,13 @@ import Foundation
 /// (CommandBarRanking), one row per page (CommandBarDedupe), and the site completion Chromium makes
 /// (TypedCompletion) or the best row's host; and the commands, space switches and tab moves the text names
 /// (SuggestionEngine.actionRows), then the search engine's own suggestions up to the bar's five rows
-/// (SearchSuggestions). The Mac app's archive and folders aren't on Windows yet, so they aren't here.
+/// (SearchSuggestions); and archive.json's closed tabs (Archive). The Mac app's folders aren't on Windows yet, so
+/// they aren't here.
 public enum CommandBar {
     public enum Kind: String, Sendable {
         case navigate, search, tab, history, site
+        /// A tab in the archive, to restore (url: its address).
+        case archived
         /// A command (url: its id), "Switch to" a space and "Move Tab to" one (url: the space's id).
         case command, space, move
     }
@@ -27,6 +30,7 @@ public enum CommandBar {
         Command(id: "newSpace", name: "New Space", triggers: ["space"]),
         Command(id: "closeTab", name: "Close Tab", triggers: ["close", "archive tab"]),
         Command(id: "duplicateTab", name: "Duplicate Tab", triggers: ["duplicate"]),
+        Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
         Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
         Command(id: "print", name: "Print"),
@@ -143,6 +147,11 @@ public enum CommandBar {
             pages[id] = CommandBarDedupe.keys(id: id, url: tab.url, title: tab.title)
             items.append(Row(id: id, kind: .tab, title: tab.title.isEmpty ? humanURL(tab.url) : tab.title,
                              subtitle: humanURL(tab.url), url: tab.url, tab: n, score: score, loose: loose))
+        }
+
+        for (row, keys) in Archive.rows(scored, now: now) {
+            pages[row.id] = keys
+            items.append(row)
         }
 
         var typedPages: [TypedCompletion.Page] = []

@@ -129,6 +129,18 @@ int main(int argc, char* argv[]) {
       Check(found, "an open tab is offered by its place");
       for (const BarRow& row : CommandBarRows("shown", tabs, 0).rows)
         Check(row.kind != "tab", "the shown tab isn't offered");
+      // A closed tab goes to archive.json, the bar offers it, and it comes back.
+      ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", false);
+      ArchiveTab("argo://start", "New Tab", "", "", false);
+      Check(std::filesystem::exists(data / "archive.json"), "archive.json is written");
+      bool offered = false;
+      for (const BarRow& row : CommandBarRows("zephyr", {}, std::nullopt).rows)
+        offered |= row.kind == "archived" && row.url == "https://zephyr.test/closed";
+      Check(offered, "the bar offers a closed tab");
+      const auto last = RestoreLastClosedTab();
+      Check(last && last->first == "https://zephyr.test/closed" && last->second == "Zephyr closed",
+            "Restore Last Closed Tab brings back the newest");
+      Check(!RestoreLastClosedTab(), "a start page wasn't kept");
       // The search engine's suggestions fill the bar once they're in.
       Check(SearchSuggestURL("argo ship").rfind("https://", 0) == 0, "words are asked about");
       Check(SearchSuggestURL("https://example.com/").empty(), "an address isn't");
@@ -142,6 +154,8 @@ int main(int argc, char* argv[]) {
       Check(CommandBarRows("argo ship", {}, std::nullopt).rows.size() == 1, "and go when the bar closes");
     } else {
       Check(SearchSuggestURL("argo ship").empty(), "nothing is asked without ArgoCore");
+      ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", false);
+      Check(!RestoreLastClosedTab(), "no archive without ArgoCore");
       Check(typed.completion.empty() && typed.rows.size() == 1 && typed.rows[0].kind == "search",
             "without ArgoCore only the typed row");
       Check(!std::filesystem::exists(data / "history.json"), "no history without ArgoCore");

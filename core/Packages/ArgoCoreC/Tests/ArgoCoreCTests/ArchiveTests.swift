@@ -1,0 +1,92 @@
+import ArgoCore
+@testable import ArgoCoreC
+import Foundation
+import Testing
+
+/// archive.json, kept as the Mac keeps it: closed tabs go in newest first, Restore Last Closed Tab takes the newest
+/// back, and the command bar offers them.
+@Suite(.serialized) struct ArchiveTests {
+    static let fixture: String = {
+        let here = URL(fileURLWithPath: #filePath)
+        let file = here.deletingLastPathComponent()
+            .appendingPathComponent("../../../ArgoCore/Tests/ArgoCoreTests/Fixtures/Model/input/archive.json").standardized
+        return (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    }()
+
+    @Test func theMacsArchiveLoadsAndSavesAsItWas() throws {
+        #expect(!Self.fixture.isEmpty)
+        Archive.load(Self.fixture)
+        let mac = try Store.decoder.decode([ArchivedItem].self, from: Data(Self.fixture.utf8))
+        #expect(Archive.entries == mac)
+        let again = try Store.decoder.decode([ArchivedItem].self, from: Data(Archive.json().utf8))
+        #expect(again == mac)
+        Archive.load(nil)
+        #expect(Archive.entries.isEmpty)
+        Archive.load("not json")
+        #expect(Archive.entries.isEmpty)
+    }
+
+    @Test func aClosedTabGoesInAndComesBackNewestFirst() {
+        Archive.load(nil)
+        let space = "A0000000-0000-0000-0000-000000000001"
+        let item = "D0000000-0000-0000-0000-0000000000B1"
+        Archive.add(url: "https://zephyr.test/one", title: "Zephyr one", id: item, space: space, reason: .manual)
+        Archive.add(url: "https://zephyr.test/two", title: "Zephyr two", id: nil, space: nil, reason: .clear)
+        Archive.add(url: "argo://start", title: "New Tab", id: nil, space: nil, reason: .manual)
+        #expect(Archive.entries.count == 2)
+        #expect(Archive.entries.first?.reason == .clear)
+        #expect(Archive.entries.last?.item.id == UUID(uuidString: item))
+        #expect(Archive.entries.last?.sourceSpaceID == UUID(uuidString: space))
+        #expect(Archive.restoreLast()?.url == "https://zephyr.test/two")
+        #expect(Archive.restoreLast()?.title == "Zephyr one")
+        #expect(Archive.restoreLast() == nil)
+    }
+
+    @Test func theArchiveKeepsTenThousand() {
+        Archive.load(nil)
+        for n in 0..<(ArchiveLimit.kept + 3) {
+            Archive.add(url: "https://zephyr.test/\(n)", title: "", id: nil, space: nil, reason: .clear)
+        }
+        #expect(Archive.entries.count == ArchiveLimit.kept)
+        #expect(Archive.entries.first?.item.tab?.url == "https://zephyr.test/\(ArchiveLimit.kept + 2)")
+        Archive.load(nil)
+    }
+
+    @Test func theBarOffersAClosedTabToRestore() {
+        Archive.load(nil)
+        Archive.add(url: "https://zephyr.test/weather", title: "Zephyr weather", id: nil, space: nil, reason: .manual)
+        let result = CommandBar.rows(for: "zephyr", tabs: [], shown: nil, history: [], engine: .google)
+        let row = result.rows.first { $0.kind == .archived }
+        #expect(row?.url == "https://zephyr.test/weather")
+        #expect(row?.subtitle == "Restore")
+        // An open tab stands for its page instead.
+        let open = CommandBar.rows(for: "zephyr", tabs: [CommandBar.Tab(title: "Zephyr weather", url: "https://zephyr.test/weather", age: 5)],
+                                   shown: nil, history: [], engine: .google)
+        #expect(!open.rows.contains { $0.kind == .archived })
+        #expect(Archive.restore(url: "https://zephyr.test/weather"))
+        #expect(!Archive.restore(url: "https://zephyr.test/weather"))
+        let restore = CommandBar.rows(for: "restore last", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(restore.rows.contains { $0.kind == .command && $0.url == "reopenClosedTab" })
+    }
+
+    /// What the website check's `reopened` run writes as archive.json.
+    @Test func theWebsiteChecksArchiveLoads() {
+        let check = #"[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]"#
+        Archive.load(check)
+        #expect(Archive.restoreLast()?.url == "https://example.com/")
+    }
+
+    @Test func throughTheCFunctions() {
+        argo_core_archive_load(nil)
+        argo_core_archive_add("https://zephyr.test/c", "Zephyr C", "", "", "clear")
+        let json = argo_core_archive_json()
+        defer { argo_core_free(json) }
+        #expect(String(cString: json).contains("\"reason\" : \"clear\""))
+        let last = argo_core_archive_restore_last()
+        defer { argo_core_free(last) }
+        #expect(String(cString: last) == "https://zephyr.test/c\tZephyr C")
+        let none = argo_core_archive_restore_last()
+        defer { argo_core_free(none) }
+        #expect(String(cString: none) == "")
+    }
+}

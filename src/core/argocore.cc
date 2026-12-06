@@ -50,9 +50,14 @@ struct Api {
   char* (*search_suggest_url)(const char*, const char*, int) = nullptr;
   int (*search_suggestions_answered)(const char*, const char*, const char*) = nullptr;
   void (*search_suggestions_reset)() = nullptr;
+  void (*archive_load)(const char*) = nullptr;
+  void (*archive_add)(const char*, const char*, const char*, const char*, const char*) = nullptr;
+  char* (*archive_restore_last)() = nullptr;
+  int (*archive_restore)(const char*) = nullptr;
+  char* (*archive_json)() = nullptr;
 };
 
-constexpr int kAbi = 10;
+constexpr int kAbi = 11;
 
 struct State {
   std::once_flag once;
@@ -170,7 +175,12 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_page_filter", &api.page_filter) &&
                      Bind(library, "argo_core_search_suggest_url", &api.search_suggest_url) &&
                      Bind(library, "argo_core_search_suggestions_answered", &api.search_suggestions_answered) &&
-                     Bind(library, "argo_core_search_suggestions_reset", &api.search_suggestions_reset);
+                     Bind(library, "argo_core_search_suggestions_reset", &api.search_suggestions_reset) &&
+                     Bind(library, "argo_core_archive_load", &api.archive_load) &&
+                     Bind(library, "argo_core_archive_add", &api.archive_add) &&
+                     Bind(library, "argo_core_archive_restore_last", &api.archive_restore_last) &&
+                     Bind(library, "argo_core_archive_restore", &api.archive_restore) &&
+                     Bind(library, "argo_core_archive_json", &api.archive_json);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -195,6 +205,8 @@ void Load(State& state, const std::filesystem::path& folder,
   state.cookie_banner_script = Take(api, api.cookie_banner_script(settings ? settings->c_str() : nullptr));
   const std::optional<std::string> history = ReadFile(data_dir / "history.json");
   api.history_load(history ? history->c_str() : nullptr);
+  const std::optional<std::string> archive = ReadFile(data_dir / "archive.json");
+  api.archive_load(archive ? archive->c_str() : nullptr);
   state.status = "ArgoCore " + Take(api, api.upstream()) + " (ABI " + std::to_string(kAbi) +
                  "), search engine " + state.engine_name;
 }
@@ -542,6 +554,41 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
     result.rows.push_back(std::move(row));
   }
   return result;
+}
+
+namespace {
+void SaveArchive(State& state) {
+  std::string note;
+  if (!WriteAtomically(state.data_dir / "archive.json", Take(state.api, state.api.archive_json()), &note)) {
+    state.last_save = "archive.json" + note;
+  }
+}
+}  // namespace
+
+void ArchiveTab(const std::string& url, const std::string& title, const std::string& saved_id,
+                const std::string& space, bool cleared) {
+  State& state = Shared();
+  if (!state.loaded) return;
+  state.api.archive_add(url.c_str(), title.c_str(), saved_id.c_str(), space.c_str(), cleared ? "clear" : "manual");
+  SaveArchive(state);
+}
+
+std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab() {
+  State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::string answer = Take(state.api, state.api.archive_restore_last());
+  if (answer.empty()) return std::nullopt;
+  SaveArchive(state);
+  const size_t tab = answer.find('\t');
+  if (tab == std::string::npos) return std::make_pair(answer, std::string());
+  return std::make_pair(answer.substr(0, tab), answer.substr(tab + 1));
+}
+
+bool RestoreArchived(const std::string& url) {
+  State& state = Shared();
+  if (!state.loaded || !state.api.archive_restore(url.c_str())) return false;
+  SaveArchive(state);
+  return true;
 }
 
 void SaveHistory() {
