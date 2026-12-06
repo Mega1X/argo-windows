@@ -117,6 +117,14 @@ removes it from sidebar.json with all it held (`Spaces.deleting`, keeping favori
 the next space; the only space stays. The website check's `spaces` run names the new space Work, and `switched` types
 "work" to switch to it.
 
+Favorites and pinned tabs sit above Today as on the Mac (`SidebarTabs.swift`): the sidebar lists favorites, then the
+space's pinned tabs, a hairline, then Today, from sidebar.json's three containers. Pin/Unpin Tab moves the shown tab to
+the end of the pinned tabs (keeping its page as its home, `makeCurrentPageHome`) or to the top of Today, and Add to
+Favorites moves it to the favorites or back. At launch favorites and pinned tabs wait without a page until they're
+shown; closing one closes its page but keeps it, and only Today tabs go to the archive or with Clear Today. The
+website check's `pinned` run types example.com, then "pin" in the bar, and `kept` starts again on its data and must
+list the pinned tab without loading it.
+
 Closed tabs go to the archive as on the Mac (`Archive.swift`): Close Tab and Clear Today put the page in the data
 folder's `archive.json`, in the Mac's format (`ArchivedItem`, newest first, at most `ArchiveLimit.kept`), keeping its
 sidebar.json item id and space; start pages aren't kept. Restore Last Closed Tab (Ctrl+Shift+T, and the command bar's

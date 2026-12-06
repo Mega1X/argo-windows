@@ -187,11 +187,24 @@ int main(int argc, char* argv[]) {
       const BarResult dupl = CommandBarRows("dupl", one, 0, spaces, spaces.front().id);
       Check(!dupl.rows.empty() && dupl.rows[0].kind == "command" && dupl.rows[0].url == "duplicateTab",
             "a command the text names leads");
+      // Its tabs in their three places: pinned and a favorite join the Today tab.
+      std::vector<SavedTab> all = {{"", "https://fav.example/", "Fav", "favorite"},
+                                   {"", "https://pin.example/", "Pin", "pinned"},
+                                   {LoadTodayTabs(added)[0].id, "https://work.example/", "Work", "today"}};
+      Check(SaveSidebarTabs(all, added), "favorites, pinned and Today tabs are saved");
+      const std::vector<SavedTab> back = LoadSidebarTabs(added);
+      Check(back.size() == 3 && back[0].section == "favorite" && back[1].section == "pinned" &&
+                back[2].section == "today" && back[2].id == all[2].id && !all[0].id.empty(),
+            "and come back in their places, with their ids");
+      all[2].section = "pinned";
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added)[2].section == "pinned" &&
+                LoadTodayTabs(added).empty(),
+            "a pinned Today tab leaves Today");
       // The editor names it; Delete Space hands its tabs to the archive and removes it.
       Check(RenameSpace(added, "Work"), "the editor saves a name");
       Check(LoadSpaces().back().title == "Work", "the space has its name");
       const std::vector<SavedTab> held = SpaceTabs(added);
-      Check(held.size() == 1 && held[0].url == "https://work.example/", "its tabs are listed for the archive");
+      Check(held.size() == 3, "its tabs are listed for the archive");
       Check(DeleteSpace(added), "a space goes");
       Check(LoadSpaces().size() == before.size(), "and is gone");
       Check(before.size() != 1 || !DeleteSpace(LoadSpaces().front().id), "the last space stays");

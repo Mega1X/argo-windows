@@ -32,6 +32,7 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefTextfieldDelegate,
                       public CefClient,
                       public CefDisplayHandler,
+                      public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler {
  public:
@@ -71,13 +72,19 @@ class BrowserWindow : public CefWindowDelegate,
   // CefViewDelegate (shared by the delegates above)
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
   void OnFocus(CefRefPtr<CefView> view) override;
+  void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override;
   void OnBlur(CefRefPtr<CefView> view) override;
   void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) override;
 
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+
+  // CefKeyboardHandler: the window's shortcuts while a page has focus.
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event,
+                     bool* is_keyboard_shortcut) override;
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
 
   // CefDisplayHandler
@@ -103,13 +110,15 @@ class BrowserWindow : public CefWindowDelegate,
   struct Tab {
     int id = 0;
     int browser_id = 0;                   // CefBrowser::GetIdentifier, once created
-    CefRefPtr<CefBrowserView> view;
+    CefRefPtr<CefBrowserView> view;      // null for a favorite or pinned tab not loaded
     CefRefPtr<CefPanel> row;              // the tab's row in the sidebar
     CefRefPtr<CefLabelButton> label;      // shows the tab when pressed
     CefRefPtr<CefLabelButton> close;      // closes it
     std::string title;
     std::string url;
     std::string saved_id;                 // its item in sidebar.json, once saved
+    std::string section = "today";        // favorite, pinned or today; tabs_ keeps them in that order
+    bool unloading = false;               // a favorite or pinned tab whose page is closing
     std::optional<std::chrono::steady_clock::time_point> last_shown;
     bool loading = false;
     bool can_go_back = false;
@@ -133,7 +142,15 @@ class BrowserWindow : public CefWindowDelegate,
   void Relayout();
   void RemoveTab(int id);
   // Adds a tab for `view`, which may already hold a browser (a popup).
-  int AddTab(CefRefPtr<CefBrowserView> view);
+  // `view` null: a favorite or pinned tab, not loaded until it's shown.
+  int AddTab(CefRefPtr<CefBrowserView> view, const std::string& section = "today");
+  // Puts the tabs' rows in the sidebar in tabs_' order, favorites and pinned
+  // tabs above a divider.
+  void RebuildTabRows();
+  // Pin/Unpin Tab and Add to Favorites (or out of them): the tab changes place.
+  void MoveToSection(int id, const std::string& section);
+  // The tab shown in place of `id` when it goes, among the loaded tabs.
+  std::optional<int> SuccessorOf(int id);
   void NewTab(const std::string& address);
   // Opens `url` exactly as given (view-source:, a duplicate) in a new tab, shown.
   void OpenTab(const std::string& url);
@@ -145,8 +162,10 @@ class BrowserWindow : public CefWindowDelegate,
   // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
   void SaveTabs();
   void ShowTab(int id);
-  // Close Tab and Clear Today (`cleared`) put a page in the archive first.
-  void CloseTab(int id, bool cleared = false);
+  // Close Tab ("manual") and Clear Today ("clear") put a page in the archive
+  // first; nullptr archives nothing (Move Tab to). A favorite or pinned tab
+  // isn't closed but unloaded, and stays.
+  void CloseTab(int id, const char* archive = "manual");
   void Navigate(const std::string& typed);
   // Opens `url` in the shown tab (or a new one), as if typed.
   void OpenInShownTab(const std::string& url);
@@ -195,6 +214,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> sidebar_;
   CefRefPtr<CefScrollView> tab_scroll_;
   CefRefPtr<CefPanel> tab_list_;
+  CefRefPtr<CefPanel> tab_divider_;  // between favorites and pinned tabs, and Today
   CefRefPtr<CefPanel> content_;
   CefRefPtr<CefTextfield> address_;
   CefRefPtr<CefLabelButton> back_;

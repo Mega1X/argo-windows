@@ -58,9 +58,11 @@ struct Api {
   char* (*sidebar_rename_space)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_delete_space)(const char*, const char*) = nullptr;
+  char* (*sidebar_tabs)(const char*, const char*) = nullptr;
+  char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 12;
+constexpr int kAbi = 13;
 
 struct State {
   std::once_flag once;
@@ -186,7 +188,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_archive_json", &api.archive_json) &&
                      Bind(library, "argo_core_sidebar_rename_space", &api.sidebar_rename_space) &&
                      Bind(library, "argo_core_sidebar_space_tabs", &api.sidebar_space_tabs) &&
-                     Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space);
+                     Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space) &&
+                     Bind(library, "argo_core_sidebar_tabs", &api.sidebar_tabs) &&
+                     Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -513,6 +517,63 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs, const std::string& space) {
   note += ", " + std::to_string(saved.size()) + " tabs read back";
   if (saved.size() == tabs.size())
     for (size_t i = 0; i < tabs.size(); ++i) tabs[i].id = saved[i].id;
+  return true;
+}
+
+namespace {
+// "section\tid\turl\ttitle" lines, as argo_core_sidebar_tabs returns them.
+std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
+  std::vector<SavedTab> tabs;
+  for (const std::string& line : Split(text, '\n')) {
+    const size_t first = line.find('\t');
+    if (first == std::string::npos) continue;
+    std::vector<SavedTab> one = ParseTabs(line.substr(first + 1));
+    if (one.empty()) continue;
+    one[0].section = line.substr(0, first);
+    tabs.push_back(std::move(one[0]));
+  }
+  return tabs;
+}
+}  // namespace
+
+std::vector<SavedTab> LoadSidebarTabs(const std::string& space) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  if (!json) return {};
+  return ParseSidebarTabs(Take(state.api, state.api.sidebar_tabs(json->c_str(), space.c_str())));
+}
+
+bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
+  State& state = Shared();
+  std::string& note = state.last_save;
+  note = "not loaded";
+  if (!state.loaded) return false;
+  std::string lines;
+  for (const SavedTab& tab : tabs) {
+    if (!lines.empty()) lines += '\n';
+    lines += OneLine(tab.section) + '\t' + OneLine(tab.id) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title);
+  }
+  const std::filesystem::path path = state.data_dir / "sidebar.json";
+  const std::optional<std::string> json = ReadFile(path);
+  note = json ? "read " + std::to_string(json->size()) + " bytes" : "no file";
+  const std::string written =
+      Take(state.api, state.api.sidebar_set_tabs(json ? json->c_str() : nullptr, space.c_str(), lines.c_str()));
+  note += ", made " + std::to_string(written.size()) + " bytes";
+  if (written.empty()) return false;
+  if (!WriteAtomically(path, written, &note)) return false;
+  note += ", renamed";
+  // The tabs come back favorites, pinned, Today: match the ids by section and place.
+  const std::vector<SavedTab> saved = ParseSidebarTabs(Take(state.api, state.api.sidebar_tabs(written.c_str(), space.c_str())));
+  note += ", " + std::to_string(saved.size()) + " tabs read back";
+  for (const char* section : {"favorite", "pinned", "today"}) {
+    std::vector<SavedTab*> mine;
+    std::vector<const SavedTab*> back;
+    for (SavedTab& tab : tabs) if (tab.section == section) mine.push_back(&tab);
+    for (const SavedTab& tab : saved) if (tab.section == section) back.push_back(&tab);
+    if (mine.size() == back.size())
+      for (size_t i = 0; i < mine.size(); ++i) mine[i]->id = back[i]->id;
+  }
   return true;
 }
 
