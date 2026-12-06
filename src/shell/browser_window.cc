@@ -365,6 +365,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
 bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                                   CefEventHandle os_event, bool* is_keyboard_shortcut) {
   if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
+  CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
   const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
@@ -570,7 +571,12 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
   }
 }
 
+void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
+  CHECK_TRACE("window " << (active ? "active" : "inactive"));
+}
+
 void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
+  CHECK_TRACE("focus " << view->GetTypeString().ToString());
   if (address_ && view->IsSame(address_)) {
     address_->SelectAll(false);
     // Typing starts over: the first letters replace the selected address.

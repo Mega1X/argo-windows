@@ -32,7 +32,7 @@ public enum CommandBar {
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),
         Command(id: "closeTab", name: "Close Tab", triggers: ["close", "archive tab"]),
         Command(id: "duplicateTab", name: "Duplicate Tab", triggers: ["duplicate"]),
-        Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin", "unpin"]),
+        Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
         Command(id: "renameFolder", name: "Rename Folder…", triggers: ["rename folder"]),
