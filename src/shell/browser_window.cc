@@ -44,9 +44,13 @@ class ScriptAdded : public CefDevToolsMessageObserver {
  public:
   explicit ScriptAdded(std::string url) : url_(std::move(url)) {}
   void Await(int message_id) { message_id_ = message_id; }
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool /*success*/,
-                              const void* /*result*/, size_t /*result_size*/) override {
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
+                              const void* result, size_t result_size) override {
     if (message_id != message_id_ || url_.empty()) return;
+    if (!success) {
+      LOG(WARNING) << "argocore: the engine refused the banner script: "
+                   << std::string(static_cast<const char*>(result), result_size).substr(0, 200);
+    }
     const std::string url = std::move(url_);
     url_.clear();
     browser->GetMainFrame()->LoadURL(url);
@@ -903,6 +907,8 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
     // already loading could run its own scripts before Argo's stylesheet.
     CefRefPtr<ScriptAdded> added = first_load.empty() ? nullptr : new ScriptAdded(first_load);
     if (added) script_observers_[browser->GetIdentifier()] = browser->GetHost()->AddDevToolsMessageObserver(added);
+    // Scripts for new documents run only while the Page domain is on.
+    browser->GetHost()->ExecuteDevToolsMethod(0, "Page.enable", nullptr);
     const int sent = browser->GetHost()->ExecuteDevToolsMethod(0, "Page.addScriptToEvaluateOnNewDocument", params);
     CHECK_TRACE("cookie banners " << (sent ? "hidden" : "not hidden: the engine refused"));
     if (added) {
