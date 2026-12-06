@@ -290,6 +290,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   sidebar_ = nullptr;
   tab_scroll_ = nullptr;
   tab_list_ = nullptr;
+  tab_divider_ = nullptr;
   content_ = nullptr;
   address_ = nullptr;
   back_ = forward_ = reload_ = new_tab_ = nullptr;
@@ -309,6 +310,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   core::SaveHistory();  // titles that came after their visits
   bool all_closed = true;
   auto try_close = [&](const Tab& tab) {
+    if (!tab.view) return;
     if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
       if (!browser->GetHost()->TryCloseBrowser()) all_closed = false;
     }
@@ -460,6 +462,8 @@ void BrowserWindow::BuildSidebar() {
   list.horizontal = false;
   list.between_child_spacing = 2;
   tab_list_->SetToBoxLayout(list);
+  tab_divider_ = CefPanel::CreatePanel(this);
+  tab_divider_->SetBackgroundColor(CefColorSetARGB(255, 0xDD, 0xDA, 0xD3));
   // The scroll view reports its size changes to OnLayoutChanged.
   tab_scroll_ = CefScrollView::CreateScrollView(static_cast<CefPanelDelegate*>(this));
   tab_scroll_->SetContentView(tab_list_);
@@ -471,6 +475,8 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   // Both sides must be non-zero, or CEF treats the size as unset and the sidebar
   // takes its content's width, which can be the whole window.
   if (sidebar_ && view->IsSame(sidebar_)) return CefSize(kSidebarWidth, kSidebarWidth);
+  // A hairline between favorites and pinned tabs, and Today.
+  if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(kSidebarWidth - 2 * kPadding, 1);
   return CefSize();
 }
 
@@ -580,7 +586,7 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
     // Put back the shown page's address and hand focus back to the page.
     const Tab* tab = ShownTab();
     textfield->SetText(tab ? ShownAddress(tab->url) : std::string());
-    if (tab) tab->view->RequestFocus();
+    if (tab && tab->view) tab->view->RequestFocus();
     return true;
   }
   return false;
@@ -780,6 +786,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     AskDeleteSpace();
   } else if (id == "closeTab") {
     if (shown_) CloseTab(shown_);
+  } else if (id == "pinTab") {
+    if (page) MoveToSection(tab->id, tab->section == "pinned" ? "today" : "pinned");
+  } else if (id == "favoriteTab") {
+    if (page) MoveToSection(tab->id, tab->section == "favorite" ? "today" : "favorite");
   } else if (id == "reopenClosedTab") {
     // The newest tab in the archive, in a new tab.
     if (const auto closed = core::RestoreLastClosedTab()) {
@@ -796,9 +806,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "clearToday") {
     // Today's tabs go to the archive, and a start page stays.
     std::vector<int> today;
-    for (const Tab& t : tabs_) today.push_back(t.id);
+    for (const Tab& t : tabs_) {
+      if (t.section == "today") today.push_back(t.id);
+    }
     NewTab(std::string());
-    for (int closing : today) CloseTab(closing, true);
+    for (int closing : today) CloseTab(closing, "clear");
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
   } else if (id == "print") {
@@ -826,8 +838,7 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   Parked& leaving = parked_[space_];
   leaving.shown = shown_;
   for (Tab& tab : tabs_) {
-    if (tab_list_) tab_list_->RemoveChildView(tab.row);
-    tab.view->SetVisible(false);
+    if (tab.view) tab.view->SetVisible(false);
     leaving.tabs.push_back(tab);
   }
   tabs_.clear();
@@ -839,13 +850,11 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
     tabs_ = std::move(it->second.tabs);
     first = it->second.shown;
     parked_.erase(it);
-    for (Tab& tab : tabs_) {
-      if (tab_list_) tab_list_->AddChildView(tab.row);
-      RefreshTabRow(tab);
-    }
+    for (Tab& tab : tabs_) RefreshTabRow(tab);
   } else {
     first = RestoreTabs();
   }
+  RebuildTabRows();
   CHECK_TRACE("space " << space << ", " << tabs_.size() << " tabs");
   RefreshSpaceLabel();
   if (first && FindTab(*first)) {
@@ -927,7 +936,7 @@ void BrowserWindow::CloseSpacePanel() {
   if (const Tab* tab = ShownTab()) {
     if (core::IsStartPage(tab->url) && address_) {
       address_->RequestFocus();
-    } else {
+    } else if (tab->view) {
       tab->view->RequestFocus();
     }
   }
@@ -960,8 +969,12 @@ void BrowserWindow::DeleteShownSpace() {
   // Its pages, parked by the switch, close; OnBeforeClose lets them go.
   if (auto it = parked_.find(leaving); it != parked_.end()) {
     for (const Tab& tab : it->second.tabs) {
+      if (!tab.view) continue;
       if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) browser->GetHost()->CloseBrowser(true);
     }
+    // Unloaded ones have no page to close.
+    std::erase_if(it->second.tabs, [](const Tab& tab) { return !tab.view; });
+    if (it->second.tabs.empty()) parked_.erase(it);
   }
   spaces_ = core::LoadSpaces();
   RefreshSpaceLabel();
@@ -976,16 +989,19 @@ void BrowserWindow::MoveShownTab(const std::string& space) {
   CHECK_TRACE("moved a tab to " << space);
   // The window keeps a tab: the last one moving leaves a start page.
   if (tabs_.size() == 1) NewTab(std::string());
-  CloseTab(id);
+  // It leaves this space whatever its place here, and isn't archived.
+  if (Tab* moving = FindTab(id)) moving->section = "today";
+  CloseTab(id, nullptr);
 }
 
 // ---- Tabs ------------------------------------------------------------------
 
-int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view) {
+int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& section) {
   Tab tab;
   tab.id = next_id_++;
   tab.view = view;
-  if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) {
+  tab.section = section;
+  if (CefRefPtr<CefBrowser> browser = view ? view->GetBrowser() : nullptr) {
     tab.browser_id = browser->GetIdentifier();
   }
 
@@ -1002,20 +1018,57 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view) {
   tab.row->AddChildView(tab.close);
   layout->SetFlexForView(tab.label, 1);
 
-  tab_list_->AddChildView(tab.row);
-  view->SetVisible(false);
-  content_->AddChildView(view);
-
-  tabs_.push_back(tab);
-  // Adding the view to the window creates its browser, and OnBrowserCreated runs
-  // before the tab is in tabs_: take the id here, or the page's address and title
-  // never reach the tab.
-  if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) {
-    tabs_.back().browser_id = browser->GetIdentifier();
+  // Favorites, then pinned tabs, then Today: a new tab goes last in its place.
+  auto rank = [](const std::string& place) { return place == "favorite" ? 0 : place == "pinned" ? 1 : 2; };
+  auto at = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) > rank(section); });
+  const int id = tab.id;
+  tabs_.insert(at, tab);
+  if (view) {
+    view->SetVisible(false);
+    content_->AddChildView(view);
+    // Adding the view to the window creates its browser, and OnBrowserCreated runs
+    // before the tab has it: take the id here, or the page's address and title
+    // never reach the tab.
+    if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) FindTab(id)->browser_id = browser->GetIdentifier();
   }
-  RefreshTabRow(tabs_.back());
+  RebuildTabRows();
+  RefreshTabRow(*FindTab(id));
   Relayout();
-  return tab.id;
+  return id;
+}
+
+void BrowserWindow::RebuildTabRows() {
+  if (!tab_list_ || !tab_divider_) return;
+  tab_list_->RemoveAllChildViews();
+  bool above = false;
+  bool divided = false;
+  for (const Tab& tab : tabs_) {
+    if (tab.section != "today") above = true;
+    if (tab.section == "today" && above && !divided) {
+      tab_list_->AddChildView(tab_divider_);
+      divided = true;
+    }
+    tab_list_->AddChildView(tab.row);
+  }
+  if (above && !divided) tab_list_->AddChildView(tab_divider_);
+}
+
+void BrowserWindow::MoveToSection(int id, const std::string& section) {
+  auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
+  if (it == tabs_.end() || it->section == section) return;
+  Tab tab = *it;
+  tabs_.erase(it);
+  tab.section = section;
+  auto rank = [](const std::string& place) { return place == "favorite" ? 0 : place == "pinned" ? 1 : 2; };
+  // Pinned and favorites take it last; Today takes it first (the Mac's unpinTab).
+  auto at = section == "today"
+      ? std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) >= 2; })
+      : std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) > rank(section); });
+  tabs_.insert(at, tab);
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("tab moved to " << section);
 }
 
 void BrowserWindow::NewTab(const std::string& address) {
@@ -1039,17 +1092,21 @@ void BrowserWindow::OpenTab(const std::string& url) {
 
 std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
-  for (const core::SavedTab& saved : core::LoadTodayTabs(space_)) {
-    CefBrowserSettings settings;
-    CefRefPtr<CefBrowserView> view =
-        CefBrowserView::CreateBrowserView(this, FirstLoad(saved.url), settings, nullptr, nullptr, this);
-    const int id = AddTab(view);
+  for (const core::SavedTab& saved : core::LoadSidebarTabs(space_)) {
+    // Favorites and pinned tabs wait until they're shown; Today tabs open.
+    CefRefPtr<CefBrowserView> view;
+    if (saved.section == "today") {
+      CefBrowserSettings settings;
+      view = CefBrowserView::CreateBrowserView(this, FirstLoad(saved.url), settings, nullptr, nullptr, this);
+    }
+    const int id = AddTab(view, saved.section);
     Tab* tab = FindTab(id);
     tab->url = saved.url;
     tab->title = saved.title;
     tab->saved_id = saved.id;
     RefreshTabRow(*tab);
-    if (!first) first = id;
+    if (!view) CHECK_TRACE("restored the " << saved.section << " tab " << saved.url.substr(0, 80) << ", not loaded");
+    if (!first && view) first = id;
   }
   return first;
 }
@@ -1064,11 +1121,11 @@ void BrowserWindow::SaveTabs() {
   std::vector<Tab*> kept;
   for (Tab& tab : tabs_) {
     if (tab.url.empty() || tab.url == "about:blank" || core::IsStartPage(tab.url)) continue;
-    saved.push_back({tab.saved_id, tab.url, tab.title});
+    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section});
     kept.push_back(&tab);
   }
   CHECK_TRACE("saving " << saved.size() << " tabs");
-  if (!core::SaveTodayTabs(saved, space_)) {
+  if (!core::SaveSidebarTabs(saved, space_)) {
     LOG(WARNING) << "argocore: couldn't save the tabs to sidebar.json: " << core::ArgoCoreLastSave();
     return;
   }
@@ -1079,6 +1136,15 @@ void BrowserWindow::SaveTabs() {
 void BrowserWindow::ShowTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
+  if (!tab->view) {
+    // A favorite or pinned tab loads when it's first shown.
+    CefBrowserSettings settings;
+    tab->view = CefBrowserView::CreateBrowserView(this, FirstLoad(tab->url), settings, nullptr, nullptr, this);
+    tab->view->SetVisible(false);
+    content_->AddChildView(tab->view);
+    if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) tab->browser_id = browser->GetIdentifier();
+    CHECK_TRACE("loading the " << tab->section << " tab " << tab->url.substr(0, 60));
+  }
   const auto now = std::chrono::steady_clock::now();
   if (shown_ != id) {
     if (Tab* hidden = FindTab(shown_)) hidden->last_shown = now;
@@ -1087,7 +1153,7 @@ void BrowserWindow::ShowTab(int id) {
   }
   tab->last_shown = now;
   for (Tab& t : tabs_) {
-    t.view->SetVisible(t.id == id);
+    if (t.view) t.view->SetVisible(t.id == id);
     RefreshTabRow(t);
   }
   RefreshToolbar();
@@ -1107,46 +1173,69 @@ void BrowserWindow::ShowNeighbourTab(int step) {
   }
 }
 
-void BrowserWindow::CloseTab(int id, bool cleared) {
+void BrowserWindow::CloseTab(int id, const char* archive) {
   Tab* tab = FindTab(id);
   if (!tab) return;
-  if (!tab->url.empty() && !core::IsStartPage(tab->url)) {
-    core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, cleared ? "clear" : "manual");
+  if (tab->section != "today") {
+    // A favorite or pinned tab stays in the sidebar: its page closes, and it
+    // loads again when it's next shown (the Mac's closed pinned tab).
+    if (!tab->view) return;
+    tab->unloading = true;
+    if (shown_ == id) {
+      const std::optional<int> next = SuccessorOf(id);
+      if (next) {
+        ShowTab(*next);
+      } else {
+        NewTab(std::string());
+      }
+    }
+    tab = FindTab(id);
+    if (CefRefPtr<CefBrowser> browser = tab ? tab->view->GetBrowser() : nullptr) {
+      browser->GetHost()->CloseBrowser(false);
+    }
+    CHECK_TRACE("unloading the " << (tab ? tab->section : std::string()) << " tab");
+    return;
+  }
+  if (archive && !tab->url.empty() && !core::IsStartPage(tab->url)) {
+    core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, archive);
     CHECK_TRACE("archived " << tab->url.substr(0, 80));
   }
   // The tab stays until its browser has gone (OnBeforeClose), so a page that
   // asks "leave this page?" is still on screen to ask.
-  if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) {
+  if (CefRefPtr<CefBrowser> browser = tab->view ? tab->view->GetBrowser() : nullptr) {
     browser->GetHost()->CloseBrowser(false);
   } else {
     RemoveTab(id);
   }
 }
 
+std::optional<int> BrowserWindow::SuccessorOf(int id) {
+  // ArgoCore's CloseSuccessor decides, on the loaded tabs' places in the sidebar.
+  std::vector<int> loaded;
+  std::optional<size_t> closing, previous;
+  for (const Tab& t : tabs_) {
+    if (!t.view || (t.unloading && t.id != id)) continue;
+    if (t.id == id) closing = loaded.size();
+    if (previous_ && t.id == *previous_) previous = loaded.size();
+    loaded.push_back(t.id);
+  }
+  if (!closing) return std::nullopt;
+  const std::optional<size_t> index = core::CloseSuccessorIndex(*closing, previous, loaded.size());
+  if (!index) return std::nullopt;
+  return loaded[*index];
+}
+
 void BrowserWindow::RemoveTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
 
-  // ArgoCore's CloseSuccessor decides, on the tabs' places in the sidebar.
   std::optional<int> next;
-  if (shown_ == id) {
-    std::optional<size_t> closing, previous;
-    for (size_t i = 0; i < tabs_.size(); ++i) {
-      if (tabs_[i].id == id) closing = i;
-      if (previous_ && tabs_[i].id == *previous_) previous = i;
-    }
-    if (closing) {
-      if (const std::optional<size_t> index =
-              core::CloseSuccessorIndex(*closing, previous, tabs_.size())) {
-        next = tabs_[*index].id;
-      }
-    }
-  }
+  if (shown_ == id) next = SuccessorOf(id);
 
-  if (tab_list_) tab_list_->RemoveChildView(tab->row);
-  if (content_) content_->RemoveChildView(tab->view);
+  if (content_ && tab->view) content_->RemoveChildView(tab->view);
   tabs_.erase(tabs_.begin() + (tab - tabs_.data()));
   if (previous_ == id) previous_.reset();
+  RebuildTabRows();
 
   if (shown_ == id) {
     shown_ = 0;
@@ -1158,8 +1247,16 @@ void BrowserWindow::RemoveTab(int id) {
   Relayout();
   SaveTabs();
 
-  // The last tab closes the window, as does a close that waited for the pages.
-  if (tabs_.empty() && window_) window_->Close();
+  // The last page closes the window, as does a close that waited for the pages;
+  // favorites and pinned tabs without one don't keep it open.
+  const bool pages_left = std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.view != nullptr; });
+  if (!pages_left && window_) {
+    if (window_closing_ || tabs_.empty()) {
+      window_->Close();
+    } else {
+      NewTab(std::string());
+    }
+  }
 }
 
 void BrowserWindow::Navigate(const std::string& typed) {
@@ -1203,7 +1300,7 @@ BrowserWindow::Tab* BrowserWindow::FindTab(CefRefPtr<CefBrowser> browser) {
 
 CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
   Tab* tab = ShownTab();
-  return tab ? tab->view->GetBrowser() : nullptr;
+  return tab && tab->view ? tab->view->GetBrowser() : nullptr;
 }
 
 void BrowserWindow::RefreshTabRow(const Tab& tab) {
@@ -1268,7 +1365,7 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
     }
   }
   for (Tab& tab : tabs_) {
-    if (tab.view->IsSame(browser_view)) tab.browser_id = browser->GetIdentifier();
+    if (tab.view && tab.view->IsSame(browser_view)) tab.browser_id = browser->GetIdentifier();
   }
 }
 
@@ -1342,12 +1439,14 @@ void BrowserWindow::BlockerReloaded() {
 
 void BrowserWindow::ApplyPageFilters() {
   for (const Tab& tab : tabs_) {
+    if (!tab.view) continue;
     if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
       ApplyPageFilter(browser, browser->GetMainFrame()->GetURL().ToString(), true);
     }
   }
   for (const auto& [space, parked] : parked_) {
     for (const Tab& tab : parked.tabs) {
+      if (!tab.view) continue;
       if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
         ApplyPageFilter(browser, browser->GetMainFrame()->GetURL().ToString(), true);
       }
@@ -1453,6 +1552,17 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   script_observers_.erase(browser->GetIdentifier());
   page_filters_.erase(browser->GetIdentifier());
   if (Tab* tab = FindTab(browser)) {
+    if (tab->unloading && !window_closing_) {
+      // A favorite or pinned tab's page went: the tab stays, without it.
+      if (content_) content_->RemoveChildView(tab->view);
+      tab->view = nullptr;
+      tab->browser_id = 0;
+      tab->unloading = false;
+      tab->loading = false;
+      RefreshTabRow(*tab);
+      Relayout();
+      return;
+    }
     RemoveTab(tab->id);
     return;
   }
@@ -1462,13 +1572,15 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     auto& tabs = parked.tabs;
     auto it = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& t) { return t.browser_id == browser_id; });
     if (it == tabs.end()) continue;
-    if (content_) content_->RemoveChildView(it->view);
+    if (content_ && it->view) content_->RemoveChildView(it->view);
     tabs.erase(it);
     break;
   }
-  bool parked_left = false;
-  for (const auto& [space, parked] : parked_) parked_left |= !parked.tabs.empty();
-  if (window_closing_ && tabs_.empty() && !parked_left && window_) window_->Close();
+  bool pages_left = std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.view != nullptr; });
+  for (const auto& [space, parked] : parked_) {
+    pages_left |= std::any_of(parked.tabs.begin(), parked.tabs.end(), [](const Tab& t) { return t.view != nullptr; });
+  }
+  if (window_closing_ && !pages_left && window_) window_->Close();
 }
 
 }  // namespace argo

@@ -1,0 +1,72 @@
+import ArgoCore
+@testable import ArgoCoreC
+import Foundation
+import Testing
+
+/// Favorites, pinned tabs and Today tabs in sidebar.json, as the Mac keeps them.
+struct SidebarTabsTests {
+    typealias Tab = SidebarTabs.Tab
+
+    func take(_ p: UnsafeMutablePointer<CChar>) -> String {
+        defer { argo_core_free(p) }
+        return String(cString: p)
+    }
+
+    @Test func eachTabGoesToItsOwnPlace() throws {
+        let fresh = SidebarDocument.fresh()
+        let space = try #require(fresh.spaces.first)
+        let d = SidebarTabs.write([Tab(section: .today, id: nil, url: "https://t.example/", title: "T"),
+                                   Tab(section: .pinned, id: nil, url: "https://p.example/", title: "P"),
+                                   Tab(section: .favorite, id: nil, url: "https://f.example/", title: "F")], into: fresh)
+        let read = SidebarTabs.read(d)
+        #expect(read.map(\.section) == [.favorite, .pinned, .today])
+        #expect(read.map(\.url) == ["https://f.example/", "https://p.example/", "https://t.example/"])
+        let byID = Dictionary(d.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        #expect(byID[space.pinnedContainerID]?.children.count == 1)
+        #expect(byID[space.favoritesContainerID]?.children.count == 1)
+        // A pinned tab's page is its pinned page.
+        let pinned = try #require(read.first { $0.section == .pinned }?.id.flatMap { byID[$0]?.tab })
+        #expect(pinned.savedURL == "https://p.example/")
+        // Today alone still reads as before.
+        #expect(TodayTabs.read(d).map(\.url) == ["https://t.example/"])
+    }
+
+    @Test func aPinnedTabKeepsItsItemAndTakesItsPageAsHome() throws {
+        let d = SidebarTabs.write([Tab(section: .today, id: nil, url: "https://a.example/now", title: "A")], into: SidebarDocument.fresh())
+        let id = try #require(SidebarTabs.read(d).first?.id)
+        let created = try #require(d.items.first { $0.id == id }?.createdAt)
+        let pinned = SidebarTabs.write([Tab(section: .pinned, id: id, url: "https://a.example/now", title: "A")], into: d)
+        let item = try #require(pinned.items.first { $0.id == id })
+        #expect(item.createdAt == created)
+        #expect(item.tab?.savedURL == "https://a.example/now")
+        #expect(SidebarTabs.read(pinned).map(\.section) == [.pinned])
+        // Unpinned, it goes back to Today, still the same item.
+        let unpinned = SidebarTabs.write([Tab(section: .today, id: id, url: "https://a.example/now", title: "A")], into: pinned)
+        #expect(SidebarTabs.read(unpinned).map(\.id) == [id])
+        #expect(SidebarTabs.read(unpinned).map(\.section) == [.today])
+        #expect(unpinned.items.filter(\.isTab).count == 1)
+    }
+
+    @Test func foldersStayAndClosedTabsGo() throws {
+        var d = SidebarDocument.fresh()
+        let space = try #require(d.spaces.first)
+        let folder = SidebarItem.tabGroup("Work", parent: space.pinnedContainerID)
+        d.items.append(folder)
+        if let c = d.items.firstIndex(where: { $0.id == space.pinnedContainerID }) { d.items[c].children.append(folder.id) }
+        d = SidebarTabs.write([Tab(section: .pinned, id: nil, url: "https://p.example/", title: "P"),
+                               Tab(section: .today, id: nil, url: "https://t.example/", title: "T")], into: d)
+        let pinnedChildren = try #require(d.items.first { $0.id == space.pinnedContainerID }?.children)
+        #expect(pinnedChildren.last == folder.id)
+        let left = SidebarTabs.write(SidebarTabs.read(d).filter { $0.section == .today }, into: d)
+        #expect(!left.items.contains { $0.tab?.url == "https://p.example/" })
+        #expect(left.items.contains { $0.id == folder.id })
+    }
+
+    @Test func throughTheCFunctions() {
+        let json = take(argo_core_sidebar_set_tabs(nil, nil, "pinned\t\thttps://p.example/\tP\ntoday\t\thttps://t.example/\tT\nnone\t\thttps://x.example/\tX"))
+        let lines = take(argo_core_sidebar_tabs(json, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+        #expect(lines.map { String($0[0]) } == ["pinned", "today"])
+        #expect(lines.map { String($0[2]) } == ["https://p.example/", "https://t.example/"])
+        #expect(UUID(uuidString: String(lines[0][1])) != nil)
+    }
+}

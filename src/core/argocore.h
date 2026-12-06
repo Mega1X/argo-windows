@@ -53,6 +53,7 @@ struct SavedTab {
   std::string id;
   std::string url;
   std::string title;
+  std::string section = "today";  // favorite, pinned or today (LoadSidebarTabs)
 };
 
 // The tabs `data_dir`/sidebar.json holds, in order. Empty when ArgoCore isn't loaded
@@ -74,6 +75,13 @@ struct SpaceInfo {
 // The spaces in the sidebar's order (a fresh sidebar has one, "Personal"). Empty
 // without ArgoCore.
 std::vector<SpaceInfo> LoadSpaces();
+
+// All of a space's tabs: its favorites, then its pinned tabs, then its Today tabs,
+// each with its section. SaveSidebarTabs writes them back the same way: a tab keeps
+// its item when it moves between them, and a newly pinned tab's page becomes its
+// pinned page. Fills in the ids of tabs saved for the first time.
+std::vector<SavedTab> LoadSidebarTabs(const std::string& space);
+bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space);
 
 // Adds a space at the end, as the Mac makes one ("Space 2"); returns its id, empty
 // when it couldn't.

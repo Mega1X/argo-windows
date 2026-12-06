@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 12
+#define ARGO_CORE_ABI 13
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -75,6 +75,13 @@ char *argo_core_sidebar_add_space(const char *json);
 /* sidebar.json with a tab for url added at the end of space's Today tabs (Move Tab to a space). An unknown space
  * leaves the file as it is. */
 char *argo_core_sidebar_add_today_tab(const char *json, const char *space, const char *url, const char *title);
+
+/* A space's favorites, pinned tabs and Today tabs together (ABI 13), as "section\tid\turl\ttitle" lines, section
+ * one of favorite, pinned, today: favorites first, then pinned, then Today, each top to bottom. set_tabs writes them
+ * back the same way: a tab keeps its item when it moves between them, a newly pinned tab takes its page as the pinned
+ * page, and folders stay after the tabs. */
+char *argo_core_sidebar_tabs(const char *json, const char *space);
+char *argo_core_sidebar_set_tabs(const char *json, const char *space, const char *tabs);
 
 /* The space editor and Delete Space (ABI 12). rename_space: sidebar.json with space named title (trimmed, at most
  * the Mac's length, "Space" for none). space_tabs: every tab space holds (favorites another space doesn't share,
