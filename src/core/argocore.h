@@ -113,6 +113,16 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
                          std::optional<size_t> shown, const std::vector<SpaceInfo>& spaces = {},
                          const std::string& shown_space = std::string());
 
+// The search engine's own suggestions, as the Mac asks for them. The address to
+// fetch for `query` (without cookies), or empty: suggestions off in settings.json,
+// nothing typed, an address with a scheme, an answer already in, or no ArgoCore.
+std::string SearchSuggestURL(std::string_view query);
+// The fetched body (nullptr when the fetch failed); returns how many suggestions
+// the query has now. CommandBarRows then lists them.
+int SearchSuggestionsAnswered(std::string_view query, const std::string* body);
+// The bar closed: forget them.
+void ResetSearchSuggestions();
+
 // history.json in the data folder, which the command bar suggests from. A page that
 // loaded (http or https only), a page's later title, an address entered in the bar.
 // Visits and typed addresses are written at once; SaveHistory writes titles too.

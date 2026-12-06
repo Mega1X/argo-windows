@@ -5,8 +5,8 @@ import Foundation
 /// window's open tabs, history.json's pages and popular sites, scored by CommandBarScore with recency
 /// (CommandBarRanking), one row per page (CommandBarDedupe), and the site completion Chromium makes
 /// (TypedCompletion) or the best row's host; and the commands, space switches and tab moves the text names
-/// (SuggestionEngine.actionRows). The Mac app's archive, folders and a search engine's own suggestions aren't on
-/// Windows yet, so they aren't here.
+/// (SuggestionEngine.actionRows), then the search engine's own suggestions up to the bar's five rows
+/// (SearchSuggestions). The Mac app's archive and folders aren't on Windows yet, so they aren't here.
 public enum CommandBar {
     public enum Kind: String, Sendable {
         case navigate, search, tab, history, site
@@ -122,7 +122,7 @@ public enum CommandBar {
 
     public static func rows(for rawQuery: String, tabs: [Tab], shown: Int?, history: [HistoryEntry],
                             engine: SearchEngine, spaces: [SpaceEntry] = [], shownSpace: String? = nil,
-                            now: Date = Date()) -> Result {
+                            suggestions: Bool = false, now: Date = Date()) -> Result {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let q = query.lowercased()
         guard !q.isEmpty else { return Result() }
@@ -195,6 +195,15 @@ public enum CommandBar {
             items.insert(typed, at: 1)
         } else {
             items.insert(typed, at: 0)
+        }
+        // The engine's suggestions make up what the tabs, history and commands don't fill of the five rows, above
+        // the rows that only matched scattered letters.
+        if suggestions {
+            let at = items.firstIndex(where: \.loose) ?? items.count
+            if at < CommandBarRowWindow.visibleRows {
+                items.insert(contentsOf: SearchSuggestions.rows(query, engine: engine, after: items)
+                    .prefix(CommandBarRowWindow.visibleRows - at), at: at)
+            }
         }
         result.rows = Array(items.prefix(CommandBarRowWindow.maxSuggestions))
         result.completion = completion?.text
@@ -295,7 +304,7 @@ enum PopularDomains {
 @_cdecl("argo_core_command_bar")
 public func argo_core_command_bar(_ query: UnsafePointer<CChar>?, _ tabs: UnsafePointer<CChar>?, _ shown: Int,
                                   _ e: UnsafePointer<CChar>?, _ spaces: UnsafePointer<CChar>?,
-                                  _ shownSpace: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+                                  _ shownSpace: UnsafePointer<CChar>?, _ suggestions: Int32) -> UnsafeMutablePointer<CChar> {
     let entries = string(spaces).split(separator: "\n").compactMap { line -> CommandBar.SpaceEntry? in
         let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
         guard parts.count == 2, !parts[0].isEmpty else { return nil }
@@ -304,6 +313,6 @@ public func argo_core_command_bar(_ query: UnsafePointer<CChar>?, _ tabs: Unsafe
     let shownID = string(shownSpace)
     let result = CommandBar.rows(for: string(query), tabs: CommandBar.tabs(string(tabs)), shown: shown >= 0 ? shown : nil,
                                  history: History.newestFirst(), engine: engine(e), spaces: entries,
-                                 shownSpace: shownID.isEmpty ? nil : shownID)
+                                 shownSpace: shownID.isEmpty ? nil : shownID, suggestions: suggestions != 0)
     return returned(CommandBar.lines(result))
 }

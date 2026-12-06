@@ -92,7 +92,7 @@ struct SpacesTests {
     }
 
     @Test func theCFunctionTakesTheSpaces() {
-        let p = argo_core_command_bar("work", "0\thttps://p.example/\tPage", 0, "google", "P\tPersonal\nW\tWork", "P")
+        let p = argo_core_command_bar("work", "0\thttps://p.example/\tPage", 0, "google", "P\tPersonal\nW\tWork", "P", 0)
         let text = take(p)
         #expect(text.contains("\nspace\t-1\tW\tSwitch to Work\tSpace"))
         #expect(!text.contains("\tP\tSwitch to"))

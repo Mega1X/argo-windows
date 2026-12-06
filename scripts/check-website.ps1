@@ -16,6 +16,8 @@
 #               command bar, then example.com opens in the new space
 #   switched  - Argo again on spaces' data, which opens the first space: "space 2",
 #               Down and Enter switches to Space 2, whose example.com tab loads
+#   suggested - with ArgoCoreC.dll: "argo ship" typed, then a pause, Down and
+#               Enter: the search engine's first suggestion, the second row, opens
 #   blocked   - with ArgoCoreC.dll: a page on this PC that loads a script from
 #               doubleclick.net, which Argo's list stops before it leaves
 #   secure    - http://example.com/ as the argument opens https://example.com/:
@@ -133,6 +135,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $listed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-listed.html"
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
+  $checks += Test-Argo "suggested" $null "argo ship||{DOWN}{ENTER}" $null $null "loaded *" "check: bar opens row 1, search"
   $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }

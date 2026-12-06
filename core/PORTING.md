@@ -106,9 +106,17 @@ zooms, View Source and Developer Tools. A command the text names leads, above wh
 space's Today tabs (the first space's at launch): "Switch to" another space saves these and shows that space's,
 "Move Tab to" adds the shown tab to the end of another space's Today tabs, and New Space adds one after the others
 ("Space 2", as Windows has no space editor yet). Clear Today closes the tabs, since Windows has no archive yet. The
-Mac's archive and a search engine's own suggestions aren't on Windows yet. The website check's `spaces` run types
+Mac's archive isn't on Windows yet. The website check's `spaces` run types
 "new spa", Enter and example.com, and `switched` starts again on its data and switches to Space 2, whose example.com
 tab must load.
+
+The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):
+the shell asks the engine's suggest endpoint (`SearchEngine.suggestURL`) for each keystroke, without cookies, and a
+newer keystroke cancels the older request. ArgoCore reads the answer (Google's site suggestions become site rows, its
+calculator answers are dropped), keeps the last answer on screen while the next loads, and lists them after what was
+typed and above rows that only matched scattered letters. The row chosen stays chosen when they arrive. settings.json's
+`searchSuggestions` (on by default) turns them off, and they're forgotten when the bar closes. The website check's
+`suggested` run types "argo ship", waits, and opens the second row, which must be a suggestion.
 
 Settings ▸ Privacy ▸ "Block third-party ads and trackers" works as on the Mac (`Blocker.swift`): Argo's own lists
 (`core/resources/blocklist`: domains.txt from AdAway and Anudeep's list, see NOTICE.txt, and Argo's filters.txt)
