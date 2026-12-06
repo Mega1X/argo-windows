@@ -136,6 +136,36 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Spaces: a new one, its own Today tabs, a tab moved to it, and the bar's rows for it.
+  {
+    const std::vector<SpaceInfo> before = LoadSpaces();
+    const std::string added = AddSpace();
+    const std::vector<SpaceInfo> spaces = LoadSpaces();
+    if (require) {
+      Check(spaces.size() == before.size() + 1 && spaces.back().id == added, "a new space comes last");
+      Check(spaces.back().title == "Space 2", "named by its place: " + spaces.back().title);
+      Check(AddTodayTab(added, "https://moved.example/", "Moved"), "a tab moves to it");
+      const std::vector<SavedTab> moved = LoadTodayTabs(added);
+      Check(moved.size() == 1 && moved[0].url == "https://moved.example/", "it holds the moved tab");
+      std::vector<SavedTab> first = LoadTodayTabs();
+      Check(first.empty() || first[0].url != "https://moved.example/", "the first space doesn't");
+      std::vector<SavedTab> work = {{"", "https://work.example/", "Work"}};
+      Check(SaveTodayTabs(work, added), "a space's tabs are saved");
+      Check(LoadTodayTabs(added).size() == 1 && LoadTodayTabs(added)[0].url == "https://work.example/",
+            "and come back for that space");
+      const std::vector<BarTab> one = {{"https://p.example/", "Page", 0}};
+      const BarResult space = CommandBarRows("space 2", one, 0, spaces, spaces.front().id);
+      bool switches = false;
+      for (const BarRow& row : space.rows) switches |= row.kind == "space" && row.url == added;
+      Check(switches, "Switch to Space 2 is offered");
+      const BarResult dupl = CommandBarRows("dupl", one, 0, spaces, spaces.front().id);
+      Check(!dupl.rows.empty() && dupl.rows[0].kind == "command" && dupl.rows[0].url == "duplicateTab",
+            "a command the text names leads");
+    } else {
+      Check(spaces.empty() && added.empty(), "no spaces without ArgoCore");
+    }
+  }
+
   // Privacy switches: settings.json's (DuckDuckGo's file leaves them at the Mac's defaults).
   Check(HttpsOnly(), "secure connections are on by default");
   Check(!BlockCookieBanners(), "cookie banners are left by default");

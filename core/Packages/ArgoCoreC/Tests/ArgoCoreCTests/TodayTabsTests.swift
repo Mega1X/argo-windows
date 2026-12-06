@@ -11,13 +11,13 @@ struct TodayTabsTests {
     }
 
     @Test func aFreshSidebarHasNoTabs() {
-        #expect(take(argo_core_sidebar_today_tabs(nil)) == "")
+        #expect(take(argo_core_sidebar_today_tabs(nil, nil)) == "")
         #expect(TodayTabs.read(SidebarDocument.fresh()).isEmpty)
     }
 
     @Test func tabsGoInAndComeBackInOrder() throws {
-        let json = take(argo_core_sidebar_set_today_tabs(nil, "\thttps://a.example/\tA\n\thttps://b.example/\tB"))
-        let lines = take(argo_core_sidebar_today_tabs(json)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+        let json = take(argo_core_sidebar_set_today_tabs(nil, nil, "\thttps://a.example/\tA\n\thttps://b.example/\tB"))
+        let lines = take(argo_core_sidebar_today_tabs(json, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
         #expect(lines.count == 2)
         #expect(lines.map { String($0[1]) } == ["https://a.example/", "https://b.example/"])
         #expect(lines.map { String($0[2]) } == ["A", "B"])

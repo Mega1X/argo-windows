@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 7
+#define ARGO_CORE_ABI 8
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -54,17 +54,27 @@ int argo_core_lookout_is_safe(const char *url);
  * or can't be read; *ok is then 0, else 1 (ok may be NULL). */
 char *argo_core_sidebar_normalized(const char *json, int *ok);
 
-/* The window's tabs as sidebar.json holds them: the first space's Today tabs, top to bottom, one line each,
- * "id<TAB>url<TAB>title" (tabs and line breaks in a title are spaces). Empty when there are none; a missing or
- * unreadable file (json NULL) has none. */
-char *argo_core_sidebar_today_tabs(const char *json);
+/* The window's tabs as sidebar.json holds them: space's Today tabs (space an id from argo_core_sidebar_spaces;
+ * NULL, empty or unknown: the first space's), top to bottom, one line each, "id<TAB>url<TAB>title" (tabs and line
+ * breaks in a title are spaces). Empty when there are none; a missing or unreadable file (json NULL) has none. */
+char *argo_core_sidebar_today_tabs(const char *json, const char *space);
 
-/* sidebar.json with the first space's Today tabs replaced by tabs, given in the form above. A line whose id is one
+/* sidebar.json with space's (as above) Today tabs replaced by tabs, given in the form above. A line whose id is one
  * of the Today tabs keeps that tab (with the new address and title); a line with an empty id is a new tab. Today
  * tabs that aren't listed leave the file. Pinned tabs, favorites, folders and other spaces stay as they are. A
  * missing or unreadable file (json NULL) starts from a fresh sidebar. Read the tabs back with
  * argo_core_sidebar_today_tabs to learn the new tabs' ids. */
-char *argo_core_sidebar_set_today_tabs(const char *json, const char *tabs);
+char *argo_core_sidebar_set_today_tabs(const char *json, const char *space, const char *tabs);
+
+/* The spaces of sidebar.json in the sidebar's order, a line each: "id<TAB>title". */
+char *argo_core_sidebar_spaces(const char *json);
+
+/* sidebar.json with a new space at the end ("Space 2", ...), as the Mac makes one; it's the last space listed. */
+char *argo_core_sidebar_add_space(const char *json);
+
+/* sidebar.json with a tab for url added at the end of space's Today tabs (Move Tab to a space). An unknown space
+ * leaves the file as it is. */
+char *argo_core_sidebar_add_today_tab(const char *json, const char *space, const char *url, const char *title);
 
 /* settings.json the same way: Argo's settings as the Mac reads and writes them, the defaults when json is NULL or
  * can't be read. */
@@ -90,13 +100,17 @@ void argo_core_history_load(const char *json);
 void argo_core_history_record(const char *url, const char *title, int kind);
 char *argo_core_history_json(void);
 
-/* The command bar's rows for query, as the Mac app ranks them, from the window's tabs, the history held above and
- * popular sites. tabs: a line per tab in window order, "age\turl\ttitle" (seconds since it was shown, -1 never).
- * shown: the shown tab's place (left out), or -1. engine: as argo_core_navigation_for. The answer's first line is
- * what the query completes to (empty for nothing); then a line per row, best first:
- * "kind\ttab\turl\ttitle\tsubtitle", kind one of navigate, search, tab, history, site, and tab the tab's place
- * for a tab row, else -1. The row for the completion comes first; Enter with nothing chosen opens the first row. */
-char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown, const char *engine);
+/* The command bar's rows for query, as the Mac app ranks them, from the window's tabs, the history held above,
+ * popular sites, the commands Windows has and the spaces. tabs: a line per tab in window order, "age\turl\ttitle"
+ * (seconds since it was shown, -1 never). shown: the shown tab's place (left out), or -1. engine: as
+ * argo_core_navigation_for. spaces: as argo_core_sidebar_spaces gives them; shown_space: the id of the space the
+ * window shows (no "Switch to" it). The answer's first line is what the query completes to (empty for nothing);
+ * then a line per row, best first: "kind\ttab\turl\ttitle\tsubtitle", kind one of navigate, search, tab,
+ * history, site, command (url: the command's id), space (Switch to; url: the space's id) and move (Move Tab to;
+ * url: the space's id), and tab the tab's place for a tab row, else -1. The row for the completion comes first;
+ * Enter with nothing chosen opens the first row. */
+char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown, const char *engine,
+                            const char *spaces, const char *shown_space);
 
 /* Settings > Privacy > "Block third-party ads and trackers". load reads Argo's lists (domains.txt and filters.txt's
  * text), settings.json (the switch, the downloaded lists switched on, and pausedFilterHosts) and the downloaded

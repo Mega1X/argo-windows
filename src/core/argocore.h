@@ -46,7 +46,7 @@ std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> 
 // The address without tracking parameters, for copying a link.
 std::string CleanUrl(std::string_view url);
 
-// A tab of the window as sidebar.json keeps it: one of the first space's Today tabs.
+// A tab of the window as sidebar.json keeps it: one of the shown space's Today tabs.
 // `id` is the sidebar item's id, empty for a tab not saved yet.
 struct SavedTab {
   std::string id;
@@ -56,12 +56,30 @@ struct SavedTab {
 
 // The tabs `data_dir`/sidebar.json holds, in order. Empty when ArgoCore isn't loaded
 // or the file has none.
-std::vector<SavedTab> LoadTodayTabs();
+// `space`: a space's id from LoadSpaces; empty (or one the file lacks) for the first space.
+std::vector<SavedTab> LoadTodayTabs(const std::string& space = std::string());
 
 // Writes `tabs` as the Today tabs of `data_dir`/sidebar.json, leaving everything else
 // in the file as it is, and fills in the ids of tabs that had none. Does nothing and
 // returns false when ArgoCore isn't loaded or the file can't be written.
-bool SaveTodayTabs(std::vector<SavedTab>& tabs);
+bool SaveTodayTabs(std::vector<SavedTab>& tabs, const std::string& space = std::string());
+
+// A space of sidebar.json.
+struct SpaceInfo {
+  std::string id;
+  std::string title;
+};
+
+// The spaces in the sidebar's order (a fresh sidebar has one, "Personal"). Empty
+// without ArgoCore.
+std::vector<SpaceInfo> LoadSpaces();
+
+// Adds a space at the end, as the Mac makes one ("Space 2"); returns its id, empty
+// when it couldn't.
+std::string AddSpace();
+
+// Adds a tab for `url` at the end of `space`'s Today tabs (Move Tab to a space).
+bool AddTodayTab(const std::string& space, const std::string& url, const std::string& title);
 
 // ---- Command bar ------------------------------------------------------------
 
@@ -72,7 +90,9 @@ struct BarTab {
   double age = -1;  // seconds since it was last shown, -1 for never
 };
 
-// A row of the command bar. kind: "navigate", "search", "tab", "history" or "site".
+// A row of the command bar. kind: "navigate", "search", "tab", "history", "site",
+// "command" (url: the command's id, such as "newTab"), "space" (Switch to; url: the
+// space's id) or "move" (Move Tab to; url: the space's id).
 struct BarRow {
   std::string kind;
   std::optional<size_t> tab;  // for a "tab" row, its place among the tabs given
@@ -88,8 +108,10 @@ struct BarResult {
 
 // The rows for `query`, best first, as the Mac app ranks them (ArgoCore). Without
 // ArgoCore: only the row for what was typed. `shown` is left out.
+// `spaces` and `shown_space` give the "Switch to" and "Move Tab to" rows.
 BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs,
-                         std::optional<size_t> shown);
+                         std::optional<size_t> shown, const std::vector<SpaceInfo>& spaces = {},
+                         const std::string& shown_space = std::string());
 
 // history.json in the data folder, which the command bar suggests from. A page that
 // loaded (http or https only), a page's later title, an address entered in the bar.

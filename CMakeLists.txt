@@ -139,6 +139,8 @@ set(ARGO_SHELL_SRCS
   src/shell/browser_window.h
   src/shell/main.cc
   src/shell/block_lists.cc
+  src/shell/clipboard.cc
+  src/shell/clipboard.h
   src/shell/block_lists.h
   src/shell/request_filter.cc
   src/shell/request_filter.h

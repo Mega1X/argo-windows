@@ -4,11 +4,86 @@ import Foundation
 /// The command bar's rows for typed text, ranked as the Mac app's SuggestionEngine ranks them: the
 /// window's open tabs, history.json's pages and popular sites, scored by CommandBarScore with recency
 /// (CommandBarRanking), one row per page (CommandBarDedupe), and the site completion Chromium makes
-/// (TypedCompletion) or the best row's host. The Mac app's archive, spaces, folders, commands and a
-/// search engine's own suggestions aren't on Windows yet, so they aren't here.
+/// (TypedCompletion) or the best row's host; and the commands, space switches and tab moves the text names
+/// (SuggestionEngine.actionRows). The Mac app's archive, folders and a search engine's own suggestions aren't on
+/// Windows yet, so they aren't here.
 public enum CommandBar {
     public enum Kind: String, Sendable {
         case navigate, search, tab, history, site
+        /// A command (url: its id), "Switch to" a space and "Move Tab to" one (url: the space's id).
+        case command, space, move
+    }
+
+    /// A command the Windows window can run: the Mac's id, name and triggers (Sources/Argo/App/KeyBindings.swift),
+    /// for the ones Windows has. New Space has no editor here, so it has no "…".
+    public struct Command: Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public var triggers: [String] = []
+    }
+
+    public static let commands: [Command] = [
+        Command(id: "newTab", name: "New Tab", triggers: ["new tab"]),
+        Command(id: "newSpace", name: "New Space", triggers: ["space"]),
+        Command(id: "closeTab", name: "Close Tab", triggers: ["close", "archive tab"]),
+        Command(id: "duplicateTab", name: "Duplicate Tab", triggers: ["duplicate"]),
+        Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
+        Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
+        Command(id: "print", name: "Print"),
+        Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),
+        Command(id: "hardReload", name: "Force Refresh the Page"),
+        Command(id: "resetZoom", name: "Zoom to Actual Size", triggers: ["reset zoom"]),
+        Command(id: "zoomIn", name: "Zoom In"),
+        Command(id: "zoomOut", name: "Zoom Out"),
+        Command(id: "viewSource", name: "View Source"),
+        Command(id: "devTools", name: "Developer Tools", triggers: ["devtools", "inspect", "console"]),
+    ]
+
+    /// A space of sidebar.json, as the window gives them.
+    public struct SpaceEntry: Equatable, Sendable {
+        public var id: String
+        public var title: String
+
+        public init(id: String, title: String) {
+            self.id = id
+            self.title = title
+        }
+    }
+
+    /// How well the text names an action (SuggestionEngine.actionRows' nameScore): the name's start, a word's
+    /// start, a trigger's start, anywhere in the name.
+    static func nameScore(_ q: String, name: String, triggers: [String]) -> Double {
+        let n = name.lowercased()
+        if n.hasPrefix(q) { return 80 }
+        if n.split(separator: " ").contains(where: { $0.hasPrefix(q) }) { return 68 }
+        if triggers.contains(where: { $0.hasPrefix(q) }) { return 70 }
+        if n.contains(q) { return 50 }
+        return 0
+    }
+
+    /// Commands, switches to the other spaces and moves of the shown tab to them, for two letters or more.
+    static func actionRows(_ q: String, spaces: [SpaceEntry], shownSpace: String?, hasTab: Bool) -> [Row] {
+        guard q.count >= 2 else { return [] }
+        var out: [Row] = []
+        for c in commands {
+            let s = nameScore(q, name: c.name, triggers: c.triggers)
+            if s > 0 { out.append(Row(id: "cmd:\(c.id)", kind: .command, title: c.name, subtitle: "Command", url: c.id, score: s)) }
+        }
+        for space in spaces where space.id != shownSpace {
+            let s = nameScore(q, name: "Switch to \(space.title)", triggers: [space.title.lowercased()])
+            if s > 0 {
+                out.append(Row(id: "space:\(space.id)", kind: .space, title: "Switch to \(space.title)", subtitle: "Space",
+                               url: space.id, score: s))
+            }
+            if hasTab {
+                let m = nameScore(q, name: "Move Tab to \(space.title)", triggers: ["move"])
+                if m > 0 {
+                    out.append(Row(id: "move:\(space.id)", kind: .move, title: "Move Tab to \(space.title)", subtitle: "Space",
+                                   url: space.id, score: m - 5))
+                }
+            }
+        }
+        return out
     }
 
     public struct Row: Equatable, Sendable {
@@ -46,7 +121,8 @@ public enum CommandBar {
     static let looseBelow = 50.0
 
     public static func rows(for rawQuery: String, tabs: [Tab], shown: Int?, history: [HistoryEntry],
-                            engine: SearchEngine, now: Date = Date()) -> Result {
+                            engine: SearchEngine, spaces: [SpaceEntry] = [], shownSpace: String? = nil,
+                            now: Date = Date()) -> Result {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let q = query.lowercased()
         guard !q.isEmpty else { return Result() }
@@ -97,6 +173,8 @@ public enum CommandBar {
             }
         }
 
+        items += actionRows(q, spaces: spaces, shownSpace: shownSpace, hasTab: shown != nil)
+
         // One row per page: the open tab's if there is one, with the group's best score.
         let kept = CommandBarDedupe.kept(items.map {
             CommandBarDedupe.Row(keys: pages[$0.id] ?? [$0.id], score: $0.score, isOpenTab: $0.kind == .tab)
@@ -111,6 +189,9 @@ public enum CommandBar {
         if let completion, let idx = items.firstIndex(where: { $0.id == completion.candidateID }) {
             let c = items.remove(at: idx)
             items.insert(c, at: 0)
+            items.insert(typed, at: 1)
+        } else if let top = items.first, top.kind == .command, top.score >= 68 {
+            // A command the text names comes above it too: "dupl" → Duplicate Tab.
             items.insert(typed, at: 1)
         } else {
             items.insert(typed, at: 0)
@@ -213,8 +294,16 @@ enum PopularDomains {
 
 @_cdecl("argo_core_command_bar")
 public func argo_core_command_bar(_ query: UnsafePointer<CChar>?, _ tabs: UnsafePointer<CChar>?, _ shown: Int,
-                                  _ e: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+                                  _ e: UnsafePointer<CChar>?, _ spaces: UnsafePointer<CChar>?,
+                                  _ shownSpace: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let entries = string(spaces).split(separator: "\n").compactMap { line -> CommandBar.SpaceEntry? in
+        let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty else { return nil }
+        return CommandBar.SpaceEntry(id: String(parts[0]), title: String(parts[1]))
+    }
+    let shownID = string(shownSpace)
     let result = CommandBar.rows(for: string(query), tabs: CommandBar.tabs(string(tabs)), shown: shown >= 0 ? shown : nil,
-                                 history: History.newestFirst(), engine: engine(e))
+                                 history: History.newestFirst(), engine: engine(e), spaces: entries,
+                                 shownSpace: shownID.isEmpty ? nil : shownID)
     return returned(CommandBar.lines(result))
 }

@@ -48,6 +48,9 @@ class BrowserWindow : public CefWindowDelegate,
   // CefBrowserViewDelegate
   void OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
                         CefRefPtr<CefBrowser> browser) override;
+  // Alloy style: a Chrome style window holds at most one Chrome style
+  // BrowserView, and every tab here is a BrowserView in the one window.
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
   bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> browser_view,
                                  CefRefPtr<CefBrowserView> popup_browser_view,
                                  bool is_devtools) override;
@@ -77,6 +80,7 @@ class BrowserWindow : public CefWindowDelegate,
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
 
   // CefLifeSpanHandler
+  bool DoClose(CefRefPtr<CefBrowser> browser) override;
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
   // CefLoadHandler
@@ -121,6 +125,8 @@ class BrowserWindow : public CefWindowDelegate,
   // Adds a tab for `view`, which may already hold a browser (a popup).
   int AddTab(CefRefPtr<CefBrowserView> view);
   void NewTab(const std::string& address);
+  // Opens `url` exactly as given (view-source:, a duplicate) in a new tab, shown.
+  void OpenTab(const std::string& url);
   // What a new browser for `url` is created with: `url`, or about:blank while
   // OnBrowserCreated adds the banner script and then loads `url`.
   std::string FirstLoad(const std::string& url);
@@ -140,6 +146,12 @@ class BrowserWindow : public CefWindowDelegate,
   void SelectBarRow(size_t index);
   void OpenBarRow(size_t index);
   void HideBar();
+  // A command row: the Mac's command id ("newTab", "duplicateTab", ...).
+  void RunCommand(const std::string& id);
+  // Shows `space`'s Today tabs in place of these, which stay saved in theirs.
+  void SwitchSpace(const std::string& space);
+  // Moves the shown tab to the end of `space`'s Today tabs.
+  void MoveShownTab(const std::string& space);
   void ShowNeighbourTab(int step);
 
   Tab* FindTab(int id);
@@ -174,6 +186,14 @@ class BrowserWindow : public CefWindowDelegate,
   std::deque<std::string> first_loads_;  // FirstLoad's addresses, oldest first
   std::map<int, CefRefPtr<CefRegistration>> script_observers_;  // by browser id
   std::vector<Tab> tabs_;           // in sidebar order
+  // The tabs of spaces the window doesn't show, pages still open, by space id.
+  struct Parked {
+    std::vector<Tab> tabs;
+    int shown = 0;
+  };
+  std::map<std::string, Parked> parked_;
+  std::string space_;               // the shown space's id in sidebar.json
+  std::vector<core::SpaceInfo> spaces_;
   int shown_ = 0;
   std::optional<int> previous_;     // the tab shown before `shown_`
   int next_id_ = 1;
