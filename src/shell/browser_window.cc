@@ -1011,12 +1011,16 @@ void BrowserWindow::FinishCheck(const std::string& result) {
   std::ofstream(core::PathFromUtf8(check_file_), std::ios::binary) << result << "\n";
   check_file_.clear();
   // Leave the page on screen a moment so the build can take a screenshot, and
-  // until launch's downloaded lists are in (their blocks are logged), or 25 s.
+  // until launch's downloaded lists have been in for a moment (their blocks are
+  // logged), or 25 s.
   CloseAfterCheck(0);
 }
 
 void BrowserWindow::CloseAfterCheck(int waited_ms) {
-  if (waited_ms >= 5000 && (BlockListsSettled() || waited_ms >= 25000)) {
+  // Two seconds after the lists are in, so pages that keep asking ask again.
+  if (settled_at_ms_ < 0 && BlockListsSettled()) settled_at_ms_ = waited_ms;
+  const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 2000;
+  if (waited_ms >= 5000 && (lists_in || waited_ms >= 25000)) {
     if (window_) window_->Close();
     return;
   }

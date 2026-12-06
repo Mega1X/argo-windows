@@ -113,6 +113,7 @@ class BrowserWindow : public CefWindowDelegate,
   // Writes the website check's result and closes the window.
   void FinishCheck(const std::string& result);
   void CloseAfterCheck(int waited_ms);
+  int settled_at_ms_ = -1;  // when CloseAfterCheck first saw the lists in
 
   void BuildSidebar();
   CefRefPtr<CefLabelButton> MakeButton(const std::string& text, const std::string& name, bool icon);
