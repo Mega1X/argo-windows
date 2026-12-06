@@ -261,6 +261,17 @@ int main(int argc, char* argv[]) {
                 LoadSpaces().back().swatch == 3 && LoadSpaces().back().sidebar.size() == 7 &&
                 LoadSpaces().back().shown[0] == '#',
             "and an icon and a colour, with the sidebar's colours");
+      // A space's own search engine: saved, then the bar searches with it while the space is shown.
+      Check(SetSpaceEngine(added, "kagi") && LoadSpaces().back().engine == "kagi",
+            "a space keeps its own search engine");
+      UseSpaceEngine(LoadSpaces().back().engine);
+      Check(NavigationForTyped("argo ship").find("kagi.com") != std::string::npos &&
+                SearchEngineName() == "kagi",
+            "and words typed in it search with that engine");
+      UseSpaceEngine(LoadSpaces().front().engine);
+      Check(NavigationForTyped("argo ship").find("kagi.com") == std::string::npos,
+            "another space searches with the settings' engine");
+      Check(SetSpaceEngine(added, "") && LoadSpaces().back().engine.empty(), "and the default comes back");
       const std::vector<SavedTab> held = SpaceTabs(added);
       Check(held.size() == 3, "its tabs are listed for the archive");
       Check(DeleteSpace(added), "a space goes");
