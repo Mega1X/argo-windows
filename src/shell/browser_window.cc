@@ -37,6 +37,26 @@ constexpr cef_color_t kInk = CefColorSetARGB(255, 0x11, 0x18, 0x27);
 constexpr cef_color_t kSecondary = CefColorSetARGB(255, 0x4B, 0x55, 0x63);
 
 // A command bar row: its title, then its address or what it does.
+// Loads a page once the engine has answered the DevTools call that added the
+// banner script (Page.addScriptToEvaluateOnNewDocument).
+class ScriptAdded : public CefDevToolsMessageObserver {
+ public:
+  explicit ScriptAdded(std::string url) : url_(std::move(url)) {}
+  void Await(int message_id) { message_id_ = message_id; }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool /*success*/,
+                              const void* /*result*/, size_t /*result_size*/) override {
+    if (message_id != message_id_ || url_.empty()) return;
+    const std::string url = std::move(url_);
+    url_.clear();
+    browser->GetMainFrame()->LoadURL(url);
+  }
+
+ private:
+  std::string url_;
+  int message_id_ = 0;
+  IMPLEMENT_REFCOUNTING(ScriptAdded);
+};
+
 std::string BarRowText(const core::BarRow& row) {
   return row.subtitle.empty() || row.subtitle == row.title ? row.title : row.title + "  \xC2\xB7  " + row.subtitle;
 }
@@ -545,7 +565,7 @@ void BrowserWindow::NewTab(const std::string& address) {
   if (url.empty()) url = NewStartPage();
   CefBrowserSettings settings;
   CefRefPtr<CefBrowserView> view =
-      CefBrowserView::CreateBrowserView(this, url, settings, nullptr, nullptr, this);
+      CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, nullptr, this);
   const int id = AddTab(view);
   FindTab(id)->url = url;
   ShowTab(id);
@@ -560,7 +580,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
   for (const core::SavedTab& saved : core::LoadTodayTabs()) {
     CefBrowserSettings settings;
     CefRefPtr<CefBrowserView> view =
-        CefBrowserView::CreateBrowserView(this, saved.url, settings, nullptr, nullptr, this);
+        CefBrowserView::CreateBrowserView(this, FirstLoad(saved.url), settings, nullptr, nullptr, this);
     const int id = AddTab(view);
     Tab* tab = FindTab(id);
     tab->url = saved.url;
@@ -755,13 +775,29 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
   // document from Argo's own isolated world, never the page's. runImmediately
   // covers the document already loading.
   const std::string banners = core::CookieBannerScript();
+  std::string first_load;
+  if (!banners.empty() && !first_loads_.empty()) {
+    first_load = first_loads_.front();
+    first_loads_.pop_front();
+  }
   if (!banners.empty()) {
     CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
     params->SetString("source", banners);
     params->SetString("worldName", "argo");
     params->SetBool("runImmediately", true);
+    // The page itself loads only once the engine has the script: a page that was
+    // already loading could run its own scripts before Argo's stylesheet.
+    CefRefPtr<ScriptAdded> added = first_load.empty() ? nullptr : new ScriptAdded(first_load);
+    if (added) script_observers_[browser->GetIdentifier()] = browser->GetHost()->AddDevToolsMessageObserver(added);
     const int sent = browser->GetHost()->ExecuteDevToolsMethod(0, "Page.addScriptToEvaluateOnNewDocument", params);
     CHECK_TRACE("cookie banners " << (sent ? "hidden" : "not hidden: the engine refused"));
+    if (added) {
+      if (sent) {
+        added->Await(sent);
+      } else {
+        browser->GetMainFrame()->LoadURL(first_load);
+      }
+    }
   }
   for (Tab& tab : tabs_) {
     if (tab.view->IsSame(browser_view)) tab.browser_id = browser->GetIdentifier();
@@ -778,9 +814,19 @@ bool BrowserWindow::OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> browser_
   return true;
 }
 
+std::string BrowserWindow::FirstLoad(const std::string& url) {
+  // With the banner script, a new browser starts blank and OnBrowserCreated
+  // loads `url` once the script is in. Browsers are created in order.
+  if (core::CookieBannerScript().empty()) return url;
+  first_loads_.push_back(url);
+  return "about:blank";
+}
+
 void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                     const CefString& url) {
   if (!frame->IsMain()) return;
+  // The blank start of a page that loads after the banner script.
+  if (url.ToString() == "about:blank" && !core::CookieBannerScript().empty()) return;
   CHECK_TRACE("address " << url.ToString().substr(0, 80));
   Tab* tab = FindTab(browser);
   if (!tab) return;
@@ -827,7 +873,7 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   }
   if (check_file_.empty()) return;
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80));
-  if (core::IsStartPage(url)) return;
+  if (core::IsStartPage(url) || url == "about:blank") return;
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }
 
@@ -859,6 +905,7 @@ void BrowserWindow::CloseAfterCheck(int waited_ms) {
 }
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  script_observers_.erase(browser->GetIdentifier());
   if (Tab* tab = FindTab(browser)) RemoveTab(tab->id);
 }
 

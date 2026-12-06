@@ -6,11 +6,14 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "include/cef_client.h"
+#include "include/cef_devtools_message_observer.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_panel.h"
@@ -117,6 +120,9 @@ class BrowserWindow : public CefWindowDelegate,
   // Adds a tab for `view`, which may already hold a browser (a popup).
   int AddTab(CefRefPtr<CefBrowserView> view);
   void NewTab(const std::string& address);
+  // What a new browser for `url` is created with: `url`, or about:blank while
+  // OnBrowserCreated adds the banner script and then loads `url`.
+  std::string FirstLoad(const std::string& url);
   // Opens the tabs sidebar.json kept, without showing them. Returns the first one's id.
   std::optional<int> RestoreTabs();
   // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
@@ -164,6 +170,8 @@ class BrowserWindow : public CefWindowDelegate,
   std::string bar_typed_;                         // what was typed, without the completion
   std::string bar_text_;                          // the field's text as the bar last set or saw it
 
+  std::deque<std::string> first_loads_;  // FirstLoad's addresses, oldest first
+  std::map<int, CefRefPtr<CefRegistration>> script_observers_;  // by browser id
   std::vector<Tab> tabs_;           // in sidebar order
   int shown_ = 0;
   std::optional<int> previous_;     // the tab shown before `shown_`
