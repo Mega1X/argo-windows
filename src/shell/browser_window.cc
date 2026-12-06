@@ -475,7 +475,7 @@ void BrowserWindow::BuildSidebar() {
   space_swatches_->SetToBoxLayout(swatch_row);
   swatch_colors_ = core::SpaceSwatches();
   for (size_t i = 0; i < swatch_colors_.size(); ++i) {
-    CefRefPtr<CefLabelButton> swatch = MakeButton(std::string(), "Colour " + std::to_string(i + 1), true);
+    CefRefPtr<CefLabelButton> swatch = MakeButton(std::string(), "Color " + std::to_string(i + 1), true);
     swatch_buttons_.push_back(swatch);
     space_swatches_->AddChildView(swatch);
   }
