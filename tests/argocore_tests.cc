@@ -272,6 +272,19 @@ int main(int argc, char* argv[]) {
       Check(NavigationForTyped("argo ship").find("kagi.com") == std::string::npos,
             "another space searches with the settings' engine");
       Check(SetSpaceEngine(added, "") && LoadSpaces().back().engine.empty(), "and the default comes back");
+      // A symbol, then a picture, as the space's icon.
+      const auto symbols = SpaceSymbols();
+      Check(symbols.size() == 24 && symbols[0].first == "star.fill" && symbols[0].second == "\xEE\x9C\xB5",
+            "the editor offers symbols with Windows' glyphs");
+      Check(SetSpaceSymbol(added, "star.fill") && LoadSpaces().back().symbol == "star.fill" &&
+                LoadSpaces().back().glyph == "\xEE\x9C\xB5" && LoadSpaces().back().emoji.empty(),
+            "a symbol takes the emoji's place");
+      const std::string png =
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+      Check(SetSpacePicture(added, png) && LoadSpaces().back().picture && SpacePicture(added) == png &&
+                LoadSpaces().back().symbol.empty(),
+            "and a picture the symbol's");
+      Check(SetSpacePicture(added, "R0lGODlh") && SpacePicture(added) == png, "only a PNG is taken");
       // A space's profile: a new one by name, then Default again; the profile stays listed.
       Check(LoadProfiles().size() == 1 && LoadProfiles()[0].name == "Default" && LoadProfiles()[0].folder.empty(),
             "Default is the only profile at first");

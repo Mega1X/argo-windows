@@ -168,6 +168,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $aged = [System.IO.File]::ReadAllText($agedSidebar) -replace '"(createdAt|timeLastActiveAt)"\s*:\s*"[^"]*"', '"$1" : "2026-01-01T00:00:00Z"'
   [System.IO.File]::WriteAllText($agedSidebar, $aged)
   $checks += Test-Argo "archived" "https://example.org/" $null "aged" $null "loaded * https://example.org/" "check: notice: Auto archived 1 tab"
+  # A symbol and a picture the Mac gave the space: the sidebar shows the symbol's glyph, and the picture.
+  foreach ($icon in @(@("symbol", '"symbol" : "star.fill", "emoji"', "check: space symbol star.fill, shown"),
+                      @("picture", '"iconImage" : "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "emoji"', "check: space picture shown"))) {
+    $iconData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$($icon[0])"
+    Remove-Item $iconData -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item $typedData $iconData -Recurse
+    $iconSidebar = Join-Path $iconData "sidebar.json"
+    [System.IO.File]::WriteAllText($iconSidebar, ([System.IO.File]::ReadAllText($iconSidebar) -replace '"emoji"', $icon[1]))
+    $checks += Test-Argo ($icon[0] + "-shown") "https://example.org/" $null $icon[0] $null "loaded * https://example.org/" $icon[2]
+  }
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

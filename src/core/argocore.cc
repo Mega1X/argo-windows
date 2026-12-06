@@ -71,9 +71,13 @@ struct Api {
   char* (*sidebar_space_engine)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_profiles)(const char*) = nullptr;
   char* (*sidebar_space_profile)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*space_symbols)() = nullptr;
+  char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
+  char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 20;
+constexpr int kAbi = 21;
 
 struct State {
   std::once_flag once;
@@ -217,6 +221,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_tabs", &api.sidebar_tabs) &&
                      Bind(library, "argo_core_sidebar_space_engine", &api.sidebar_space_engine) &&
                      Bind(library, "argo_core_sidebar_profiles", &api.sidebar_profiles) &&
+                     Bind(library, "argo_core_space_symbols", &api.space_symbols) &&
+                     Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
+                     Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
+                     Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
                      Bind(library, "argo_core_sidebar_space_profile", &api.sidebar_space_profile) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
@@ -475,6 +483,11 @@ std::vector<SpaceInfo> LoadSpaces() {
     }
     if (parts.size() >= 7) space.engine = parts[6];
     if (parts.size() >= 8) space.profile = parts[7];
+    if (parts.size() >= 11) {
+      space.symbol = parts[8];
+      space.glyph = parts[9];
+      space.picture = parts[10] == "1";
+    }
     spaces.push_back(std::move(space));
   }
   return spaces;
@@ -622,6 +635,41 @@ std::vector<std::string> SpaceSwatches() {
     if (!hex.empty()) swatches.push_back(hex);
   }
   return swatches;
+}
+
+std::vector<std::pair<std::string, std::string>> SpaceSymbols() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<std::pair<std::string, std::string>> symbols;
+  for (const std::string& line : Split(Take(state.api, state.api.space_symbols()), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() >= 2 && !parts[1].empty()) symbols.emplace_back(parts[0], parts[1]);
+  }
+  return symbols;
+}
+
+bool SetSpaceSymbol(const std::string& space, const std::string& symbol) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_space_symbol(json, space.c_str(), symbol.c_str());
+  });
+}
+
+std::string SpacePicture(const std::string& space) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  if (!json) return {};
+  return Take(state.api, state.api.sidebar_space_picture(json->c_str(), space.c_str()));
+}
+
+bool SetSpacePicture(const std::string& space, const std::string& base64) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_set_space_picture(json, space.c_str(), base64.c_str());
+  });
 }
 
 std::vector<SavedTab> SpaceTabs(const std::string& space) {
