@@ -184,7 +184,6 @@ struct SpacesTests {
         #expect(!noTab.rows.contains { $0.kind == .move })
     }
 
-<<<<<<< HEAD
     @Test func aTabMovesIntoAFolderButNothingSwitchesToOne() {
         let tab = [CommandBar.Tab(title: "Page", url: "https://p.example/", age: 0)]
         let withFolder = spaces + [CommandBar.SpaceEntry(id: "folder:F", title: "Recipes")]
@@ -198,12 +197,14 @@ struct SpacesTests {
         #expect(!noTab.rows.contains { $0.kind == .move })
         let made = CommandBar.rows(for: "folder", tabs: [], shown: nil, history: [], engine: .google)
         #expect(made.rows.contains { $0.kind == .command && $0.url == "newFolder" })
-=======
+        let moving = CommandBar.rows(for: "move tab to recipes", tabs: tab, shown: 0, history: [], engine: .google, spaces: withFolder, shownSpace: "P")
+        #expect(moving.rows.count > 1 && moving.rows[1].kind == .move && moving.rows[1].url == "folder:F")
+    }
+
     @Test func pinTabNamesTheCommandNotASite() {
         let r = CommandBar.rows(for: "pin tab", tabs: [], shown: nil, history: [], engine: .google)
         #expect(r.rows.first?.kind == .command)
         #expect(r.rows.first?.url == "pinTab")
->>>>>>> claude/pinned-tabs
     }
 
     @Test func theCFunctionTakesTheSpaces() {
