@@ -16,6 +16,9 @@
 #               doubleclick.net, which Argo's list stops before it leaves
 #   secure    - http://example.com/ as the argument opens https://example.com/:
 #               "Always use secure connections" (HTTPS-Only Mode) is on
+#   listed    - with EasyList switched on in settings.json, a page on this PC that
+#               keeps asking example.com for /pagead/conversion.js: only EasyList
+#               lists it, so it's stopped once Argo has fetched and loaded the list
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -114,6 +117,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $banner = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-banners.html"
   [System.IO.File]::WriteAllText($banner, '<!doctype html><title>Banner</title><div id="onetrust-banner-sdk">We use cookies</div><script>document.title="banner "+getComputedStyle(document.getElementById("onetrust-banner-sdk")).display</script>')
   $checks += Test-Argo "banners" ([System.Uri]$banner).AbsoluteUri $null $null $null "loaded * file:*" "check: title banner none" '{"blockCookieBanners": true}'
+  $listed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-listed.html"
+  [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
+  $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

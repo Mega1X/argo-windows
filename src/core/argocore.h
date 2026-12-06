@@ -126,8 +126,28 @@ enum class Verdict { kAllow, kDomain, kFilter };
 // ArgoCore, everything goes.
 Verdict BlockVerdict(const std::string& url, const std::string& page, const char* type);
 
-// For the log: the blocker's state, set by LoadBlocker.
+// For the log: the blocker's state, set by LoadBlocker and ReloadBlockerWithLists.
 std::string BlockerStatus();
+
+// ---- Downloaded lists -------------------------------------------------------
+// Settings > Privacy's lists (EasyList, EasyPrivacy and uBlock's filters unless
+// settings.json says otherwise), fetched by the shell and kept in the data
+// folder's Blocklists folder in the Mac's format. Reading them takes seconds, so
+// LoadArgoCore loads Argo's own lists and the shell calls these off the UI thread.
+
+// The data folder's Blocklists folder.
+std::filesystem::path BlockListFolder();
+
+// The addresses to fetch now: lists without a copy, and old copies (a day at
+// launch, a week while Argo runs). Empty without ArgoCore.
+std::vector<std::string> BlockListsDue(bool at_launch);
+
+// Keeps a fetched list's text; returns a line for the log.
+std::string StoreBlockList(const std::string& address, const std::string& text);
+
+// Loads the blocker again, with every kept list switched on, and swaps it in
+// whole; returns the line the log shows.
+std::string ReloadBlockerWithLists();
 
 // What the last SaveTodayTabs did, step by step, for the log.
 std::string ArgoCoreLastSave();

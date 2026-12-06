@@ -1,5 +1,6 @@
 #include "core/argocore.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdlib>
 #include <fstream>
@@ -35,13 +36,15 @@ struct Api {
   void (*history_record)(const char*, const char*, int) = nullptr;
   char* (*history_json)() = nullptr;
   char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*) = nullptr;
-  char* (*blocker_load)(const char*, const char*, const char*) = nullptr;
+  char* (*blocker_load)(const char*, const char*, const char*, const char*) = nullptr;
   int (*blocker_verdict)(const char*, const char*, const char*) = nullptr;
   char* (*settings_privacy)(const char*) = nullptr;
   char* (*cookie_banner_script)(const char*) = nullptr;
+  char* (*block_lists_due)(const char*, const char*, int) = nullptr;
+  char* (*block_list_store)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 6;
+constexpr int kAbi = 7;
 
 struct State {
   std::once_flag once;
@@ -52,8 +55,11 @@ struct State {
   std::string engine_name = "google";
   std::filesystem::path data_dir;
   std::string last_save;
+  // Set at launch, then again from the thread that keeps downloaded lists.
+  std::mutex blocker_mutex;
   std::string blocker = "blocker off: ArgoCore isn't loaded";
-  bool blocking = false;
+  std::filesystem::path blocklist_folder;
+  std::atomic<bool> blocking{false};
   bool https_only = true;
   bool block_cookie_banners = false;
   std::string cookie_banner_script;
@@ -146,7 +152,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_blocker_load", &api.blocker_load) &&
                      Bind(library, "argo_core_blocker_verdict", &api.blocker_verdict) &&
                      Bind(library, "argo_core_settings_privacy", &api.settings_privacy) &&
-                     Bind(library, "argo_core_cookie_banner_script", &api.cookie_banner_script);
+                     Bind(library, "argo_core_cookie_banner_script", &api.cookie_banner_script) &&
+                     Bind(library, "argo_core_block_lists_due", &api.block_lists_due) &&
+                     Bind(library, "argo_core_block_list_store", &api.block_list_store);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -256,9 +264,13 @@ void LoadArgoCore(const std::filesystem::path& folder,
   });
 }
 
-std::string LoadBlocker(const std::filesystem::path& folder) {
-  State& state = Shared();
-  if (!state.loaded) return state.blocker;
+namespace {
+
+// Argo's own lists, settings.json and, with `lists`, the downloaded lists kept in
+// the data folder, loaded into one blocker that replaces the one in use.
+std::string Reload(State& state, bool lists) {
+  std::lock_guard<std::mutex> lock(state.blocker_mutex);
+  const std::filesystem::path& folder = state.blocklist_folder;
   const std::optional<std::string> domains = ReadFile(folder / "domains.txt");
   const std::optional<std::string> filters = ReadFile(folder / "filters.txt");
   if (!domains) {
@@ -267,13 +279,58 @@ std::string LoadBlocker(const std::filesystem::path& folder) {
     return state.blocker;
   }
   const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::string kept = lists ? PathToUtf8(BlockListFolder()) : std::string();
   state.blocker = "blocker: " + Take(state.api, state.api.blocker_load(
-      domains->c_str(), filters ? filters->c_str() : "", settings ? settings->c_str() : nullptr));
+      domains->c_str(), filters ? filters->c_str() : "", settings ? settings->c_str() : nullptr, kept.c_str()));
   state.blocking = true;
   return state.blocker;
 }
 
-std::string BlockerStatus() { return Shared().blocker; }
+}  // namespace
+
+std::string LoadBlocker(const std::filesystem::path& folder) {
+  State& state = Shared();
+  if (!state.loaded) return state.blocker;
+  {
+    std::lock_guard<std::mutex> lock(state.blocker_mutex);
+    state.blocklist_folder = folder;
+  }
+  return Reload(state, false);
+}
+
+std::string ReloadBlockerWithLists() {
+  State& state = Shared();
+  if (!state.loaded) return BlockerStatus();
+  return Reload(state, true);
+}
+
+std::string BlockerStatus() {
+  State& state = Shared();
+  std::lock_guard<std::mutex> lock(state.blocker_mutex);
+  return state.blocker;
+}
+
+std::filesystem::path BlockListFolder() { return Shared().data_dir / "Blocklists"; }
+
+std::vector<std::string> BlockListsDue(bool at_launch) {
+  State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::string folder = PathToUtf8(BlockListFolder());
+  std::vector<std::string> due;
+  for (std::string& address : Split(Take(state.api, state.api.block_lists_due(
+           settings ? settings->c_str() : nullptr, folder.c_str(), at_launch ? 1 : 0)), '\n')) {
+    if (!address.empty()) due.push_back(std::move(address));
+  }
+  return due;
+}
+
+std::string StoreBlockList(const std::string& address, const std::string& text) {
+  State& state = Shared();
+  if (!state.loaded) return "not kept: ArgoCore isn't loaded";
+  const std::string folder = PathToUtf8(BlockListFolder());
+  return Take(state.api, state.api.block_list_store(folder.c_str(), address.c_str(), text.c_str()));
+}
 
 bool HttpsOnly() { return Shared().https_only; }
 
