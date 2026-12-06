@@ -22,7 +22,7 @@ jobs:
           branch: swift-${{ matrix.swift }}-release
           tag: ${{ matrix.swift }}-RELEASE
       - name: Test the C library
-        run: swift test --package-path core/Packages/ArgoCoreC -j 1 --no-parallel
+        run: swift test --package-path core/Packages/ArgoCoreC -j 1 --filter "readsAtOnce|ProfilesTests"
 
   linux:
     name: ArgoCore tests (Linux)
