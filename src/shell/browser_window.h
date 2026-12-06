@@ -72,6 +72,7 @@ class BrowserWindow : public CefWindowDelegate,
   // CefViewDelegate (shared by the delegates above)
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
   void OnFocus(CefRefPtr<CefView> view) override;
+  void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override;
   void OnBlur(CefRefPtr<CefView> view) override;
   void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) override;
 

@@ -146,10 +146,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "reopened" $null "^+t" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed
   $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   # Pin/Unpin Tab from the bar, then a launch that keeps the pinned tab without loading it.
-  $checks += Test-Argo "pinned" $null "example.com{ENTER}||^l||pin{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" $null $null 20
+  $checks += Test-Argo "pinned" $null "example.com{ENTER}||^l||pin tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" $null $null 20
   $checks += Test-Argo "kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: restored the pinned tab https://example.com/, not loaded"
   # New Folder… named Recipes, then Move Tab to Recipes from the bar; a new launch keeps the folder.
-  $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||^l||example.com{ENTER}||^l||recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||^l||example.com{ENTER}||^l||move tab to recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "folders" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes"
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
