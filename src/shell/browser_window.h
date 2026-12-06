@@ -165,6 +165,14 @@ class BrowserWindow : public CefWindowDelegate,
   void SwitchSpace(const std::string& space);
   // Moves the shown tab to the end of `space`'s Today tabs.
   void MoveShownTab(const std::string& space);
+  // The space editor (New Space…, Edit Space…, the space's name pressed): the
+  // name only on Windows. Delete Space… asks first, in the same place.
+  void OpenSpaceEditor();
+  void AskDeleteSpace();
+  void CloseSpacePanel();
+  void SaveSpaceName();
+  void DeleteShownSpace();
+  void RefreshSpaceLabel();
   void ShowNeighbourTab(int step);
 
   Tab* FindTab(int id);
@@ -189,6 +197,16 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> forward_;
   CefRefPtr<CefLabelButton> reload_;
   CefRefPtr<CefLabelButton> new_tab_;
+  CefRefPtr<CefLabelButton> space_label_;     // the shown space's name; opens the editor
+  CefRefPtr<CefPanel> space_panel_;           // the editor or Delete Space's question
+  CefRefPtr<CefLabelButton> space_heading_;
+  CefRefPtr<CefTextfield> space_name_;
+  CefRefPtr<CefLabelButton> space_note_;      // Delete Space's message, two lines
+  CefRefPtr<CefLabelButton> space_note_more_;
+  CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
+  CefRefPtr<CefLabelButton> space_cancel_;
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne };
+  SpacePanel space_panel_mode_ = SpacePanel::kNone;
   CefRefPtr<CefPanel> bar_;                       // the command bar's rows
   std::vector<CefRefPtr<CefLabelButton>> bar_buttons_;
   std::vector<core::BarRow> bar_rows_;

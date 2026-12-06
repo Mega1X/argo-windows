@@ -49,6 +49,58 @@ struct SpacesTests {
         #expect(Spaces.addingTab(url: "https://x.example/", title: "", to: UUID(), in: d) == d)
     }
 
+    @Test func theEditorNamesASpace() {
+        let (document, _, second) = twoSpaces()
+        #expect(Spaces.renaming(second, to: "  Work  ", in: document).spaces.last?.title == "Work")
+        #expect(Spaces.renaming(second, to: "   ", in: document).spaces.last?.title == "Space")
+        let long = String(repeating: "w", count: Space.maximumTitleLength + 9)
+        #expect(Spaces.renaming(second, to: long, in: document).spaces.last?.title.count == Space.maximumTitleLength)
+        #expect(Spaces.renaming(UUID(), to: "Work", in: document) == document)
+    }
+
+    @Test func aDeletedSpaceTakesEverythingItHeld() throws {
+        let (document, first, second) = twoSpaces()
+        var d = TodayTabs.write([TodayTab(id: nil, url: "https://a.example/", title: "A")], into: document, space: first)
+        d = TodayTabs.write([TodayTab(id: nil, url: "https://b.example/", title: "B"),
+                             TodayTab(id: nil, url: "https://c.example/", title: "C")], into: d, space: second)
+        let space = try #require(d.spaces.last)
+        #expect(Spaces.tabs(of: second, in: d).map(\.url) == ["https://b.example/", "https://c.example/"])
+        let left = try #require(Spaces.deleting(second, from: d))
+        #expect(left.spaces.map(\.id) == [first])
+        #expect(left.spaceOrder == [first])
+        for id in [space.favoritesContainerID, space.pinnedContainerID, space.todayContainerID] {
+            #expect(!left.items.contains { $0.id == id })
+        }
+        #expect(!left.items.contains { $0.tab?.url == "https://b.example/" })
+        #expect(TodayTabs.read(left, space: first).map(\.url) == ["https://a.example/"])
+        // The last space stays.
+        #expect(Spaces.deleting(first, from: left) == nil)
+        #expect(Spaces.deleting(UUID(), from: d) == nil)
+    }
+
+    @Test func favoritesSharedWithAnotherSpaceStay() throws {
+        var (document, first, second) = twoSpaces()
+        let shared = try #require(document.spaces.first).favoritesContainerID
+        let i = try #require(document.spaces.firstIndex { $0.id == second })
+        document.spaces[i].favoritesContainerID = shared
+        #expect(!Spaces.containedItems(of: second, in: document).contains { $0.id == shared })
+        let left = try #require(Spaces.deleting(second, from: document))
+        #expect(left.items.contains { $0.id == shared })
+        #expect(left.spaces.map(\.id) == [first])
+    }
+
+    @Test func theEditorAndDeleteThroughTheCFunctions() {
+        let json = take(argo_core_sidebar_add_space(nil))
+        let second = String(take(argo_core_sidebar_spaces(json)).split(separator: "\n")[1].split(separator: "\t")[0])
+        let named = take(argo_core_sidebar_rename_space(json, second, "Work"))
+        #expect(take(argo_core_sidebar_spaces(named)).hasSuffix("\tWork"))
+        let moved = take(argo_core_sidebar_add_today_tab(named, second, "https://m.example/", "M"))
+        #expect(take(argo_core_sidebar_space_tabs(moved, second)).hasSuffix("\thttps://m.example/\tM"))
+        let left = take(argo_core_sidebar_delete_space(moved, second))
+        #expect(take(argo_core_sidebar_spaces(left)).split(separator: "\n").count == 1)
+        #expect(take(argo_core_sidebar_delete_space(left, String(take(argo_core_sidebar_spaces(left)).prefix(36)))) == "")
+    }
+
     @Test func throughTheCFunctions() {
         let json = take(argo_core_sidebar_add_space(nil))
         let spaces = take(argo_core_sidebar_spaces(json)).split(separator: "\n").map { $0.split(separator: "\t") }

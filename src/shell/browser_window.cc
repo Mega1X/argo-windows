@@ -267,6 +267,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // open; the start page only when there is neither.
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
+  RefreshSpaceLabel();
   const std::optional<int> restored = RestoreTabs();
   CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
   if (restored && first_.empty()) {
@@ -292,6 +293,9 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   content_ = nullptr;
   address_ = nullptr;
   back_ = forward_ = reload_ = new_tab_ = nullptr;
+  space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
+  space_panel_ = nullptr;
+  space_name_ = nullptr;
   tabs_.clear();
   // GUESS: one window for now, so the app ends with it.
   CefQuitMessageLoop();
@@ -403,6 +407,49 @@ void BrowserWindow::BuildSidebar() {
   bar_->SetVisible(false);
   sidebar_->AddChildView(bar_);
 
+  // The space editor and Delete Space's question, shown in place when asked for.
+  space_panel_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings panel_column;
+  panel_column.horizontal = false;
+  panel_column.between_child_spacing = 4;
+  space_panel_->SetToBoxLayout(panel_column);
+  auto text_line = [this](const std::string& name) {
+    CefRefPtr<CefLabelButton> line = MakeButton(std::string(), name, false);
+    line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    line->SetInkDropEnabled(false);
+    line->SetEnabled(false);
+    return line;
+  };
+  space_heading_ = text_line("Space");
+  space_heading_->SetTextColor(CEF_BUTTON_STATE_DISABLED, kInk);
+  space_panel_->AddChildView(space_heading_);
+  space_name_ = CefTextfield::CreateTextfield(this);
+  space_name_->SetPlaceholderText("Name");
+  space_name_->SetAccessibleName("Space name");
+  space_panel_->AddChildView(space_name_);
+  space_note_ = text_line("Message");
+  space_note_more_ = text_line("Message");
+  space_panel_->AddChildView(space_note_);
+  space_panel_->AddChildView(space_note_more_);
+  CefRefPtr<CefPanel> answers = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings answers_row;
+  answers_row.horizontal = true;
+  answers_row.between_child_spacing = 4;
+  answers->SetToBoxLayout(answers_row);
+  space_confirm_ = MakeButton("Save", "Save", false);
+  space_cancel_ = MakeButton("Cancel", "Cancel", false);
+  space_cancel_->SetEnabledTextColors(kSecondary);
+  answers->AddChildView(space_confirm_);
+  answers->AddChildView(space_cancel_);
+  space_panel_->AddChildView(answers);
+  space_panel_->SetVisible(false);
+  sidebar_->AddChildView(space_panel_);
+
+  space_label_ = MakeButton("Space", "Edit space", false);
+  space_label_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  space_label_->SetFontList("Segoe UI, Bold 12px");
+  sidebar_->AddChildView(space_label_);
+
   new_tab_ = MakeButton("New tab", "New tab", false);
   new_tab_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   new_tab_->SetEnabledTextColors(kSecondary);
@@ -466,6 +513,14 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     }
   } else if (button->IsSame(new_tab_)) {
     NewTab(std::string());
+  } else if (button->IsSame(space_label_)) {
+    OpenSpaceEditor();
+  } else if (button->IsSame(space_confirm_)) {
+    if (space_panel_mode_ == SpacePanel::kEdit) SaveSpaceName();
+    else if (space_panel_mode_ == SpacePanel::kDelete) DeleteShownSpace();
+    else CloseSpacePanel();
+  } else if (button->IsSame(space_cancel_)) {
+    CloseSpacePanel();
   } else {
     for (size_t i = 0; i < bar_buttons_.size(); ++i) {
       if (button->IsSame(bar_buttons_[i])) {
@@ -488,6 +543,17 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  if (space_name_ && textfield->IsSame(space_name_)) {
+    if (event.windows_key_code == kKeyReturn) {
+      SaveSpaceName();
+      return true;
+    }
+    if (event.windows_key_code == kKeyEscape) {
+      CloseSpacePanel();
+      return true;
+    }
+    return false;
+  }
   const bool bar_open = bar_ && bar_->IsVisible() && !bar_rows_.empty();
   if (event.windows_key_code == kKeyReturn) {
     if (bar_open) {
@@ -707,6 +773,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (space.empty()) return;
     spaces_ = core::LoadSpaces();
     SwitchSpace(space);
+    OpenSpaceEditor();
+  } else if (id == "editSpace") {
+    OpenSpaceEditor();
+  } else if (id == "deleteSpace") {
+    AskDeleteSpace();
   } else if (id == "closeTab") {
     if (shown_) CloseTab(shown_);
   } else if (id == "reopenClosedTab") {
@@ -776,6 +847,7 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
     first = RestoreTabs();
   }
   CHECK_TRACE("space " << space << ", " << tabs_.size() << " tabs");
+  RefreshSpaceLabel();
   if (first && FindTab(*first)) {
     ShowTab(*first);
   } else if (!tabs_.empty()) {
@@ -784,6 +856,116 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
     NewTab(std::string());
   }
   Relayout();
+}
+
+void BrowserWindow::RefreshSpaceLabel() {
+  if (!space_label_) return;
+  std::string title;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_) title = space.title;
+  }
+  space_label_->SetText(title);
+  space_label_->SetVisible(!title.empty());
+}
+
+void BrowserWindow::OpenSpaceEditor() {
+  if (!space_panel_ || space_.empty() || !core::ArgoCoreLoaded()) return;
+  std::string title;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_) title = space.title;
+  }
+  space_panel_mode_ = SpacePanel::kEdit;
+  space_heading_->SetText("Edit space");
+  space_name_->SetText(title);
+  space_name_->SetVisible(true);
+  space_note_->SetVisible(false);
+  space_note_more_->SetVisible(false);
+  space_confirm_->SetText("Save");
+  space_cancel_->SetVisible(true);
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_name_->RequestFocus();
+  space_name_->SelectAll(false);
+  CHECK_TRACE("space editor open");
+}
+
+void BrowserWindow::AskDeleteSpace() {
+  if (!space_panel_ || space_.empty() || !core::ArgoCoreLoaded()) return;
+  std::string title;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_) title = space.title;
+  }
+  space_name_->SetVisible(false);
+  if (spaces_.size() < 2) {
+    space_panel_mode_ = SpacePanel::kOnlyOne;
+    space_heading_->SetText("You need at least one space.");
+    space_note_->SetVisible(false);
+    space_note_more_->SetVisible(false);
+    space_confirm_->SetText("OK");
+    space_cancel_->SetVisible(false);
+  } else {
+    space_panel_mode_ = SpacePanel::kDelete;
+    space_heading_->SetText("Delete your \xE2\x80\x9C" + title + "\xE2\x80\x9D Space?");
+    space_note_->SetText("This will archive all the tabs");
+    space_note_more_->SetText("and folders inside it.");
+    space_note_->SetVisible(true);
+    space_note_more_->SetVisible(true);
+    space_confirm_->SetText("Delete");
+    space_cancel_->SetVisible(true);
+  }
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_cancel_->RequestFocus();
+}
+
+void BrowserWindow::CloseSpacePanel() {
+  space_panel_mode_ = SpacePanel::kNone;
+  if (!space_panel_ || !space_panel_->IsVisible()) return;
+  space_panel_->SetVisible(false);
+  Relayout();
+  // Back to where typing goes: the field on a start page, else the page.
+  if (const Tab* tab = ShownTab()) {
+    if (core::IsStartPage(tab->url) && address_) {
+      address_->RequestFocus();
+    } else {
+      tab->view->RequestFocus();
+    }
+  }
+}
+
+void BrowserWindow::SaveSpaceName() {
+  if (space_panel_mode_ != SpacePanel::kEdit || !space_name_) return;
+  const std::string title = core::Trim(space_name_->GetText().ToString());
+  if (core::RenameSpace(space_, title)) {
+    spaces_ = core::LoadSpaces();
+    RefreshSpaceLabel();
+    CHECK_TRACE("space renamed to " << title);
+  }
+  CloseSpacePanel();
+}
+
+void BrowserWindow::DeleteShownSpace() {
+  CloseSpacePanel();
+  if (spaces_.size() < 2 || space_.empty()) return;
+  const std::string leaving = space_;
+  SaveTabs();  // its tabs as they are, for the archive
+  const std::vector<core::SavedTab> held = core::SpaceTabs(leaving);
+  std::string next;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id != leaving && next.empty()) next = space.id;
+  }
+  SwitchSpace(next);
+  if (space_ == leaving || !core::DeleteSpace(leaving)) return;
+  for (const core::SavedTab& tab : held) core::ArchiveTab(tab.url, tab.title, tab.id, leaving, "spaceDeleted");
+  // Its pages, parked by the switch, close; OnBeforeClose lets them go.
+  if (auto it = parked_.find(leaving); it != parked_.end()) {
+    for (const Tab& tab : it->second.tabs) {
+      if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) browser->GetHost()->CloseBrowser(true);
+    }
+  }
+  spaces_ = core::LoadSpaces();
+  RefreshSpaceLabel();
+  CHECK_TRACE("deleted space " << leaving << ", " << held.size() << " tabs archived");
 }
 
 void BrowserWindow::MoveShownTab(const std::string& space) {
@@ -929,7 +1111,7 @@ void BrowserWindow::CloseTab(int id, bool cleared) {
   Tab* tab = FindTab(id);
   if (!tab) return;
   if (!tab->url.empty() && !core::IsStartPage(tab->url)) {
-    core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, cleared);
+    core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, cleared ? "clear" : "manual");
     CHECK_TRACE("archived " << tab->url.substr(0, 80));
   }
   // The tab stays until its browser has gone (OnBeforeClose), so a page that

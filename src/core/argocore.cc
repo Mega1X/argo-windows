@@ -55,9 +55,12 @@ struct Api {
   char* (*archive_restore_last)() = nullptr;
   int (*archive_restore)(const char*) = nullptr;
   char* (*archive_json)() = nullptr;
+  char* (*sidebar_rename_space)(const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_space_tabs)(const char*, const char*) = nullptr;
+  char* (*sidebar_delete_space)(const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 11;
+constexpr int kAbi = 12;
 
 struct State {
   std::once_flag once;
@@ -180,7 +183,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_archive_add", &api.archive_add) &&
                      Bind(library, "argo_core_archive_restore_last", &api.archive_restore_last) &&
                      Bind(library, "argo_core_archive_restore", &api.archive_restore) &&
-                     Bind(library, "argo_core_archive_json", &api.archive_json);
+                     Bind(library, "argo_core_archive_json", &api.archive_json) &&
+                     Bind(library, "argo_core_sidebar_rename_space", &api.sidebar_rename_space) &&
+                     Bind(library, "argo_core_sidebar_space_tabs", &api.sidebar_space_tabs) &&
+                     Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -453,6 +459,27 @@ std::string AddSpace() {
   return spaces.empty() ? std::string() : spaces.back().id;
 }
 
+bool RenameSpace(const std::string& space, const std::string& title) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_rename_space(json, space.c_str(), title.c_str());
+  });
+}
+
+std::vector<SavedTab> SpaceTabs(const std::string& space) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  return ParseTabs(Take(state.api, state.api.sidebar_space_tabs(json ? json->c_str() : nullptr, space.c_str())));
+}
+
+bool DeleteSpace(const std::string& space) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) { return state.api.sidebar_delete_space(json, space.c_str()); });
+}
+
 bool AddTodayTab(const std::string& space, const std::string& url, const std::string& title) {
   State& state = Shared();
   if (!state.loaded) return false;
@@ -566,10 +593,10 @@ void SaveArchive(State& state) {
 }  // namespace
 
 void ArchiveTab(const std::string& url, const std::string& title, const std::string& saved_id,
-                const std::string& space, bool cleared) {
+                const std::string& space, const std::string& reason) {
   State& state = Shared();
   if (!state.loaded) return;
-  state.api.archive_add(url.c_str(), title.c_str(), saved_id.c_str(), space.c_str(), cleared ? "clear" : "manual");
+  state.api.archive_add(url.c_str(), title.c_str(), saved_id.c_str(), space.c_str(), reason.c_str());
   SaveArchive(state);
 }
 

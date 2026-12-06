@@ -5,7 +5,7 @@ import Foundation
 // decides anything here. A returned string is allocated here and freed by argo_core_free, so callers built with
 // another C runtime (the shell links it statically) never free memory they didn't allocate.
 
-let abi: Int32 = 11
+let abi: Int32 = 12
 let upstream = "7780b48"
 
 /// JSONStore's coders on the Mac (Sources/Argo/Services/Persistence.swift): what Argo writes and reads.

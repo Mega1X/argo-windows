@@ -130,8 +130,8 @@ int main(int argc, char* argv[]) {
       for (const BarRow& row : CommandBarRows("shown", tabs, 0).rows)
         Check(row.kind != "tab", "the shown tab isn't offered");
       // A closed tab goes to archive.json, the bar offers it, and it comes back.
-      ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", false);
-      ArchiveTab("argo://start", "New Tab", "", "", false);
+      ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", "manual");
+      ArchiveTab("argo://start", "New Tab", "", "", "manual");
       Check(std::filesystem::exists(data / "archive.json"), "archive.json is written");
       bool offered = false;
       for (const BarRow& row : CommandBarRows("zephyr", {}, std::nullopt).rows)
@@ -154,7 +154,7 @@ int main(int argc, char* argv[]) {
       Check(CommandBarRows("argo ship", {}, std::nullopt).rows.size() == 1, "and go when the bar closes");
     } else {
       Check(SearchSuggestURL("argo ship").empty(), "nothing is asked without ArgoCore");
-      ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", false);
+      ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", "manual");
       Check(!RestoreLastClosedTab(), "no archive without ArgoCore");
       Check(typed.completion.empty() && typed.rows.size() == 1 && typed.rows[0].kind == "search",
             "without ArgoCore only the typed row");
@@ -187,8 +187,17 @@ int main(int argc, char* argv[]) {
       const BarResult dupl = CommandBarRows("dupl", one, 0, spaces, spaces.front().id);
       Check(!dupl.rows.empty() && dupl.rows[0].kind == "command" && dupl.rows[0].url == "duplicateTab",
             "a command the text names leads");
+      // The editor names it; Delete Space hands its tabs to the archive and removes it.
+      Check(RenameSpace(added, "Work"), "the editor saves a name");
+      Check(LoadSpaces().back().title == "Work", "the space has its name");
+      const std::vector<SavedTab> held = SpaceTabs(added);
+      Check(held.size() == 1 && held[0].url == "https://work.example/", "its tabs are listed for the archive");
+      Check(DeleteSpace(added), "a space goes");
+      Check(LoadSpaces().size() == before.size(), "and is gone");
+      Check(before.size() != 1 || !DeleteSpace(LoadSpaces().front().id), "the last space stays");
     } else {
       Check(spaces.empty() && added.empty(), "no spaces without ArgoCore");
+      Check(!RenameSpace("x", "Work") && !DeleteSpace("x"), "no editing without ArgoCore");
     }
   }
 
