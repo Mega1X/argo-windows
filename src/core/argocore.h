@@ -1,0 +1,51 @@
+// ArgoCore, the Mac app's own decisions in Swift (core/Packages/ArgoCore), reached
+// through its C library (core/Packages/ArgoCoreC: ArgoCoreC.dll, libArgoCoreC.so).
+//
+// The library is loaded at run time, in the browser process only, from the folder
+// Argo runs from (or the file ARGO_CORE_LIBRARY names). Every function here asks
+// ArgoCore when it is loaded and falls back to the C++ rules in this folder when it
+// isn't, so a build without Swift still runs and behaves the same way.
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "core/address.h"
+
+namespace argo::core {
+
+// Loads the library from `folder`, or from `override_path` when given, and reads
+// the search engine from `data_dir`/settings.json. Safe to call more than once;
+// only the first call loads.
+void LoadArgoCore(const std::filesystem::path& folder,
+                  const std::optional<std::string>& override_path,
+                  const std::filesystem::path& data_dir);
+
+// True once the library is loaded and its functions found.
+bool ArgoCoreLoaded();
+
+// For the log: "ArgoCore 7780b48 (ABI 1)", or why it isn't loaded.
+std::string ArgoCoreStatus();
+
+// What Enter in the address bar opens (TypedURL and SearchEngine), using the
+// search engine in settings.json.
+std::string NavigationForTyped(std::string_view typed);
+
+// The settings' search engine: Google unless settings.json names another.
+SearchEngine SettingsSearchEngine();
+
+// The index of the tab shown after the one at `closing` closes (CloseSuccessor),
+// among `count` tabs; `previous` is the tab shown just before it.
+std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> previous,
+                                          size_t count);
+
+// The address without tracking parameters, for copying a link.
+std::string CleanUrl(std::string_view url);
+
+// The library's file name on this system: ArgoCoreC.dll or libArgoCoreC.so.
+const char* ArgoCoreLibraryName();
+
+}  // namespace argo::core

@@ -1,0 +1,68 @@
+/* ArgoCore's decisions, for the Windows shell and any other C or C++ caller.
+ *
+ * Every string is UTF-8 and ends in a NUL. A function that returns char* gives a new string that the caller hands
+ * back to argo_core_free; it never returns NULL. Nothing here keeps state between calls, and every function can be
+ * called from any thread.
+ *
+ * Load the library at run time (LoadLibrary / dlopen) and look the functions up by name: the shell then still runs,
+ * on its own C++ rules, where the library is missing. ARGO_CORE_ABI is the version of this list of functions. */
+#ifndef ARGO_CORE_H
+#define ARGO_CORE_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ARGO_CORE_ABI 1
+
+/* ARGO_CORE_ABI as the library was built. */
+int argo_core_abi(void);
+
+/* Frees a string the library returned. NULL is ignored. */
+void argo_core_free(char *string);
+
+/* The Argo commit ArgoCore was copied from, as in core/UPSTREAM ("7780b48"). */
+char *argo_core_upstream(void);
+
+/* What Enter in the address bar opens for the typed text (TypedURL, SearchEngine): the address it names, with a
+ * scheme added when it has none, or the engine's search for it. engine is "google", "duckduckgo", "bing" or "kagi";
+ * anything else means Google. Empty when the text is only spaces. */
+char *argo_core_navigation_for(const char *typed, const char *engine);
+
+/* 1 when the typed text is an address rather than a search (TypedURL.looksLikeURL), else 0. */
+int argo_core_looks_like_url(const char *typed);
+
+/* The engine's results page for a query (SearchEngine.searchURL). */
+char *argo_core_search_url(const char *engine, const char *query);
+
+/* The tab shown after the shown one closes (CloseSuccessor): the index, in a list of count tabs shown top to bottom,
+ * of the tab to show, or -1 for none. closing is the closing tab's index; previous is the index of the tab shown
+ * just before it, or -1 when there is none or it has no page. */
+ptrdiff_t argo_core_close_successor(ptrdiff_t closing, ptrdiff_t previous, ptrdiff_t count);
+
+/* The address without tracking parameters (utm_* and click ids), for copying a link (CleanURL.withoutTrackers). */
+char *argo_core_clean_url(const char *url);
+
+/* 1 when Lookout may load the address before a click: a plain http(s) page that doesn't look like it changes
+ * anything (signing out, deleting, paying, a token in its query). Else 0. */
+int argo_core_lookout_is_safe(const char *url);
+
+/* sidebar.json as Argo loads and saves it: the given file's text read the way the Mac reads it (older shapes
+ * included) and written back the way the Mac writes it. A fresh sidebar (one space, nothing in it) when json is NULL
+ * or can't be read; *ok is then 0, else 1 (ok may be NULL). */
+char *argo_core_sidebar_normalized(const char *json, int *ok);
+
+/* settings.json the same way: Argo's settings as the Mac reads and writes them, the defaults when json is NULL or
+ * can't be read. */
+char *argo_core_settings_normalized(const char *json, int *ok);
+
+/* Settings' search engine ("google", "duckduckgo", "bing" or "kagi") from settings.json's text, or "google". */
+char *argo_core_settings_search_engine(const char *json);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* ARGO_CORE_H */

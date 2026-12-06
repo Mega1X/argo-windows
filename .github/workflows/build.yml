@@ -23,8 +23,12 @@ jobs:
       - name: Fetch CEF
         shell: pwsh
         run: scripts/fetch-cef.ps1
+      - uses: compnerd/gha-setup-swift@main
+        with:
+          branch: swift-6.2-release
+          tag: 6.2-RELEASE
       - name: Configure
-        run: cmake -S . -B build -A x64
+        run: cmake -S . -B build -A x64 -DARGO_SWIFT_CORE=ON
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Core tests

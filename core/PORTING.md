@@ -69,5 +69,15 @@ Linux, Swift 6.2: 2,683 tests in 475 suites pass, 16 known issues in the 3 tests
 
 1. Move what the Mac app still decides itself into a package beside ArgoCore: the sidebar's tree edits
    (`SidebarStore`), the command bar's `SuggestionEngine` and the key-binding table.
-2. Connect ArgoCore to the C++ shell, through a small C interface or Swift's C++ interop, so the shell stops
-   re-implementing rules that ArgoCore already has (`TypedURL`, `CloseSuccessor`).
+2. Give the shell more of ArgoCore through `ArgoCoreC` (below): the sidebar saved as Argo's `sidebar.json`, then
+   the command bar's ranking, the blocker and the privacy rules.
+
+## How the shell uses ArgoCore
+
+`core/Packages/ArgoCoreC` builds ArgoCore into a library with a plain C interface (`include/argo_core.h`):
+ArgoCoreC.dll on Windows. With `-DARGO_SWIFT_CORE=ON`, CMake builds it and copies it, with the Swift runtime's DLLs,
+beside argo.exe. `src/core/argocore.cc` loads it at run time in the browser process only (never in the sandboxed
+helpers), and the shell asks it what Enter in the address bar opens (with the search engine in `settings.json`) and
+which tab shows after one closes. Without the library, the same calls fall back to the C++ rules in `src/core`, and
+`tests/argocore_tests.cc` checks that the two agree. An installed (release) Argo loads only the ArgoCoreC beside it.
+Argo logs `argocore: ...` at start, and the Windows build's website check fails if a shipped ArgoCoreC didn't load.

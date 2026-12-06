@@ -5,6 +5,7 @@
 #include <random>
 
 #include "core/address.h"
+#include "core/argocore.h"
 #include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
@@ -19,9 +20,6 @@
 
 namespace argo {
 namespace {
-
-// GUESS: Argo on the Mac defaults to Google; a setting comes later.
-constexpr core::SearchEngine kSearchEngine = core::SearchEngine::kGoogle;
 
 constexpr int kSidebarWidth = 248;  // on the 4 pt grid
 constexpr int kPadding = 12;
@@ -353,7 +351,7 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view) {
 }
 
 void BrowserWindow::NewTab(const std::string& address) {
-  std::string url = core::NavigationFor(address, kSearchEngine);
+  std::string url = core::NavigationForTyped(address);
   if (url.empty()) url = NewStartPage();
   CefBrowserSettings settings;
   CefRefPtr<CefBrowserView> view =
@@ -410,10 +408,21 @@ void BrowserWindow::RemoveTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
 
-  std::vector<int> ids;
-  for (const Tab& t : tabs_) ids.push_back(t.id);
-  const std::optional<int> next =
-      shown_ == id ? core::CloseSuccessor<int>(id, previous_, ids) : std::optional<int>();
+  // ArgoCore's CloseSuccessor decides, on the tabs' places in the sidebar.
+  std::optional<int> next;
+  if (shown_ == id) {
+    std::optional<size_t> closing, previous;
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+      if (tabs_[i].id == id) closing = i;
+      if (previous_ && tabs_[i].id == *previous_) previous = i;
+    }
+    if (closing) {
+      if (const std::optional<size_t> index =
+              core::CloseSuccessorIndex(*closing, previous, tabs_.size())) {
+        next = tabs_[*index].id;
+      }
+    }
+  }
 
   if (tab_list_) tab_list_->RemoveChildView(tab->row);
   if (content_) content_->RemoveChildView(tab->view);
@@ -434,7 +443,7 @@ void BrowserWindow::RemoveTab(int id) {
 }
 
 void BrowserWindow::Navigate(const std::string& typed) {
-  const std::string url = core::NavigationFor(typed, kSearchEngine);
+  const std::string url = core::NavigationForTyped(typed);
   if (url.empty()) return;
   Tab* tab = ShownTab();
   CefRefPtr<CefBrowser> browser = ShownBrowser();
