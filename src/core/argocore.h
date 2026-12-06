@@ -98,7 +98,22 @@ struct SpaceInfo {
   std::string shown;    // "#RRGGBB": the shown tab's row
   int swatch = -1;      // the editor's colour the theme came from, or -1
   std::string engine;   // the space's own search engine (google, duckduckgo, bing, kagi), empty for the default
+  std::string profile;  // its profile's Chromium folder ("Profile <id>"), empty for Default
 };
+
+// A profile of sidebar.json: Default (empty id and folder) and the ones made for spaces.
+struct ProfileInfo {
+  std::string id;
+  std::string name;
+  std::string folder;  // Chromium's folder for it, under the engine's own data folder
+};
+
+// The profiles, Default first. Empty without ArgoCore.
+std::vector<ProfileInfo> LoadProfiles();
+
+// Puts the space in `profile` (an id; empty for Default), or in a new profile called
+// `new_name` when that isn't empty.
+bool SetSpaceProfile(const std::string& space, const std::string& profile, const std::string& new_name);
 
 // The spaces in the sidebar's order (a fresh sidebar has one, "Personal"). Empty
 // without ArgoCore.

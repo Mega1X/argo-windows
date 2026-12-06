@@ -115,7 +115,7 @@ struct SpacesTests {
         let fresh = SidebarDocument.fresh()
         let d = Spaces.styling(try #require(fresh.spaces.first?.id), emoji: "🌱", swatch: 7, in: fresh)
         let parts = Spaces.lines(d).split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-        #expect(parts.count == 7)
+        #expect(parts.count == 8)
         #expect(parts[2] == "🌱")
         #expect(parts[5] == "7")
         let look = Spaces.style(SpaceColorPresets.newSpaceTheme(index: 7))
@@ -135,7 +135,7 @@ struct SpacesTests {
         let space = try #require(d.spaces.first { $0.id == id })
         #expect(space.searchEngine == "duckduckgo.com")  // the keyword, as the Mac writes it
         #expect(Spaces.engine(of: space) == .duckduckgo)
-        #expect(Spaces.lines(d).split(separator: "\n").last?.hasSuffix("\tduckduckgo") == true)
+        #expect(Spaces.lines(d).split(separator: "\n").last?.hasSuffix("\tduckduckgo\t") == true)
         // The default again, and a keyword Windows doesn't know, search with the default.
         #expect(Spaces.settingEngine(id, to: nil, in: d).spaces.first { $0.id == id }?.searchEngine == nil)
         var other = space
@@ -146,7 +146,7 @@ struct SpacesTests {
         let json = take(argo_core_sidebar_add_space(nil))
         let second = String(take(argo_core_sidebar_spaces(json)).split(separator: "\n")[1].prefix(36))
         let set = take(argo_core_sidebar_space_engine(json, second, "kagi"))
-        #expect(take(argo_core_sidebar_spaces(set)).split(separator: "\n")[1].hasSuffix("\tkagi"))
+        #expect(take(argo_core_sidebar_spaces(set)).split(separator: "\n")[1].hasSuffix("\tkagi\t"))
         let rows = CommandBar.rows(for: "search engine", tabs: [], shown: nil, history: [], engine: .google)
         #expect(rows.rows.contains { $0.kind == .command && $0.url == "spaceEngine:kagi" })
     }

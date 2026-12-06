@@ -1,6 +1,10 @@
 #include "shell/app.h"
 
+#include <filesystem>
+#include <map>
+
 #include "core/argocore.h"
+#include "core/profile.h"
 #include "include/cef_request_context.h"
 #include "include/cef_values.h"
 #include "include/base/cef_logging.h"
@@ -21,6 +25,46 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   }
 }
 
+void ApplyHttpsOnly(CefRefPtr<CefRequestContext> context) {
+  CefRefPtr<CefValue> on = CefValue::Create();
+  on->SetBool(core::HttpsOnly());
+  CefString error;
+  const bool set = context->SetPreference("https_only_mode_enabled", on, error);
+  CefRefPtr<CefValue> now = context->GetPreference("https_only_mode_enabled");
+  LOG(WARNING) << "argocore: https only " << (core::HttpsOnly() ? "on" : "off")
+               << (set ? "" : ", not set: " + error.ToString())
+               << (now && now->GetBool() ? " (engine: on)" : " (engine: off)");
+}
+
+namespace {
+
+// Sets a profile's preferences once its context is ready.
+class ProfileContextHandler : public CefRequestContextHandler {
+ public:
+  void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override { ApplyHttpsOnly(context); }
+
+ private:
+  IMPLEMENT_REFCOUNTING(ProfileContextHandler);
+};
+
+}  // namespace
+
+CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder) {
+  CEF_REQUIRE_UI_THREAD();
+  if (folder.empty() || folder.find_first_of("/\\.:") != std::string::npos) return nullptr;
+  static std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
+  CefRefPtr<CefRequestContext>& context = contexts[folder];
+  if (!context) {
+    // Under the engine's own folder, beside the Default profile's data.
+    const std::filesystem::path root = core::PathFromUtf8(CefRequestContext::GetGlobalContext()->GetCachePath().ToString());
+    CefRequestContextSettings settings;
+    CefString(&settings.cache_path) = core::PathToUtf8(root / core::PathFromUtf8(folder));
+    settings.persist_session_cookies = true;
+    context = CefRequestContext::CreateContext(settings, new ProfileContextHandler());
+  }
+  return context;
+}
+
 void ArgoApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
   // Whether Argo's own decisions (ArgoCore) are in use, or the C++ stand-ins.
@@ -28,17 +72,7 @@ void ArgoApp::OnContextInitialized() {
   LOG(WARNING) << "argocore: " << core::BlockerStatus();
   // Settings > Privacy > "Always use secure connections": Chrome's HTTPS-Only Mode,
   // as the Mac sets it. Addresses on the local network load as they are.
-  {
-    CefRefPtr<CefValue> on = CefValue::Create();
-    on->SetBool(core::HttpsOnly());
-    CefString error;
-    CefRefPtr<CefRequestContext> context = CefRequestContext::GetGlobalContext();
-    const bool set = context->SetPreference("https_only_mode_enabled", on, error);
-    CefRefPtr<CefValue> now = context->GetPreference("https_only_mode_enabled");
-    LOG(WARNING) << "argocore: https only " << (core::HttpsOnly() ? "on" : "off")
-                 << (set ? "" : ", not set: " + error.ToString())
-                 << (now && now->GetBool() ? " (engine: on)" : " (engine: off)");
-  }
+  ApplyHttpsOnly(CefRequestContext::GetGlobalContext());
   // Settings > Privacy's downloaded lists: kept copies, then fetches, off this thread.
   StartBlockLists();
   // A page to open may be passed as an argument ("argo.exe example.com").

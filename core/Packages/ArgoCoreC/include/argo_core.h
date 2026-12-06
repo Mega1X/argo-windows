@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 19
+#define ARGO_CORE_ABI 20
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -80,6 +80,13 @@ char *argo_core_sidebar_style_space(const char *json, const char *space, const c
  * kagi), empty for the default. space_engine: sidebar.json with space searching with engine ("" for the default),
  * saved as its Chromium keyword as the Mac writes it. */
 char *argo_core_sidebar_space_engine(const char *json, const char *space, const char *engine);
+
+/* (ABI 20) sidebar_spaces' lines end with an eighth field: the Chromium folder of the space's profile ("Profile <id>"),
+ * empty for Default. sidebar_profiles: "id\tname\tfolder" lines, Default first with an empty id and folder.
+ * space_profile: sidebar.json with space in profile ("" for Default), or in a new profile called new_name when it
+ * isn't empty; a name of only spaces or an unknown profile changes nothing. */
+char *argo_core_sidebar_profiles(const char *json);
+char *argo_core_sidebar_space_profile(const char *json, const char *space, const char *profile, const char *new_name);
 
 /* Archiving tabs left unused (ABI 16): the Today tabs of every space idle longer than its profile's "Archive tabs
  * after" in settings (settings.json's text, NULL for the defaults: 12 hours), counted from when each was last shown or

@@ -272,6 +272,15 @@ int main(int argc, char* argv[]) {
       Check(NavigationForTyped("argo ship").find("kagi.com") == std::string::npos,
             "another space searches with the settings' engine");
       Check(SetSpaceEngine(added, "") && LoadSpaces().back().engine.empty(), "and the default comes back");
+      // A space's profile: a new one by name, then Default again; the profile stays listed.
+      Check(LoadProfiles().size() == 1 && LoadProfiles()[0].name == "Default" && LoadProfiles()[0].folder.empty(),
+            "Default is the only profile at first");
+      Check(SetSpaceProfile(added, "", "Work") && LoadProfiles().size() == 2 &&
+                LoadSpaces().back().profile == LoadProfiles()[1].folder &&
+                LoadProfiles()[1].folder == "Profile " + LoadProfiles()[1].id,
+            "a space gets a new profile, in its own folder");
+      Check(SetSpaceProfile(added, "", "") && LoadSpaces().back().profile.empty() && LoadProfiles().size() == 2,
+            "and goes back to Default");
       const std::vector<SavedTab> held = SpaceTabs(added);
       Check(held.size() == 3, "its tabs are listed for the archive");
       Check(DeleteSpace(added), "a space goes");

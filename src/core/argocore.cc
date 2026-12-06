@@ -69,9 +69,11 @@ struct Api {
   char* (*sidebar_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_engine)(const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_profiles)(const char*) = nullptr;
+  char* (*sidebar_space_profile)(const char*, const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 19;
+constexpr int kAbi = 20;
 
 struct State {
   std::once_flag once;
@@ -214,6 +216,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space) &&
                      Bind(library, "argo_core_sidebar_tabs", &api.sidebar_tabs) &&
                      Bind(library, "argo_core_sidebar_space_engine", &api.sidebar_space_engine) &&
+                     Bind(library, "argo_core_sidebar_profiles", &api.sidebar_profiles) &&
+                     Bind(library, "argo_core_sidebar_space_profile", &api.sidebar_space_profile) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -470,6 +474,7 @@ std::vector<SpaceInfo> LoadSpaces() {
       space.swatch = std::atoi(parts[5].c_str());
     }
     if (parts.size() >= 7) space.engine = parts[6];
+    if (parts.size() >= 8) space.profile = parts[7];
     spaces.push_back(std::move(space));
   }
   return spaces;
@@ -526,6 +531,27 @@ bool SetSpaceEngine(const std::string& space, const std::string& engine) {
   if (!state.loaded) return false;
   return ChangeSidebar(state, [&](const char* json) {
     return state.api.sidebar_space_engine(json, space.c_str(), engine.c_str());
+  });
+}
+
+std::vector<ProfileInfo> LoadProfiles() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  std::vector<ProfileInfo> profiles;
+  for (const std::string& line :
+       Split(Take(state.api, state.api.sidebar_profiles(json ? json->c_str() : nullptr)), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() >= 3) profiles.push_back({parts[0], parts[1], parts[2]});
+  }
+  return profiles;
+}
+
+bool SetSpaceProfile(const std::string& space, const std::string& profile, const std::string& new_name) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_space_profile(json, space.c_str(), profile.c_str(), new_name.c_str());
   });
 }
 
