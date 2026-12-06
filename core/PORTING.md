@@ -107,8 +107,18 @@ ship in a `blocklist` folder beside argo.exe. `src/shell/request_filter.cc` asks
 request is first-party, and Argo's filters for loaders that change domains. A page's own document is never blocked;
 the settings switch and `pausedFilterHosts` turn it off. What it stopped is counted by type only and logged when the
 window closes; addresses are never kept. The website check's `blocked` run opens a page that loads a doubleclick.net
-script and expects it stopped. The Mac's downloaded lists (EasyList and others), cosmetic rules and scriptlets aren't
-on Windows yet.
+script and expects it stopped.
+
+The downloaded lists work as on the Mac too (`BlockLists.swift`, `src/shell/block_lists.cc`): the lists switched
+on in settings.json's `customBlocklists` (EasyList, EasyPrivacy and uBlock's filters, quick fixes and unbreak by
+default) are fetched from their publishers without cookies, kept in the data folder's `Blocklists` folder in the
+Mac's format (`CachedBlocklist`, named by `CustomBlocklist.cacheFileName`, so a Mac data folder's copies load), and
+fetched again once a day old at launch or a week while Argo runs (`CustomBlocklist.isDue`, checked every six hours).
+Their request rules and domains join Argo's own, and each keeps its own switch when "Block ads and trackers" is off.
+Reading them takes a few seconds, so launch blocks with Argo's own lists and the kept copies follow from a file
+thread; the blocker is swapped whole under a lock. The website check's `listed` run switches on EasyList and opens a
+page that keeps asking for /pagead/conversion.js, which only EasyList lists, and expects it stopped. The lists'
+hiding rules and scriptlets aren't applied on Windows yet.
 
 Settings ▸ Privacy ▸ "Always use secure connections" (on by default) is Chrome's HTTPS-Only Mode, as on the Mac:
 the shell sets the engine's `https_only_mode_enabled` from settings.json's `httpsOnly` at launch

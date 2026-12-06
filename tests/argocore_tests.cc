@@ -155,6 +155,26 @@ int main(int argc, char* argv[]) {
     Check(plain == Verdict::kAllow, "unlisted requests go");
   }
 
+  // Downloaded lists: EasyList and the others are due on a new profile, a fetched
+  // list is kept in Blocklists, and the blocker loaded again stops what it lists.
+  {
+    const std::vector<std::string> due = BlockListsDue(true);
+    Check(due.size() == (require ? 5u : 0u), "the standard lists are due without copies");
+    Check(!require || due.front() == "https://easylist.to/easylist/easylist.txt", "EasyList first");
+    const std::string list = "[Adblock Plus 2.0]\n! Title: Argo test list\n/banner-ads/*$image\n";
+    const std::string kept = StoreBlockList("https://easylist.to/easylist/easylist.txt", list);
+    std::printf("%s\n", kept.c_str());
+    Check(!require || kept.rfind("kept", 0) == 0, "a fetched list is kept");
+    Check(BlockListsDue(true).size() == (require ? 4u : 0u), "a kept list isn't due again");
+    const std::string banner = "https://cdn.example/banner-ads/1.png";
+    Check(BlockVerdict(banner, "https://news.example/", "image") == Verdict::kAllow, "not before it's loaded");
+    std::printf("%s\n", ReloadBlockerWithLists().c_str());
+    Check(BlockVerdict(banner, "https://news.example/", "image") == (require ? Verdict::kFilter : Verdict::kAllow),
+          "the downloaded list's rule stops it");
+    Check(BlockVerdict("https://doubleclick.net/ad.js", "https://news.example/", "script") ==
+              (require ? Verdict::kDomain : Verdict::kAllow), "Argo's own lists still apply");
+  }
+
   std::filesystem::remove_all(data);
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

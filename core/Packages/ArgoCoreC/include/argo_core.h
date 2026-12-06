@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 6
+#define ARGO_CORE_ABI 7
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -99,13 +99,21 @@ char *argo_core_history_json(void);
 char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown, const char *engine);
 
 /* Settings > Privacy > "Block third-party ads and trackers". load reads Argo's lists (domains.txt and filters.txt's
- * text) and settings.json (the switch, and pausedFilterHosts), once, before any request is asked about, and returns
- * a line for the log. verdict may then be called from any thread: 0 lets the request go, 1 stops it as a listed
+ * text), settings.json (the switch, the downloaded lists switched on, and pausedFilterHosts) and the downloaded
+ * lists kept in list_folder (the data folder's Blocklists; NULL or empty for none), and returns a line for the log.
+ * Load again after a list is kept: the new rules replace the old whole. verdict may be called from any thread: 0 lets the request go, 1 stops it as a listed
  * domain (only when it isn't first-party), 2 as one of Argo's filters. page is the top-level page's address (NULL or
  * empty for none); type a Chromium resource type name ("script", "image", "main_frame", ...): the page's own
  * document is never stopped. */
-char *argo_core_blocker_load(const char *domains, const char *filters, const char *settings);
+char *argo_core_blocker_load(const char *domains, const char *filters, const char *settings, const char *list_folder);
 int argo_core_blocker_verdict(const char *url, const char *page, const char *type);
+
+/* The downloaded lists (EasyList, EasyPrivacy and uBlock's filters unless settings.json says otherwise), kept in
+ * folder in the Mac's format. due answers the addresses to fetch now, one a line: those without a copy and those
+ * whose copy is old (a day at launch, a week while running: at_launch 1 or 0). store keeps a list's text as
+ * fetched and answers a line for the log; a list without usable rules isn't kept. */
+char *argo_core_block_lists_due(const char *settings, const char *folder, int at_launch);
+char *argo_core_block_list_store(const char *folder, const char *address, const char *text);
 
 #ifdef __cplusplus
 }

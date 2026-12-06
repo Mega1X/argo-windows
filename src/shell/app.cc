@@ -5,6 +5,7 @@
 #include "include/cef_values.h"
 #include "include/base/cef_logging.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/block_lists.h"
 #include "shell/browser_window.h"
 
 namespace argo {
@@ -38,6 +39,8 @@ void ArgoApp::OnContextInitialized() {
                  << (set ? "" : ", not set: " + error.ToString())
                  << (now && now->GetBool() ? " (engine: on)" : " (engine: off)");
   }
+  // Settings > Privacy's downloaded lists: kept copies, then fetches, off this thread.
+  StartBlockLists();
   // A page to open may be passed as an argument ("argo.exe example.com").
   // main.cc reads it from the process's own command line: CEF's copy drops it
   // when command-line switches are turned off.

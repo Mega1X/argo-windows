@@ -57,10 +57,12 @@ struct BlockerTests {
     }
 
     @Test func theLibraryAnswersFromWhatItLoaded() {
-        let summary = argo_core_blocker_load(Self.lists.domains, Self.lists.filters, nil)
+        let summary = argo_core_blocker_load(Self.lists.domains, Self.lists.filters, nil, nil)
         defer { argo_core_free(summary) }
         #expect(String(cString: summary).hasSuffix("filter rules"))
         #expect(argo_core_blocker_verdict("https://doubleclick.net/ad.js", "https://news.example/", "script") == 1)
         #expect(argo_core_blocker_verdict("https://example.com/", "", "image") == 0)
+        // Loaded again with a downloaded list kept (BlockListsTests): its rules replace the blocker whole.
+        BlockListsTests().throughTheCFunctions()
     }
 }

@@ -8,7 +8,9 @@ import Foundation
 /// no connection and sends nothing. A page's own document is never blocked, and a site whose filtering was paused
 /// (settings.json's pausedFilterHosts) is left alone.
 ///
-/// Loaded once at launch, before any request, then only read: the shell asks from Chromium's network thread.
+/// The lists downloaded in Settings (BlockLists) add their request rules and domains. Loaded at launch, before any
+/// request, and again when a list is fetched: the shell asks from Chromium's network thread, so the blocker in use
+/// is swapped whole, under a lock, and never changed.
 public final class Blocker: @unchecked Sendable {
     public enum Verdict: Int32, Sendable {
         case allow = 0, domain = 1, filter = 2
@@ -19,11 +21,22 @@ public final class Blocker: @unchecked Sendable {
     let paused: Set<String>
     public let enabled: Bool
 
-    public init(domains: String, filters: String, settings: AppSettings) {
-        self.domains = MobileBlocklist(text: domains)
-        self.filters = FilterList(text: filters)
+    public let lists: Int
+
+    /// Argo's own lists apply while "Block ads and trackers" is on; each downloaded list has its own switch
+    /// (customBlocklists), as on the Mac.
+    public init(domains: String, filters: String, settings: AppSettings, lists: [CachedBlocklist] = []) {
+        let own = settings.blockAdsAndTrackers
+        let listed = CustomBlocklist.merged((own ? [MobileBlocklist(text: domains).domains] : []) + lists.map(\.plainDomains))
+        self.domains = MobileBlocklist(text: listed.joined(separator: "\n"))
+        var rules = FilterList(text: own ? filters : "")
+        for list in lists where !list.networkRules.isEmpty {
+            rules = rules.merging(FilterList(text: list.networkRules.joined(separator: "\n")))
+        }
+        self.filters = rules
         paused = settings.pausedFilterHosts ?? []
-        enabled = settings.blockAdsAndTrackers
+        self.lists = lists.count
+        enabled = own || !lists.isEmpty
     }
 
     /// What happens to a request for `url` of `type` (a Chromium resource type name: "script", "image",
@@ -40,17 +53,29 @@ public final class Blocker: @unchecked Sendable {
 
     /// For the log: how many rules it holds and whether it's on.
     public var summary: String {
-        enabled ? "\(domains.domains.count) domains, \(filters.appliedRules) filter rules" : "off in settings"
+        guard enabled else { return "off in settings" }
+        return "\(domains.domains.count) domains, \(filters.appliedRules) filter rules"
+            + (lists == 0 ? "" : ", \(lists) downloaded " + (lists == 1 ? "list" : "lists"))
     }
 
-    nonisolated(unsafe) static var current: Blocker?
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var inUse: Blocker?
+
+    /// The blocker in use: read from the network thread, replaced from another.
+    static var current: Blocker? {
+        get { lock.lock(); defer { lock.unlock() }; return inUse }
+        set { lock.lock(); inUse = newValue; lock.unlock() }
+    }
 }
 
 @_cdecl("argo_core_blocker_load")
 public func argo_core_blocker_load(_ domains: UnsafePointer<CChar>?, _ filters: UnsafePointer<CChar>?,
-                                   _ settings: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
-    let loaded = Blocker(domains: string(domains), filters: string(filters),
-                         settings: settingsLoaded(settings.map { String(cString: $0) }).settings)
+                                   _ settings: UnsafePointer<CChar>?,
+                                   _ listFolder: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let s = settingsLoaded(settings.map { String(cString: $0) }).settings
+    let folder = string(listFolder)
+    let lists = folder.isEmpty ? [] : BlockLists.kept(settings: s, folder: URL(fileURLWithPath: folder, isDirectory: true))
+    let loaded = Blocker(domains: string(domains), filters: string(filters), settings: s, lists: lists)
     Blocker.current = loaded
     return returned(loaded.summary)
 }

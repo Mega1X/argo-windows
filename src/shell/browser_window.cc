@@ -21,6 +21,7 @@
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/block_lists.h"
 
 namespace argo {
 namespace {
@@ -895,10 +896,22 @@ void BrowserWindow::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
 void BrowserWindow::FinishCheck(const std::string& result) {
   std::ofstream(core::PathFromUtf8(check_file_), std::ios::binary) << result << "\n";
   check_file_.clear();
-  // Leave the page on screen a moment so the build can take a screenshot.
-  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
-    if (self->window_) self->window_->Close();
-  }, CefRefPtr<BrowserWindow>(this)), 5000);
+  // Leave the page on screen a moment so the build can take a screenshot, and
+  // until launch's downloaded lists have been in for a moment (their blocks are
+  // logged), or 25 s.
+  CloseAfterCheck(0);
+}
+
+void BrowserWindow::CloseAfterCheck(int waited_ms) {
+  // Two seconds after the lists are in, so pages that keep asking ask again.
+  if (settled_at_ms_ < 0 && BlockListsSettled()) settled_at_ms_ = waited_ms;
+  const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 2000;
+  if (waited_ms >= 5000 && (lists_in || waited_ms >= 25000)) {
+    if (window_) window_->Close();
+    return;
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce(&BrowserWindow::CloseAfterCheck,
+                                            CefRefPtr<BrowserWindow>(this), waited_ms + 1000), 1000);
 }
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
