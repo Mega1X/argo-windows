@@ -46,9 +46,10 @@ struct Api {
   char* (*cookie_banner_script)(const char*) = nullptr;
   char* (*block_lists_due)(const char*, const char*, int) = nullptr;
   char* (*block_list_store)(const char*, const char*, const char*) = nullptr;
+  char* (*page_filter)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 8;
+constexpr int kAbi = 9;
 
 struct State {
   std::once_flag once;
@@ -161,7 +162,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_settings_privacy", &api.settings_privacy) &&
                      Bind(library, "argo_core_cookie_banner_script", &api.cookie_banner_script) &&
                      Bind(library, "argo_core_block_lists_due", &api.block_lists_due) &&
-                     Bind(library, "argo_core_block_list_store", &api.block_list_store);
+                     Bind(library, "argo_core_block_list_store", &api.block_list_store) &&
+                     Bind(library, "argo_core_page_filter", &api.page_filter);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -315,6 +317,12 @@ std::string BlockerStatus() {
   State& state = Shared();
   std::lock_guard<std::mutex> lock(state.blocker_mutex);
   return state.blocker;
+}
+
+std::string PageFilterScript(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.page_filter(url.c_str()));
 }
 
 std::filesystem::path BlockListFolder() { return Shared().data_dir / "Blocklists"; }

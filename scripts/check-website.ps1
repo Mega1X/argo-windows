@@ -23,6 +23,9 @@
 #   listed    - with EasyList switched on in settings.json, a page on this PC that
 #               keeps asking example.com for /pagead/conversion.js: only EasyList
 #               lists it, so it's stopped once Argo has fetched and loaded the list
+#   hidden    - with EasyList switched on, example.com: once the list is in, the
+#               page adds an element EasyList hides (.ad_banner) and reads its
+#               display into its title, which Argo's stylesheet has made "none"
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -130,6 +133,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $listed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-listed.html"
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
+  $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

@@ -127,8 +127,16 @@ fetched again once a day old at launch or a week while Argo runs (`CustomBlockli
 Their request rules and domains join Argo's own, and each keeps its own switch when "Block ads and trackers" is off.
 Reading them takes a few seconds, so launch blocks with Argo's own lists and the kept copies follow from a file
 thread; the blocker is swapped whole under a lock. The website check's `listed` run switches on EasyList and opens a
-page that keeps asking for /pagead/conversion.js, which only EasyList lists, and expects it stopped. The lists'
-hiding rules and scriptlets aren't applied on Windows yet.
+page that keeps asking for /pagead/conversion.js, which only EasyList lists, and expects it stopped.
+
+The lists' hiding rules and scriptlets reach the page itself, as the Mac's page filter does (`PageFilterControl`):
+`argo_core_page_filter` answers, for a page's address, the lists' hiding rules for its host (`DesktopHidingRules`,
+simple selectors only) as a stylesheet to adopt and their scriptlets (`ScriptletRules`, the DOM, cookie and storage
+kinds). The shell adds it through DevTools' `Page.addScriptToEvaluateOnNewDocument` in Argo's own isolated world as
+each page starts loading, replacing the page before's, and again on every open page once a list is fetched. It runs
+only in the top frame of a document on that host, and paused sites are left alone. The website check's `hidden` run
+switches on EasyList, opens example.com, and has the page add an element EasyList hides (`.ad_banner`) and read its
+display into its title: "none".
 
 Settings ▸ Privacy ▸ "Always use secure connections" (on by default) is Chrome's HTTPS-Only Mode, as on the Mac:
 the shell sets the engine's `https_only_mode_enabled` from settings.json's `httpsOnly` at launch

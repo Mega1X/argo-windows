@@ -171,6 +171,13 @@ std::string StoreBlockList(const std::string& address, const std::string& text);
 // whole; returns the line the log shows.
 std::string ReloadBlockerWithLists();
 
+// What the downloaded lists do to the page at `url` itself, as the Mac's page
+// filter does: a script for the engine to run in Argo's own isolated world at
+// the start of each document, which hides the lists' ads for the page's host
+// with a stylesheet and runs their scriptlets, in the top frame of a document on
+// that host only. Empty when nothing applies, and without ArgoCore.
+std::string PageFilterScript(const std::string& url);
+
 // What the last SaveTodayTabs did, step by step, for the log.
 std::string ArgoCoreLastSave();
 

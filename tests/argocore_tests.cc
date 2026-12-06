@@ -191,7 +191,7 @@ int main(int argc, char* argv[]) {
     const std::vector<std::string> due = BlockListsDue(true);
     Check(due.size() == (require ? 5u : 0u), "the standard lists are due without copies");
     Check(!require || due.front() == "https://easylist.to/easylist/easylist.txt", "EasyList first");
-    const std::string list = "[Adblock Plus 2.0]\n! Title: Argo test list\n/banner-ads/*$image\n";
+    const std::string list = "[Adblock Plus 2.0]\n! Title: Argo test list\n/banner-ads/*$image\n##.ad_banner\n";
     const std::string kept = StoreBlockList("https://easylist.to/easylist/easylist.txt", list);
     std::printf("%s\n", kept.c_str());
     Check(!require || kept.rfind("kept", 0) == 0, "a fetched list is kept");
@@ -203,6 +203,11 @@ int main(int argc, char* argv[]) {
           "the downloaded list's rule stops it");
     Check(BlockVerdict("https://doubleclick.net/ad.js", "https://news.example/", "script") ==
               (require ? Verdict::kDomain : Verdict::kAllow), "Argo's own lists still apply");
+    // The list's hiding rule reaches the page itself, and only web pages.
+    const std::string hiding = PageFilterScript("https://news.example/");
+    Check(require ? hiding.find(".ad_banner{display:none!important}") != std::string::npos : hiding.empty(),
+          "the downloaded list hides its ads on a page");
+    Check(PageFilterScript("about:blank").empty(), "nothing for a page that isn't on the web");
   }
 
   std::filesystem::remove_all(data);

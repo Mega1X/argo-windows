@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 8
+#define ARGO_CORE_ABI 9
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -121,6 +121,12 @@ char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown
  * document is never stopped. */
 char *argo_core_blocker_load(const char *domains, const char *filters, const char *settings, const char *list_folder);
 int argo_core_blocker_verdict(const char *url, const char *page, const char *type);
+
+/* What the downloaded lists do to the page at url itself (ABI 9): a script for the engine to run in Argo's own
+ * isolated world at the start of each document, which adopts the lists' hiding rules for the page's host as a
+ * stylesheet and runs their scriptlets, in the top frame of a document on that host only. Empty when nothing
+ * applies (no lists loaded, a paused site, a page that isn't http or https). */
+char *argo_core_page_filter(const char *url);
 
 /* The downloaded lists (EasyList, EasyPrivacy and uBlock's filters unless settings.json says otherwise), kept in
  * folder in the Mac's format. due answers the addresses to fetch now, one a line: those without a copy and those

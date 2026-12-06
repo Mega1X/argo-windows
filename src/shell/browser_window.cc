@@ -6,6 +6,7 @@
 #include <ctime>
 #include <fstream>
 #include <random>
+#include <utility>
 
 #include "core/address.h"
 #include "core/argocore.h"
@@ -13,6 +14,7 @@
 #include "core/start_page.h"
 #include "core/tabs.h"
 #include "include/cef_app.h"
+#include "include/cef_parser.h"
 #include "include/cef_values.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_fill_layout.h"
@@ -61,6 +63,53 @@ class ScriptAdded : public CefDevToolsMessageObserver {
   int message_id_ = 0;
   IMPLEMENT_REFCOUNTING(ScriptAdded);
 };
+
+// Keeps the identifiers of the lists' scripts the engine added for a page
+// (Page.addScriptToEvaluateOnNewDocument), so the next page's can replace them.
+// In the website check named "hidden", it then has the page itself report whether
+// an element EasyList hides is hidden, in its title.
+class PageFilterAdded : public CefDevToolsMessageObserver {
+ public:
+  explicit PageFilterAdded(bool probe) : probe_(probe) {}
+  void Await(int message_id) { awaiting_.push_back(message_id); }
+  std::vector<std::string> TakeIdentifiers() { return std::exchange(identifiers_, {}); }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
+                              const void* result, size_t result_size) override {
+    const auto awaited = std::find(awaiting_.begin(), awaiting_.end(), message_id);
+    if (awaited == awaiting_.end()) return;
+    awaiting_.erase(awaited);
+    if (!success) {
+      LOG(WARNING) << "argocore: the engine refused the page filter: "
+                   << std::string(static_cast<const char*>(result), result_size).substr(0, 200);
+      return;
+    }
+    CefRefPtr<CefValue> value = CefParseJSON(result, result_size, JSON_PARSER_RFC);
+    if (value && value->GetType() == VTYPE_DICTIONARY) {
+      const std::string identifier = value->GetDictionary()->GetString("identifier").ToString();
+      if (!identifier.empty()) identifiers_.push_back(identifier);
+    }
+    if (!probe_) return;
+    LOG(WARNING) << "check: page filter added";
+    // The page's own world sees the stylesheet Argo's world adopted.
+    browser->GetMainFrame()->ExecuteJavaScript(
+        "(()=>{const d=document.createElement('div');d.className='ad_banner';d.textContent='ad';"
+        "document.body.appendChild(d);let n=0;const t=setInterval(()=>{const v=getComputedStyle(d).display;"
+        "if(v==='none'||++n>15){clearInterval(t);document.title='hidden '+v;}},100);})()",
+        "", 0);
+  }
+
+ private:
+  bool probe_;
+  std::vector<int> awaiting_;
+  std::vector<std::string> identifiers_;
+  IMPLEMENT_REFCOUNTING(PageFilterAdded);
+};
+
+// The open windows, for BlockerReloaded.
+std::vector<BrowserWindow*>& OpenWindows() {
+  static std::vector<BrowserWindow*> windows;
+  return windows;
+}
 
 std::string BarRowText(const core::BarRow& row) {
   return row.subtitle.empty() || row.subtitle == row.title ? row.title : row.title + "  \xC2\xB7  " + row.subtitle;
@@ -144,6 +193,7 @@ void BrowserWindow::Open(const std::string& first, const std::string& check_file
 
 void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_ = window;
+  OpenWindows().push_back(this);
   window->SetTitle("Argo");
 
   CefBoxLayoutSettings row;
@@ -189,6 +239,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 }
 
 void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
+  std::erase(OpenWindows(), this);
   // Counts by type only: what was stopped, never where it was going.
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
   window_ = nullptr;
@@ -1000,6 +1051,68 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
   if (tab->id == shown_) RefreshToolbar();
 }
 
+// ---- The lists on the page ----------------------------------------------------
+
+// static
+void BrowserWindow::BlockerReloaded() {
+  CEF_REQUIRE_UI_THREAD();
+  for (BrowserWindow* window : OpenWindows()) window->ApplyPageFilters();
+}
+
+void BrowserWindow::ApplyPageFilters() {
+  for (const Tab& tab : tabs_) {
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+      ApplyPageFilter(browser, browser->GetMainFrame()->GetURL().ToString(), true);
+    }
+  }
+  for (const auto& [space, parked] : parked_) {
+    for (const Tab& tab : parked.tabs) {
+      if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+        ApplyPageFilter(browser, browser->GetMainFrame()->GetURL().ToString(), true);
+      }
+    }
+  }
+}
+
+void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again) {
+  const std::string script = core::PageFilterScript(url);
+  PageFilter& filter = page_filters_[browser->GetIdentifier()];
+  if (script == filter.script && (!again || script.empty())) return;
+  CefRefPtr<CefBrowserHost> host = browser->GetHost();
+  if (!filter.observer) {
+    const bool probe = check_file_.ends_with("argo-check-hidden.txt");
+    filter.observer = new PageFilterAdded(probe);
+    filter.registration = host->AddDevToolsMessageObserver(filter.observer);
+    // Scripts for new documents run only while the Page domain is on.
+    host->ExecuteDevToolsMethod(0, "Page.enable", nullptr);
+  }
+  auto* added = static_cast<PageFilterAdded*>(filter.observer.get());
+  // The script for the page before (each does nothing on another host anyway).
+  for (const std::string& identifier : added->TakeIdentifiers()) {
+    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+    params->SetString("identifier", identifier);
+    host->ExecuteDevToolsMethod(0, "Page.removeScriptToEvaluateOnNewDocument", params);
+  }
+  filter.script = script;
+  if (script.empty()) return;
+  // In Argo's own isolated world, never the page's; runImmediately covers the
+  // document already loading, and later documents get it as they start.
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("source", script);
+  params->SetString("worldName", "argo");
+  params->SetBool("runImmediately", true);
+  const int sent = host->ExecuteDevToolsMethod(0, "Page.addScriptToEvaluateOnNewDocument", params);
+  if (sent) added->Await(sent);
+  CHECK_TRACE("page filter " << script.size() << " bytes for " << url.substr(0, 60)
+                             << (sent ? "" : ": the engine refused"));
+}
+
+void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                TransitionType transition_type) {
+  if (!frame->IsMain()) return;
+  ApplyPageFilter(browser, frame->GetURL().ToString(), false);
+}
+
 void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                               int http_status_code) {
   if (!frame->IsMain()) return;
@@ -1035,9 +1148,10 @@ void BrowserWindow::FinishCheck(const std::string& result) {
 }
 
 void BrowserWindow::CloseAfterCheck(int waited_ms) {
-  // Two seconds after the lists are in, so pages that keep asking ask again.
+  // Three seconds after the lists are in, so pages that keep asking ask again
+  // and pages get the lists' hiding rules.
   if (settled_at_ms_ < 0 && BlockListsSettled()) settled_at_ms_ = waited_ms;
-  const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 2000;
+  const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 3000;
   if (waited_ms >= 5000 && (lists_in || waited_ms >= 25000)) {
     if (window_) window_->Close();
     return;
@@ -1056,6 +1170,7 @@ bool BrowserWindow::DoClose(CefRefPtr<CefBrowser> browser) {
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   script_observers_.erase(browser->GetIdentifier());
+  page_filters_.erase(browser->GetIdentifier());
   if (Tab* tab = FindTab(browser)) {
     RemoveTab(tab->id);
     return;
