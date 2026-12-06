@@ -143,6 +143,12 @@ struct SpacesTests {
         #expect(!noTab.rows.contains { $0.kind == .move })
     }
 
+    @Test func pinTabNamesTheCommandNotASite() {
+        let r = CommandBar.rows(for: "pin tab", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(r.rows.first?.kind == .command)
+        #expect(r.rows.first?.url == "pinTab")
+    }
+
     @Test func theCFunctionTakesTheSpaces() {
         let p = argo_core_command_bar("work", "0\thttps://p.example/\tPage", 0, "google", "P\tPersonal\nW\tWork", "P", 0)
         let text = take(p)
