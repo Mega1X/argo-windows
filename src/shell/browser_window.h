@@ -32,6 +32,7 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefTextfieldDelegate,
                       public CefClient,
                       public CefDisplayHandler,
+                      public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler {
  public:
@@ -76,8 +77,13 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+
+  // CefKeyboardHandler: the window's shortcuts while a page has focus.
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event,
+                     bool* is_keyboard_shortcut) override;
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
 
   // CefDisplayHandler

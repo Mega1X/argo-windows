@@ -194,6 +194,27 @@ constexpr int kKeyRight = 0x27;
 constexpr int kKeyDown = 0x28;
 constexpr int kKeyF5 = 0x74;
 
+// The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
+// keys go to the page's own window first, which the accelerators never see.
+struct Shortcut {
+  int command;
+  int key;
+  bool shift, ctrl, alt;
+};
+constexpr Shortcut kShortcuts[] = {
+    {kCommandNewTab, 'T', false, true, false},
+    {kCommandReopenClosedTab, 'T', true, true, false},
+    {kCommandCloseTab, 'W', false, true, false},
+    {kCommandFocusAddress, 'L', false, true, false},
+    {kCommandFocusAddress, 'K', false, true, false},
+    {kCommandReload, 'R', false, true, false},
+    {kCommandReload, kKeyF5, false, false, false},
+    {kCommandBack, kKeyLeft, false, false, true},
+    {kCommandForward, kKeyRight, false, false, true},
+    {kCommandNextTab, kKeyTab, false, true, false},
+    {kCommandPreviousTab, kKeyTab, true, true, false},
+};
+
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
 // and Segoe UI Symbol), so they never show as missing-glyph boxes.
 std::string BackIcon() { return "\xE2\x86\x90"; }    // ← U+2190
@@ -251,18 +272,11 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
 
-  // high_priority: these work while a page has focus, before the page sees them.
-  window->SetAccelerator(kCommandNewTab, 'T', false, true, false, true);
-  window->SetAccelerator(kCommandReopenClosedTab, 'T', true, true, false, true);
-  window->SetAccelerator(kCommandCloseTab, 'W', false, true, false, true);
-  window->SetAccelerator(kCommandFocusAddress, 'L', false, true, false, true);
-  window->SetAccelerator(kCommandFocusAddress, 'K', false, true, false, true);
-  window->SetAccelerator(kCommandReload, 'R', false, true, false, true);
-  window->SetAccelerator(kCommandReload, kKeyF5, false, false, false, true);
-  window->SetAccelerator(kCommandBack, kKeyLeft, false, false, true, true);
-  window->SetAccelerator(kCommandForward, kKeyRight, false, false, true, true);
-  window->SetAccelerator(kCommandNextTab, kKeyTab, false, true, false, true);
-  window->SetAccelerator(kCommandPreviousTab, kKeyTab, true, true, false, true);
+  // high_priority: before the focused view. A page has its own window, so its keys
+  // come through OnPreKeyEvent instead.
+  for (const Shortcut& shortcut : kShortcuts) {
+    window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt, true);
+  }
 
   // The tabs from last time (the first space's), then the page Argo was asked to
   // open; the start page only when there is neither.
@@ -321,6 +335,22 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
     for (const Tab& tab : parked.tabs) try_close(tab);
   }
   return all_closed;
+}
+
+bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
+                                  CefEventHandle os_event, bool* is_keyboard_shortcut) {
+  if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
+  const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
+  const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
+  const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
+  for (const Shortcut& shortcut : kShortcuts) {
+    if (shortcut.key == event.windows_key_code && shortcut.shift == shift && shortcut.ctrl == ctrl &&
+        shortcut.alt == alt) {
+      CHECK_TRACE("page key for command " << shortcut.command);
+      return OnAccelerator(window_, shortcut.command);
+    }
+  }
+  return false;
 }
 
 bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
