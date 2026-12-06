@@ -118,11 +118,22 @@ class BrowserWindow : public CefWindowDelegate,
     std::string url;
     std::string saved_id;                 // its item in sidebar.json, once saved
     std::string section = "today";        // favorite, pinned or today; tabs_ keeps them in that order
+    std::string parent;                   // the folder it is in, if any (favorites and pinned)
     bool unloading = false;               // a favorite or pinned tab whose page is closing
     std::optional<std::chrono::steady_clock::time_point> last_shown;
     bool loading = false;
     bool can_go_back = false;
     bool can_go_forward = false;
+  };
+  // A folder among the favorites or pinned tabs.
+  struct Folder {
+    std::string id;       // its item in sidebar.json
+    std::string name;
+    std::string parent;   // the folder it is in, if any
+    std::string section = "pinned";
+    bool open = true;
+    CefRefPtr<CefPanel> row;
+    CefRefPtr<CefLabelButton> label;  // opens and closes it
   };
 
   BrowserWindow(std::string first, std::string check_file)
@@ -147,8 +158,22 @@ class BrowserWindow : public CefWindowDelegate,
   // Puts the tabs' rows in the sidebar in tabs_' order, favorites and pinned
   // tabs above a divider.
   void RebuildTabRows();
-  // Pin/Unpin Tab and Add to Favorites (or out of them): the tab changes place.
-  void MoveToSection(int id, const std::string& section);
+  // Pin/Unpin Tab, Add to Favorites (or out of them) and Move Tab to a folder:
+  // the tab changes place.
+  void MoveToSection(int id, const std::string& section, const std::string& folder = std::string());
+  // Folders: New Folder… and Rename Folder… (the editor), one opened or closed.
+  Folder* FindFolder(const std::string& id);
+  std::string AddFolder(const std::string& id, const std::string& name, const std::string& section,
+                        const std::string& parent);
+  void NewFolder();
+  void OpenFolderEditor(const std::string& id);
+  void RefreshFolderRow(const Folder& folder);
+  // order_: where an entry goes (the end of its folder, or of its place), and
+  // whether it sits inside `folder`, however deep.
+  void PlaceEntry(const std::string& key, const std::string& section, const std::string& parent);
+  std::string EntryParent(const std::string& key);
+  std::string EntrySection(const std::string& key);
+  bool Within(const std::string& key, const std::string& folder);
   // The tab shown in place of `id` when it goes, among the loaded tabs.
   std::optional<int> SuccessorOf(int id);
   void NewTab(const std::string& address);
@@ -229,7 +254,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
   CefRefPtr<CefLabelButton> space_cancel_;
-  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne };
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder };
   SpacePanel space_panel_mode_ = SpacePanel::kNone;
   CefRefPtr<CefPanel> bar_;                       // the command bar's rows
   std::vector<CefRefPtr<CefLabelButton>> bar_buttons_;
@@ -254,9 +279,17 @@ class BrowserWindow : public CefWindowDelegate,
   void ApplyPageFilters();
   std::vector<Tab> tabs_;           // in sidebar order
   // The tabs of spaces the window doesn't show, pages still open, by space id.
+  std::vector<Folder> folders_;
+  // Favorites and pinned entries in the sidebar's order, a folder before what it
+  // holds: "t<tab id>" or "f<folder id>". Today's order is tabs_'.
+  std::vector<std::string> order_;
+  std::string editing_folder_;  // the folder the editor names
+
   struct Parked {
     std::vector<Tab> tabs;
     int shown = 0;
+    std::vector<Folder> folders;
+    std::vector<std::string> order;
   };
   std::map<std::string, Parked> parked_;
   std::string space_;               // the shown space's id in sidebar.json

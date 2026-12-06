@@ -62,11 +62,71 @@ struct SidebarTabsTests {
         #expect(left.items.contains { $0.id == folder.id })
     }
 
+    @Test func foldersHoldTabsAndComeBackInOrder() throws {
+        let work = UUID()
+        let inner = UUID()
+        let d = SidebarTabs.write([Tab(section: .pinned, id: nil, url: "https://a.example/", title: "A"),
+                                   .folder(.pinned, id: work, name: "Work"),
+                                   Tab(section: .pinned, id: nil, url: "https://w.example/", title: "W", folder: work),
+                                   .folder(.pinned, id: inner, name: "Inner", in: work),
+                                   Tab(section: .pinned, id: nil, url: "https://i.example/", title: "I", folder: inner),
+                                   Tab(section: .pinned, id: nil, url: "https://b.example/", title: "B")], into: SidebarDocument.fresh())
+        let read = SidebarTabs.read(d)
+        #expect(read.map(\.kind) == [.tab, .folder, .tab, .folder, .tab, .tab])
+        #expect(read.map(\.title) == ["A", "Work", "W", "Inner", "I", "B"])
+        #expect(read.map(\.folder) == [nil, nil, work, work, inner, nil])
+        let folder = try #require(d.items.first { $0.id == work })
+        #expect(folder.isFolder && folder.title == "Work" && folder.children.count == 2)
+        // The tabs inside are pinned tabs, with their pages as home.
+        #expect(d.items.first { $0.tab?.url == "https://i.example/" }?.tab?.savedURL == "https://i.example/")
+        // Written back as read, nothing changes.
+        #expect(SidebarTabs.write(read, into: d) == d)
+    }
+
+    @Test func aFolderRenamesMovesAndLeavesWithWhatItHeld() throws {
+        let work = UUID()
+        let d = SidebarTabs.write([.folder(.pinned, id: work, name: "Work"),
+                                   Tab(section: .pinned, id: nil, url: "https://w.example/", title: "W", folder: work),
+                                   Tab(section: .pinned, id: nil, url: "https://a.example/", title: "A")], into: SidebarDocument.fresh())
+        var read = SidebarTabs.read(d)
+        let created = try #require(d.items.first { $0.id == work }?.createdAt)
+        // Renamed, and the loose tab moved in.
+        read[0].title = "Projects"
+        read[2].folder = work
+        let moved = SidebarTabs.write(read, into: d)
+        let folder = try #require(moved.items.first { $0.id == work })
+        #expect(folder.title == "Projects" && folder.createdAt == created && folder.children.count == 2)
+        #expect(SidebarTabs.read(moved).map(\.folder) == [nil, work, work])
+        // Gone from the list, it takes its tabs with it.
+        let left = SidebarTabs.write([], into: moved)
+        #expect(!left.items.contains { $0.id == work || $0.isTab })
+    }
+
+    @Test func liveFoldersAndGroupsStayOutOfTheWindowsHands() throws {
+        var d = SidebarDocument.fresh()
+        let space = try #require(d.spaces.first)
+        let group = SidebarItem.tabGroup("Group", parent: space.todayContainerID)
+        let tab = SidebarItem.tab("https://g.example/", parent: group.id)
+        d.items += [group, tab]
+        if let g = d.items.firstIndex(where: { $0.id == group.id }) { d.items[g].children = [tab.id] }
+        if let c = d.items.firstIndex(where: { $0.id == space.todayContainerID }) { d.items[c].children.append(group.id) }
+        #expect(SidebarTabs.read(d).isEmpty)
+        let written = SidebarTabs.write([], into: d)
+        #expect(written.items.contains { $0.id == tab.id })
+    }
+
     @Test func throughTheCFunctions() {
         let json = take(argo_core_sidebar_set_tabs(nil, nil, "pinned\t\thttps://p.example/\tP\ntoday\t\thttps://t.example/\tT\nnone\t\thttps://x.example/\tX"))
         let lines = take(argo_core_sidebar_tabs(json, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
         #expect(lines.map { String($0[0]) } == ["pinned", "today"])
         #expect(lines.map { String($0[2]) } == ["https://p.example/", "https://t.example/"])
         #expect(UUID(uuidString: String(lines[0][1])) != nil)
+        // A folder line, and a tab inside it.
+        let f = "0F000000-0000-0000-0000-000000000001"
+        let foldered = take(argo_core_sidebar_set_tabs(nil, nil, "pinned\t\(f)\t\tWork\tfolder\t\npinned\t\thttps://w.example/\tW\ttab\t\(f)"))
+        let back = take(argo_core_sidebar_tabs(foldered, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        #expect(back.count == 2)
+        #expect(back[0][1] == f && back[0][3] == "Work" && back[0][4] == "folder")
+        #expect(back[1][4] == "tab" && back[1][5] == f)
     }
 }

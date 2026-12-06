@@ -62,7 +62,7 @@ struct Api {
   char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 13;
+constexpr int kAbi = 14;
 
 struct State {
   std::once_flag once;
@@ -523,14 +523,22 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs, const std::string& space) {
 namespace {
 // "section\tid\turl\ttitle" lines, as argo_core_sidebar_tabs returns them.
 std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
+  // "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder", a folder before what it holds.
   std::vector<SavedTab> tabs;
-  for (const std::string& line : Split(text, '\n')) {
-    const size_t first = line.find('\t');
-    if (first == std::string::npos) continue;
-    std::vector<SavedTab> one = ParseTabs(line.substr(first + 1));
-    if (one.empty()) continue;
-    one[0].section = line.substr(0, first);
-    tabs.push_back(std::move(one[0]));
+  for (std::string line : Split(text, '\n')) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() < 3) continue;
+    SavedTab tab;
+    tab.section = parts[0];
+    tab.id = parts[1];
+    tab.url = parts[2];
+    if (parts.size() > 3) tab.title = parts[3];
+    tab.folder = parts.size() > 4 && parts[4] == "folder";
+    if (parts.size() > 5) tab.parent = parts[5];
+    if (tab.folder) tab.url.clear();
+    if (!tab.folder && tab.url.empty()) continue;
+    tabs.push_back(std::move(tab));
   }
   return tabs;
 }
@@ -552,7 +560,8 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
   std::string lines;
   for (const SavedTab& tab : tabs) {
     if (!lines.empty()) lines += '\n';
-    lines += OneLine(tab.section) + '\t' + OneLine(tab.id) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title);
+    lines += OneLine(tab.section) + '\t' + OneLine(tab.id) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title) +
+             (tab.folder ? "\tfolder\t" : "\ttab\t") + OneLine(tab.parent);
   }
   const std::filesystem::path path = state.data_dir / "sidebar.json";
   const std::optional<std::string> json = ReadFile(path);
@@ -563,7 +572,8 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
   if (written.empty()) return false;
   if (!WriteAtomically(path, written, &note)) return false;
   note += ", renamed";
-  // The tabs come back favorites, pinned, Today: match the ids by section and place.
+  // The tabs come back favorites, pinned, Today, each folder before what it holds:
+  // match the ids by section and place.
   const std::vector<SavedTab> saved = ParseSidebarTabs(Take(state.api, state.api.sidebar_tabs(written.c_str(), space.c_str())));
   note += ", " + std::to_string(saved.size()) + " tabs read back";
   for (const char* section : {"favorite", "pinned", "today"}) {

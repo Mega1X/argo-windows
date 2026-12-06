@@ -34,6 +34,8 @@ public enum CommandBar {
         Command(id: "duplicateTab", name: "Duplicate Tab", triggers: ["duplicate"]),
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
+        Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
+        Command(id: "renameFolder", name: "Rename Folder…", triggers: ["rename folder"]),
         Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
         Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
@@ -47,7 +49,8 @@ public enum CommandBar {
         Command(id: "devTools", name: "Developer Tools", triggers: ["devtools", "inspect", "console"]),
     ]
 
-    /// A space of sidebar.json, as the window gives them.
+    /// A space of sidebar.json, as the window gives them. An id that starts "folder:" is one of the shown space's
+    /// folders, which the shown tab can move into and nothing switches to.
     public struct SpaceEntry: Equatable, Sendable {
         public var id: String
         public var title: String
@@ -78,6 +81,14 @@ public enum CommandBar {
             if s > 0 { out.append(Row(id: "cmd:\(c.id)", kind: .command, title: c.name, subtitle: "Command", url: c.id, score: s)) }
         }
         for space in spaces where space.id != shownSpace {
+            if space.id.hasPrefix("folder:") {
+                let m = hasTab ? nameScore(q, name: "Move Tab to \(space.title)", triggers: ["move", space.title.lowercased()]) : 0
+                if m > 0 {
+                    out.append(Row(id: "move:\(space.id)", kind: .move, title: "Move Tab to \(space.title)", subtitle: "Folder",
+                                   url: space.id, score: m - 5))
+                }
+                continue
+            }
             let s = nameScore(q, name: "Switch to \(space.title)", triggers: [space.title.lowercased()])
             if s > 0 {
                 out.append(Row(id: "space:\(space.id)", kind: .space, title: "Switch to \(space.title)", subtitle: "Space",

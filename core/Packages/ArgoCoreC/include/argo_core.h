@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 13
+#define ARGO_CORE_ABI 14
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -76,10 +76,12 @@ char *argo_core_sidebar_add_space(const char *json);
  * leaves the file as it is. */
 char *argo_core_sidebar_add_today_tab(const char *json, const char *space, const char *url, const char *title);
 
-/* A space's favorites, pinned tabs and Today tabs together (ABI 13), as "section\tid\turl\ttitle" lines, section
- * one of favorite, pinned, today: favorites first, then pinned, then Today, each top to bottom. set_tabs writes them
- * back the same way: a tab keeps its item when it moves between them, a newly pinned tab takes its page as the pinned
- * page, and folders stay after the tabs. */
+/* A space's favorites, pinned tabs and Today tabs together (ABI 13; folders ABI 14), as
+ * "section\tid\turl\ttitle\tkind\tfolder" lines, section one of favorite, pinned, today, kind tab or folder (a
+ * folder's url empty, its title its name) and folder the id of the folder it is in: favorites first, then pinned, then
+ * Today, each top to bottom with a folder before what it holds. set_tabs writes them back the same way: a tab or
+ * folder keeps its item when it moves, a newly pinned tab takes its page as the pinned page, a new folder takes the id
+ * it brings, and live folders and Today's groups stay after the rest. */
 char *argo_core_sidebar_tabs(const char *json, const char *space);
 char *argo_core_sidebar_set_tabs(const char *json, const char *space, const char *tabs);
 

@@ -2,27 +2,43 @@ import ArgoCore
 import Foundation
 
 /// The window's tabs in all three of a space's places, as the Mac keeps them in sidebar.json: its favorites, its
-/// pinned tabs and its Today tabs, each top to bottom. Pin Tab moves a tab to the end of the pinned tabs and makes
-/// its page the pinned page (SidebarStore.pinTab); Unpin puts it first in Today (unpinTab); Add to Favorites moves it
-/// to the end of the favorites (addToFavorites). A tab keeps its item, and so its creation time, icon and name, when
-/// it moves. Folders and splits among them stay as they are, after the tabs.
+/// pinned tabs and its Today tabs, each top to bottom, with the plain folders among them and the tabs inside those.
+/// Pin Tab moves a tab to the end of the pinned tabs and makes its page the pinned page (SidebarStore.pinTab); Unpin
+/// puts it first in Today (unpinTab); Add to Favorites moves it to the end of the favorites (addToFavorites). A tab
+/// or folder keeps its item, and so its creation time, icon and name, when it moves. Live folders, Today's groups
+/// and splits stay as they are, after the rest.
 public enum SidebarTabs {
     public enum Section: String, Sendable, CaseIterable {
         case favorite, pinned, today
     }
 
+    public enum Kind: String, Sendable {
+        case tab, folder
+    }
+
+    /// A tab, or a folder (`url` empty, `title` its name), in the order the sidebar draws them: a folder comes
+    /// before what it holds, which names it as `folder`.
     public struct Tab: Equatable, Sendable {
         public var section: Section
-        /// The sidebar item's id, or nil for a tab the file doesn't hold yet.
+        /// The sidebar item's id, or nil for a tab the file doesn't hold yet. A new folder may bring its own.
         public var id: UUID?
         public var url: String
         public var title: String
+        public var kind: Kind
+        /// The folder it is in, nil at the top of its place.
+        public var folder: UUID?
 
-        public init(section: Section, id: UUID?, url: String, title: String) {
+        public init(section: Section, id: UUID?, url: String, title: String, kind: Kind = .tab, folder: UUID? = nil) {
             self.section = section
             self.id = id
             self.url = url
             self.title = title
+            self.kind = kind
+            self.folder = folder
+        }
+
+        public static func folder(_ section: Section, id: UUID?, name: String, in parent: UUID? = nil) -> Tab {
+            Tab(section: section, id: id, url: "", title: name, kind: .folder, folder: parent)
         }
     }
 
@@ -39,81 +55,152 @@ public enum SidebarTabs {
         }
     }
 
-    /// The tabs of `space` (nil: the first space): favorites, then pinned, then Today.
+    /// A folder the window shows among favorites and pinned tabs: not a live folder, not one of Today's groups.
+    /// Today's folders stay as they are, with what they hold.
+    static func plainFolder(_ item: SidebarItem) -> Bool {
+        item.isFolder && !item.isLiveFolder && !item.isTabGroup
+    }
+
+    /// The tabs and plain folders of `space` (nil: the first space): favorites, then pinned, then Today, each
+    /// folder followed by what it holds.
     public static func read(_ document: SidebarDocument, space id: UUID? = nil) -> [Tab] {
         guard let space = space(document, id) else { return [] }
         let byID = Dictionary(document.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return Section.allCases.flatMap { section -> [Tab] in
-            guard let container = byID[container(space, section)] else { return [] }
-            return container.children.compactMap { child in
-                guard let item = byID[child], let tab = item.tab else { return nil }
-                return Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle)
+        var out: [Tab] = []
+        var seen = Set<UUID>()
+        func walk(_ children: [UUID], _ section: Section, _ folder: UUID?) {
+            for child in children {
+                guard let item = byID[child], seen.insert(child).inserted else { continue }
+                if let tab = item.tab {
+                    out.append(Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle, folder: folder))
+                } else if plainFolder(item), section != .today {
+                    out.append(.folder(section, id: item.id, name: item.displayTitle, in: folder))
+                    walk(item.children, section, item.id)
+                }
             }
         }
+        for section in Section.allCases {
+            if let container = byID[container(space, section)] { walk(container.children, section, nil) }
+        }
+        return out
     }
 
-    /// The document with `space`'s three places holding `tabs`, each section in the order given. A tab whose id is
-    /// one of the space's tabs keeps that item, moved if its section changed; a tab newly pinned takes its page as
-    /// the pinned page. Any other tab gets a new item, and the space's tabs not in `tabs` leave the file.
+    /// The document with `space`'s three places holding `tabs`, in the order given. A tab or folder whose id is
+    /// one of the space's keeps that item, moved if its place changed; a tab newly pinned takes its page as the
+    /// pinned page. Any other tab gets a new item, a new folder the id it brings, and the space's tabs and
+    /// folders not in `tabs` leave the file with what they held.
     public static func write(_ tabs: [Tab], into document: SidebarDocument, space id: UUID? = nil) -> SidebarDocument {
         var document = document
         guard let space = space(document, id) else { return document }
         let containers = Section.allCases.map { container(space, $0) }
         guard containers.allSatisfy({ c in document.items.contains { $0.id == c } }) else { return document }
         let index = { (id: UUID) in document.items.firstIndex { $0.id == id } }
-        var oldTabs: [UUID: Section] = [:]
-        for section in Section.allCases {
-            guard let c = index(container(space, section)) else { continue }
-            for child in document.items[c].children where document.items.contains(where: { $0.id == child && $0.isTab }) {
-                oldTabs[child] = section
-            }
-        }
-        var kept = Set<UUID>()
-        var order: [Section: [UUID]] = [:]
-        for tab in tabs {
-            let parent = container(space, tab.section)
-            if let id = tab.id, let was = oldTabs[id], !kept.contains(id), let i = index(id), case .tab(var data) = document.items[i].data {
-                if data.url != tab.url { data.url = tab.url }
-                if tab.section == .pinned && was != .pinned { data.makeCurrentPageHome() }
-                data.noteTitle(tab.title, pinned: tab.section != .today)
-                document.items[i].data = .tab(data)
-                document.items[i].parentID = parent
-                kept.insert(id)
-                order[tab.section, default: []].append(id)
-            } else {
-                var item = SidebarItem.tab(tab.url, title: tab.title, parent: parent)
-                if tab.section != .today, case .tab(var data) = item.data {
-                    data.makeCurrentPageHome()
-                    item.data = .tab(data)
+        // What the window manages now: each tab and plain folder, and where it was.
+        var old: [UUID: Section] = [:]
+        var oldFolders = Set<UUID>()
+        func walk(_ parent: UUID, _ section: Section) {
+            guard let p = index(parent) else { return }
+            for child in document.items[p].children {
+                guard old[child] == nil, let i = index(child) else { continue }
+                if document.items[i].isTab {
+                    old[child] = section
+                } else if plainFolder(document.items[i]), section != .today {
+                    old[child] = section
+                    oldFolders.insert(child)
+                    walk(child, section)
                 }
-                document.items.append(item)
-                order[tab.section, default: []].append(item.id)
             }
         }
-        let gone = Set(oldTabs.keys).subtracting(kept)
+        for section in Section.allCases { walk(container(space, section), section) }
+
+        var kept = Set<UUID>()
+        var folders: [UUID: Section] = [:]  // the folders written so far, and their places
+        var order: [UUID: [UUID]] = [:]  // parent → its window-managed children, in order
+        for tab in tabs {
+            // A folder named before this tab, in the same place, holds it; otherwise its place does.
+            let parent: UUID
+            if let f = tab.folder, folders[f] == tab.section {
+                parent = f
+            } else {
+                parent = container(space, tab.section)
+            }
+            switch tab.kind {
+            case .folder where tab.section == .today:
+                continue
+            case .folder:
+                if let id = tab.id, oldFolders.contains(id), !kept.contains(id), let i = index(id) {
+                    document.items[i].title = tab.title
+                    document.items[i].parentID = parent
+                    kept.insert(id)
+                    folders[id] = tab.section
+                    order[parent, default: []].append(id)
+                } else {
+                    var item = SidebarItem.folder(tab.title, parent: parent)
+                    if let id = tab.id, index(id) == nil { item.id = id }
+                    document.items.append(item)
+                    folders[item.id] = tab.section
+                    order[parent, default: []].append(item.id)
+                }
+            case .tab:
+                let pinned = tab.section != .today
+                if let id = tab.id, let was = old[id], !oldFolders.contains(id), !kept.contains(id), let i = index(id),
+                   case .tab(var data) = document.items[i].data {
+                    if data.url != tab.url { data.url = tab.url }
+                    if tab.section == .pinned && was != .pinned { data.makeCurrentPageHome() }
+                    data.noteTitle(tab.title, pinned: pinned)
+                    document.items[i].data = .tab(data)
+                    document.items[i].parentID = parent
+                    kept.insert(id)
+                    order[parent, default: []].append(id)
+                } else {
+                    var item = SidebarItem.tab(tab.url, title: tab.title, parent: parent)
+                    if pinned, case .tab(var data) = item.data {
+                        data.makeCurrentPageHome()
+                        item.data = .tab(data)
+                    }
+                    document.items.append(item)
+                    order[parent, default: []].append(item.id)
+                }
+            }
+        }
+        // What left, with everything a folder that left held.
+        var gone = Set(old.keys).subtracting(kept)
+        var queue = Array(gone.filter { oldFolders.contains($0) })
+        while let f = queue.popLast() {
+            guard let i = index(f) else { continue }
+            for child in document.items[i].children where !kept.contains(child) && gone.insert(child).inserted {
+                queue.append(child)
+            }
+        }
         document.items.removeAll { gone.contains($0.id) }
-        for section in Section.allCases {
-            guard let c = index(container(space, section)) else { continue }
-            let others = document.items[c].children.filter { oldTabs[$0] == nil }
-            document.items[c].children = (order[section] ?? []) + others
+        let managed = Set(old.keys).union(kept)
+        for parent in containers + Array(folders.keys) {
+            guard let i = index(parent) else { continue }
+            let others = document.items[i].children.filter { !managed.contains($0) && !gone.contains($0) }
+            document.items[i].children = (order[parent] ?? []) + others
         }
         return document
     }
 
-    /// One line per tab, "section<TAB>id<TAB>url<TAB>title": the C interface's form.
+    /// One line per tab or folder, "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder": the C interface's form.
     public static func lines(_ tabs: [Tab]) -> String {
         tabs.map { tab in
             let title = String(tab.title.map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 })
-            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(title)"
+            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(title)\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")"
         }.joined(separator: "\n")
     }
 
-    /// The tabs in `lines`' form; a line without a URL or a known section is skipped.
+    /// The tabs in `lines`' form (kind and folder may be left off); a tab without a URL, or a line without a
+    /// known section, is skipped.
     public static func parse(_ text: String) -> [Tab] {
         text.split(whereSeparator: { $0 == "\n" || $0 == "\r\n" }).compactMap { line in
-            let parts = line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count >= 3, let section = Section(rawValue: parts[0]), !parts[2].isEmpty else { return nil }
-            return Tab(section: section, id: UUID(uuidString: parts[1]), url: parts[2], title: parts.count > 3 ? parts[3] : "")
+            let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count >= 3, let section = Section(rawValue: parts[0]) else { return nil }
+            let kind = parts.count > 4 ? Kind(rawValue: parts[4]) ?? .tab : .tab
+            guard kind == .folder || !parts[2].isEmpty else { return nil }
+            return Tab(section: section, id: UUID(uuidString: parts[1]), url: kind == .folder ? "" : parts[2],
+                       title: parts.count > 3 ? parts[3] : "", kind: kind,
+                       folder: parts.count > 5 ? UUID(uuidString: parts[5]) : nil)
         }
     }
 }

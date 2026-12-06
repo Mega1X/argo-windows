@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
@@ -224,6 +225,28 @@ std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
 std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
 std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
 std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
+
+// A new folder's id, a random UUID as sidebar.json's ids are.
+std::string NewItemId() {
+  static std::mt19937_64 random{std::random_device{}()};
+  const uint64_t high = (random() & ~0xF000ULL) | 0x4000ULL;
+  const uint64_t low = (random() & ~(0xC000ULL << 48)) | (0x8000ULL << 48);
+  char text[37];
+  std::snprintf(text, sizeof(text), "%08X-%04X-%04X-%04X-%012llX", static_cast<unsigned>(high >> 32),
+                static_cast<unsigned>((high >> 16) & 0xFFFF), static_cast<unsigned>(high & 0xFFFF),
+                static_cast<unsigned>(low >> 48), static_cast<unsigned long long>(low & 0xFFFFFFFFFFFFULL));
+  return text;
+}
+
+// A sidebar row's layout: its label takes the room, indented for each folder
+// it is in.
+void LayoutRow(CefRefPtr<CefPanel> row, CefRefPtr<CefView> label, int depth) {
+  CefBoxLayoutSettings settings;
+  settings.horizontal = true;
+  settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  settings.inside_border_insets = {2, 4 + 16 * depth, 2, 4};
+  row->SetToBoxLayout(settings)->SetFlexForView(label, 1);
+}
 
 std::string NewStartPage() {
   static std::mt19937 random{std::random_device{}()};
@@ -561,7 +584,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   } else if (button->IsSame(space_label_)) {
     OpenSpaceEditor();
   } else if (button->IsSame(space_confirm_)) {
-    if (space_panel_mode_ == SpacePanel::kEdit) SaveSpaceName();
+    if (space_panel_mode_ == SpacePanel::kEdit || space_panel_mode_ == SpacePanel::kFolder) SaveSpaceName();
     else if (space_panel_mode_ == SpacePanel::kDelete) DeleteShownSpace();
     else CloseSpacePanel();
   } else if (button->IsSame(space_cancel_)) {
@@ -570,6 +593,14 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     for (size_t i = 0; i < bar_buttons_.size(); ++i) {
       if (button->IsSame(bar_buttons_[i])) {
         OpenBarRow(i);
+        return;
+      }
+    }
+    for (Folder& folder : folders_) {
+      if (button->IsSame(folder.label)) {
+        folder.open = !folder.open;
+        RebuildTabRows();
+        Relayout();
         return;
       }
     }
@@ -669,7 +700,10 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
         ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
     tabs.push_back({core::IsStartPage(tab.url) ? std::string() : tab.url, tab.title, age});
   }
-  const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, spaces_, space_);
+  // The shown space's folders go with the spaces, as places to move the tab to.
+  std::vector<core::SpaceInfo> places = spaces_;
+  for (const Folder& folder : folders_) places.push_back({"folder:" + folder.id, folder.name});
+  const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, places, space_);
   std::optional<core::BarRow> chosen;
   if (keep && bar_selected_ < bar_rows_.size()) chosen = bar_rows_[bar_selected_];
   bar_rows_ = result.rows;
@@ -748,7 +782,13 @@ void BrowserWindow::OpenBarRow(size_t index) {
     bar_typed_.clear();
     if (row.kind == "command") RunCommand(row.url);
     if (row.kind == "space") SwitchSpace(row.url);
-    if (row.kind == "move") MoveShownTab(row.url);
+    if (row.kind == "move" && row.url.rfind("folder:", 0) == 0) {
+      if (const Folder* folder = FindFolder(row.url.substr(7)); folder && shown_) {
+        MoveToSection(shown_, folder->section, folder->id);
+      }
+    } else if (row.kind == "move") {
+      MoveShownTab(row.url);
+    }
     // Once this keystroke is done, so the field doesn't keep what was typed.
     CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
       const Tab* tab = self->ShownTab();
@@ -827,6 +867,13 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (shown_) CloseTab(shown_);
   } else if (id == "pinTab") {
     if (page) MoveToSection(tab->id, tab->section == "pinned" ? "today" : "pinned");
+  } else if (id == "newFolder") {
+    NewFolder();
+  } else if (id == "renameFolder") {
+    // The shown tab's folder, or the last one.
+    std::string folder = tab ? tab->parent : std::string();
+    if (folder.empty() && !folders_.empty()) folder = folders_.back().id;
+    OpenFolderEditor(folder);
   } else if (id == "favoriteTab") {
     if (page) MoveToSection(tab->id, tab->section == "favorite" ? "today" : "favorite");
   } else if (id == "reopenClosedTab") {
@@ -876,6 +923,10 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   // This space's pages stay open, out of sight, for coming back to.
   Parked& leaving = parked_[space_];
   leaving.shown = shown_;
+  leaving.folders = std::move(folders_);
+  leaving.order = std::move(order_);
+  folders_.clear();
+  order_.clear();
   for (Tab& tab : tabs_) {
     if (tab.view) tab.view->SetVisible(false);
     leaving.tabs.push_back(tab);
@@ -887,6 +938,8 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   std::optional<int> first;
   if (auto it = parked_.find(space); it != parked_.end()) {
     tabs_ = std::move(it->second.tabs);
+    folders_ = std::move(it->second.folders);
+    order_ = std::move(it->second.order);
     first = it->second.shown;
     parked_.erase(it);
     for (Tab& tab : tabs_) RefreshTabRow(tab);
@@ -982,6 +1035,18 @@ void BrowserWindow::CloseSpacePanel() {
 }
 
 void BrowserWindow::SaveSpaceName() {
+  if (space_panel_mode_ == SpacePanel::kFolder && space_name_) {
+    if (Folder* folder = FindFolder(editing_folder_)) {
+      const std::string name = core::Trim(space_name_->GetText().ToString());
+      folder->name = name.empty() ? std::string("Untitled") : name;
+      RefreshFolderRow(*folder);
+      SaveTabs();
+      CHECK_TRACE("folder named " << folder->name);
+    }
+    editing_folder_.clear();
+    CloseSpacePanel();
+    return;
+  }
   if (space_panel_mode_ != SpacePanel::kEdit || !space_name_) return;
   const std::string title = core::Trim(space_name_->GetText().ToString());
   if (core::RenameSpace(space_, title)) {
@@ -1029,7 +1094,11 @@ void BrowserWindow::MoveShownTab(const std::string& space) {
   // The window keeps a tab: the last one moving leaves a start page.
   if (tabs_.size() == 1) NewTab(std::string());
   // It leaves this space whatever its place here, and isn't archived.
-  if (Tab* moving = FindTab(id)) moving->section = "today";
+  if (Tab* moving = FindTab(id)) {
+    moving->section = "today";
+    moving->parent.clear();
+  }
+  std::erase(order_, "t" + std::to_string(id));
   CloseTab(id, nullptr);
 }
 
@@ -1045,23 +1114,19 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   }
 
   tab.row = CefPanel::CreatePanel(nullptr);
-  CefBoxLayoutSettings row;
-  row.horizontal = true;
-  row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
-  row.inside_border_insets = {2, 4, 2, 4};
-  CefRefPtr<CefBoxLayout> layout = tab.row->SetToBoxLayout(row);
   tab.label = MakeButton("New tab", "Show tab", false);
   tab.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   tab.close = MakeButton(CloseIcon(), "Close tab", true);
   tab.row->AddChildView(tab.label);
   tab.row->AddChildView(tab.close);
-  layout->SetFlexForView(tab.label, 1);
+  LayoutRow(tab.row, tab.label, 0);
 
   // Favorites, then pinned tabs, then Today: a new tab goes last in its place.
   auto rank = [](const std::string& place) { return place == "favorite" ? 0 : place == "pinned" ? 1 : 2; };
   auto at = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) > rank(section); });
   const int id = tab.id;
   tabs_.insert(at, tab);
+  if (section != "today") PlaceEntry("t" + std::to_string(id), section, std::string());
   if (view) {
     view->SetVisible(false);
     content_->AddChildView(view);
@@ -1079,35 +1144,179 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
 void BrowserWindow::RebuildTabRows() {
   if (!tab_list_ || !tab_divider_) return;
   tab_list_->RemoveAllChildViews();
-  bool above = false;
-  bool divided = false;
-  for (const Tab& tab : tabs_) {
-    if (tab.section != "today") above = true;
-    if (tab.section == "today" && above && !divided) {
-      tab_list_->AddChildView(tab_divider_);
-      divided = true;
+  // A favorite or pinned tab order_ doesn't hold yet goes at the end of its place.
+  for (Tab& tab : tabs_) {
+    if (tab.section == "today") continue;
+    if (!tab.parent.empty() && !FindFolder(tab.parent)) tab.parent.clear();
+    const std::string key = "t" + std::to_string(tab.id);
+    if (std::find(order_.begin(), order_.end(), key) == order_.end()) PlaceEntry(key, tab.section, tab.parent);
+  }
+  const std::string shown_key = "t" + std::to_string(shown_);
+  for (const std::string& key : order_) {
+    // Inside a closed folder only the shown tab stays in sight.
+    int depth = 0;
+    bool hidden = false;
+    for (std::string up = EntryParent(key); !up.empty(); up = EntryParent("f" + up)) {
+      const Folder* folder = FindFolder(up);
+      if (!folder) break;
+      ++depth;
+      hidden |= !folder->open && key != shown_key;
     }
+    if (hidden) continue;
+    if (key[0] == 't') {
+      if (const Tab* tab = FindTab(std::stoi(key.substr(1)))) {
+        LayoutRow(tab->row, tab->label, depth);
+        tab_list_->AddChildView(tab->row);
+      }
+    } else if (const Folder* folder = FindFolder(key.substr(1))) {
+      LayoutRow(folder->row, folder->label, depth);
+      RefreshFolderRow(*folder);
+      tab_list_->AddChildView(folder->row);
+    }
+  }
+  if (!order_.empty()) tab_list_->AddChildView(tab_divider_);
+  for (const Tab& tab : tabs_) {
+    if (tab.section != "today") continue;
+    LayoutRow(tab.row, tab.label, 0);
     tab_list_->AddChildView(tab.row);
   }
-  if (above && !divided) tab_list_->AddChildView(tab_divider_);
 }
 
-void BrowserWindow::MoveToSection(int id, const std::string& section) {
+void BrowserWindow::MoveToSection(int id, const std::string& section, const std::string& folder) {
   auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
-  if (it == tabs_.end() || it->section == section) return;
+  if (it == tabs_.end() || (it->section == section && it->parent == folder)) return;
   Tab tab = *it;
   tabs_.erase(it);
   tab.section = section;
+  tab.parent = folder;
   auto rank = [](const std::string& place) { return place == "favorite" ? 0 : place == "pinned" ? 1 : 2; };
   // Pinned and favorites take it last; Today takes it first (the Mac's unpinTab).
   auto at = section == "today"
       ? std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) >= 2; })
       : std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) > rank(section); });
   tabs_.insert(at, tab);
+  const std::string key = "t" + std::to_string(id);
+  if (section == "today") {
+    std::erase(order_, key);
+  } else {
+    PlaceEntry(key, section, folder);
+  }
+  std::string folder_name;
+  if (Folder* holder = FindFolder(folder)) {
+    holder->open = true;
+    folder_name = " in folder " + holder->name;
+  }
   RebuildTabRows();
   Relayout();
   SaveTabs();
-  CHECK_TRACE("tab moved to " << section);
+  CHECK_TRACE("tab moved to " << section << folder_name);
+}
+
+BrowserWindow::Folder* BrowserWindow::FindFolder(const std::string& id) {
+  if (id.empty()) return nullptr;
+  for (Folder& folder : folders_) {
+    if (folder.id == id) return &folder;
+  }
+  return nullptr;
+}
+
+std::string BrowserWindow::AddFolder(const std::string& id, const std::string& name, const std::string& section,
+                                     const std::string& parent) {
+  Folder folder;
+  folder.id = id.empty() ? NewItemId() : id;
+  folder.name = name;
+  folder.section = section;
+  folder.parent = FindFolder(parent) ? parent : std::string();
+  folder.row = CefPanel::CreatePanel(nullptr);
+  folder.label = MakeButton(name, "Open or close folder", false);
+  folder.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  folder.row->AddChildView(folder.label);
+  folders_.push_back(folder);
+  PlaceEntry("f" + folder.id, section, folder.parent);
+  return folder.id;
+}
+
+void BrowserWindow::RefreshFolderRow(const Folder& folder) {
+  // ▾ open, ▸ closed (U+25BE, U+25B8), then the name.
+  folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
+                        (folder.name.empty() ? std::string("Untitled") : folder.name));
+  folder.label->SetEnabledTextColors(kSecondary);
+  folder.row->SetBackgroundColor(kSidebar);
+}
+
+void BrowserWindow::NewFolder() {
+  if (!core::ArgoCoreLoaded()) return;
+  const std::string id = AddFolder(std::string(), "Untitled", "pinned", std::string());
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("new folder");
+  OpenFolderEditor(id);
+}
+
+void BrowserWindow::OpenFolderEditor(const std::string& id) {
+  const Folder* folder = FindFolder(id);
+  if (!space_panel_ || !folder) return;
+  editing_folder_ = id;
+  space_panel_mode_ = SpacePanel::kFolder;
+  space_heading_->SetText("Rename folder");
+  space_name_->SetText(folder->name);
+  space_name_->SetVisible(true);
+  space_note_->SetVisible(false);
+  space_note_more_->SetVisible(false);
+  space_confirm_->SetText("Save");
+  space_cancel_->SetVisible(true);
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_name_->RequestFocus();
+  space_name_->SelectAll(false);
+  CHECK_TRACE("folder editor open");
+}
+
+void BrowserWindow::PlaceEntry(const std::string& key, const std::string& section, const std::string& parent) {
+  std::erase(order_, key);
+  size_t at = order_.size();
+  const auto holder = std::find(order_.begin(), order_.end(), "f" + parent);
+  if (!parent.empty() && holder != order_.end()) {
+    // The end of what the folder holds.
+    at = static_cast<size_t>(holder - order_.begin()) + 1;
+    while (at < order_.size() && Within(order_[at], parent)) ++at;
+  } else if (section == "favorite") {
+    // Favorites come before the pinned tabs.
+    at = 0;
+    for (size_t i = 0; i < order_.size(); ++i) {
+      if (EntrySection(order_[i]) == "favorite") at = i + 1;
+    }
+  }
+  order_.insert(order_.begin() + static_cast<std::ptrdiff_t>(at), key);
+}
+
+std::string BrowserWindow::EntryParent(const std::string& key) {
+  if (key.size() < 2) return std::string();
+  if (key[0] == 't') {
+    const Tab* tab = FindTab(std::stoi(key.substr(1)));
+    return tab ? tab->parent : std::string();
+  }
+  const Folder* folder = FindFolder(key.substr(1));
+  return folder ? folder->parent : std::string();
+}
+
+std::string BrowserWindow::EntrySection(const std::string& key) {
+  if (key.size() < 2) return std::string();
+  if (key[0] == 't') {
+    const Tab* tab = FindTab(std::stoi(key.substr(1)));
+    return tab ? tab->section : std::string();
+  }
+  const Folder* folder = FindFolder(key.substr(1));
+  return folder ? folder->section : std::string();
+}
+
+bool BrowserWindow::Within(const std::string& key, const std::string& folder) {
+  int guard = 0;
+  for (std::string up = EntryParent(key); !up.empty() && guard < 64; up = EntryParent("f" + up), ++guard) {
+    if (up == folder) return true;
+  }
+  return false;
 }
 
 void BrowserWindow::NewTab(const std::string& address) {
@@ -1132,6 +1341,11 @@ void BrowserWindow::OpenTab(const std::string& url) {
 std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
   for (const core::SavedTab& saved : core::LoadSidebarTabs(space_)) {
+    if (saved.folder) {
+      AddFolder(saved.id, saved.title, saved.section, saved.parent);
+      CHECK_TRACE("restored the folder " << saved.title);
+      continue;
+    }
     // Favorites and pinned tabs wait until they're shown; Today tabs open.
     CefRefPtr<CefBrowserView> view;
     if (saved.section == "today") {
@@ -1143,10 +1357,15 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     tab->url = saved.url;
     tab->title = saved.title;
     tab->saved_id = saved.id;
+    if (saved.section != "today" && FindFolder(saved.parent)) {
+      tab->parent = saved.parent;
+      PlaceEntry("t" + std::to_string(id), saved.section, saved.parent);
+    }
     RefreshTabRow(*tab);
     if (!view) CHECK_TRACE("restored the " << saved.section << " tab " << saved.url.substr(0, 80) << ", not loaded");
     if (!first && view) first = id;
   }
+  RebuildTabRows();
   return first;
 }
 
@@ -1157,11 +1376,25 @@ void BrowserWindow::SaveTabs() {
     return;
   }
   std::vector<core::SavedTab> saved;
-  std::vector<Tab*> kept;
-  for (Tab& tab : tabs_) {
-    if (tab.url.empty() || tab.url == "about:blank" || core::IsStartPage(tab.url)) continue;
-    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section});
+  std::vector<Tab*> kept;  // a tab for each saved line, null for a folder
+  auto save_tab = [&](Tab& tab) {
+    if (tab.url.empty() || tab.url == "about:blank" || core::IsStartPage(tab.url)) return;
+    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent});
     kept.push_back(&tab);
+  };
+  // Favorites and pinned tabs with their folders, in the sidebar's order, then Today.
+  for (const std::string& key : order_) {
+    if (key[0] == 'f') {
+      if (const Folder* folder = FindFolder(key.substr(1))) {
+        saved.push_back({folder->id, std::string(), folder->name, folder->section, true, folder->parent});
+        kept.push_back(nullptr);
+      }
+    } else if (Tab* tab = FindTab(std::stoi(key.substr(1)))) {
+      save_tab(*tab);
+    }
+  }
+  for (Tab& tab : tabs_) {
+    if (tab.section == "today") save_tab(tab);
   }
   CHECK_TRACE("saving " << saved.size() << " tabs");
   if (!core::SaveSidebarTabs(saved, space_)) {
@@ -1169,7 +1402,9 @@ void BrowserWindow::SaveTabs() {
     return;
   }
   CHECK_TRACE("saved " << saved.size() << " tabs: " << core::ArgoCoreLastSave());
-  for (size_t i = 0; i < kept.size(); ++i) kept[i]->saved_id = saved[i].id;
+  for (size_t i = 0; i < kept.size(); ++i) {
+    if (kept[i]) kept[i]->saved_id = saved[i].id;
+  }
 }
 
 void BrowserWindow::ShowTab(int id) {
@@ -1195,6 +1430,8 @@ void BrowserWindow::ShowTab(int id) {
     if (t.view) t.view->SetVisible(t.id == id);
     RefreshTabRow(t);
   }
+  // A closed folder keeps only the shown tab in sight.
+  if (std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; })) RebuildTabRows();
   RefreshToolbar();
   RefreshWindowTitle();
   Relayout();
@@ -1272,6 +1509,7 @@ void BrowserWindow::RemoveTab(int id) {
   if (shown_ == id) next = SuccessorOf(id);
 
   if (content_ && tab->view) content_->RemoveChildView(tab->view);
+  std::erase(order_, "t" + std::to_string(id));
   tabs_.erase(tabs_.begin() + (tab - tabs_.data()));
   if (previous_ == id) previous_.reset();
   RebuildTabRows();
