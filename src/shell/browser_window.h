@@ -5,6 +5,7 @@
 // Everything here runs on CEF's UI thread.
 #pragma once
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,6 +17,7 @@
 #include "include/views/cef_scroll_view.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
+#include "core/argocore.h"
 
 namespace argo {
 
@@ -51,10 +53,12 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefTextfieldDelegate
   bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override;
+  void OnAfterUserAction(CefRefPtr<CefTextfield> textfield) override;
 
   // CefViewDelegate (shared by the delegates above)
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
   void OnFocus(CefRefPtr<CefView> view) override;
+  void OnBlur(CefRefPtr<CefView> view) override;
   void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) override;
 
   // CefClient
@@ -89,6 +93,7 @@ class BrowserWindow : public CefWindowDelegate,
     std::string title;
     std::string url;
     std::string saved_id;                 // its item in sidebar.json, once saved
+    std::optional<std::chrono::steady_clock::time_point> last_shown;
     bool loading = false;
     bool can_go_back = false;
     bool can_go_forward = false;
@@ -114,6 +119,15 @@ class BrowserWindow : public CefWindowDelegate,
   void ShowTab(int id);
   void CloseTab(int id);
   void Navigate(const std::string& typed);
+  // Opens `url` in the shown tab (or a new one), as if typed.
+  void OpenInShownTab(const std::string& url);
+
+  // The command bar: the rows under the address field while typing in it.
+  void UpdateBar(bool complete);
+  void ShowBarRows();
+  void SelectBarRow(size_t index);
+  void OpenBarRow(size_t index);
+  void HideBar();
   void ShowNeighbourTab(int step);
 
   Tab* FindTab(int id);
@@ -137,6 +151,12 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> forward_;
   CefRefPtr<CefLabelButton> reload_;
   CefRefPtr<CefLabelButton> new_tab_;
+  CefRefPtr<CefPanel> bar_;                       // the command bar's rows
+  std::vector<CefRefPtr<CefLabelButton>> bar_buttons_;
+  std::vector<core::BarRow> bar_rows_;
+  size_t bar_selected_ = 0;
+  std::string bar_typed_;                         // what was typed, without the completion
+  std::string bar_text_;                          // the field's text as the bar last set or saw it
 
   std::vector<Tab> tabs_;           // in sidebar order
   int shown_ = 0;

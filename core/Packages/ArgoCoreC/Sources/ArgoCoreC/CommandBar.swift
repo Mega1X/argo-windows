@@ -1,0 +1,220 @@
+import ArgoCore
+import Foundation
+
+/// The command bar's rows for typed text, ranked as the Mac app's SuggestionEngine ranks them: the
+/// window's open tabs, history.json's pages and popular sites, scored by CommandBarScore with recency
+/// (CommandBarRanking), one row per page (CommandBarDedupe), and the site completion Chromium makes
+/// (TypedCompletion) or the best row's host. The Mac app's archive, spaces, folders, commands and a
+/// search engine's own suggestions aren't on Windows yet, so they aren't here.
+public enum CommandBar {
+    public enum Kind: String, Sendable {
+        case navigate, search, tab, history, site
+    }
+
+    public struct Row: Equatable, Sendable {
+        public var id: String
+        public var kind: Kind
+        public var title: String
+        public var subtitle: String
+        public var url: String
+        /// For a tab row, its place among the tabs given.
+        public var tab: Int? = nil
+        var score: Double
+        var loose = false
+    }
+
+    /// An open tab: its place in the window, title, address and seconds since it was last shown.
+    public struct Tab: Equatable, Sendable {
+        public var title: String
+        public var url: String
+        public var age: TimeInterval?
+
+        public init(title: String, url: String, age: TimeInterval?) {
+            self.title = title
+            self.url = url
+            self.age = age
+        }
+    }
+
+    public struct Result: Equatable, Sendable {
+        public var rows: [Row] = []
+        /// What the typed text completes to ("github.com"), nil for nothing.
+        public var completion: String?
+    }
+
+    /// Below this a text score means only scattered letters matched.
+    static let looseBelow = 50.0
+
+    public static func rows(for rawQuery: String, tabs: [Tab], shown: Int?, history: [HistoryEntry],
+                            engine: SearchEngine, now: Date = Date()) -> Result {
+        let query = rawQuery.trimmingCharacters(in: .whitespaces)
+        let q = query.lowercased()
+        guard !q.isEmpty else { return Result() }
+        let scored = CommandBarScore.Query(q)
+        let openURLs = Set(tabs.map(\.url))
+        var pages: [String: [String]] = [:]  // row id → dedupe keys
+        var items: [Row] = []
+
+        for (n, tab) in tabs.enumerated() where n != shown {
+            let key = searchable(title: tab.title, url: tab.url)
+            var score = CommandBarScore.score(scored, key)
+            let named = tab.title.lowercased().hasPrefix(q)
+            let loose = score < looseBelow && !named
+            if named { score += 40 }
+            if score < 30 { continue }
+            score += CommandBarRanking.recencyBoost(age: tab.age)
+            let id = "tab:\(n)"
+            pages[id] = CommandBarDedupe.keys(id: id, url: tab.url, title: tab.title)
+            items.append(Row(id: id, kind: .tab, title: tab.title.isEmpty ? humanURL(tab.url) : tab.title,
+                             subtitle: humanURL(tab.url), url: tab.url, tab: n, score: score, loose: loose))
+        }
+
+        var typedPages: [TypedCompletion.Page] = []
+        var typedEntries: [String: HistoryEntry] = [:]
+        for h in history {
+            if let n = h.typedCount, n > 0, let page = TypedCompletion.Page(url: h.url, typedCount: n) {
+                typedPages.append(page)
+                typedEntries[h.url] = h
+            }
+            guard !openURLs.contains(h.url) else { continue }
+            let text = CommandBarScore.score(scored, searchable(title: h.title, url: h.url))
+            var score = text * 0.8
+            if score < 30 { continue }
+            score += min(Double(h.visitCount), 20) * 1.5 + CommandBarRanking.recencyBoost(age: now.timeIntervalSince(h.lastVisit)) * 0.6
+            let id = "hist:\(h.url)", title = h.title.isEmpty ? humanURL(h.url) : h.title
+            pages[id] = CommandBarDedupe.keys(id: id, url: h.url, title: title)
+            items.append(Row(id: id, kind: .history, title: title, subtitle: humanURL(h.url), url: h.url,
+                             score: score, loose: text < looseBelow))
+        }
+
+        if !q.contains(" ") {
+            for (i, d) in PopularDomains.list.enumerated() {
+                let bare = d.hasPrefix("www.") ? String(d.dropFirst(4)) : d
+                guard bare.hasPrefix(q) || d.hasPrefix(q) else { continue }
+                let url = "https://\(d)/", id = "top:\(d)"
+                pages[id] = CommandBarDedupe.keys(id: id, url: url, title: bare)
+                items.append(Row(id: id, kind: .site, title: bare, subtitle: "Open URL", url: url, score: 72 - Double(i) * 0.1))
+            }
+        }
+
+        // One row per page: the open tab's if there is one, with the group's best score.
+        let kept = CommandBarDedupe.kept(items.map {
+            CommandBarDedupe.Row(keys: pages[$0.id] ?? [$0.id], score: $0.score, isOpenTab: $0.kind == .tab)
+        })
+        items = kept.map { var row = items[$0.index]; row.score = $0.score; return row }
+
+        // The row that completes the text first, then what was typed, then the rest.
+        let typed = typedRow(query, engine: engine)
+        var result = Result()
+        let completion = typedCompletion(q, items: &items, pages: pages, typedPages: typedPages, typedEntries: typedEntries)
+            ?? inlineCompletion(q, candidates: items)
+        if let completion, let idx = items.firstIndex(where: { $0.id == completion.candidateID }) {
+            let c = items.remove(at: idx)
+            items.insert(c, at: 0)
+            items.insert(typed, at: 1)
+        } else {
+            items.insert(typed, at: 0)
+        }
+        result.rows = Array(items.prefix(CommandBarRowWindow.maxSuggestions))
+        result.completion = completion?.text
+        return result
+    }
+
+    static func typedRow(_ query: String, engine: SearchEngine) -> Row {
+        if TypedURL.looksLikeURL(query) {
+            return Row(id: "typed", kind: .navigate, title: query, subtitle: "Open URL", url: TypedURL.fromInput(query), score: 1000)
+        }
+        return Row(id: "typed", kind: .search, title: query, subtitle: "Search \(engine.label)",
+                   url: engine.searchURL(query), score: 1000)
+    }
+
+    static func typedCompletion(_ q: String, items: inout [Row], pages: [String: [String]],
+                                typedPages: [TypedCompletion.Page], typedEntries: [String: HistoryEntry]) -> (text: String, candidateID: String)? {
+        guard !TypedURL.looksLikeURL(q) || !q.contains("/") else { return nil }
+        guard !typedPages.isEmpty, let lead = TypedCompletion.lead(for: q, pages: typedPages) else { return nil }
+        let page = CommandBarDedupe.comparableURL(lead.url)
+        func on(_ r: Row) -> Bool { pages[r.id]?.first == page }
+        if let tab = items.first(where: { $0.kind == .tab && on($0) }) { return (lead.completion, tab.id) }
+        if let row = items.first(where: { $0.kind == .history && on($0) }) { return (lead.completion, row.id) }
+        guard let entry = typedEntries[lead.url] else { return nil }
+        let row = Row(id: "hist:\(entry.url)", kind: .history, title: entry.title.isEmpty ? humanURL(entry.url) : entry.title,
+                      subtitle: humanURL(entry.url), url: entry.url, score: 100)
+        items.append(row)
+        return (lead.completion, row.id)
+    }
+
+    static func inlineCompletion(_ q: String, candidates: [Row]) -> (text: String, candidateID: String)? {
+        guard !q.contains(" "), q.count >= 2, !TypedURL.looksLikeURL(q) || !q.contains("/") else { return nil }
+        func completion(_ c: Row) -> String? {
+            guard c.score >= 90 || c.kind == .site, let host = URL(string: c.url)?.host?.lowercased() else { return nil }
+            let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            if bare.hasPrefix(q) && bare != q { return bare }
+            if host.hasPrefix(q) && host != q { return host }
+            return nil
+        }
+        guard let best = candidates.lazy.compactMap({ c in completion(c).map { (text: $0, candidateID: c.id) } }).first else { return nil }
+        // An open tab on the completed host leads, and completes to its whole address.
+        if let tab = candidates.first(where: { $0.kind == .tab && completion($0) == best.text }) {
+            let address = CommandBarDedupe.completionAddress(tab.url)
+            return (address.lowercased().hasPrefix(q) && address.count > q.count ? address : best.text, tab.id)
+        }
+        return best
+    }
+
+    static func searchable(title: String, url: String) -> CommandBarScore.Key {
+        CommandBarScore.Key(title: title.lowercased(), url: humanURL(url).lowercased(), host: (URL(string: url)?.host ?? "").lowercased())
+    }
+
+    /// An address as the bar shows it: no scheme, `www.` or trailing slash, at most 70 characters.
+    public static func humanURL(_ url: String) -> String {
+        var s = url
+        for p in ["https://www.", "http://www.", "https://", "http://"] where s.hasPrefix(p) { s = String(s.dropFirst(p.count)); break }
+        if s.hasSuffix("/") { s.removeLast() }
+        if s.count > 70 { s = String(s.prefix(67)) + "…" }
+        return s
+    }
+
+    /// The result as text: the completion on the first line (empty for none), then a line per row,
+    /// "kind\ttab\turl\ttitle\tsubtitle" (tab: the tab's place, or -1).
+    public static func lines(_ result: Result) -> String {
+        func clean(_ s: String) -> String { s.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") }
+        var out = [clean(result.completion ?? "")]
+        for r in result.rows {
+            out.append([r.kind.rawValue, String(r.tab ?? -1), clean(r.url), clean(r.title), clean(r.subtitle)].joined(separator: "\t"))
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// Tabs as the shell gives them: a line each, "age\turl\ttitle", age in seconds or -1 for never shown.
+    public static func tabs(_ text: String) -> [Tab] {
+        text.split(separator: "\n", omittingEmptySubsequences: true).map { line in
+            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            let age = parts.first.flatMap(Double.init).flatMap { $0 < 0 ? nil : $0 }
+            return Tab(title: parts.count > 2 ? parts[2] : "", url: parts.count > 1 ? parts[1] : "", age: age)
+        }
+    }
+}
+
+/// Sites the bar offers before they're visited (the Mac app's PopularDomains).
+enum PopularDomains {
+    static let list: [String] = [
+        "google.com", "youtube.com", "github.com", "gmail.com", "mail.google.com", "docs.google.com", "drive.google.com",
+        "calendar.google.com", "maps.google.com", "chatgpt.com", "claude.ai", "x.com", "twitter.com", "reddit.com",
+        "wikipedia.org", "en.wikipedia.org", "amazon.com", "apple.com", "developer.apple.com", "netflix.com", "linkedin.com",
+        "facebook.com", "instagram.com", "notion.so", "figma.com", "slack.com", "app.slack.com", "discord.com", "zoom.us",
+        "vercel.com", "stackoverflow.com", "npmjs.com", "medium.com", "nytimes.com", "bbc.com", "spotify.com",
+        "open.spotify.com", "dr.dk", "tv2.dk", "jysk.com", "jysk.dk", "stripe.com", "dashboard.stripe.com", "cloudflare.com",
+        "aws.amazon.com", "console.cloud.google.com", "linear.app", "trello.com", "asana.com", "dropbox.com",
+        "icloud.com", "twitch.tv", "pinterest.com", "ebay.com", "booking.com", "airbnb.com", "paypal.com",
+        "convex.dev", "supabase.com", "openai.com", "platform.openai.com", "anthropic.com", "huggingface.co",
+        "producthunt.com", "news.ycombinator.com", "arc.net", "tryspook.com", "kildahl.dk", "localhost:3000",
+    ]
+}
+
+@_cdecl("argo_core_command_bar")
+public func argo_core_command_bar(_ query: UnsafePointer<CChar>?, _ tabs: UnsafePointer<CChar>?, _ shown: Int,
+                                  _ e: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let result = CommandBar.rows(for: string(query), tabs: CommandBar.tabs(string(tabs)), shown: shown >= 0 ? shown : nil,
+                                 history: History.newestFirst(), engine: engine(e))
+    return returned(CommandBar.lines(result))
+}

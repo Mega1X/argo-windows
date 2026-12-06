@@ -63,6 +63,42 @@ std::vector<SavedTab> LoadTodayTabs();
 // returns false when ArgoCore isn't loaded or the file can't be written.
 bool SaveTodayTabs(std::vector<SavedTab>& tabs);
 
+// ---- Command bar ------------------------------------------------------------
+
+// What the window passes for each tab, in sidebar order.
+struct BarTab {
+  std::string url;
+  std::string title;
+  double age = -1;  // seconds since it was last shown, -1 for never
+};
+
+// A row of the command bar. kind: "navigate", "search", "tab", "history" or "site".
+struct BarRow {
+  std::string kind;
+  std::optional<size_t> tab;  // for a "tab" row, its place among the tabs given
+  std::string url;
+  std::string title;
+  std::string subtitle;
+};
+
+struct BarResult {
+  std::string completion;  // what the typed text completes to, empty for nothing
+  std::vector<BarRow> rows;
+};
+
+// The rows for `query`, best first, as the Mac app ranks them (ArgoCore). Without
+// ArgoCore: only the row for what was typed. `shown` is left out.
+BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs,
+                         std::optional<size_t> shown);
+
+// history.json in the data folder, which the command bar suggests from. A page that
+// loaded (http or https only), a page's later title, an address entered in the bar.
+// Visits and typed addresses are written at once; SaveHistory writes titles too.
+void RecordVisit(const std::string& url, const std::string& title);
+void RecordTitle(const std::string& url, const std::string& title);
+void RecordTyped(const std::string& url);
+void SaveHistory();
+
 // What the last SaveTodayTabs did, step by step, for the log.
 std::string ArgoCoreLastSave();
 

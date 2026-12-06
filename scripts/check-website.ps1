@@ -9,6 +9,9 @@
 #   argument  - starts Argo with https://example.com/ as its argument
 #   restored  - with ArgoCoreC.dll: starts Argo again on typed's data, with nothing
 #               typed or given, and expects the saved example.com tab to come back
+#   completed - with ArgoCoreC.dll: a history.json that has example.com typed twice,
+#               then "exam" and Enter in the address bar: the command bar completes
+#               it and opens https://example.com/ (without it, Enter would search)
 # A build with ArgoCoreC.dll beside argo.exe must also log that ArgoCore loaded.
 # Each leaves a screenshot and Argo's log in .\check, and prints a half-size
 # screenshot as base64 between "screenshot-base64-begin/end" lines.
@@ -36,11 +39,15 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
-function Test-Argo($name, $argument, $typed, $reuse) {
+function Test-Argo($name, $argument, $typed, $reuse, $history, $expect) {
   $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
   Remove-Item $result -Force -ErrorAction SilentlyContinue
   if (-not $reuse) { Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
+  if ($history) {
+    New-Item -ItemType Directory -Force $data | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $data "history.json"), $history)
+  }
   $env:ARGO_DATA_DIR = $data
   $env:ARGO_CHECK_FILE = $result
   if ($argument) {
@@ -76,6 +83,10 @@ function Test-Argo($name, $argument, $typed, $reuse) {
   if (-not (Test-Path $result)) { return "$name`: never finished loading" }
   $text = (Get-Content $result -Raw).Trim()
   Write-Host "$name`: $text"
+  if ($expect) {
+    if ($text -eq $expect) { return $null }
+    return "$name`: $text, expected $expect"
+  }
   if ($text.StartsWith("loaded 200 ")) { return $null }
   return "$name`: $text"
 }
@@ -86,6 +97,8 @@ $checks = @(
 )
 if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "restored" $null $null "typed"
+  $seen = '[{"url":"https://example.com/","title":"Example Domain","lastVisit":"2026-12-01T09:00:00Z","visitCount":3,"typedCount":2}]'
+  $checks += Test-Argo "completed" $null "exam{ENTER}" $null $seen "loaded 200 https://example.com/"
 }
 $failures = $checks | Where-Object { $_ }
 icacls $copy | Select-Object -First 2

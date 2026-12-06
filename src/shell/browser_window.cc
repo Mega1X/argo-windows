@@ -1,5 +1,8 @@
 #include "shell/browser_window.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <ctime>
 #include <fstream>
 #include <random>
@@ -31,6 +34,25 @@ constexpr cef_color_t kShownRow = CefColorSetARGB(255, 0xFF, 0xFF, 0xFF);
 constexpr cef_color_t kInk = CefColorSetARGB(255, 0x11, 0x18, 0x27);
 constexpr cef_color_t kSecondary = CefColorSetARGB(255, 0x4B, 0x55, 0x63);
 
+// A command bar row: its title, then its address or what it does.
+std::string BarRowText(const core::BarRow& row) {
+  return row.subtitle.empty() || row.subtitle == row.title ? row.title : row.title + "  \xC2\xB7  " + row.subtitle;
+}
+
+// UTF-16 length, which CefTextfield's ranges count in.
+uint32_t FieldLength(const std::string& utf8) {
+  return static_cast<uint32_t>(CefString(utf8).ToString16().size());
+}
+
+bool StartsWithIgnoringCase(const std::string& text, const std::string& prefix) {
+  if (prefix.size() > text.size()) return false;
+  for (size_t i = 0; i < prefix.size(); ++i) {
+    if (std::tolower(static_cast<unsigned char>(text[i])) != std::tolower(static_cast<unsigned char>(prefix[i])))
+      return false;
+  }
+  return true;
+}
+
 // Keyboard commands (CefWindow::SetAccelerator).
 enum Command {
   kCommandNewTab = 1,
@@ -48,7 +70,9 @@ constexpr int kKeyTab = 0x09;
 constexpr int kKeyReturn = 0x0D;
 constexpr int kKeyEscape = 0x1B;
 constexpr int kKeyLeft = 0x25;
+constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
+constexpr int kKeyDown = 0x28;
 constexpr int kKeyF5 = 0x74;
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
@@ -152,6 +176,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   // Each page gets its chance to ask "leave this page?". The window closes once
   // every browser has gone: OnBeforeClose closes it again then.
   window_closing_ = true;
+  core::SaveHistory();  // titles that came after their visits
   bool all_closed = true;
   for (const Tab& tab : tabs_) {
     if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
@@ -236,6 +261,15 @@ void BrowserWindow::BuildSidebar() {
   address_->SetAccessibleName("Address");
   sidebar_->AddChildView(address_);
 
+  // The command bar's rows, under the field while typing in it.
+  bar_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings bar_column;
+  bar_column.horizontal = false;
+  bar_column.between_child_spacing = 2;
+  bar_->SetToBoxLayout(bar_column);
+  bar_->SetVisible(false);
+  sidebar_->AddChildView(bar_);
+
   new_tab_ = MakeButton("New tab", "New tab", false);
   new_tab_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   new_tab_->SetEnabledTextColors(kSecondary);
@@ -270,7 +304,12 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
 }
 
 void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
-  if (address_ && view->IsSame(address_)) address_->SelectAll(false);
+  if (address_ && view->IsSame(address_)) {
+    address_->SelectAll(false);
+    // Typing starts over: the first letters replace the selected address.
+    bar_typed_.clear();
+    bar_text_ = address_->GetText().ToString();
+  }
 }
 
 void BrowserWindow::Relayout() {
@@ -295,6 +334,12 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   } else if (button->IsSame(new_tab_)) {
     NewTab(std::string());
   } else {
+    for (size_t i = 0; i < bar_buttons_.size(); ++i) {
+      if (button->IsSame(bar_buttons_[i])) {
+        OpenBarRow(i);
+        return;
+      }
+    }
     for (const Tab& tab : tabs_) {
       if (button->IsSame(tab.label)) {
         ShowTab(tab.id);
@@ -310,11 +355,29 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  const bool bar_open = bar_ && bar_->IsVisible() && !bar_rows_.empty();
   if (event.windows_key_code == kKeyReturn) {
-    Navigate(textfield->GetText().ToString());
+    if (bar_open) {
+      OpenBarRow(bar_selected_);
+    } else {
+      Navigate(textfield->GetText().ToString());
+    }
+    return true;
+  }
+  if (bar_open && (event.windows_key_code == kKeyDown || event.windows_key_code == kKeyUp)) {
+    const size_t count = bar_rows_.size();
+    SelectBarRow(event.windows_key_code == kKeyDown ? (bar_selected_ + 1) % count
+                                                    : (bar_selected_ + count - 1) % count);
     return true;
   }
   if (event.windows_key_code == kKeyEscape) {
+    if (bar_open) {
+      // First Escape closes the rows and drops the completion; the next puts the
+      // page's address back.
+      HideBar();
+      textfield->SetText(bar_typed_);
+      return true;
+    }
     // Put back the shown page's address and hand focus back to the page.
     const Tab* tab = ShownTab();
     textfield->SetText(tab ? ShownAddress(tab->url) : std::string());
@@ -322,6 +385,116 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
     return true;
   }
   return false;
+}
+
+void BrowserWindow::OnAfterUserAction(CefRefPtr<CefTextfield> textfield) {
+  if (!address_ || !textfield->IsSame(address_)) return;
+  const std::string text = textfield->GetText().ToString();
+  if (text == bar_text_) return;  // the cursor moved, the text didn't
+  // A completion only while the text grows: Backspace removes it and it stays gone.
+  const bool grew = text.size() > bar_typed_.size() && StartsWithIgnoringCase(text, bar_typed_);
+  bar_typed_ = text;
+  bar_text_ = text;
+  UpdateBar(grew);
+}
+
+void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
+  if (!address_ || !view->IsSame(address_)) return;
+  // A click on a row takes the focus first: let it land before the rows go.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (self->address_ && !self->address_->HasFocus()) self->HideBar();
+  }, CefRefPtr<BrowserWindow>(this)), 200);
+}
+
+// ---- Command bar -----------------------------------------------------------
+
+void BrowserWindow::UpdateBar(bool complete) {
+  const std::string typed = core::Trim(bar_typed_);
+  if (typed.empty()) {
+    HideBar();
+    return;
+  }
+  std::vector<core::BarTab> tabs;
+  std::optional<size_t> shown;
+  const auto now = std::chrono::steady_clock::now();
+  for (size_t i = 0; i < tabs_.size(); ++i) {
+    const Tab& tab = tabs_[i];
+    if (tab.id == shown_) shown = i;
+    const double age = tab.last_shown
+        ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
+    tabs.push_back({core::IsStartPage(tab.url) ? std::string() : tab.url, tab.title, age});
+  }
+  const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown);
+  bar_rows_ = result.rows;
+  // The completion goes in the field, selected, so typing on replaces it.
+  if (complete && !result.completion.empty() && result.completion.size() > bar_typed_.size() &&
+      StartsWithIgnoringCase(result.completion, bar_typed_)) {
+    const std::string full = bar_typed_ + result.completion.substr(bar_typed_.size());
+    address_->SetText(full);
+    address_->SelectRange(CefRange(FieldLength(bar_typed_), FieldLength(full)));
+    bar_text_ = full;
+  }
+  CHECK_TRACE("bar '" << bar_typed_ << "': " << bar_rows_.size() << " rows, completion '"
+                      << result.completion << "'");
+  ShowBarRows();
+}
+
+void BrowserWindow::ShowBarRows() {
+  if (!bar_) return;
+  bar_->RemoveAllChildViews();
+  bar_buttons_.clear();
+  const size_t shown = std::min<size_t>(bar_rows_.size(), 5);  // CommandBarRowWindow.visibleRows
+  for (size_t i = 0; i < shown; ++i) {
+    CefRefPtr<CefLabelButton> button = MakeButton(BarRowText(bar_rows_[i]), bar_rows_[i].title, false);
+    button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    button->SetTooltipText(bar_rows_[i].url);
+    bar_->AddChildView(button);
+    bar_buttons_.push_back(button);
+  }
+  bar_selected_ = 0;
+  SelectBarRow(0);
+  bar_->SetVisible(!bar_buttons_.empty());
+  Relayout();
+}
+
+void BrowserWindow::SelectBarRow(size_t index) {
+  if (index >= bar_rows_.size()) return;
+  bar_selected_ = index;
+  for (size_t i = 0; i < bar_buttons_.size(); ++i) {
+    bar_buttons_[i]->SetBackgroundColor(i == index ? kShownRow : kSidebar);
+    bar_buttons_[i]->SetEnabledTextColors(i == index ? kInk : kSecondary);
+  }
+}
+
+void BrowserWindow::OpenBarRow(size_t index) {
+  if (index >= bar_rows_.size()) return;
+  const core::BarRow row = bar_rows_[index];
+  CHECK_TRACE("bar opens " << row.kind << " " << row.url.substr(0, 80));
+  HideBar();
+  if (row.kind == "tab" && row.tab && *row.tab < tabs_.size()) {
+    const Tab* shown = ShownTab();
+    if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
+    ShowTab(tabs_[*row.tab].id);
+    return;
+  }
+  // An address entered or a visited page picked counts towards completing it next
+  // time, as Chromium's typed_count does; a search doesn't.
+  if (row.kind != "search") core::RecordTyped(row.url);
+  OpenInShownTab(row.url);
+}
+
+void BrowserWindow::HideBar() {
+  bar_rows_.clear();
+  bar_buttons_.clear();
+  bar_text_.clear();
+  if (!bar_ || !bar_->IsVisible()) return;
+  bar_->SetVisible(false);
+  Relayout();
+  // The rows go once this press or keystroke is done: a row's button can't be
+  // destroyed inside its own OnButtonPressed.
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (self->bar_ && !self->bar_->IsVisible()) self->bar_->RemoveAllChildViews();
+  }, CefRefPtr<BrowserWindow>(this)));
 }
 
 // ---- Tabs ------------------------------------------------------------------
@@ -420,10 +593,13 @@ void BrowserWindow::SaveTabs() {
 void BrowserWindow::ShowTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
+  const auto now = std::chrono::steady_clock::now();
   if (shown_ != id) {
+    if (Tab* hidden = FindTab(shown_)) hidden->last_shown = now;
     if (shown_) previous_ = shown_;
     shown_ = id;
   }
+  tab->last_shown = now;
   for (Tab& t : tabs_) {
     t.view->SetVisible(t.id == id);
     RefreshTabRow(t);
@@ -499,10 +675,16 @@ void BrowserWindow::RemoveTab(int id) {
 void BrowserWindow::Navigate(const std::string& typed) {
   const std::string url = core::NavigationForTyped(typed);
   if (url.empty()) return;
+  HideBar();
+  if (core::LooksLikeUrl(core::Trim(typed))) core::RecordTyped(url);
+  OpenInShownTab(url);
+}
+
+void BrowserWindow::OpenInShownTab(const std::string& url) {
   Tab* tab = ShownTab();
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   if (!tab || !browser) {
-    NewTab(typed);
+    NewTab(url);
     return;
   }
   tab->url = url;
@@ -600,6 +782,7 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
   if (!tab) return;
   if (tab->title == title.ToString()) return;
   tab->title = title.ToString();
+  core::RecordTitle(tab->url, tab->title);
   RefreshTabRow(*tab);
   if (tab->id == shown_) RefreshWindowTitle();
   SaveTabs();
@@ -618,8 +801,14 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
 
 void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                               int http_status_code) {
-  if (check_file_.empty() || !frame->IsMain()) return;
+  if (!frame->IsMain()) return;
   const std::string url = frame->GetURL().ToString();
+  // history.json: what the command bar suggests (http and https pages only).
+  if (http_status_code < 400) {
+    const Tab* tab = FindTab(browser);
+    core::RecordVisit(url, tab ? tab->title : std::string());
+  }
+  if (check_file_.empty()) return;
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80));
   if (core::IsStartPage(url)) return;
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);

@@ -1,6 +1,7 @@
 #include "core/argocore.h"
 
 #include <cstddef>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -30,9 +31,13 @@ struct Api {
   char* (*settings_search_engine)(const char*) = nullptr;
   char* (*sidebar_today_tabs)(const char*) = nullptr;
   char* (*sidebar_set_today_tabs)(const char*, const char*) = nullptr;
+  void (*history_load)(const char*) = nullptr;
+  void (*history_record)(const char*, const char*, int) = nullptr;
+  char* (*history_json)() = nullptr;
+  char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*) = nullptr;
 };
 
-constexpr int kAbi = 2;
+constexpr int kAbi = 3;
 
 struct State {
   std::once_flag once;
@@ -122,7 +127,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_clean_url", &api.clean_url) &&
                      Bind(library, "argo_core_settings_search_engine", &api.settings_search_engine) &&
                      Bind(library, "argo_core_sidebar_today_tabs", &api.sidebar_today_tabs) &&
-                     Bind(library, "argo_core_sidebar_set_today_tabs", &api.sidebar_set_today_tabs);
+                     Bind(library, "argo_core_sidebar_set_today_tabs", &api.sidebar_set_today_tabs) &&
+                     Bind(library, "argo_core_history_load", &api.history_load) &&
+                     Bind(library, "argo_core_history_record", &api.history_record) &&
+                     Bind(library, "argo_core_history_json", &api.history_json) &&
+                     Bind(library, "argo_core_command_bar", &api.command_bar);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -139,6 +148,8 @@ void Load(State& state, const std::filesystem::path& folder,
   const std::optional<std::string> settings = ReadFile(data_dir / "settings.json");
   state.engine_name = Take(api, api.settings_search_engine(settings ? settings->c_str() : nullptr));
   state.engine = EngineNamed(state.engine_name);
+  const std::optional<std::string> history = ReadFile(data_dir / "history.json");
+  api.history_load(history ? history->c_str() : nullptr);
   state.status = "ArgoCore " + Take(api, api.upstream()) + " (ABI " + std::to_string(kAbi) +
                  "), search engine " + state.engine_name;
 }
@@ -159,6 +170,44 @@ std::vector<SavedTab> ParseTabs(const std::string& text) {
     if (!tab.url.empty()) tabs.push_back(std::move(tab));
   }
   return tabs;
+}
+
+// Writes `text` beside `path`, then moves it over `path`, so a crash never leaves
+// half a file. Adds why it failed to `note`.
+bool WriteAtomically(const std::filesystem::path& path, const std::string& text, std::string* note) {
+  std::filesystem::path temporary = path;
+  temporary += ".tmp";
+  {
+    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      *note += ", can't open the .tmp file";
+      return false;
+    }
+    out << text;
+    if (!out.flush()) {
+      *note += ", can't write the .tmp file";
+      return false;
+    }
+  }
+  std::error_code error;
+  std::filesystem::rename(temporary, path, error);
+  if (error) {
+    *note += ", rename failed: " + error.message();
+    std::filesystem::remove(temporary, error);
+    return false;
+  }
+  return true;
+}
+
+std::vector<std::string> Split(const std::string& line, char separator) {
+  std::vector<std::string> parts;
+  size_t start = 0;
+  while (true) {
+    const size_t end = line.find(separator, start);
+    parts.push_back(line.substr(start, end == std::string::npos ? std::string::npos : end - start));
+    if (end == std::string::npos) return parts;
+    start = end + 1;
+  }
 }
 
 std::string OneLine(std::string text) {
@@ -237,27 +286,7 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
       Take(state.api, state.api.sidebar_set_today_tabs(json ? json->c_str() : nullptr, lines.c_str()));
   note += ", made " + std::to_string(written.size()) + " bytes";
   if (written.empty()) return false;
-  // Written beside it, then moved over it, so a crash never leaves half a file.
-  const std::filesystem::path temporary = state.data_dir / "sidebar.json.tmp";
-  {
-    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-    if (!out) {
-      note += ", can't open the .tmp file";
-      return false;
-    }
-    out << written;
-    if (!out.flush()) {
-      note += ", can't write the .tmp file";
-      return false;
-    }
-  }
-  std::error_code error;
-  std::filesystem::rename(temporary, path, error);
-  if (error) {
-    note += ", rename failed: " + error.message();
-    std::filesystem::remove(temporary, error);
-    return false;
-  }
+  if (!WriteAtomically(path, written, &note)) return false;
   note += ", renamed";
   // The new tabs' ids, in the same order.
   const std::vector<SavedTab> saved =
@@ -269,6 +298,72 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
 }
 
 std::string ArgoCoreLastSave() { return Shared().last_save; }
+
+BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs,
+                         std::optional<size_t> shown) {
+  const State& state = Shared();
+  BarResult result;
+  if (!state.loaded) {
+    const std::string url = NavigationForTyped(query);
+    if (url.empty()) return result;
+    const std::string text = Trim(query);
+    const bool address = LooksLikeUrl(text);
+    static const char* const kNames[] = {"Google", "DuckDuckGo", "Bing", "Kagi"};
+    result.rows.push_back({address ? "navigate" : "search", std::nullopt, url, text,
+                           address ? std::string("Open URL")
+                                   : "Search " + std::string(kNames[static_cast<int>(state.engine)])});
+    return result;
+  }
+  std::string lines;
+  for (const BarTab& tab : tabs) {
+    if (!lines.empty()) lines += '\n';
+    lines += std::to_string(static_cast<long long>(tab.age)) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title);
+  }
+  const std::string text(query);
+  const std::string answer = Take(state.api, state.api.command_bar(
+      text.c_str(), lines.c_str(), shown ? static_cast<std::ptrdiff_t>(*shown) : -1, state.engine_name.c_str()));
+  std::istringstream in(answer);
+  std::string line;
+  std::getline(in, result.completion);
+  while (std::getline(in, line)) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() < 5) continue;
+    BarRow row{parts[0], std::nullopt, parts[2], parts[3], parts[4]};
+    const long long tab = std::strtoll(parts[1].c_str(), nullptr, 10);
+    if (tab >= 0 && static_cast<size_t>(tab) < tabs.size()) row.tab = static_cast<size_t>(tab);
+    result.rows.push_back(std::move(row));
+  }
+  return result;
+}
+
+void SaveHistory() {
+  State& state = Shared();
+  if (!state.loaded) return;
+  std::string note;
+  if (!WriteAtomically(state.data_dir / "history.json", Take(state.api, state.api.history_json()), &note)) {
+    state.last_save = "history.json" + note;
+  }
+}
+
+void RecordVisit(const std::string& url, const std::string& title) {
+  const State& state = Shared();
+  if (!state.loaded) return;
+  state.api.history_record(url.c_str(), title.c_str(), 0);
+  SaveHistory();
+}
+
+void RecordTitle(const std::string& url, const std::string& title) {
+  const State& state = Shared();
+  if (!state.loaded) return;
+  state.api.history_record(url.c_str(), title.c_str(), 1);
+}
+
+void RecordTyped(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return;
+  state.api.history_record(url.c_str(), nullptr, 2);
+  SaveHistory();
+}
 
 std::string CleanUrl(std::string_view url) {
   const State& state = Shared();

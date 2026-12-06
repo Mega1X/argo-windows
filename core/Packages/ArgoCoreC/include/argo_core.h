@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 2
+#define ARGO_CORE_ABI 3
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -72,6 +72,22 @@ char *argo_core_settings_normalized(const char *json, int *ok);
 
 /* Settings' search engine ("google", "duckduckgo", "bing" or "kagi") from settings.json's text, or "google". */
 char *argo_core_settings_search_engine(const char *json);
+
+/* history.json, the visited pages the command bar suggests, held by the library between calls. load replaces what
+ * it holds with the file's text (NULL or unreadable: nothing). record notes a page: kind 0 a visit (a page loaded,
+ * with its title if known), 1 a title for a page already visited, 2 an address entered in the command bar (not a
+ * search). argo_core_history_json is the text to write back to history.json. */
+void argo_core_history_load(const char *json);
+void argo_core_history_record(const char *url, const char *title, int kind);
+char *argo_core_history_json(void);
+
+/* The command bar's rows for query, as the Mac app ranks them, from the window's tabs, the history held above and
+ * popular sites. tabs: a line per tab in window order, "age\turl\ttitle" (seconds since it was shown, -1 never).
+ * shown: the shown tab's place (left out), or -1. engine: as argo_core_navigation_for. The answer's first line is
+ * what the query completes to (empty for nothing); then a line per row, best first:
+ * "kind\ttab\turl\ttitle\tsubtitle", kind one of navigate, search, tab, history, site, and tab the tab's place
+ * for a tab row, else -1. The row for the completion comes first; Enter with nothing chosen opens the first row. */
+char *argo_core_command_bar(const char *query, const char *tabs, ptrdiff_t shown, const char *engine);
 
 #ifdef __cplusplus
 }
