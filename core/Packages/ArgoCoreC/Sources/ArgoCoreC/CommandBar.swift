@@ -35,6 +35,12 @@ public enum CommandBar {
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
+        // The space's own engine (Space ▸ Search Engine on the Mac).
+        Command(id: "spaceEngine:", name: "Search This Space With the Default Engine", triggers: ["search engine", "default engine"]),
+        Command(id: "spaceEngine:google", name: "Search This Space With Google", triggers: ["search engine", "google"]),
+        Command(id: "spaceEngine:duckduckgo", name: "Search This Space With DuckDuckGo", triggers: ["search engine", "duckduckgo"]),
+        Command(id: "spaceEngine:bing", name: "Search This Space With Bing", triggers: ["search engine", "bing"]),
+        Command(id: "spaceEngine:kagi", name: "Search This Space With Kagi", triggers: ["search engine", "kagi"]),
         Command(id: "renameFolder", name: "Rename Folder…", triggers: ["rename folder"]),
         Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),

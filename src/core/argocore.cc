@@ -68,9 +68,10 @@ struct Api {
   char* (*sidebar_delete_space)(const char*, const char*) = nullptr;
   char* (*sidebar_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_space_engine)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 18;
+constexpr int kAbi = 19;
 
 struct State {
   std::once_flag once;
@@ -79,6 +80,8 @@ struct State {
   std::string status = "ArgoCore not loaded: LoadArgoCore was not called";
   SearchEngine engine = SearchEngine::kGoogle;
   std::string engine_name = "google";
+  // The shown space's own engine (Space ▸ Search Engine), empty for the settings' one.
+  std::string space_engine;
   std::filesystem::path data_dir;
   std::string last_save;
   // Set at launch, then again from the thread that keeps downloaded lists.
@@ -95,6 +98,11 @@ struct State {
 State& Shared() {
   static State state;
   return state;
+}
+
+// The engine the command bar searches with: the shown space's, else the settings' one.
+const std::string& EngineName(const State& state) {
+  return state.space_engine.empty() ? state.engine_name : state.space_engine;
 }
 
 void* OpenLibrary(const std::filesystem::path& path, std::string* error) {
@@ -205,6 +213,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_space_tabs", &api.sidebar_space_tabs) &&
                      Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space) &&
                      Bind(library, "argo_core_sidebar_tabs", &api.sidebar_tabs) &&
+                     Bind(library, "argo_core_sidebar_space_engine", &api.sidebar_space_engine) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -418,7 +427,7 @@ std::string NavigationForTyped(std::string_view typed) {
   const State& state = Shared();
   if (!state.loaded) return NavigationFor(typed, state.engine);
   const std::string text(typed);
-  return Take(state.api, state.api.navigation_for(text.c_str(), state.engine_name.c_str()));
+  return Take(state.api, state.api.navigation_for(text.c_str(), EngineName(state).c_str()));
 }
 
 std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> previous,
@@ -460,6 +469,7 @@ std::vector<SpaceInfo> LoadSpaces() {
       space.shown = parts[4];
       space.swatch = std::atoi(parts[5].c_str());
     }
+    if (parts.size() >= 7) space.engine = parts[6];
     spaces.push_back(std::move(space));
   }
   return spaces;
@@ -510,6 +520,18 @@ bool StyleSpace(const std::string& space, const std::string& emoji, int swatch) 
     return state.api.sidebar_style_space(json, space.c_str(), emoji.c_str(), swatch);
   });
 }
+
+bool SetSpaceEngine(const std::string& space, const std::string& engine) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_space_engine(json, space.c_str(), engine.c_str());
+  });
+}
+
+void UseSpaceEngine(const std::string& engine) { Shared().space_engine = engine; }
+
+std::string SearchEngineName() { return EngineName(Shared()); }
 
 std::vector<DueTab> AutoArchiveDue(const std::vector<std::string>& selected) {
   const State& state = Shared();
@@ -700,7 +722,7 @@ std::string SearchSuggestURL(std::string_view query) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   const std::string text(query);
-  return Take(state.api, state.api.search_suggest_url(text.c_str(), state.engine_name.c_str(),
+  return Take(state.api, state.api.search_suggest_url(text.c_str(), EngineName(state).c_str(),
                                                       state.search_suggestions ? 1 : 0));
 }
 
@@ -708,7 +730,7 @@ int SearchSuggestionsAnswered(std::string_view query, const std::string* body) {
   const State& state = Shared();
   if (!state.loaded) return 0;
   const std::string text(query);
-  return state.api.search_suggestions_answered(text.c_str(), state.engine_name.c_str(),
+  return state.api.search_suggestions_answered(text.c_str(), EngineName(state).c_str(),
                                                body ? body->c_str() : nullptr);
 }
 
@@ -745,7 +767,7 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
   }
   const std::string text(query);
   const std::string answer = Take(state.api, state.api.command_bar(
-      text.c_str(), lines.c_str(), shown ? static_cast<std::ptrdiff_t>(*shown) : -1, state.engine_name.c_str(),
+      text.c_str(), lines.c_str(), shown ? static_cast<std::ptrdiff_t>(*shown) : -1, EngineName(state).c_str(),
       space_lines.c_str(), shown_space.c_str(), state.search_suggestions ? 1 : 0));
   std::istringstream in(answer);
   std::string line;

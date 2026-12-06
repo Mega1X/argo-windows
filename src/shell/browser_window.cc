@@ -938,6 +938,12 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (shown_) CloseTab(shown_);
   } else if (id == "pinTab") {
     if (page) MoveToSection(tab->id, tab->section == "pinned" ? "today" : "pinned");
+  } else if (id.rfind("spaceEngine:", 0) == 0) {
+    // The shown space searches with its own engine ("" for the settings' one).
+    if (core::SetSpaceEngine(space_, id.substr(12))) {
+      spaces_ = core::LoadSpaces();
+      RefreshSpaceLabel();
+    }
   } else if (id == "newFolder") {
     NewFolder();
   } else if (id == "renameFolder") {
@@ -1037,6 +1043,9 @@ void BrowserWindow::RefreshSpaceLabel() {
     if (space.id == space_) shown = &space;
   }
   const std::string title = shown ? shown->title : std::string();
+  // The bar searches with the space's own engine while it's shown.
+  core::UseSpaceEngine(shown ? shown->engine : std::string());
+  CHECK_TRACE("search engine " << core::SearchEngineName());
   space_label_->SetText(shown && !shown->emoji.empty() ? shown->emoji + "  " + title : title);
   space_label_->SetVisible(!title.empty());
   // The space's light tint over the sidebar, as its theme colours the Mac's.

@@ -154,6 +154,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "folders" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes, open"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
+  # Search This Space With DuckDuckGo from the bar: words typed in the space search there, and still do at the next launch.
+  $checks += Test-Argo "engined" $null "search this space with duckduckgo{ENTER}||{F6}||argo ship{ENTER}" $null $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo" '{"searchSuggestions": false}'
+  $checks += Test-Argo "searched" $null "{F6}||argo ship{ENTER}" "engined" $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo"
   # The archive clock: the typed run's example.com tab, made and last shown long ago, goes to the archive at launch.
   $typedData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-typed"
   $agedData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-aged"

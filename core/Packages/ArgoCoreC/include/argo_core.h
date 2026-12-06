@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 18
+#define ARGO_CORE_ABI 19
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -75,6 +75,11 @@ char *argo_core_sidebar_spaces(const char *json);
  * empty one takes an emoji away (not a symbol or picture), and swatch 0-8 (Arc's bright colours) gives it that
  * colour's theme; -1 keeps the theme. */
 char *argo_core_sidebar_style_space(const char *json, const char *space, const char *emoji, int swatch);
+
+/* (ABI 19) sidebar_spaces' lines end with a seventh field: the space's own search engine (google, duckduckgo, bing,
+ * kagi), empty for the default. space_engine: sidebar.json with space searching with engine ("" for the default),
+ * saved as its Chromium keyword as the Mac writes it. */
+char *argo_core_sidebar_space_engine(const char *json, const char *space, const char *engine);
 
 /* Archiving tabs left unused (ABI 16): the Today tabs of every space idle longer than its profile's "Archive tabs
  * after" in settings (settings.json's text, NULL for the defaults: 12 hours), counted from when each was last shown or

@@ -115,7 +115,7 @@ struct SpacesTests {
         let fresh = SidebarDocument.fresh()
         let d = Spaces.styling(try #require(fresh.spaces.first?.id), emoji: "🌱", swatch: 7, in: fresh)
         let parts = Spaces.lines(d).split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-        #expect(parts.count == 6)
+        #expect(parts.count == 7)
         #expect(parts[2] == "🌱")
         #expect(parts[5] == "7")
         let look = Spaces.style(SpaceColorPresets.newSpaceTheme(index: 7))
@@ -126,6 +126,29 @@ struct SpacesTests {
         #expect(zip(channels(look.shown), channels(look.sidebar)).allSatisfy { $0 >= $1 })
         // A theme made elsewhere has no swatch.
         #expect(Spaces.swatch(of: SpaceTheme.presets[1]) == nil)
+    }
+
+    @Test func aSpaceSearchesWithItsOwnEngine() throws {
+        var d = Spaces.adding(to: SidebarDocument.fresh()).document
+        let id = try #require(Spaces.ordered(d).last?.id)
+        d = Spaces.settingEngine(id, to: .duckduckgo, in: d)
+        let space = try #require(d.spaces.first { $0.id == id })
+        #expect(space.searchEngine == "duckduckgo.com")  // the keyword, as the Mac writes it
+        #expect(Spaces.engine(of: space) == .duckduckgo)
+        #expect(Spaces.lines(d).split(separator: "\n").last?.hasSuffix("\tduckduckgo") == true)
+        // The default again, and a keyword Windows doesn't know, search with the default.
+        #expect(Spaces.settingEngine(id, to: nil, in: d).spaces.first { $0.id == id }?.searchEngine == nil)
+        var other = space
+        other.searchEngine = "wikipedia.org"
+        #expect(Spaces.engine(of: other) == nil)
+        other.searchEngine = "Bing.com"
+        #expect(Spaces.engine(of: other) == .bing)
+        let json = take(argo_core_sidebar_add_space(nil))
+        let second = String(take(argo_core_sidebar_spaces(json)).split(separator: "\n")[1].prefix(36))
+        let set = take(argo_core_sidebar_space_engine(json, second, "kagi"))
+        #expect(take(argo_core_sidebar_spaces(set)).split(separator: "\n")[1].hasSuffix("\tkagi"))
+        let rows = CommandBar.rows(for: "search engine", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(rows.rows.contains { $0.kind == .command && $0.url == "spaceEngine:kagi" })
     }
 
     @Test func theEditorAndDeleteThroughTheCFunctions() {

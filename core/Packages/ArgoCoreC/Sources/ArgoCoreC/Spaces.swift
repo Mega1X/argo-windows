@@ -10,8 +10,9 @@ public enum Spaces {
         return listed + document.spaces.filter { !document.spaceOrder.contains($0.id) }
     }
 
-    /// One line per space, "id<TAB>title<TAB>emoji<TAB>sidebar<TAB>shown<TAB>colour", in order: the C interface's
-    /// form. `sidebar` and `shown` are the window's colours for the space (`style`), `colour` the editor's swatch.
+    /// One line per space, "id<TAB>title<TAB>emoji<TAB>sidebar<TAB>shown<TAB>colour<TAB>engine", in order: the C
+    /// interface's form. `sidebar` and `shown` are the window's colours for the space (`style`), `colour` the editor's
+    /// swatch, `engine` the space's own search engine (`engine(of:)`), empty for the default.
     public static func lines(_ document: SidebarDocument) -> String {
         ordered(document).map { space in
             let clean = { (text: String) in
@@ -19,8 +20,23 @@ public enum Spaces {
                     .replacingOccurrences(of: "\r", with: " ")
             }
             let look = style(space.theme)
-            return "\(space.id.uuidString)\t\(clean(space.title))\t\(clean(space.emoji))\t\(look.sidebar)\t\(look.shown)\t\(swatch(of: space.theme) ?? -1)"
+            return "\(space.id.uuidString)\t\(clean(space.title))\t\(clean(space.emoji))\t\(look.sidebar)\t\(look.shown)\t\(swatch(of: space.theme) ?? -1)\t\(engine(of: space)?.rawValue ?? "")"
         }.joined(separator: "\n")
+    }
+
+    /// The engine the command bar searches in this space (GitHub #306): `Space.searchEngine` holds its Chromium
+    /// keyword, as the Mac writes it (ChromiumSearchEngine); nil, or a keyword Windows doesn't know, is the default.
+    public static func engine(of space: Space) -> SearchEngine? {
+        guard let keyword = space.searchEngine?.lowercased(), !keyword.isEmpty else { return nil }
+        return SearchEngine.allCases.first { ChromiumSearchEngine($0).keyword == keyword }
+    }
+
+    /// The space searching with `engine` (nil: the default again), saved as its keyword for the Mac to read.
+    public static func settingEngine(_ space: UUID, to engine: SearchEngine?, in document: SidebarDocument) -> SidebarDocument {
+        var document = document
+        guard let i = document.spaces.firstIndex(where: { $0.id == space }) else { return document }
+        document.spaces[i].searchEngine = engine.map { ChromiumSearchEngine($0).keyword }
+        return document
     }
 
     /// The colours the editor offers, Arc's bright first page (SpaceColorPresets.brand): a pick makes the theme a
@@ -162,6 +178,13 @@ public func argo_core_sidebar_rename_space(_ json: UnsafePointer<CChar>?, _ spac
                                            _ title: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
     return encoded(Spaces.renaming(id, to: string(title), in: document(json)))
+}
+
+@_cdecl("argo_core_sidebar_space_engine")
+public func argo_core_sidebar_space_engine(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?,
+                                           _ engine: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
+    return encoded(Spaces.settingEngine(id, to: SearchEngine(rawValue: string(engine).lowercased()), in: document(json)))
 }
 
 @_cdecl("argo_core_space_swatches")

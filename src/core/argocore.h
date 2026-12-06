@@ -97,6 +97,7 @@ struct SpaceInfo {
   std::string sidebar;  // "#RRGGBB": the sidebar's colour, the theme's light tint
   std::string shown;    // "#RRGGBB": the shown tab's row
   int swatch = -1;      // the editor's colour the theme came from, or -1
+  std::string engine;   // the space's own search engine (google, duckduckgo, bing, kagi), empty for the default
 };
 
 // The spaces in the sidebar's order (a fresh sidebar has one, "Personal"). Empty
@@ -125,6 +126,17 @@ bool RenameSpace(const std::string& space, const std::string& title);
 // The space editor saved an icon (its first character; empty takes an emoji away)
 // and a colour (an index of SpaceSwatches(), -1 keeps the theme).
 bool StyleSpace(const std::string& space, const std::string& emoji, int swatch);
+
+// Saves the space's own search engine (google, duckduckgo, bing, kagi; empty for the
+// default), as its Chromium keyword so the Mac reads it.
+bool SetSpaceEngine(const std::string& space, const std::string& engine);
+
+// The command bar searches with `engine` (a SpaceInfo's engine; empty: the settings'
+// engine) until the next call: the shell calls it when a space is shown.
+void UseSpaceEngine(const std::string& engine);
+
+// The engine the command bar searches with now.
+std::string SearchEngineName();
 
 // Which folders are open (windows.json's expandedFolders, as on the Mac), and
 // saving them; every other key of the file stays.
