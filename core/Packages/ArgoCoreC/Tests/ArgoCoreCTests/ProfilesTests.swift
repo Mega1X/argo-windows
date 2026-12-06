@@ -6,7 +6,7 @@ import Testing
 
 struct ProfilesTests {
     private func take(_ p: UnsafeMutablePointer<CChar>) -> String {
-        defer { free(p) }
+        defer { argo_core_free(p) }
         return String(cString: p)
     }
 

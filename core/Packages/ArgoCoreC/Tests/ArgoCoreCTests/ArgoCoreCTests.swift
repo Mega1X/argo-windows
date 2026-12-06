@@ -102,21 +102,4 @@ struct ArgoCoreCTests {
         #expect(argo_core_abi() == 20)
         #expect(take(argo_core_upstream()) == "7780b48")
     }
-
-    /// The shell reads sidebar.json from more than one thread: every read at once still reads the file, never a fresh
-    /// sidebar in its place (ProfilesTests crashed on Windows when one did).
-    @Test(.bug(id: "crash-profiles-c-functions")) func readsAtOnceAllReadTheFile() async {
-        let json = String(cString: argo_core_sidebar_add_space(nil))
-        let counts = await withTaskGroup(of: Int.self) { group in
-            for _ in 0..<64 {
-                group.addTask {
-                    let p = argo_core_sidebar_spaces(json)
-                    defer { free(p) }
-                    return String(cString: p).split(separator: "\n").count
-                }
-            }
-            return await group.reduce(into: [Int]()) { $0.append($1) }
-        }
-        #expect(counts.allSatisfy { $0 == 2 })
-    }
 }

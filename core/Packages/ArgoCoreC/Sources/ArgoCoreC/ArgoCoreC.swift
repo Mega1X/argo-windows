@@ -8,21 +8,19 @@ import Foundation
 let abi: Int32 = 20
 let upstream = "7780b48"
 
-/// JSONStore's coders on the Mac (Sources/Argo/Services/Persistence.swift): what Argo writes and reads. A new pair for
-/// each use: the shell calls in from more than one thread, and one shared coder's ISO 8601 dates could fail to read
-/// on Windows while another thread used it, so a whole sidebar.json read as a fresh one.
+/// JSONStore's coders on the Mac (Sources/Argo/Services/Persistence.swift): what Argo writes and reads.
 enum Store {
-    static var encoder: JSONEncoder {
+    static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         e.dateEncodingStrategy = .iso8601
         return e
-    }
-    static var decoder: JSONDecoder {
+    }()
+    static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
         return d
-    }
+    }()
 }
 
 func string(_ p: UnsafePointer<CChar>?) -> String { p.map { String(cString: $0) } ?? "" }
