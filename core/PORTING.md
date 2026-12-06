@@ -106,9 +106,8 @@ zooms, View Source and Developer Tools. A command the text names leads, above wh
 space's Today tabs (the first space's at launch): "Switch to" another space saves these and shows that space's,
 "Move Tab to" adds the shown tab to the end of another space's Today tabs, and New Space… adds one after the others
 ("Space 2") and opens the space editor. Clear Today sends the tabs to the archive. The website check's
-`spaces` run types
-"new spa", Enter and example.com, and `switched` starts again on its data and switches to Space 2, whose example.com
-tab must load.
+`spaces` run types "new spa", Enter, a name and example.com, and `switched` starts again on its data and switches to
+that space, whose example.com tab must load.
 
 The space editor names a space, as the Mac's does (`SpaceEditorView`; on Windows the name only, not its icon, theme,
 profile or search engine): New Space…, Edit Space… and the space's name over its tabs open it in the sidebar, Enter
