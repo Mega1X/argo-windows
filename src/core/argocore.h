@@ -108,6 +108,10 @@ bool HttpsOnly();
 // Settings > Privacy > "Block cookie banners". Off by default.
 bool BlockCookieBanners();
 
+// The script that hides cookie banners, to run at the start of every document in
+// Argo's own isolated world; empty when the switch is off or without ArgoCore.
+std::string CookieBannerScript();
+
 // ---- Blocking ---------------------------------------------------------------
 
 // Settings > Privacy > "Block third-party ads and trackers" from Argo's lists in

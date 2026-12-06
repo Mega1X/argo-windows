@@ -16,6 +16,9 @@
 #               doubleclick.net, which Argo's list stops before it leaves
 #   secure    - http://example.com/ as the argument opens https://example.com/:
 #               "Always use secure connections" (HTTPS-Only Mode) is on
+#   banners   - with "Block cookie banners" on in settings.json, a page on this PC
+#               with a OneTrust banner: the page reads the banner's display into
+#               its title, and Argo's stylesheet has made it "none"
 # A build with ArgoCoreC.dll beside argo.exe must also log that ArgoCore loaded.
 # Each leaves a screenshot and Argo's log in .\check, and prints a half-size
 # screenshot as base64 between "screenshot-base64-begin/end" lines.
@@ -43,15 +46,14 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
-function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged) {
+function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings) {
   $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
   Remove-Item $result -Force -ErrorAction SilentlyContinue
   if (-not $reuse) { Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
-  if ($history) {
-    New-Item -ItemType Directory -Force $data | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $data "history.json"), $history)
-  }
+  if ($history -or $settings) { New-Item -ItemType Directory -Force $data | Out-Null }
+  if ($history) { [System.IO.File]::WriteAllText((Join-Path $data "history.json"), $history) }
+  if ($settings) { [System.IO.File]::WriteAllText((Join-Path $data "settings.json"), $settings) }
   $env:ARGO_DATA_DIR = $data
   $env:ARGO_CHECK_FILE = $result
   if ($argument) {
@@ -109,6 +111,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')
   $checks += Test-Argo "secure" "http://example.com/" $null $null $null "loaded 200 https://example.com/" "https only on (engine: on)"
+  $banner = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-banners.html"
+  [System.IO.File]::WriteAllText($banner, '<!doctype html><title>Banner</title><div id="onetrust-banner-sdk">We use cookies</div><script>document.title="banner "+getComputedStyle(document.getElementById("onetrust-banner-sdk")).display</script>')
+  $checks += Test-Argo "banners" ([System.Uri]$banner).AbsoluteUri $null $null $null "loaded * file:*" "check: title banner none" '{"blockCookieBanners": true}'
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

@@ -17,3 +17,22 @@ struct PrivacySwitchesTests {
         #expect(String(cString: p) == privacySwitches(json))
     }
 }
+
+/// "Block cookie banners": the Mac's stylesheet, from Argo's own world, off by default and on paused sites.
+struct CookieBannerScriptTests {
+    @Test func offByDefault() {
+        #expect(cookieBannerScript(nil) == "")
+        #expect(cookieBannerScript(#"{"blockCookieBanners": false}"#) == "")
+    }
+
+    @Test func onItAdoptsTheMacsStylesheet() {
+        let script = cookieBannerScript(#"{"blockCookieBanners": true, "pausedFilterHosts": ["news.example"]}"#)
+        #expect(script.contains("#onetrust-banner-sdk"))
+        #expect(script.contains("display: none !important"))
+        #expect(script.contains(#"const paused=["news.example"]"#))
+        #expect(script.contains("document.adoptedStyleSheets"))
+        let p = argo_core_cookie_banner_script(#"{"blockCookieBanners": true}"#)
+        defer { argo_core_free(p) }
+        #expect(String(cString: p).contains("const paused=[]"))
+    }
+}
