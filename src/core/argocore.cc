@@ -42,6 +42,7 @@ struct State {
   SearchEngine engine = SearchEngine::kGoogle;
   std::string engine_name = "google";
   std::filesystem::path data_dir;
+  std::string last_save;
 };
 
 State& Shared() {
@@ -220,7 +221,9 @@ std::vector<SavedTab> LoadTodayTabs() {
 }
 
 bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
-  const State& state = Shared();
+  State& state = Shared();
+  std::string& note = state.last_save;
+  note = "not loaded";
   if (!state.loaded) return false;
   std::string lines;
   for (const SavedTab& tab : tabs) {
@@ -229,30 +232,43 @@ bool SaveTodayTabs(std::vector<SavedTab>& tabs) {
   }
   const std::filesystem::path path = state.data_dir / "sidebar.json";
   const std::optional<std::string> json = ReadFile(path);
+  note = json ? "read " + std::to_string(json->size()) + " bytes" : "no file";
   const std::string written =
       Take(state.api, state.api.sidebar_set_today_tabs(json ? json->c_str() : nullptr, lines.c_str()));
+  note += ", made " + std::to_string(written.size()) + " bytes";
   if (written.empty()) return false;
   // Written beside it, then moved over it, so a crash never leaves half a file.
   const std::filesystem::path temporary = state.data_dir / "sidebar.json.tmp";
   {
     std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
+    if (!out) {
+      note += ", can't open the .tmp file";
+      return false;
+    }
     out << written;
-    if (!out.flush()) return false;
+    if (!out.flush()) {
+      note += ", can't write the .tmp file";
+      return false;
+    }
   }
   std::error_code error;
   std::filesystem::rename(temporary, path, error);
   if (error) {
+    note += ", rename failed: " + error.message();
     std::filesystem::remove(temporary, error);
     return false;
   }
+  note += ", renamed";
   // The new tabs' ids, in the same order.
   const std::vector<SavedTab> saved =
       ParseTabs(Take(state.api, state.api.sidebar_today_tabs(written.c_str())));
+  note += ", " + std::to_string(saved.size()) + " tabs read back";
   if (saved.size() == tabs.size())
     for (size_t i = 0; i < tabs.size(); ++i) tabs[i].id = saved[i].id;
   return true;
 }
+
+std::string ArgoCoreLastSave() { return Shared().last_save; }
 
 std::string CleanUrl(std::string_view url) {
   const State& state = Shared();

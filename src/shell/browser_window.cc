@@ -402,11 +402,12 @@ void BrowserWindow::SaveTabs() {
     saved.push_back({tab.saved_id, tab.url, tab.title});
     kept.push_back(&tab);
   }
+  CHECK_TRACE("saving " << saved.size() << " tabs");
   if (!core::SaveTodayTabs(saved)) {
-    LOG(WARNING) << "argocore: couldn't save the tabs to sidebar.json";
+    LOG(WARNING) << "argocore: couldn't save the tabs to sidebar.json: " << core::ArgoCoreLastSave();
     return;
   }
-  CHECK_TRACE("saved " << saved.size() << " tabs");
+  CHECK_TRACE("saved " << saved.size() << " tabs: " << core::ArgoCoreLastSave());
   for (size_t i = 0; i < kept.size(); ++i) kept[i]->saved_id = saved[i].id;
 }
 

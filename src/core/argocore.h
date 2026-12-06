@@ -63,6 +63,9 @@ std::vector<SavedTab> LoadTodayTabs();
 // returns false when ArgoCore isn't loaded or the file can't be written.
 bool SaveTodayTabs(std::vector<SavedTab>& tabs);
 
+// What the last SaveTodayTabs did, step by step, for the log.
+std::string ArgoCoreLastSave();
+
 // The library's file name on this system: ArgoCoreC.dll or libArgoCoreC.so.
 const char* ArgoCoreLibraryName();
 
