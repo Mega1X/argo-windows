@@ -38,9 +38,10 @@ struct Api {
   char* (*blocker_load)(const char*, const char*, const char*) = nullptr;
   int (*blocker_verdict)(const char*, const char*, const char*) = nullptr;
   char* (*settings_privacy)(const char*) = nullptr;
+  char* (*cookie_banner_script)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 5;
+constexpr int kAbi = 6;
 
 struct State {
   std::once_flag once;
@@ -55,6 +56,7 @@ struct State {
   bool blocking = false;
   bool https_only = true;
   bool block_cookie_banners = false;
+  std::string cookie_banner_script;
 };
 
 State& Shared() {
@@ -143,7 +145,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_command_bar", &api.command_bar) &&
                      Bind(library, "argo_core_blocker_load", &api.blocker_load) &&
                      Bind(library, "argo_core_blocker_verdict", &api.blocker_verdict) &&
-                     Bind(library, "argo_core_settings_privacy", &api.settings_privacy);
+                     Bind(library, "argo_core_settings_privacy", &api.settings_privacy) &&
+                     Bind(library, "argo_core_cookie_banner_script", &api.cookie_banner_script);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -164,6 +167,7 @@ void Load(State& state, const std::filesystem::path& folder,
     if (line == "httpsOnly=0") state.https_only = false;
     if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
   }
+  state.cookie_banner_script = Take(api, api.cookie_banner_script(settings ? settings->c_str() : nullptr));
   const std::optional<std::string> history = ReadFile(data_dir / "history.json");
   api.history_load(history ? history->c_str() : nullptr);
   state.status = "ArgoCore " + Take(api, api.upstream()) + " (ABI " + std::to_string(kAbi) +
@@ -274,6 +278,8 @@ std::string BlockerStatus() { return Shared().blocker; }
 bool HttpsOnly() { return Shared().https_only; }
 
 bool BlockCookieBanners() { return Shared().block_cookie_banners; }
+
+std::string CookieBannerScript() { return Shared().cookie_banner_script; }
 
 Verdict BlockVerdict(const std::string& url, const std::string& page, const char* type) {
   const State& state = Shared();

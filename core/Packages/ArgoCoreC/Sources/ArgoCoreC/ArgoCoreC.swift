@@ -5,7 +5,7 @@ import Foundation
 // decides anything here. A returned string is allocated here and freed by argo_core_free, so callers built with
 // another C runtime (the shell links it statically) never free memory they didn't allocate.
 
-let abi: Int32 = 5
+let abi: Int32 = 6
 let upstream = "7780b48"
 
 /// JSONStore's coders on the Mac (Sources/Argo/Services/Persistence.swift): what Argo writes and reads.
@@ -137,4 +137,25 @@ public func privacySwitches(_ json: String?) -> String {
 @_cdecl("argo_core_settings_privacy")
 public func argo_core_settings_privacy(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     returned(privacySwitches(json.map { String(cString: $0) }))
+}
+
+/// Settings ▸ Privacy ▸ "Block cookie banners" (off by default), as the Mac app applies it: CookieBanners' stylesheet
+/// adopted by each page from Argo's own isolated world, never the page's, except on a site whose filtering was paused.
+/// The script the shell has the engine run at the start of every document; empty when the switch is off.
+public func cookieBannerScript(_ json: String?) -> String {
+    let settings = settingsLoaded(json).settings
+    guard settings.blockCookieBanners else { return "" }
+    func literal(_ value: Any) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data("[]".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+    let paused = (settings.pausedFilterHosts ?? []).sorted()
+    return "(()=>{const paused=\(literal(paused));if(paused.includes(location.hostname))return;"
+        + "const s=new CSSStyleSheet();s.replaceSync(\(literal([CookieBanners.css]))[0]);"
+        + "document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];})()"
+}
+
+@_cdecl("argo_core_cookie_banner_script")
+public func argo_core_cookie_banner_script(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(cookieBannerScript(json.map { String(cString: $0) }))
 }

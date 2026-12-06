@@ -13,6 +13,7 @@
 #include "core/start_page.h"
 #include "core/tabs.h"
 #include "include/cef_app.h"
+#include "include/cef_values.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_fill_layout.h"
 #include "include/base/cef_callback.h"
@@ -749,6 +750,18 @@ void BrowserWindow::RefreshWindowTitle() {
 void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
                                      CefRefPtr<CefBrowser> browser) {
   CHECK_TRACE("browser created " << browser->GetIdentifier());
+  // "Block cookie banners": the Mac's stylesheet, adopted at the start of every
+  // document from Argo's own isolated world, never the page's. runImmediately
+  // covers the document already loading.
+  const std::string banners = core::CookieBannerScript();
+  if (!banners.empty()) {
+    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+    params->SetString("source", banners);
+    params->SetString("worldName", "argo");
+    params->SetBool("runImmediately", true);
+    const int sent = browser->GetHost()->ExecuteDevToolsMethod(0, "Page.addScriptToEvaluateOnNewDocument", params);
+    CHECK_TRACE("cookie banners " << (sent ? "hidden" : "not hidden: the engine refused"));
+  }
   for (Tab& tab : tabs_) {
     if (tab.view->IsSame(browser_view)) tab.browser_id = browser->GetIdentifier();
   }
@@ -780,6 +793,7 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
 }
 
 void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
+  CHECK_TRACE("title " << title.ToString().substr(0, 80));
   Tab* tab = FindTab(browser);
   if (!tab) return;
   if (tab->title == title.ToString()) return;

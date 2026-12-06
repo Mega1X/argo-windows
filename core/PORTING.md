@@ -115,3 +115,9 @@ the shell sets the engine's `https_only_mode_enabled` from settings.json's `http
 (`argo_core_settings_privacy`), so pages load over HTTPS, a public site without it gets Chrome's warning first, and
 local-network addresses load as they are. The website check's `secure` run opens http://example.com/ and expects
 https://example.com/.
+
+Settings ▸ Privacy ▸ "Block cookie banners" (off by default) hides the consent banners the Mac hides (ArgoCore's
+`CookieBanners`), the same way: a stylesheet each document adopts from Argo's own isolated world, never the page's
+(`argo_core_cookie_banner_script`, run through DevTools' `Page.addScriptToEvaluateOnNewDocument` with `worldName`).
+Paused sites are left alone. The website check's `banners` run turns it on and opens a page with a OneTrust banner,
+which reads the banner's display into its title: "none".

@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 5
+#define ARGO_CORE_ABI 6
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -73,6 +73,11 @@ char *argo_core_settings_normalized(const char *json, int *ok);
 /* Settings > Privacy's switches the shell applies, from settings.json's text (NULL: the defaults), as "name=0" or
  * "name=1" lines: httpsOnly ("Always use secure connections"), blockCookieBanners, blockAdsAndTrackers. */
 char *argo_core_settings_privacy(const char *json);
+
+/* Settings > Privacy > "Block cookie banners": the script to run at the start of every document in Argo's own
+ * isolated world (never the page's), which adopts the Mac's stylesheet hiding consent banners. Empty when the switch
+ * is off (the default). Sites in pausedFilterHosts are left alone. */
+char *argo_core_cookie_banner_script(const char *json);
 
 /* Settings' search engine ("google", "duckduckgo", "bing" or "kagi") from settings.json's text, or "google". */
 char *argo_core_settings_search_engine(const char *json);
