@@ -41,6 +41,7 @@ add_test(NAME core COMMAND argo_core_tests)
 
 add_executable(argocore_tests tests/argocore_tests.cc)
 target_link_libraries(argocore_tests argo_core)
+target_compile_definitions(argocore_tests PRIVATE ARGO_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME argocore-stand-ins COMMAND argocore_tests)
 
 # ---- ArgoCore, built with Swift (core/Packages/ArgoCoreC) -------------------
@@ -124,6 +125,8 @@ set(ARGO_SHELL_SRCS
   src/shell/browser_window.cc
   src/shell/browser_window.h
   src/shell/main.cc
+  src/shell/request_filter.cc
+  src/shell/request_filter.h
 )
 
 if(OS_WINDOWS)
@@ -144,6 +147,11 @@ if(OS_WINDOWS)
   target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
+  # Argo's ad and tracker lists, which ArgoCore's blocker reads at launch.
+  add_custom_command(TARGET argo POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/core/resources/blocklist"
+            "${CEF_TARGET_OUT_DIR}/blocklist"
+    VERBATIM)
   if(ARGO_SWIFT_CORE)
     add_dependencies(argo argocore_swift)
     add_custom_command(TARGET argo POST_BUILD

@@ -22,6 +22,7 @@ void ArgoApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
   // Whether Argo's own decisions (ArgoCore) are in use, or the C++ stand-ins.
   LOG(WARNING) << "argocore: " << core::ArgoCoreStatus();
+  LOG(WARNING) << "argocore: " << core::BlockerStatus();
   // A page to open may be passed as an argument ("argo.exe example.com").
   // main.cc reads it from the process's own command line: CEF's copy drops it
   // when command-line switches are turned off.

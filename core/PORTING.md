@@ -97,3 +97,13 @@ each page that loads adds a visit, and an address entered or a visited page pick
 next time its site's first letters complete to it. The Mac's archive, spaces, commands and a search engine's own
 suggestions aren't on Windows yet. The website check's `completed` run types "exam" on a history that has
 example.com and expects example.com to open.
+
+Settings ▸ Privacy ▸ "Block third-party ads and trackers" works as on the Mac (`Blocker.swift`): Argo's own lists
+(`core/resources/blocklist`: domains.txt from AdAway and Anudeep's list, see NOTICE.txt, and Argo's filters.txt)
+ship in a `blocklist` folder beside argo.exe. `src/shell/request_filter.cc` asks ArgoCore before each request leaves
+(CEF's OnBeforeResourceLoad), so a blocked request makes no DNS lookup and no connection: a listed domain unless the
+request is first-party, and Argo's filters for loaders that change domains. A page's own document is never blocked;
+the settings switch and `pausedFilterHosts` turn it off. What it stopped is counted by type only and logged when the
+window closes; addresses are never kept. The website check's `blocked` run opens a page that loads a doubleclick.net
+script and expects it stopped. The Mac's downloaded lists (EasyList and others), cosmetic rules and scriptlets aren't
+on Windows yet.

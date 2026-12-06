@@ -99,6 +99,23 @@ void RecordTitle(const std::string& url, const std::string& title);
 void RecordTyped(const std::string& url);
 void SaveHistory();
 
+// ---- Blocking ---------------------------------------------------------------
+
+// Settings > Privacy > "Block third-party ads and trackers" from Argo's lists in
+// `folder` (domains.txt, filters.txt) and settings.json. LoadArgoCore loads them
+// from the blocklist folder beside Argo; returns the line the log shows.
+std::string LoadBlocker(const std::filesystem::path& folder);
+
+enum class Verdict { kAllow, kDomain, kFilter };
+
+// Whether a request for `url` of Chromium resource type `type`, made for the
+// top-level page `page`, may go. Safe from any thread once loaded. Without
+// ArgoCore, everything goes.
+Verdict BlockVerdict(const std::string& url, const std::string& page, const char* type);
+
+// For the log: the blocker's state, set by LoadBlocker.
+std::string BlockerStatus();
+
 // What the last SaveTodayTabs did, step by step, for the log.
 std::string ArgoCoreLastSave();
 

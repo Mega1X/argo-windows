@@ -18,6 +18,7 @@
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
 #include "core/argocore.h"
+#include "shell/request_filter.h"
 
 namespace argo {
 
@@ -65,6 +66,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
 
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -100,7 +102,9 @@ class BrowserWindow : public CefWindowDelegate,
   };
 
   BrowserWindow(std::string first, std::string check_file)
-      : first_(std::move(first)), check_file_(std::move(check_file)) {}
+      : first_(std::move(first)),
+        check_file_(std::move(check_file)),
+        request_filter_(new RequestFilter(!check_file_.empty())) {}
 
   // Writes the website check's result and closes the window.
   void FinishCheck(const std::string& result);
@@ -141,6 +145,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   std::string first_;
   std::string check_file_;
+  CefRefPtr<RequestFilter> request_filter_;
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> sidebar_;
   CefRefPtr<CefScrollView> tab_scroll_;
