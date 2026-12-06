@@ -109,6 +109,11 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space);
 // when it couldn't.
 std::string AddSpace();
 
+// Writes a fresh sidebar.json when there is none, so the first space keeps its id:
+// without the file every read is a new fresh sidebar with new ids, and the
+// editor's changes to the first space went nowhere. True when the file is there.
+bool EnsureSidebar();
+
 // The space editor saved `title` as the space's name ("Space" for none).
 bool RenameSpace(const std::string& space, const std::string& title);
 
