@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 16
+#define ARGO_CORE_ABI 17
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -82,6 +82,12 @@ char *argo_core_sidebar_style_space(const char *json, const char *space, const c
  * seconds since 1970, 0 for now. sidebar_remove: sidebar.json without the items ids (a line each). */
 char *argo_core_auto_archive_due(const char *json, const char *settings, const char *selected, double now);
 char *argo_core_sidebar_remove(const char *json, const char *ids);
+
+/* Open folders (ABI 17), as the Mac keeps them in windows.json's expandedFolders: a folder is open only while listed.
+ * expanded_folders: the ids, a line each (none for json NULL or unreadable). set_expanded_folders: json (NULL: no file
+ * yet) with that key set to ids (a line each), every other key kept. */
+char *argo_core_windows_expanded_folders(const char *json);
+char *argo_core_windows_set_expanded_folders(const char *json, const char *ids);
 
 /* The editor's swatches, a "#RRGGBB" line each, in order (ABI 15). */
 char *argo_core_space_swatches(void);

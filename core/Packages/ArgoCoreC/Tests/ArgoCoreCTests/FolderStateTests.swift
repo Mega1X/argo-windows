@@ -1,0 +1,45 @@
+import ArgoCore
+@testable import ArgoCoreC
+import Foundation
+import Testing
+
+/// Open and closed folders in windows.json, as the Mac keeps them.
+struct FolderStateTests {
+    func take(_ p: UnsafeMutablePointer<CChar>) -> String {
+        defer { argo_core_free(p) }
+        return String(cString: p)
+    }
+
+    let mac = """
+    {"sidebarWidth": 280, "expandedFolders": ["D0000000-0000-0000-0000-000000000002"],
+     "collapsedPinnedSpaces": ["A0000000-0000-0000-0000-000000000002"], "littleWindowSize": "{480, 640}",
+     "windows": [{"id": "F0000000-0000-0000-0000-000000000001", "focusedSpaceID": "A0000000-0000-0000-0000-000000000001"}]}
+    """
+
+    @Test func theMacsOpenFoldersAreRead() {
+        #expect(FolderState.expanded(mac) == [UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!])
+        #expect(FolderState.expanded(nil).isEmpty)
+        #expect(FolderState.expanded("not json").isEmpty)
+    }
+
+    @Test func writingKeepsTheRestOfTheFile() throws {
+        let open: Set<UUID> = [UUID(uuidString: "D0000000-0000-0000-0000-000000000007")!]
+        let written = FolderState.setting(open, in: mac)
+        #expect(FolderState.expanded(written) == open)
+        let prefs = try Store.decoder.decode(WindowPrefs.self, from: Data(written.utf8))
+        let before = try Store.decoder.decode(WindowPrefs.self, from: Data(mac.utf8))
+        #expect(prefs.sidebarWidth == before.sidebarWidth)
+        #expect(prefs.collapsedPinnedSpaces == before.collapsedPinnedSpaces)
+        #expect(prefs.windows == before.windows)
+        #expect(written.contains("littleWindowSize"))
+        // A first write makes a file the Mac reads.
+        #expect(FolderState.expanded(FolderState.setting(open, in: nil)) == open)
+    }
+
+    @Test func throughTheCFunctions() {
+        let id = "D0000000-0000-0000-0000-000000000009"
+        let written = take(argo_core_windows_set_expanded_folders(nil, "\(id)\nnot an id"))
+        #expect(take(argo_core_windows_expanded_folders(written)) == id)
+        #expect(take(argo_core_windows_expanded_folders(take(argo_core_windows_set_expanded_folders(written, "")))) == "")
+    }
+}

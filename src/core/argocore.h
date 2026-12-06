@@ -10,9 +10,10 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
-#include <utility>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/address.h"
@@ -120,6 +121,11 @@ bool RenameSpace(const std::string& space, const std::string& title);
 // The space editor saved an icon (its first character; empty takes an emoji away)
 // and a colour (an index of SpaceSwatches(), -1 keeps the theme).
 bool StyleSpace(const std::string& space, const std::string& emoji, int swatch);
+
+// Which folders are open (windows.json's expandedFolders, as on the Mac), and
+// saving them; every other key of the file stays.
+std::set<std::string> LoadExpandedFolders();
+bool SaveExpandedFolders(const std::set<std::string>& open);
 
 // The editor's colours as "#RRGGBB", from ArgoCore; empty when it isn't loaded.
 std::vector<std::string> SpaceSwatches();
