@@ -74,7 +74,11 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
     $shell = New-Object -ComObject WScript.Shell
     $null = $shell.AppActivate($argo.Id)
     Start-Sleep 1
-    $shell.SendKeys($typed)
+    # "||" between keystrokes waits two seconds there.
+    foreach ($part in ($typed -split '\|\|')) {
+      $shell.SendKeys($part)
+      Start-Sleep 2
+    }
   }
   $deadline = (Get-Date).AddSeconds(90)
   while (-not (Test-Path $result) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
@@ -121,7 +125,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $banner = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-banners.html"
   [System.IO.File]::WriteAllText($banner, '<!doctype html><title>Banner</title><div id="onetrust-banner-sdk">We use cookies</div><script>document.title="banner "+getComputedStyle(document.getElementById("onetrust-banner-sdk")).display</script>')
   $checks += Test-Argo "banners" ([System.Uri]$banner).AbsoluteUri $null $null $null "loaded * file:*" "check: title banner none" '{"blockCookieBanners": true}'
-  $checks += Test-Argo "spaces" $null "new spa{ENTER}example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: command newSpace"
+  $checks += Test-Argo "spaces" $null "new spa{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: command newSpace"
   $checks += Test-Argo "switched" $null "space 2{DOWN}{ENTER}" "spaces" $null "loaded 200 https://example.com/" "check: bar opens space"
   $listed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-listed.html"
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')

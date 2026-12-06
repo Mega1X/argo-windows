@@ -509,11 +509,16 @@ void BrowserWindow::OpenBarRow(size_t index) {
   HideBar();
   if (row.kind == "command" || row.kind == "space" || row.kind == "move") {
     // The field goes back to the shown page's address before the action runs.
-    const Tab* shown = ShownTab();
-    if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
+    bar_typed_.clear();
     if (row.kind == "command") RunCommand(row.url);
     if (row.kind == "space") SwitchSpace(row.url);
     if (row.kind == "move") MoveShownTab(row.url);
+    // Once this keystroke is done, so the field doesn't keep what was typed.
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+      const Tab* tab = self->ShownTab();
+      if (self->address_) self->address_->SetText(tab ? ShownAddress(tab->url) : std::string());
+      self->bar_text_ = self->address_ ? self->address_->GetText().ToString() : std::string();
+    }, CefRefPtr<BrowserWindow>(this)));
     return;
   }
   if (row.kind == "tab" && row.tab && *row.tab < tabs_.size()) {

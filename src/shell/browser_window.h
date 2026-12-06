@@ -48,6 +48,9 @@ class BrowserWindow : public CefWindowDelegate,
   // CefBrowserViewDelegate
   void OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
                         CefRefPtr<CefBrowser> browser) override;
+  // Alloy style: a Chrome style window holds at most one Chrome style
+  // BrowserView, and every tab here is a BrowserView in the one window.
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
   bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> browser_view,
                                  CefRefPtr<CefBrowserView> popup_browser_view,
                                  bool is_devtools) override;
