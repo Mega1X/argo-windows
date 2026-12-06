@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 20
+#define ARGO_CORE_ABI 21
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -87,6 +87,16 @@ char *argo_core_sidebar_space_engine(const char *json, const char *space, const 
  * isn't empty; a name of only spaces or an unknown profile changes nothing. */
 char *argo_core_sidebar_profiles(const char *json);
 char *argo_core_sidebar_space_profile(const char *json, const char *space, const char *profile, const char *new_name);
+
+/* (ABI 21) sidebar_spaces' lines end with three more fields: the space's SF Symbol, Windows' glyph for it (a private
+ * use character of Segoe Fluent Icons, empty when there's none) and 1 when it has a picture. space_symbols: the
+ * editor's symbols, "symbol\tglyph" lines. space_symbol: sidebar.json with that symbol as the space's icon (one with
+ * a glyph). space_picture: the space's picture, base64 PNG, empty for none. set_space_picture: sidebar.json with a
+ * picture (base64 PNG within the Mac's size limit). */
+char *argo_core_space_symbols(void);
+char *argo_core_sidebar_space_symbol(const char *json, const char *space, const char *symbol);
+char *argo_core_sidebar_space_picture(const char *json, const char *space);
+char *argo_core_sidebar_set_space_picture(const char *json, const char *space, const char *base64);
 
 /* Archiving tabs left unused (ABI 16): the Today tabs of every space idle longer than its profile's "Archive tabs
  * after" in settings (settings.json's text, NULL for the defaults: 12 hours), counted from when each was last shown or

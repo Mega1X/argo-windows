@@ -37,6 +37,9 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefLifeSpanHandler,
                       public CefLoadHandler {
  public:
+  // The editor's Choose picture… dialog picked `path`, a PNG to try as the space's icon.
+  void PictureChosen(const std::string& path);
+
   // Opens a window with one tab: `first` (an address or a search) or the start page.
   // With `check_file` set (the build's website check), the first page's result is
   // written there once it loads or fails, and the window closes.
@@ -225,6 +228,8 @@ class BrowserWindow : public CefWindowDelegate,
   // name only on Windows. Delete Space… asks first, in the same place.
   void OpenSpaceEditor();
   void RefreshProfileChoice();
+  void RefreshSymbols();
+  void ChoosePicture();
   // The engine context for pages of the shown space: its profile's (nullptr: Default's).
   CefRefPtr<CefRequestContext> SpaceContext() const;
   // The shown space's pages load again in its profile, now that it changed.
@@ -271,6 +276,12 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefTextfield> space_name_;
   CefRefPtr<CefTextfield> space_icon_;        // the editor's emoji
   CefRefPtr<CefPanel> space_swatches_;        // the editor's colours
+  CefRefPtr<CefPanel> space_symbols_;         // the editor's symbols, three rows
+  std::vector<CefRefPtr<CefLabelButton>> symbol_buttons_;
+  std::vector<std::pair<std::string, std::string>> symbols_;  // SF Symbol name, Windows' glyph
+  std::string chosen_symbol_;                 // as the editor shows it; empty for none
+  CefRefPtr<CefLabelButton> space_picture_;   // Choose picture…
+  std::string chosen_picture_;                // base64 PNG picked in the editor, until Save
   CefRefPtr<CefLabelButton> space_profile_;   // the editor's profile: pressing goes to the next one
   CefRefPtr<CefTextfield> space_profile_name_;  // a new profile's name
   std::vector<core::ProfileInfo> profiles_;   // as the editor opened, Default first

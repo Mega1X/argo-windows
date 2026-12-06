@@ -109,8 +109,8 @@ space's Today tabs (the first space's at launch): "Switch to" another space save
 `spaces` run types "new spa", Enter, a name and example.com, and `switched` starts again on its data and switches to
 that space, whose example.com tab must load.
 
-The space editor names a space, as the Mac's does (`SpaceEditorView`; on Windows its name, emoji and colour, not a
-symbol or picture): New Space…, Edit Space… and the space's name over its tabs open it in the
+The space editor names a space, as the Mac's does (`SpaceEditorView`; on Windows its name, icon, colour, search engine and
+profile): New Space…, Edit Space… and the space's name over its tabs open it in the
 sidebar, Enter or Save keeps the name (trimmed, at most the Mac's length, "Space" for none) and Escape or Cancel leaves
 it. The icon field takes an emoji (its first character; empty takes the emoji away, but a symbol or picture set on the
 Mac stays), and the nine colours are Arc's bright swatches: one gives the space the theme a new space gets from it
@@ -126,7 +126,12 @@ the bar's New Profile for This Space… opens it there. A space's pages load in 
 own cookies and site storage in the Mac's folder name (`Profile <id>`, `BrowserProfile.directoryName`) under Argo's
 engine folder, and when the profile changes the pages open again in the new one. Profiles shared favorites
 (`profileFavorites`) aren't on Windows yet. The website check's `profiled` run makes a profile called Work and loads a
-page in it. Delete
+page in it. Besides an emoji, the icon can be a symbol or a picture, as on the Mac (`SpaceIcons`). The Mac's symbols
+are SF Symbols, which only Apple's systems draw, so Windows shows each with the nearest glyph of its own icon font
+(Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10); the editor offers the 24 first of those, and a symbol without
+a glyph shows no icon. Choose picture… takes a PNG within the Mac's size (`Space.maxIconImageBytes`), kept in
+`iconImage` and drawn 16 points wide. The website checks `symbol-shown` and `picture-shown` start on the typed run's data with
+a symbol, then a picture, written in and expect the sidebar to show them. Delete
 Space… asks first with the Mac's words, then sends every tab the space held to the archive (reason `spaceDeleted`),
 removes it from sidebar.json with all it held (`Spaces.deleting`, keeping favorites another space shares) and shows
 the next space; the only space stays. The website check's `spaces` run names the new space Work, and `switched` types

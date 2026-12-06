@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <iterator>
 #include <random>
 #include <utility>
 
@@ -17,6 +18,7 @@
 #include "core/tabs.h"
 #include "shell/app.h"
 #include "include/cef_app.h"
+#include "include/cef_image.h"
 #include "include/cef_parser.h"
 #include "include/cef_values.h"
 #include "include/views/cef_box_layout.h"
@@ -41,6 +43,9 @@ constexpr cef_color_t kSidebar = CefColorSetARGB(255, 0xF2, 0xF0, 0xEB);
 constexpr cef_color_t kShownRow = CefColorSetARGB(255, 0xFF, 0xFF, 0xFF);
 constexpr cef_color_t kInk = CefColorSetARGB(255, 0x11, 0x18, 0x27);
 constexpr cef_color_t kSecondary = CefColorSetARGB(255, 0x4B, 0x55, 0x63);
+constexpr cef_color_t kAegean = CefColorSetARGB(255, 0x1F, 0x4E, 0x79);
+// Windows' icon font, for a space's symbol: Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
+constexpr char kSymbolFonts[] = "Segoe Fluent Icons, Segoe MDL2 Assets, 14px";
 
 // A command bar row: its title, then its address or what it does.
 // Loads a page once the engine has answered the DevTools call that added the
@@ -345,6 +350,9 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   space_name_ = space_icon_ = space_profile_name_ = nullptr;
   space_swatches_ = nullptr;
   space_profile_ = nullptr;
+  space_symbols_ = nullptr;
+  space_picture_ = nullptr;
+  symbol_buttons_.clear();
   retiring_.clear();
   swatch_buttons_.clear();
   tabs_.clear();
@@ -522,6 +530,30 @@ void BrowserWindow::BuildSidebar() {
     space_swatches_->AddChildView(swatch);
   }
   space_panel_->AddChildView(space_swatches_);
+  // Symbols in Windows' icon font, and a picture from a PNG file.
+  space_symbols_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings symbol_rows;
+  symbol_rows.horizontal = false;
+  space_symbols_->SetToBoxLayout(symbol_rows);
+  symbols_ = core::SpaceSymbols();
+  CefRefPtr<CefPanel> symbol_row;
+  for (size_t i = 0; i < symbols_.size(); ++i) {
+    if (i % 8 == 0) {
+      symbol_row = CefPanel::CreatePanel(nullptr);
+      CefBoxLayoutSettings row;
+      row.horizontal = true;
+      symbol_row->SetToBoxLayout(row);
+      space_symbols_->AddChildView(symbol_row);
+    }
+    CefRefPtr<CefLabelButton> symbol = MakeButton(symbols_[i].second, "Symbol " + std::to_string(i + 1), false);
+    symbol->SetFontList(kSymbolFonts);
+    symbol_buttons_.push_back(symbol);
+    symbol_row->AddChildView(symbol);
+  }
+  space_panel_->AddChildView(space_symbols_);
+  space_picture_ = MakeButton("Choose picture\xE2\x80\xA6", "Choose picture", false);
+  space_picture_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  space_panel_->AddChildView(space_picture_);
   // The space's profile, and a new one's name when New profile is chosen.
   space_profile_ = MakeButton("Profile: Default", "Profile", false);
   space_profile_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
@@ -661,6 +693,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     else CloseSpacePanel();
   } else if (button->IsSame(space_cancel_)) {
     CloseSpacePanel();
+  } else if (space_picture_ && button->IsSame(space_picture_)) {
+    ChoosePicture();
   } else if (space_profile_ && button->IsSame(space_profile_)) {
     chosen_profile_ = (chosen_profile_ + 1) % (profiles_.size() + 1);
     RefreshProfileChoice();
@@ -672,6 +706,17 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     for (size_t i = 0; i < bar_buttons_.size(); ++i) {
       if (button->IsSame(bar_buttons_[i])) {
         OpenBarRow(i);
+        return;
+      }
+    }
+    for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
+      if (button->IsSame(symbol_buttons_[i])) {
+        // A symbol in place of the emoji or a picked picture.
+        chosen_symbol_ = symbols_[i].first;
+        chosen_picture_.clear();
+        space_icon_->SetText(std::string());
+        space_picture_->SetText("Choose picture\xE2\x80\xA6");
+        RefreshSymbols();
         return;
       }
     }
@@ -1070,7 +1115,31 @@ void BrowserWindow::RefreshSpaceLabel() {
   // The bar searches with the space's own engine while it's shown.
   core::UseSpaceEngine(shown ? shown->engine : std::string());
   CHECK_TRACE("search engine " << core::SearchEngineName());
-  space_label_->SetText(shown && !shown->emoji.empty() ? shown->emoji + "  " + title : title);
+  // Its icon: an emoji or a symbol's glyph before the name, or its picture.
+  std::string mark = shown ? shown->emoji : std::string();
+  if (mark.empty() && shown && !shown->glyph.empty()) mark = shown->glyph;
+  space_label_->SetText(mark.empty() ? title : mark + "  " + title);
+  space_label_->SetFontList(shown && shown->emoji.empty() && !shown->glyph.empty()
+                                ? "Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets, Bold 12px"
+                                : "Segoe UI, Bold 12px");
+  CefRefPtr<CefImage> picture;
+  if (shown && shown->picture) {
+    const std::string base64 = core::SpacePicture(shown->id);
+    CefRefPtr<CefBinaryValue> png = CefBase64Decode(base64);
+    if (png && png->GetSize() > 24) {
+      std::vector<unsigned char> bytes(png->GetSize());
+      png->GetData(bytes.data(), bytes.size(), 0);
+      // Shown 16 points wide whatever its pixels: the width (bytes 16-19 of the header) over 16.
+      const unsigned width = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
+      picture = CefImage::CreateImage();
+      if (width == 0 || !picture->AddPNG(width / 16.0f, bytes.data(), bytes.size())) picture = nullptr;
+    }
+  }
+  space_label_->SetImage(CEF_BUTTON_STATE_NORMAL, picture);
+  if (shown && !shown->symbol.empty()) {
+    CHECK_TRACE("space symbol " << shown->symbol << (shown->glyph.empty() ? ", no glyph" : ", shown"));
+  }
+  if (shown && shown->picture) CHECK_TRACE("space picture " << (picture ? "shown" : "not shown"));
   space_label_->SetVisible(!title.empty());
   // The space's light tint over the sidebar, as its theme colours the Mac's.
   auto parse = [](const std::string& hex) -> cef_color_t {
@@ -1126,6 +1195,15 @@ void BrowserWindow::OpenSpaceEditor() {
       if (profiles_[i].folder == space.profile) chosen_profile_ = i;
     }
   }
+  chosen_symbol_.clear();
+  chosen_picture_.clear();
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_) chosen_symbol_ = space.symbol;
+  }
+  space_symbols_->SetVisible(!symbol_buttons_.empty());
+  space_picture_->SetVisible(true);
+  space_picture_->SetText("Choose picture\xE2\x80\xA6");
+  RefreshSymbols();
   space_profile_name_->SetText(std::string());
   space_profile_->SetVisible(!profiles_.empty());
   RefreshProfileChoice();
@@ -1138,6 +1216,49 @@ void BrowserWindow::OpenSpaceEditor() {
   space_name_->RequestFocus();
   space_name_->SelectAll(false);
   CHECK_TRACE("space editor open");
+}
+
+void BrowserWindow::RefreshSymbols() {
+  for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
+    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? kAegean : kSecondary);
+  }
+}
+
+namespace {
+
+// Hands the picked file back to the window.
+class PictureDialog : public CefRunFileDialogCallback {
+ public:
+  explicit PictureDialog(CefRefPtr<BrowserWindow> window) : window_(window) {}
+  void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+    if (!paths.empty()) window_->PictureChosen(paths.front().ToString());
+  }
+
+ private:
+  CefRefPtr<BrowserWindow> window_;
+  IMPLEMENT_REFCOUNTING(PictureDialog);
+};
+
+}  // namespace
+
+void BrowserWindow::ChoosePicture() {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  browser->GetHost()->RunFileDialog(FILE_DIALOG_OPEN, "Choose picture", CefString(), {".png"},
+                                    new PictureDialog(this));
+}
+
+void BrowserWindow::PictureChosen(const std::string& path) {
+  if (space_panel_mode_ != SpacePanel::kEdit || !space_picture_) return;
+  std::ifstream in(core::PathFromUtf8(path), std::ios::binary);
+  const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  if (bytes.empty()) return;
+  // ArgoCore takes only a PNG within the Mac's size; Save says if it did.
+  chosen_picture_ = CefBase64Encode(bytes.data(), bytes.size()).ToString();
+  chosen_symbol_.clear();
+  space_icon_->SetText(std::string());
+  space_picture_->SetText("Picture chosen");
+  RefreshSymbols();
 }
 
 void BrowserWindow::RefreshProfileChoice() {
@@ -1196,6 +1317,8 @@ void BrowserWindow::AskDeleteSpace() {
   space_swatches_->SetVisible(false);
   space_profile_->SetVisible(false);
   space_profile_name_->SetVisible(false);
+  space_symbols_->SetVisible(false);
+  space_picture_->SetVisible(false);
   if (spaces_.size() < 2) {
     space_panel_mode_ = SpacePanel::kOnlyOne;
     space_heading_->SetText("You need at least one space.");
@@ -1255,6 +1378,12 @@ void BrowserWindow::SaveSpaceName() {
   const std::string icon = space_icon_ ? core::Trim(space_icon_->GetText().ToString()) : std::string();
   if (core::RenameSpace(space_, title)) CHECK_TRACE("space renamed to " << title);
   if (core::StyleSpace(space_, icon, chosen_swatch_)) CHECK_TRACE("space icon '" << icon << "', colour " << chosen_swatch_);
+  // A typed emoji wins; otherwise a picked picture, then a chosen symbol.
+  if (icon.empty() && !chosen_picture_.empty()) {
+    if (core::SetSpacePicture(space_, chosen_picture_)) CHECK_TRACE("space picture saved");
+  } else if (icon.empty() && !chosen_symbol_.empty()) {
+    if (core::SetSpaceSymbol(space_, chosen_symbol_)) CHECK_TRACE("space symbol " << chosen_symbol_);
+  }
   // The profile: one of the list, or a new one when a name was typed for it.
   std::string profile_before;
   for (const core::SpaceInfo& space : spaces_) {
@@ -1495,6 +1624,8 @@ void BrowserWindow::OpenFolderEditor(const std::string& id) {
   space_swatches_->SetVisible(false);
   space_profile_->SetVisible(false);
   space_profile_name_->SetVisible(false);
+  space_symbols_->SetVisible(false);
+  space_picture_->SetVisible(false);
   space_note_->SetVisible(false);
   space_note_more_->SetVisible(false);
   space_confirm_->SetText("Save");

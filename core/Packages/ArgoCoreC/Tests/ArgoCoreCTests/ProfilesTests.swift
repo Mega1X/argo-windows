@@ -21,14 +21,14 @@ struct ProfilesTests {
         #expect(space.profileID == profile.id)
         #expect(Profiles.folder(of: space, in: d) == "Profile \(profile.id.uuidString)")
         #expect(Profiles.lines(d).split(separator: "\n").last == "\(profile.id.uuidString)\tWork\tProfile \(profile.id.uuidString)"[...])
-        #expect(Spaces.lines(d).split(separator: "\n").last?.hasSuffix("\tProfile \(profile.id.uuidString)") == true)
+        #expect(Spaces.lines(d).split(separator: "\n").last?.contains("\tProfile \(profile.id.uuidString)\t") == true)
         // A name of only spaces, and a profile the file doesn't list, change nothing.
         #expect(Profiles.setting(id, profile: nil, newName: "   ", in: d) == d)
         #expect(Profiles.setting(id, profile: UUID(), newName: nil, in: d) == d)
         // Default again: the profile stays for other spaces.
         let back = Profiles.setting(id, profile: nil, newName: nil, in: d)
         #expect(back.spaces.first { $0.id == id }?.profileID == nil && back.profiles?.count == 1)
-        #expect(Spaces.lines(back).split(separator: "\n").last?.hasSuffix("\t") == true)
+        #expect(Spaces.lines(back).split(separator: "\n").last?.split(separator: "\t", omittingEmptySubsequences: false)[7] == "")
     }
 
     @Test func throughTheCFunctions() throws {
@@ -43,7 +43,7 @@ struct ProfilesTests {
         let profile = String(lines[1].prefix(36))
         let other = String(spaces[0].prefix(36))
         let both = take(argo_core_sidebar_space_profile(made, other, profile, ""))
-        #expect(take(argo_core_sidebar_spaces(both)).split(separator: "\n").allSatisfy { $0.hasSuffix("\tProfile \(profile)") })
+        #expect(take(argo_core_sidebar_spaces(both)).split(separator: "\n").allSatisfy { $0.contains("\tProfile \(profile)\t") })
         #expect(take(argo_core_sidebar_space_profile(both, other, "not an id", "")) == both)
     }
 

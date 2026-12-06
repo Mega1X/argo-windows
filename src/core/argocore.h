@@ -99,6 +99,9 @@ struct SpaceInfo {
   int swatch = -1;      // the editor's colour the theme came from, or -1
   std::string engine;   // the space's own search engine (google, duckduckgo, bing, kagi), empty for the default
   std::string profile;  // its profile's Chromium folder ("Profile <id>"), empty for Default
+  std::string symbol;   // the Mac's SF Symbol for its icon, or empty
+  std::string glyph;    // Windows' icon-font character for that symbol, empty when there's none
+  bool picture = false; // it has a picture (SpacePicture) as its icon
 };
 
 // A profile of sidebar.json: Default (empty id and folder) and the ones made for spaces.
@@ -160,6 +163,17 @@ bool SaveExpandedFolders(const std::set<std::string>& open);
 
 // The editor's colours as "#RRGGBB", from ArgoCore; empty when it isn't loaded.
 std::vector<std::string> SpaceSwatches();
+
+// The editor's symbols: SF Symbol name and the icon-font character Windows shows for it.
+std::vector<std::pair<std::string, std::string>> SpaceSymbols();
+
+// The space's icon becomes `symbol` (one of SpaceSymbols), in place of an emoji or picture.
+bool SetSpaceSymbol(const std::string& space, const std::string& symbol);
+
+// The space's picture as base64 PNG (empty for none), and giving it one: a PNG no
+// larger than the Mac keeps; anything else changes nothing.
+std::string SpacePicture(const std::string& space);
+bool SetSpacePicture(const std::string& space, const std::string& base64);
 // Every tab the space holds (pinned, folders, Today, its own favorites), for the
 // archive before Delete Space.
 std::vector<SavedTab> SpaceTabs(const std::string& space);
