@@ -340,6 +340,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   back_ = forward_ = reload_ = new_tab_ = nullptr;
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
+  notice_ = nullptr;
   space_name_ = space_icon_ = nullptr;
   space_swatches_ = nullptr;
   swatch_buttons_.clear();
@@ -558,6 +559,13 @@ void BrowserWindow::BuildSidebar() {
   tab_scroll_->SetContentView(tab_list_);
   sidebar_->AddChildView(tab_scroll_);
   layout->SetFlexForView(tab_scroll_, 1);
+
+  // "Auto archived 3 tabs", once someone is at the window; a press hides it.
+  notice_ = MakeButton(std::string(), "Archived tabs", false);
+  notice_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  notice_->SetEnabledTextColors(kSecondary);
+  notice_->SetVisible(false);
+  sidebar_->AddChildView(notice_);
 }
 
 CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
@@ -580,6 +588,27 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
 
 void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
   CHECK_TRACE("window " << (active ? "active" : "inactive"));
+  if (active) ShowArchiveNotice();
+}
+
+void BrowserWindow::ShowArchiveNotice() {
+  // A pass mostly runs while nobody is looking (at launch, overnight): the count
+  // waits for someone at the window, adding up, and is said once (AutoArchiveNotice).
+  if (!notice_ || !window_ || !window_->IsActive() || archived_pending_ <= 0) return;
+  const std::string text = core::AutoArchiveNotice(archived_pending_);
+  archived_pending_ = 0;
+  if (text.empty()) return;
+  notice_->SetText(text);
+  notice_->SetVisible(true);
+  Relayout();
+  CHECK_TRACE("notice: " << text);
+  const int shown = ++notice_shown_;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int shown) {
+    if (self->notice_ && self->notice_shown_ == shown) {
+      self->notice_->SetVisible(false);
+      self->Relayout();
+    }
+  }, CefRefPtr<BrowserWindow>(this), shown), 8000);
 }
 
 void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
@@ -621,6 +650,9 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     else CloseSpacePanel();
   } else if (button->IsSame(space_cancel_)) {
     CloseSpacePanel();
+  } else if (notice_ && button->IsSame(notice_)) {
+    notice_->SetVisible(false);
+    Relayout();
   } else {
     for (size_t i = 0; i < bar_buttons_.size(); ++i) {
       if (button->IsSame(bar_buttons_[i])) {
@@ -1534,6 +1566,8 @@ void BrowserWindow::ArchiveUnusedTabs(bool at_launch) {
   }
   core::RemoveFromSidebar(gone);
   if (archived) CHECK_TRACE("auto archived " << archived << " tabs" << (at_launch ? " at launch" : ""));
+  archived_pending_ += archived;
+  ShowArchiveNotice();
 }
 
 void BrowserWindow::ArchiveUnusedTabsLater() {

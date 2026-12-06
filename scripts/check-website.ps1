@@ -162,7 +162,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $agedSidebar = Join-Path $agedData "sidebar.json"
   $aged = [System.IO.File]::ReadAllText($agedSidebar) -replace '"(createdAt|timeLastActiveAt)"\s*:\s*"[^"]*"', '"$1" : "2026-01-01T00:00:00Z"'
   [System.IO.File]::WriteAllText($agedSidebar, $aged)
-  $checks += Test-Argo "archived" "https://example.org/" $null "aged" $null "loaded * https://example.org/" "check: auto archived 1 tabs at launch"
+  $checks += Test-Argo "archived" "https://example.org/" $null "aged" $null "loaded * https://example.org/" "check: notice: Auto archived 1 tab"
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

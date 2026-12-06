@@ -51,3 +51,11 @@ public func argo_core_sidebar_remove(_ json: UnsafePointer<CChar>?, _ ids: Unsaf
     let gone = Set(string(ids).split(whereSeparator: { $0 == "\n" }).compactMap { UUID(uuidString: String($0)) })
     return encoded(document(json).removing(gone))
 }
+
+/// The words after a pass, once someone is at the window (AutoArchiveNotice): "Auto archived 3 tabs".
+@_cdecl("argo_core_auto_archive_notice")
+public func argo_core_auto_archive_notice(_ count: Int32) -> UnsafeMutablePointer<CChar> {
+    var notice = AutoArchiveNotice()
+    notice.archived(Int(count))
+    return returned(notice.take(userPresent: true) ?? "")
+}

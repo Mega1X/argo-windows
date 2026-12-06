@@ -194,6 +194,8 @@ class BrowserWindow : public CefWindowDelegate,
   // at launch, before any loads. Runs again every ten minutes.
   void ArchiveUnusedTabs(bool at_launch);
   void ArchiveUnusedTabsLater();
+  // "Auto archived 3 tabs" at the foot of the sidebar, once the window is active.
+  void ShowArchiveNotice();
   void ShowTab(int id);
   // Close Tab ("manual") and Clear Today ("clear") put a page in the archive
   // first; nullptr archives nothing (Move Tab to). A favorite or pinned tab
@@ -304,6 +306,9 @@ class BrowserWindow : public CefWindowDelegate,
   std::vector<std::string> order_;
   std::string editing_folder_;  // the folder the editor names
   std::set<std::string> expanded_;  // the open folders, every space's
+  CefRefPtr<CefLabelButton> notice_;  // after tabs were archived
+  int archived_pending_ = 0;          // archived since the notice last showed
+  int notice_shown_ = 0;
 
   struct Parked {
     std::vector<Tab> tabs;

@@ -62,6 +62,7 @@ struct Api {
   char* (*auto_archive_due)(const char*, const char*, const char*, double) = nullptr;
   char* (*sidebar_remove)(const char*, const char*) = nullptr;
   char* (*windows_expanded_folders)(const char*) = nullptr;
+  char* (*auto_archive_notice)(int) = nullptr;
   char* (*windows_set_expanded_folders)(const char*, const char*) = nullptr;
   char* (*sidebar_space_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_delete_space)(const char*, const char*) = nullptr;
@@ -69,7 +70,7 @@ struct Api {
   char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 17;
+constexpr int kAbi = 18;
 
 struct State {
   std::once_flag once;
@@ -199,6 +200,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_auto_archive_due", &api.auto_archive_due) &&
                      Bind(library, "argo_core_sidebar_remove", &api.sidebar_remove) &&
                      Bind(library, "argo_core_windows_expanded_folders", &api.windows_expanded_folders) &&
+                     Bind(library, "argo_core_auto_archive_notice", &api.auto_archive_notice) &&
                      Bind(library, "argo_core_windows_set_expanded_folders", &api.windows_set_expanded_folders) &&
                      Bind(library, "argo_core_sidebar_space_tabs", &api.sidebar_space_tabs) &&
                      Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space) &&
@@ -524,6 +526,12 @@ std::vector<DueTab> AutoArchiveDue(const std::vector<std::string>& selected) {
     if (parts.size() >= 4 && !parts[1].empty()) due.push_back({parts[0], parts[1], parts[2], parts[3]});
   }
   return due;
+}
+
+std::string AutoArchiveNotice(int count) {
+  const State& state = Shared();
+  if (!state.loaded || count <= 0) return std::string();
+  return Take(state.api, state.api.auto_archive_notice(count));
 }
 
 bool RemoveFromSidebar(const std::vector<std::string>& ids) {

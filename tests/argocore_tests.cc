@@ -252,6 +252,7 @@ int main(int argc, char* argv[]) {
       Check(AutoArchiveDue({all.back().id}).empty(), "the shown tab isn't");
       Check(RemoveFromSidebar({all.back().id}) && AutoArchiveDue({}).empty() && LoadSidebarTabs(added).size() == 4,
             "and it can leave sidebar.json");
+      Check(AutoArchiveNotice(2) == "Auto archived 2 tabs" && AutoArchiveNotice(0).empty(), "the notice says how many");
       // The editor names it; Delete Space hands its tabs to the archive and removes it.
       Check(RenameSpace(added, "Work"), "the editor saves a name");
       Check(LoadSpaces().back().title == "Work", "the space has its name");
