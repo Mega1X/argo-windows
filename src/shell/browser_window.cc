@@ -1871,12 +1871,31 @@ void BrowserWindow::FinishCheck(const std::string& result) {
   CloseAfterCheck(0);
 }
 
+namespace {
+// ARGO_CHECK_LINGER: seconds the website check keeps the window open after the
+// page loads, for keys typed after it (Pin Tab); check runs only.
+int CheckLingerMs() {
+#if defined(_WIN32)
+  char* value = nullptr;
+  size_t size = 0;
+  if (_dupenv_s(&value, &size, "ARGO_CHECK_LINGER") != 0 || !value) return 0;
+  const int seconds = std::atoi(value);
+  std::free(value);
+#else
+  const char* value = std::getenv("ARGO_CHECK_LINGER");
+  const int seconds = value ? std::atoi(value) : 0;
+#endif
+  return seconds > 0 && seconds < 60 ? seconds * 1000 : 0;
+}
+}  // namespace
+
 void BrowserWindow::CloseAfterCheck(int waited_ms) {
   // Three seconds after the lists are in, so pages that keep asking ask again
   // and pages get the lists' hiding rules.
   if (settled_at_ms_ < 0 && BlockListsSettled()) settled_at_ms_ = waited_ms;
   const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 3000;
-  if (waited_ms >= 5000 && (lists_in || waited_ms >= 25000)) {
+  static const int linger_ms = CheckLingerMs();
+  if (waited_ms >= 5000 && waited_ms >= linger_ms && (lists_in || waited_ms >= 25000)) {
     if (window_) window_->Close();
     return;
   }

@@ -61,7 +61,7 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
-function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings, $archive) {
+function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings, $archive, $linger) {
   $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
   Remove-Item $result -Force -ErrorAction SilentlyContinue
@@ -72,6 +72,8 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   if ($settings) { [System.IO.File]::WriteAllText((Join-Path $data "settings.json"), $settings) }
   $env:ARGO_DATA_DIR = $data
   $env:ARGO_CHECK_FILE = $result
+  # Seconds the window stays after the page loads, for keys typed after it.
+  $env:ARGO_CHECK_LINGER = if ($linger) { "$linger" } else { "" }
   if ($argument) {
     $argo = Start-Process $exe -ArgumentList $argument -PassThru
   } else {
@@ -144,10 +146,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "reopened" $null "^+t" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed
   $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   # Pin/Unpin Tab from the bar, then a launch that keeps the pinned tab without loading it.
-  $checks += Test-Argo "pinned" $null "example.com{ENTER}||^l||pin{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned"
+  $checks += Test-Argo "pinned" $null "example.com{ENTER}||^l||pin{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" $null $null 20
   $checks += Test-Argo "kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: restored the pinned tab https://example.com/, not loaded"
   # New Folder… named Recipes, then Move Tab to Recipes from the bar; a new launch keeps the folder.
-  $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||^l||example.com{ENTER}||^l||recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}'
+  $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||^l||example.com{ENTER}||^l||recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "folders" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
