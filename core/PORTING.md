@@ -90,3 +90,12 @@ first space's Today tabs (`TodayTabs.swift`). Opening, closing, navigating or a 
 tabs, favorites, folders and other spaces in the file are kept as they are. A page given at launch opens as a new tab
 after them, and the start page only when there is nothing else. Without the library nothing is saved. The website
 check's `restored` run starts Argo again on the typed run's data and expects example.com back.
+
+The address field is the command bar. As you type, ArgoCore ranks the rows the way the Mac app's SuggestionEngine does
+(`CommandBar.swift`): the window's other tabs, `history.json` and popular sites, one row per page with an open tab
+standing for its page, and the site completion (the address typed most on a site, else the best row's host) selected
+in the field. Up and Down choose a row, Enter opens it, Escape closes the rows. `history.json` is the Mac's format:
+each page that loads adds a visit, and an address entered or a visited page picked adds to its typed count, so the
+next time its site's first letters complete to it. The Mac's archive, spaces, commands and a search engine's own
+suggestions aren't on Windows yet. The website check's `completed` run types "exam" on a history that has
+example.com and expects example.com to open.

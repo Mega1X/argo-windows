@@ -102,6 +102,40 @@ int main(int argc, char* argv[]) {
     Check(!std::filesystem::exists(data / "sidebar.json"), "nothing is written without ArgoCore");
   }
 
+  // The command bar: without ArgoCore only what was typed; with it, history and tabs ranked.
+  {
+    const BarResult bare = CommandBarRows("how tall", {}, std::nullopt);
+    Check(!bare.rows.empty() && bare.rows[0].kind == "search" &&
+              bare.rows[0].url == NavigationFor("how tall", engine),
+          "a search is the first row for words");
+    RecordVisit("https://example.com/", "Example Domain");
+    RecordTyped("https://example.com/");
+    RecordTitle("https://example.com/", "Example");
+    SaveHistory();
+    const std::vector<BarTab> tabs = {{"https://shown.example/", "Shown", 0},
+                                      {"https://www.argo-tab.example/x/", "Argo tab", 30}};
+    const BarResult typed = CommandBarRows("exam", tabs, 0);
+    const BarResult tab = CommandBarRows("argo tab", tabs, 0);
+    if (require) {
+      Check(std::filesystem::exists(data / "history.json"), "history.json is written");
+      Check(typed.completion == "example.com", "a typed site completes: " + typed.completion);
+      Check(!typed.rows.empty() && typed.rows[0].kind == "history" &&
+                typed.rows[0].url == "https://example.com/" && typed.rows[0].title == "Example",
+            "its row leads, with its latest title");
+      Check(typed.rows.size() > 1 && typed.rows[1].kind == "search", "then what was typed");
+      Check(!tab.rows.empty() && tab.rows[0].kind == "search", "words lead with the search");
+      bool found = false;
+      for (const BarRow& row : tab.rows) found |= row.kind == "tab" && row.tab == std::optional<size_t>(1);
+      Check(found, "an open tab is offered by its place");
+      for (const BarRow& row : CommandBarRows("shown", tabs, 0).rows)
+        Check(row.kind != "tab", "the shown tab isn't offered");
+    } else {
+      Check(typed.completion.empty() && typed.rows.size() == 1 && typed.rows[0].kind == "search",
+            "without ArgoCore only the typed row");
+      Check(!std::filesystem::exists(data / "history.json"), "no history without ArgoCore");
+    }
+  }
+
   std::filesystem::remove_all(data);
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
