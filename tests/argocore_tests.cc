@@ -136,6 +136,10 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Privacy switches: settings.json's (DuckDuckGo's file leaves them at the Mac's defaults).
+  Check(HttpsOnly(), "secure connections are on by default");
+  Check(!BlockCookieBanners(), "cookie banners are left by default");
+
   // Blocking: Argo's lists, third-party only, nothing without ArgoCore.
   {
     const std::string status = LoadBlocker(std::filesystem::path(ARGO_SOURCE_DIR) / "core" / "resources" / "blocklist");

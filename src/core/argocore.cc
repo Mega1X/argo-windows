@@ -37,9 +37,10 @@ struct Api {
   char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*) = nullptr;
   char* (*blocker_load)(const char*, const char*, const char*) = nullptr;
   int (*blocker_verdict)(const char*, const char*, const char*) = nullptr;
+  char* (*settings_privacy)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 4;
+constexpr int kAbi = 5;
 
 struct State {
   std::once_flag once;
@@ -52,6 +53,8 @@ struct State {
   std::string last_save;
   std::string blocker = "blocker off: ArgoCore isn't loaded";
   bool blocking = false;
+  bool https_only = true;
+  bool block_cookie_banners = false;
 };
 
 State& Shared() {
@@ -111,6 +114,8 @@ std::optional<std::string> ReadFile(const std::filesystem::path& path) {
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+std::vector<std::string> Split(const std::string& line, char separator);
+
 void Load(State& state, const std::filesystem::path& folder,
           const std::optional<std::string>& override_path, const std::filesystem::path& data_dir) {
   const std::filesystem::path path = override_path && !override_path->empty()
@@ -137,7 +142,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_history_json", &api.history_json) &&
                      Bind(library, "argo_core_command_bar", &api.command_bar) &&
                      Bind(library, "argo_core_blocker_load", &api.blocker_load) &&
-                     Bind(library, "argo_core_blocker_verdict", &api.blocker_verdict);
+                     Bind(library, "argo_core_blocker_verdict", &api.blocker_verdict) &&
+                     Bind(library, "argo_core_settings_privacy", &api.settings_privacy);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
     return;
@@ -154,6 +160,10 @@ void Load(State& state, const std::filesystem::path& folder,
   const std::optional<std::string> settings = ReadFile(data_dir / "settings.json");
   state.engine_name = Take(api, api.settings_search_engine(settings ? settings->c_str() : nullptr));
   state.engine = EngineNamed(state.engine_name);
+  for (const std::string& line : Split(Take(api, api.settings_privacy(settings ? settings->c_str() : nullptr)), '\n')) {
+    if (line == "httpsOnly=0") state.https_only = false;
+    if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
+  }
   const std::optional<std::string> history = ReadFile(data_dir / "history.json");
   api.history_load(history ? history->c_str() : nullptr);
   state.status = "ArgoCore " + Take(api, api.upstream()) + " (ABI " + std::to_string(kAbi) +
@@ -260,6 +270,10 @@ std::string LoadBlocker(const std::filesystem::path& folder) {
 }
 
 std::string BlockerStatus() { return Shared().blocker; }
+
+bool HttpsOnly() { return Shared().https_only; }
+
+bool BlockCookieBanners() { return Shared().block_cookie_banners; }
 
 Verdict BlockVerdict(const std::string& url, const std::string& page, const char* type) {
   const State& state = Shared();

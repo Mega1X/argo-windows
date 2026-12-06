@@ -109,3 +109,9 @@ the settings switch and `pausedFilterHosts` turn it off. What it stopped is coun
 window closes; addresses are never kept. The website check's `blocked` run opens a page that loads a doubleclick.net
 script and expects it stopped. The Mac's downloaded lists (EasyList and others), cosmetic rules and scriptlets aren't
 on Windows yet.
+
+Settings ▸ Privacy ▸ "Always use secure connections" (on by default) is Chrome's HTTPS-Only Mode, as on the Mac:
+the shell sets the engine's `https_only_mode_enabled` from settings.json's `httpsOnly` at launch
+(`argo_core_settings_privacy`), so pages load over HTTPS, a public site without it gets Chrome's warning first, and
+local-network addresses load as they are. The website check's `secure` run opens http://example.com/ and expects
+https://example.com/.

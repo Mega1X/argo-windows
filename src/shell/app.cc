@@ -1,6 +1,8 @@
 #include "shell/app.h"
 
 #include "core/argocore.h"
+#include "include/cef_request_context.h"
+#include "include/cef_values.h"
 #include "include/base/cef_logging.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/browser_window.h"
@@ -23,6 +25,19 @@ void ArgoApp::OnContextInitialized() {
   // Whether Argo's own decisions (ArgoCore) are in use, or the C++ stand-ins.
   LOG(WARNING) << "argocore: " << core::ArgoCoreStatus();
   LOG(WARNING) << "argocore: " << core::BlockerStatus();
+  // Settings > Privacy > "Always use secure connections": Chrome's HTTPS-Only Mode,
+  // as the Mac sets it. Addresses on the local network load as they are.
+  {
+    CefRefPtr<CefValue> on = CefValue::Create();
+    on->SetBool(core::HttpsOnly());
+    CefString error;
+    CefRefPtr<CefRequestContext> context = CefRequestContext::GetGlobalContext();
+    const bool set = context->SetPreference("https_only_mode_enabled", on, error);
+    CefRefPtr<CefValue> now = context->GetPreference("https_only_mode_enabled");
+    LOG(WARNING) << "argocore: https only " << (core::HttpsOnly() ? "on" : "off")
+                 << (set ? "" : ", not set: " + error.ToString())
+                 << (now && now->GetBool() ? " (engine: on)" : " (engine: off)");
+  }
   // A page to open may be passed as an argument ("argo.exe example.com").
   // main.cc reads it from the process's own command line: CEF's copy drops it
   // when command-line switches are turned off.
