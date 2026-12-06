@@ -1267,10 +1267,12 @@ void BrowserWindow::SaveSpaceName() {
   }
   spaces_ = core::LoadSpaces();
   RefreshSpaceLabel();
-  CloseSpacePanel();
+  // The pages open again in the new profile before the panel closes, so the field it
+  // leaves selected for typing stays that way.
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_ && space.profile != profile_before) ReloadInProfile();
   }
+  CloseSpacePanel();
 }
 
 void BrowserWindow::DeleteShownSpace() {
