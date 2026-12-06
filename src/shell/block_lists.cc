@@ -14,6 +14,7 @@
 #include "include/cef_urlrequest.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/browser_window.h"
 
 namespace argo {
 namespace {
@@ -94,6 +95,7 @@ void Finish(size_t total, int kept) {
   if (kept > 0) {
     LOG(WARNING) << "blocker: " << kept << " of " << total << " lists fetched; "
                  << core::ReloadBlockerWithLists();
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
   }
   g_settled = true;
   CefPostDelayedTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Check, false), kRecheckMs);
@@ -116,7 +118,10 @@ void FetchNext(std::vector<std::string> due, size_t index, int kept) {
 // On a file thread: at launch, loads the kept copies first; then asks which
 // lists are due and fetches them on the UI thread.
 void Check(bool at_launch) {
-  if (at_launch) LOG(WARNING) << "blocker: kept lists loaded; " << core::ReloadBlockerWithLists();
+  if (at_launch) {
+    LOG(WARNING) << "blocker: kept lists loaded; " << core::ReloadBlockerWithLists();
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
+  }
   std::vector<std::string> due = core::BlockListsDue(at_launch);
   if (!due.empty()) LOG(WARNING) << "blocker: " << due.size() << " lists to fetch";
   CefPostTask(TID_UI, base::BindOnce(&FetchNext, std::move(due), size_t{0}, 0));

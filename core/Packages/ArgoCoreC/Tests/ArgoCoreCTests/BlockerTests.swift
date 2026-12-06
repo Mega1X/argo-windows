@@ -65,4 +65,45 @@ struct BlockerTests {
         // Loaded again with a downloaded list kept (BlockListsTests): its rules replace the blocker whole.
         BlockListsTests().throughTheCFunctions()
     }
+
+    static let hidingList = """
+    [Adblock Plus 2.0]
+    ##.ad_banner
+    news.example##.sponsored
+    news.example#@#.ad_banner
+    shop.example##+js(remove-class, ad-wall, body)
+    ||ads.listed-only.example^
+    """
+
+    func listed(_ settings: AppSettings = AppSettings()) -> Blocker {
+        let list = DesktopHidingRules.read(Self.hidingList, address: "https://lists.example/hiding.txt", fetched: Date())
+        return Blocker(domains: "", filters: "", settings: settings, lists: [list])
+    }
+
+    /// The lists' hiding rules reach the page itself, as the Mac's page filter does: a generic rule everywhere, a
+    /// site's own rules on that site, its exceptions taking a generic rule back, and its scriptlets.
+    @Test func aDownloadedListHidesAdsOnThePage() {
+        let b = listed()
+        let other = b.pageScript(url: "https://other.example/a")
+        #expect(other.contains(".ad_banner{display:none!important}"))
+        #expect(!other.contains(".sponsored"))
+        #expect(other.contains("location.hostname!==\"other.example\""))
+        #expect(other.contains("window!==window.top"))
+        let news = b.pageScript(url: "https://www.news.example/story")
+        #expect(news.contains(".sponsored{display:none!important}"))
+        #expect(!news.contains(".ad_banner"))
+        let shop = b.pageScript(url: "https://shop.example/")
+        #expect(shop.contains("\"ad-wall\""))
+        #expect(b.summary.contains("hiding rules and scriptlets"))
+    }
+
+    @Test func nothingIsHiddenWithoutAListOnAPausedSiteOrOffTheWeb() {
+        #expect(blocker().pageScript(url: "https://other.example/") == "")
+        var paused = AppSettings()
+        paused.pausedFilterHosts = ["other.example"]
+        #expect(listed(paused).pageScript(url: "https://other.example/") == "")
+        #expect(listed().pageScript(url: "file:///C:/page.html") == "")
+        #expect(listed().pageScript(url: "about:blank") == "")
+        #expect(listed().pageScript(url: "argo://start") == "")
+    }
 }

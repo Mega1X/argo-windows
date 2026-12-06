@@ -120,5 +120,11 @@ struct BlockListsTests {
         defer { argo_core_free(summary) }
         #expect(String(cString: summary).hasSuffix("1 downloaded list"))
         #expect(argo_core_blocker_verdict("https://cdn.example/banner-ads/1.png", "https://news.example/", "image") == 2)
+        let page = argo_core_page_filter("https://example.org/")
+        defer { argo_core_free(page) }
+        #expect(String(cString: page).contains(".ad-box{display:none!important}"))
+        let elsewhere = argo_core_page_filter("https://news.example/")
+        defer { argo_core_free(elsewhere) }
+        #expect(String(cString: elsewhere) == "")
     }
 }

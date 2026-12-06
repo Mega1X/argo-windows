@@ -38,6 +38,9 @@ class BrowserWindow : public CefWindowDelegate,
   // With `check_file` set (the build's website check), the first page's result is
   // written there once it loads or fails, and the window closes.
   static void Open(const std::string& first, const std::string& check_file);
+  // The blocker was loaded again (a list fetched): every open page gets the
+  // lists' hiding rules now, not at its next load. UI thread.
+  static void BlockerReloaded();
 
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
@@ -86,6 +89,8 @@ class BrowserWindow : public CefWindowDelegate,
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading, bool can_go_back,
                             bool can_go_forward) override;
+  void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                   TransitionType transition_type) override;
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                  int http_status_code) override;
   void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode error_code,
@@ -111,6 +116,8 @@ class BrowserWindow : public CefWindowDelegate,
   BrowserWindow(std::string first, std::string check_file)
       : first_(std::move(first)),
         check_file_(std::move(check_file)),
+        checking_(!check_file_.empty()),
+        probe_hiding_(check_file_.ends_with("argo-check-hidden.txt")),
         request_filter_(new RequestFilter(!check_file_.empty())) {}
 
   // Writes the website check's result and closes the window.
@@ -164,7 +171,9 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshWindowTitle();
 
   std::string first_;
-  std::string check_file_;
+  std::string check_file_;  // cleared once the check's result is written
+  bool checking_;           // the build's website check: steps go to the log
+  bool probe_hiding_;       // the check named "hidden" (PageFilterAdded)
   CefRefPtr<RequestFilter> request_filter_;
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> sidebar_;
@@ -185,6 +194,18 @@ class BrowserWindow : public CefWindowDelegate,
 
   std::deque<std::string> first_loads_;  // FirstLoad's addresses, oldest first
   std::map<int, CefRefPtr<CefRegistration>> script_observers_;  // by browser id
+  // The downloaded lists' hiding rules and scriptlets on each page (PageFilterScript),
+  // added for its new documents and run on the one it shows; by browser id.
+  struct PageFilter {
+    CefRefPtr<CefDevToolsMessageObserver> observer;
+    CefRefPtr<CefRegistration> registration;
+    std::string script;  // the script added for new documents; empty for none
+  };
+  std::map<int, PageFilter> page_filters_;
+  // Gives the page in `browser` the lists' script for `url`, replacing the one
+  // added for an earlier page; `again` runs it even when it is the same.
+  void ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again);
+  void ApplyPageFilters();
   std::vector<Tab> tabs_;           // in sidebar order
   // The tabs of spaces the window doesn't show, pages still open, by space id.
   struct Parked {

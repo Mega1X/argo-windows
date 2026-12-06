@@ -19,6 +19,9 @@ public final class Blocker: @unchecked Sendable {
     let domains: MobileBlocklist
     let filters: FilterList
     let paused: Set<String>
+    let hiding: DesktopHidingRules
+    let scriptlets: ScriptletRules
+    let hidingLines: Int
     public let enabled: Bool
 
     public let lists: Int
@@ -34,6 +37,11 @@ public final class Blocker: @unchecked Sendable {
             rules = rules.merging(FilterList(text: list.networkRules.joined(separator: "\n")))
         }
         self.filters = rules
+        // The lists' element hiding and scriptlets, for the page itself (pageScript).
+        let hidingRules = lists.flatMap(\.hidingRules)
+        hiding = DesktopHidingRules(lines: hidingRules)
+        scriptlets = ScriptletRules(lines: hidingRules)
+        hidingLines = hidingRules.count
         paused = settings.pausedFilterHosts ?? []
         self.lists = lists.count
         enabled = own || !lists.isEmpty
@@ -55,7 +63,35 @@ public final class Blocker: @unchecked Sendable {
     public var summary: String {
         guard enabled else { return "off in settings" }
         return "\(domains.domains.count) domains, \(filters.appliedRules) filter rules"
+            + (hidingLines == 0 ? "" : ", \(hidingLines) hiding rules and scriptlets")
             + (lists == 0 ? "" : ", \(lists) downloaded " + (lists == 1 ? "list" : "lists"))
+    }
+
+    /// What the downloaded lists do to the page at `url` itself, as the Mac's page filter does (PageFilterControl):
+    /// their hiding rules for its host as an adopted stylesheet, so an ad's box doesn't show, and their scriptlets.
+    /// The shell has the engine run it in Argo's own isolated world, never the page's, at the start of each document
+    /// in the page's top frame; it does nothing in a frame or a document on another host, so a copy left over from
+    /// the page before is harmless. Empty when nothing applies: no lists, a paused site, a page that isn't http(s).
+    public func pageScript(url: String) -> String {
+        guard enabled, hidingLines > 0, let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", let host = parsed.host?.lowercased(), !host.isEmpty,
+              !paused.contains(host) else { return "" }
+        let css = hiding.css(host: host)
+        let calls = scriptlets.script(host: host)
+        guard !css.isEmpty || !calls.isEmpty else { return "" }
+        var body = ""
+        if !css.isEmpty {
+            body += "const s=new CSSStyleSheet();s.replaceSync(\(Self.literal(css)));"
+                + "document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];"
+        }
+        body += calls
+        return "(()=>{if(window!==window.top||location.hostname!==\(Self.literal(host)))return;\(body)})();"
+    }
+
+    /// A JavaScript string literal for `text`.
+    static func literal(_ text: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [text], options: [.withoutEscapingSlashes])) ?? Data("[\"\"]".utf8)
+        return String(decoding: data.dropFirst().dropLast(), as: UTF8.self)
     }
 
     private static let lock = NSLock()
@@ -87,4 +123,9 @@ public func argo_core_blocker_verdict(_ url: UnsafePointer<CChar>?, _ page: Unsa
     let pageText = page.map { String(cString: $0) }
     return blocker.verdict(url: String(cString: url), page: pageText?.isEmpty == false ? pageText : nil,
                            type: string(type)).rawValue
+}
+
+@_cdecl("argo_core_page_filter")
+public func argo_core_page_filter(_ url: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(Blocker.current?.pageScript(url: string(url)) ?? "")
 }
