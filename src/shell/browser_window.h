@@ -143,7 +143,8 @@ class BrowserWindow : public CefWindowDelegate,
   // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
   void SaveTabs();
   void ShowTab(int id);
-  void CloseTab(int id);
+  // Close Tab and Clear Today (`cleared`) put a page in the archive first.
+  void CloseTab(int id, bool cleared = false);
   void Navigate(const std::string& typed);
   // Opens `url` in the shown tab (or a new one), as if typed.
   void OpenInShownTab(const std::string& url);

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -122,6 +123,16 @@ std::string SearchSuggestURL(std::string_view query);
 int SearchSuggestionsAnswered(std::string_view query, const std::string* body);
 // The bar closed: forget them.
 void ResetSearchSuggestions();
+
+// archive.json in the data folder, the Mac's archive of closed tabs. A tab closed
+// with Close Tab (`cleared` false) or Clear Today goes in, `saved_id` its item in
+// sidebar.json if it has one; start pages don't. RestoreLastClosedTab takes the
+// newest back out (address, title); RestoreArchived takes out the newest for
+// `url`, when the command bar's "archived" row for it is picked. Written at once.
+void ArchiveTab(const std::string& url, const std::string& title, const std::string& saved_id,
+                const std::string& space, bool cleared);
+std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab();
+bool RestoreArchived(const std::string& url);
 
 // history.json in the data folder, which the command bar suggests from. A page that
 // loaded (http or https only), a page's later title, an address entered in the bar.

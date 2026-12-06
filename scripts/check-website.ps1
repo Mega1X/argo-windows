@@ -18,6 +18,9 @@
 #               Down and Enter switches to Space 2, whose example.com tab loads
 #   suggested - with ArgoCoreC.dll: "argo ship" typed, then a pause, Down and
 #               Enter: the search engine's first suggestion, the second row, opens
+#   reopened  - with ArgoCoreC.dll: an archive.json that has example.com closed,
+#               then Ctrl+Shift+T on the start page: Restore Last Closed Tab
+#               opens it again
 #   blocked   - with ArgoCoreC.dll: a page on this PC that loads a script from
 #               doubleclick.net, which Argo's list stops before it leaves
 #   secure    - http://example.com/ as the argument opens https://example.com/:
@@ -58,12 +61,13 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
-function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings) {
+function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings, $archive) {
   $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
   Remove-Item $result -Force -ErrorAction SilentlyContinue
   if (-not $reuse) { Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
-  if ($history -or $settings) { New-Item -ItemType Directory -Force $data | Out-Null }
+  if ($history -or $settings -or $archive) { New-Item -ItemType Directory -Force $data | Out-Null }
+  if ($archive) { [System.IO.File]::WriteAllText((Join-Path $data "archive.json"), $archive) }
   if ($history) { [System.IO.File]::WriteAllText((Join-Path $data "history.json"), $history) }
   if ($settings) { [System.IO.File]::WriteAllText((Join-Path $data "settings.json"), $settings) }
   $env:ARGO_DATA_DIR = $data
@@ -136,6 +140,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "suggested" $null "argo ship||{DOWN}{ENTER}" $null $null "loaded *" "check: bar opens row 1, search"
+  $closed = '[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]'
+  $checks += Test-Argo "reopened" $null "^+t" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed
   $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }

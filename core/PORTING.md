@@ -105,10 +105,17 @@ Tab, New Space, Close Tab, Duplicate Tab, Clear Today, Copy URL, Print, Refresh 
 zooms, View Source and Developer Tools. A command the text names leads, above what was typed. The window shows one
 space's Today tabs (the first space's at launch): "Switch to" another space saves these and shows that space's,
 "Move Tab to" adds the shown tab to the end of another space's Today tabs, and New Space adds one after the others
-("Space 2", as Windows has no space editor yet). Clear Today closes the tabs, since Windows has no archive yet. The
-Mac's archive isn't on Windows yet. The website check's `spaces` run types
+("Space 2", as Windows has no space editor yet). Clear Today sends the tabs to the archive. The website check's
+`spaces` run types
 "new spa", Enter and example.com, and `switched` starts again on its data and switches to Space 2, whose example.com
 tab must load.
+
+Closed tabs go to the archive as on the Mac (`Archive.swift`): Close Tab and Clear Today put the page in the data
+folder's `archive.json`, in the Mac's format (`ArchivedItem`, newest first, at most `ArchiveLimit.kept`), keeping its
+sidebar.json item id and space; start pages aren't kept. Restore Last Closed Tab (Ctrl+Shift+T, and the command bar's
+command of that name) opens the newest again in a new tab, and the bar lists archived tabs the text names, scored as
+the Mac scores them, as "Restore" rows. The Mac's automatic archiving of tabs left unused isn't on Windows yet. The
+website check's `reopened` run starts with example.com in archive.json, presses Ctrl+Shift+T and expects it to load.
 
 The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):
 the shell asks the engine's suggest endpoint (`SearchEngine.suggestURL`) for each keystroke, without cookies, and a

@@ -1,0 +1,100 @@
+import ArgoCore
+import Foundation
+
+/// archive.json, the Mac app's archive of closed tabs (SidebarStore.archiveOne): a tab closed with Close Tab or
+/// Clear Today goes in, newest first, up to ArchiveLimit.kept. Restore Last Closed Tab takes the newest back out,
+/// and the command bar offers what's there as rows to restore (SuggestionEngine.archiveSuggestions). Kept here,
+/// in memory, between calls on the shell's UI thread: the shell loads it once and writes `json()` back.
+public enum Archive {
+    nonisolated(unsafe) static var entries: [ArchivedItem] = []
+
+    /// Replaces what's held with archive.json's text; nothing (or an unreadable file) is an empty archive.
+    public static func load(_ json: String?) {
+        entries = []
+        guard let json, let list = try? Store.decoder.decode([ArchivedItem].self, from: Data(json.utf8)) else { return }
+        entries = list
+    }
+
+    /// A tab closed: `id` its item in sidebar.json when it has one (the archive keeps the same item), `space` the
+    /// space it was in. A start page isn't kept.
+    public static func add(url: String, title: String, id: String?, space: String?, reason: ArchiveReason,
+                           now: Date = Date()) {
+        guard url.hasPrefix("http") else { return }
+        var item = SidebarItem.tab(url, title: title, parent: nil)
+        if let id = id.flatMap(UUID.init(uuidString:)) { item.id = id }
+        entries.insert(ArchivedItem(archivedAt: now, reason: reason, sourceSpaceID: space.flatMap(UUID.init(uuidString:)),
+                                    wasPinned: false, item: item), at: 0)
+        let over = ArchiveLimit.overflow(entries.count)
+        if over > 0 { entries.removeLast(over) }
+    }
+
+    /// Takes the newest tab back out (Restore Last Closed Tab): its address and title, nil for an empty archive.
+    public static func restoreLast() -> (url: String, title: String)? {
+        guard let i = entries.firstIndex(where: { $0.item.tab != nil }), let tab = entries[i].item.tab else { return nil }
+        let title = entries[i].item.displayTitle
+        entries.remove(at: i)
+        return (tab.url, title)
+    }
+
+    /// Takes the newest entry for `url` back out (a command bar row picked); false when there is none.
+    public static func restore(url: String) -> Bool {
+        guard let i = entries.firstIndex(where: { $0.item.tab?.url == url }) else { return false }
+        entries.remove(at: i)
+        return true
+    }
+
+    public static func json() -> String {
+        let data = (try? Store.encoder.encode(entries)) ?? Data("[]".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The archive's rows for the command bar, scored as the Mac scores them: its text a little below an open
+    /// tab's, with recency.
+    static func rows(_ scored: CommandBarScore.Query, now: Date) -> [(row: CommandBar.Row, keys: [String])] {
+        var out: [(CommandBar.Row, [String])] = []
+        for (n, entry) in entries.enumerated() {
+            guard let tab = entry.item.tab else { continue }
+            let title = entry.item.displayTitle
+            let text = CommandBarScore.score(scored, CommandBar.searchable(title: title, url: tab.url))
+            var score = text * 0.85
+            if score < 30 { continue }
+            score += CommandBarRanking.recencyBoost(age: now.timeIntervalSince(entry.archivedAt)) * 0.5
+            let id = "arch:\(n)"
+            out.append((CommandBar.Row(id: id, kind: .archived, title: title.isEmpty ? CommandBar.humanURL(tab.url) : title,
+                                       subtitle: "Restore", url: tab.url, score: score, loose: text < CommandBar.looseBelow),
+                        CommandBarDedupe.keys(id: id, url: tab.url, title: title)))
+        }
+        return out
+    }
+}
+
+@_cdecl("argo_core_archive_load")
+public func argo_core_archive_load(_ json: UnsafePointer<CChar>?) {
+    Archive.load(json.map { String(cString: $0) })
+}
+
+/// reason: "manual" (Close Tab) or "clear" (Clear Today).
+@_cdecl("argo_core_archive_add")
+public func argo_core_archive_add(_ url: UnsafePointer<CChar>?, _ title: UnsafePointer<CChar>?, _ id: UnsafePointer<CChar>?,
+                                  _ space: UnsafePointer<CChar>?, _ reason: UnsafePointer<CChar>?) {
+    let saved = string(id), spaceID = string(space)
+    Archive.add(url: string(url), title: string(title), id: saved.isEmpty ? nil : saved,
+                space: spaceID.isEmpty ? nil : spaceID, reason: ArchiveReason(rawValue: string(reason)) ?? .manual)
+}
+
+/// "url\ttitle" of the tab taken back out, or "" for none.
+@_cdecl("argo_core_archive_restore_last")
+public func argo_core_archive_restore_last() -> UnsafeMutablePointer<CChar> {
+    guard let tab = Archive.restoreLast() else { return returned("") }
+    return returned(tab.url + "\t" + tab.title.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " "))
+}
+
+@_cdecl("argo_core_archive_restore")
+public func argo_core_archive_restore(_ url: UnsafePointer<CChar>?) -> Int32 {
+    Archive.restore(url: string(url)) ? 1 : 0
+}
+
+@_cdecl("argo_core_archive_json")
+public func argo_core_archive_json() -> UnsafeMutablePointer<CChar> {
+    returned(Archive.json())
+}
