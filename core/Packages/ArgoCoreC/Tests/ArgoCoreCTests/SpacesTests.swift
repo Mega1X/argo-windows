@@ -89,13 +89,54 @@ struct SpacesTests {
         #expect(left.spaces.map(\.id) == [first])
     }
 
+    @Test func theEditorGivesAnEmojiAndAColour() throws {
+        var d = Spaces.adding(to: SidebarDocument.fresh()).document
+        let id = try #require(Spaces.ordered(d).last?.id)
+        d = Spaces.styling(id, emoji: " 🍋 and more", swatch: 6, in: d)
+        let space = try #require(d.spaces.first { $0.id == id })
+        #expect(space.emoji == "🍋")
+        #expect(Spaces.swatch(of: space.theme) == 6)
+        #expect(space.theme == SpaceColorPresets.newSpaceTheme(index: 6))
+        // The same swatch again keeps the theme as it is; a number off the list keeps it too.
+        var edited = d
+        if let i = edited.spaces.firstIndex(where: { $0.id == id }) { edited.spaces[i].theme.intensity = 0.3 }
+        #expect(Spaces.styling(id, emoji: "🍋", swatch: 6, in: edited) == edited)
+        #expect(Spaces.styling(id, emoji: "🍋", swatch: -1, in: edited) == edited)
+        // An empty field takes the emoji away, but not a symbol the window can't show.
+        #expect(Spaces.styling(id, emoji: "", swatch: -1, in: d).spaces.first { $0.id == id }?.icon == SpaceIcon.none)
+        var symbol = d
+        if let i = symbol.spaces.firstIndex(where: { $0.id == id }) { symbol.spaces[i].icon = .symbol("leaf") }
+        #expect(Spaces.styling(id, emoji: "", swatch: -1, in: symbol) == symbol)
+        // An emoji takes a symbol's place.
+        #expect(Spaces.styling(id, emoji: "🌊", swatch: -1, in: symbol).spaces.first { $0.id == id }?.icon == .emoji("🌊"))
+    }
+
+    @Test func eachSpaceListsItsLook() throws {
+        let fresh = SidebarDocument.fresh()
+        let d = Spaces.styling(try #require(fresh.spaces.first?.id), emoji: "🌱", swatch: 7, in: fresh)
+        let parts = Spaces.lines(d).split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        #expect(parts.count == 6)
+        #expect(parts[2] == "🌱")
+        #expect(parts[5] == "7")
+        let look = Spaces.style(SpaceColorPresets.newSpaceTheme(index: 7))
+        #expect(parts[3] == look.sidebar && parts[4] == look.shown)
+        // A light tint: each of the sidebar's channels is well above the middle, and the shown row lighter still.
+        let channels = { (hex: String) in stride(from: 1, to: 7, by: 2).map { Int(hex.dropFirst($0).prefix(2), radix: 16) ?? 0 } }
+        #expect(channels(look.sidebar).allSatisfy { $0 > 150 })
+        #expect(zip(channels(look.shown), channels(look.sidebar)).allSatisfy { $0 >= $1 })
+        // A theme made elsewhere has no swatch.
+        #expect(Spaces.swatch(of: SpaceTheme.presets[1]) == nil)
+    }
+
     @Test func theEditorAndDeleteThroughTheCFunctions() {
         let json = take(argo_core_sidebar_add_space(nil))
         let second = String(take(argo_core_sidebar_spaces(json)).split(separator: "\n")[1].split(separator: "\t")[0])
         let named = take(argo_core_sidebar_rename_space(json, second, "Work"))
-        #expect(take(argo_core_sidebar_spaces(named)).hasSuffix("\tWork"))
+        #expect(take(argo_core_sidebar_spaces(named)).split(separator: "\n")[1].split(separator: "\t", omittingEmptySubsequences: false)[1] == "Work")
         let moved = take(argo_core_sidebar_add_today_tab(named, second, "https://m.example/", "M"))
         #expect(take(argo_core_sidebar_space_tabs(moved, second)).hasSuffix("\thttps://m.example/\tM"))
+        let styled = take(argo_core_sidebar_style_space(moved, second, "🍋", 2))
+        #expect(take(argo_core_sidebar_spaces(styled)).split(separator: "\n")[1].split(separator: "\t", omittingEmptySubsequences: false)[2] == "🍋")
         let left = take(argo_core_sidebar_delete_space(moved, second))
         #expect(take(argo_core_sidebar_spaces(left)).split(separator: "\n").count == 1)
         #expect(take(argo_core_sidebar_delete_space(left, String(take(argo_core_sidebar_spaces(left)).prefix(36)))) == "")

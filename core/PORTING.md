@@ -109,9 +109,14 @@ space's Today tabs (the first space's at launch): "Switch to" another space save
 `spaces` run types "new spa", Enter, a name and example.com, and `switched` starts again on its data and switches to
 that space, whose example.com tab must load.
 
-The space editor names a space, as the Mac's does (`SpaceEditorView`; on Windows the name only, not its icon, theme,
-profile or search engine): New Space…, Edit Space… and the space's name over its tabs open it in the sidebar, Enter
-or Save keeps the name (trimmed, at most the Mac's length, "Space" for none) and Escape or Cancel leaves it. Delete
+The space editor names a space, as the Mac's does (`SpaceEditorView`; on Windows its name, emoji and colour, not a
+symbol, picture, profile or search engine): New Space…, Edit Space… and the space's name over its tabs open it in the
+sidebar, Enter or Save keeps the name (trimmed, at most the Mac's length, "Space" for none) and Escape or Cancel leaves
+it. The icon field takes an emoji (its first character; empty takes the emoji away, but a symbol or picture set on the
+Mac stays), and the nine colours are Arc's bright swatches: one gives the space the theme a new space gets from it
+(`Spaces.styling`). The sidebar takes the theme's light tint and the shown tab's row a lighter one (`Spaces.style`,
+from the Mac's palette), and the space's name shows its emoji. The website check's `styled` run types W in the icon
+field and expects the sidebar to show it. Delete
 Space… asks first with the Mac's words, then sends every tab the space held to the archive (reason `spaceDeleted`),
 removes it from sidebar.json with all it held (`Spaces.deleting`, keeping favorites another space shares) and shows
 the next space; the only space stays. The website check's `spaces` run names the new space Work, and `switched` types

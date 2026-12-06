@@ -10,13 +10,57 @@ public enum Spaces {
         return listed + document.spaces.filter { !document.spaceOrder.contains($0.id) }
     }
 
-    /// One line per space, "id<TAB>title", in order: the C interface's form.
+    /// One line per space, "id<TAB>title<TAB>emoji<TAB>sidebar<TAB>shown<TAB>colour", in order: the C interface's
+    /// form. `sidebar` and `shown` are the window's colours for the space (`style`), `colour` the editor's swatch.
     public static func lines(_ document: SidebarDocument) -> String {
         ordered(document).map { space in
-            let title = space.title.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
-                .replacingOccurrences(of: "\r", with: " ")
-            return "\(space.id.uuidString)\t\(title)"
+            let clean = { (text: String) in
+                text.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
+                    .replacingOccurrences(of: "\r", with: " ")
+            }
+            let look = style(space.theme)
+            return "\(space.id.uuidString)\t\(clean(space.title))\t\(clean(space.emoji))\t\(look.sidebar)\t\(look.shown)\t\(swatch(of: space.theme) ?? -1)"
         }.joined(separator: "\n")
+    }
+
+    /// The colours the editor offers, Arc's bright first page (SpaceColorPresets.brand): a pick makes the theme a
+    /// new space gets from it (newSpaceTheme).
+    public static let swatches = SpaceColorPresets.brand
+
+    /// The swatch a theme was made from, if it was.
+    public static func swatch(of theme: SpaceTheme) -> Int? {
+        guard let key = theme.key, key.count == 1 else { return nil }
+        return swatches.firstIndex { $0.caseInsensitiveCompare(key[0]) == .orderedSame }
+    }
+
+    /// The window's light look for a theme: the sidebar in the theme's light tint (tintedLight, as the Mac's
+    /// palette builds it from the theme's colour) and the shown tab's row halfway from it to white.
+    public static func style(_ theme: SpaceTheme) -> (sidebar: String, shown: String) {
+        let light = theme.tintedLight
+        return (hex(light), hex(RGB.white.mixed(with: light, 0.5)))
+    }
+
+    static func hex(_ c: RGB) -> String {
+        let byte = { (v: Double) in Int((min(1, max(0, v)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(c.r), byte(c.g), byte(c.b))
+    }
+
+    /// The editor's icon and colour saved: the first character typed becomes the emoji (in place of a symbol or
+    /// picture), an empty field takes an emoji away but leaves a symbol or picture the window can't show, and a
+    /// swatch (0..<swatches.count) gives the space that colour's theme; any other number keeps the theme.
+    public static func styling(_ space: UUID, emoji: String, swatch: Int, in document: SidebarDocument) -> SidebarDocument {
+        var document = document
+        guard let i = document.spaces.firstIndex(where: { $0.id == space }) else { return document }
+        let typed = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let first = typed.first {
+            document.spaces[i].icon = .emoji(String(first))
+        } else if case .emoji = document.spaces[i].icon {
+            document.spaces[i].icon = .none
+        }
+        if swatches.indices.contains(swatch), Spaces.swatch(of: document.spaces[i].theme) != swatch {
+            document.spaces[i].theme = SpaceColorPresets.newSpaceTheme(index: swatch)
+        }
+        return document
     }
 
     /// A new space after the others, as SidebarStore.createSpace makes one: its own favorites, pinned and Today
@@ -118,6 +162,18 @@ public func argo_core_sidebar_rename_space(_ json: UnsafePointer<CChar>?, _ spac
                                            _ title: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
     return encoded(Spaces.renaming(id, to: string(title), in: document(json)))
+}
+
+@_cdecl("argo_core_space_swatches")
+public func argo_core_space_swatches() -> UnsafeMutablePointer<CChar> {
+    returned(Spaces.swatches.joined(separator: "\n"))
+}
+
+@_cdecl("argo_core_sidebar_style_space")
+public func argo_core_sidebar_style_space(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?,
+                                          _ emoji: UnsafePointer<CChar>?, _ swatch: Int32) -> UnsafeMutablePointer<CChar> {
+    guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
+    return encoded(Spaces.styling(id, emoji: string(emoji), swatch: Int(swatch), in: document(json)))
 }
 
 /// "id\turl\ttitle" lines, as argo_core_sidebar_today_tabs gives them, for every tab the space holds.

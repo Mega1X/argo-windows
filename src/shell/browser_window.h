@@ -211,7 +211,11 @@ class BrowserWindow : public CefWindowDelegate,
   void CloseSpacePanel();
   void SaveSpaceName();
   void DeleteShownSpace();
+  // The space's name with its emoji, and its colours over the sidebar.
   void RefreshSpaceLabel();
+  void RefreshSwatches();
+  cef_color_t SidebarColor() const;
+  cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
 
   Tab* FindTab(int id);
@@ -243,6 +247,13 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> space_panel_;           // the editor or Delete Space's question
   CefRefPtr<CefLabelButton> space_heading_;
   CefRefPtr<CefTextfield> space_name_;
+  CefRefPtr<CefTextfield> space_icon_;        // the editor's emoji
+  CefRefPtr<CefPanel> space_swatches_;        // the editor's colours
+  std::vector<CefRefPtr<CefLabelButton>> swatch_buttons_;
+  std::vector<std::string> swatch_colors_;
+  int chosen_swatch_ = -1;
+  cef_color_t sidebar_color_ = 0;  // the shown space's light tint; 0 until a space has one
+  cef_color_t shown_color_ = 0;    // the shown tab's row
   CefRefPtr<CefLabelButton> space_note_;      // Delete Space's message, two lines
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK

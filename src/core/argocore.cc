@@ -56,13 +56,15 @@ struct Api {
   int (*archive_restore)(const char*) = nullptr;
   char* (*archive_json)() = nullptr;
   char* (*sidebar_rename_space)(const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_style_space)(const char*, const char*, const char*, int) = nullptr;
+  char* (*space_swatches)() = nullptr;
   char* (*sidebar_space_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_delete_space)(const char*, const char*) = nullptr;
   char* (*sidebar_tabs)(const char*, const char*) = nullptr;
   char* (*sidebar_set_tabs)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 14;
+constexpr int kAbi = 15;
 
 struct State {
   std::once_flag once;
@@ -187,6 +189,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_archive_restore", &api.archive_restore) &&
                      Bind(library, "argo_core_archive_json", &api.archive_json) &&
                      Bind(library, "argo_core_sidebar_rename_space", &api.sidebar_rename_space) &&
+                     Bind(library, "argo_core_sidebar_style_space", &api.sidebar_style_space) &&
+                     Bind(library, "argo_core_space_swatches", &api.space_swatches) &&
                      Bind(library, "argo_core_sidebar_space_tabs", &api.sidebar_space_tabs) &&
                      Bind(library, "argo_core_sidebar_delete_space", &api.sidebar_delete_space) &&
                      Bind(library, "argo_core_sidebar_tabs", &api.sidebar_tabs) &&
@@ -437,7 +441,15 @@ std::vector<SpaceInfo> LoadSpaces() {
   for (const std::string& line :
        Split(Take(state.api, state.api.sidebar_spaces(json ? json->c_str() : nullptr)), '\n')) {
     const std::vector<std::string> parts = Split(line, '\t');
-    if (parts.size() >= 2 && !parts[0].empty()) spaces.push_back({parts[0], parts[1]});
+    if (parts.size() < 2 || parts[0].empty()) continue;
+    SpaceInfo space{parts[0], parts[1]};
+    if (parts.size() >= 6) {
+      space.emoji = parts[2];
+      space.sidebar = parts[3];
+      space.shown = parts[4];
+      space.swatch = std::atoi(parts[5].c_str());
+    }
+    spaces.push_back(std::move(space));
   }
   return spaces;
 }
@@ -469,6 +481,24 @@ bool RenameSpace(const std::string& space, const std::string& title) {
   return ChangeSidebar(state, [&](const char* json) {
     return state.api.sidebar_rename_space(json, space.c_str(), title.c_str());
   });
+}
+
+bool StyleSpace(const std::string& space, const std::string& emoji, int swatch) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_style_space(json, space.c_str(), emoji.c_str(), swatch);
+  });
+}
+
+std::vector<std::string> SpaceSwatches() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<std::string> swatches;
+  for (const std::string& hex : Split(Take(state.api, state.api.space_swatches()), '\n')) {
+    if (!hex.empty()) swatches.push_back(hex);
+  }
+  return swatches;
 }
 
 std::vector<SavedTab> SpaceTabs(const std::string& space) {

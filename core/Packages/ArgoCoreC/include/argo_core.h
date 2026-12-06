@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define ARGO_CORE_ABI 14
+#define ARGO_CORE_ABI 15
 
 /* ARGO_CORE_ABI as the library was built. */
 int argo_core_abi(void);
@@ -66,8 +66,18 @@ char *argo_core_sidebar_today_tabs(const char *json, const char *space);
  * argo_core_sidebar_today_tabs to learn the new tabs' ids. */
 char *argo_core_sidebar_set_today_tabs(const char *json, const char *space, const char *tabs);
 
-/* The spaces of sidebar.json in the sidebar's order, a line each: "id<TAB>title". */
+/* The spaces of sidebar.json in the sidebar's order, a line each: "id<TAB>title<TAB>emoji<TAB>sidebar<TAB>shown<TAB>swatch"
+ * (ABI 15 added all after title): the space's emoji (empty for a symbol, a picture or none), the sidebar's colour and
+ * the shown tab row's as "#RRGGBB" (the theme's light tint), and the editor's swatch the theme came from, or -1. */
 char *argo_core_sidebar_spaces(const char *json);
+
+/* sidebar.json with the editor's icon and colour for space (ABI 15): emoji's first character becomes its emoji, an
+ * empty one takes an emoji away (not a symbol or picture), and swatch 0-8 (Arc's bright colours) gives it that
+ * colour's theme; -1 keeps the theme. */
+char *argo_core_sidebar_style_space(const char *json, const char *space, const char *emoji, int swatch);
+
+/* The editor's swatches, a "#RRGGBB" line each, in order (ABI 15). */
+char *argo_core_space_swatches(void);
 
 /* sidebar.json with a new space at the end ("Space 2", ...), as the Mac makes one; it's the last space listed. */
 char *argo_core_sidebar_add_space(const char *json);

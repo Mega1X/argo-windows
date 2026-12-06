@@ -213,6 +213,11 @@ int main(int argc, char* argv[]) {
       // The editor names it; Delete Space hands its tabs to the archive and removes it.
       Check(RenameSpace(added, "Work"), "the editor saves a name");
       Check(LoadSpaces().back().title == "Work", "the space has its name");
+      Check(SpaceSwatches().size() == 9 && SpaceSwatches()[0].size() == 7, "the editor has nine colours");
+      Check(StyleSpace(added, "\xF0\x9F\x8D\x8B", 3) && LoadSpaces().back().emoji == "\xF0\x9F\x8D\x8B" &&
+                LoadSpaces().back().swatch == 3 && LoadSpaces().back().sidebar.size() == 7 &&
+                LoadSpaces().back().shown[0] == '#',
+            "and an icon and a colour, with the sidebar's colours");
       const std::vector<SavedTab> held = SpaceTabs(added);
       Check(held.size() == 3, "its tabs are listed for the archive");
       Check(DeleteSpace(added), "a space goes");
