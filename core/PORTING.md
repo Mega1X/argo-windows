@@ -125,6 +125,14 @@ shown; closing one closes its page but keeps it, and only Today tabs go to the a
 website check's `pinned` run types example.com, then "pin" in the bar, and `kept` starts again on its data and must
 list the pinned tab without loading it.
 
+Folders hold favorites and pinned tabs as on the Mac (`SidebarTabs.swift` reads and writes sidebar.json's plain
+folders, nested, a folder before what it holds; live folders and Today's groups stay as they are). A folder's row opens
+and closes it, and a closed folder keeps only the shown tab in sight. New Folder… adds one at the end of the pinned
+tabs and opens the editor to name it, Rename Folder… names the shown tab's folder (or the last one), and the bar's
+"Move Tab to" lists the space's folders beside the other spaces. Folders open at each launch: Windows doesn't keep
+which were closed yet. The website check's `foldered` run makes a folder named Recipes and moves example.com into it,
+and `folders` starts again on its data and must find the folder.
+
 Closed tabs go to the archive as on the Mac (`Archive.swift`): Close Tab and Clear Today put the page in the data
 folder's `archive.json`, in the Mac's format (`ArchivedItem`, newest first, at most `ArchiveLimit.kept`), keeping its
 sidebar.json item id and space; start pages aren't kept. Restore Last Closed Tab (Ctrl+Shift+T, and the command bar's

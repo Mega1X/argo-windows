@@ -54,6 +54,8 @@ struct SavedTab {
   std::string url;
   std::string title;
   std::string section = "today";  // favorite, pinned or today (LoadSidebarTabs)
+  bool folder = false;            // a folder: `title` its name, `url` empty
+  std::string parent;             // the folder it is in, empty at the top of its place
 };
 
 // The tabs `data_dir`/sidebar.json holds, in order. Empty when ArgoCore isn't loaded

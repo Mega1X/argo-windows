@@ -200,6 +200,16 @@ int main(int argc, char* argv[]) {
       Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added)[2].section == "pinned" &&
                 LoadTodayTabs(added).empty(),
             "a pinned Today tab leaves Today");
+      // A folder among the pinned tabs, holding one.
+      const std::string folder_id = "0F000000-0000-0000-0000-0000000000F1";
+      SavedTab folder{folder_id, "", "Work", "pinned", true, ""};
+      all.insert(all.begin() + 2, folder);
+      all[3].parent = folder_id;
+      Check(SaveSidebarTabs(all, added), "a folder is saved");
+      const std::vector<SavedTab> foldered = LoadSidebarTabs(added);
+      Check(foldered.size() == 4 && foldered[2].folder && foldered[2].title == "Work" &&
+                foldered[2].id == folder_id && foldered[3].parent == folder_id && foldered[3].id == all[3].id,
+            "and comes back before the tab it holds");
       // The editor names it; Delete Space hands its tabs to the archive and removes it.
       Check(RenameSpace(added, "Work"), "the editor saves a name");
       Check(LoadSpaces().back().title == "Work", "the space has its name");

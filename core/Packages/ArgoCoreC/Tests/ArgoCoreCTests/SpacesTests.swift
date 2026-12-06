@@ -143,6 +143,21 @@ struct SpacesTests {
         #expect(!noTab.rows.contains { $0.kind == .move })
     }
 
+    @Test func aTabMovesIntoAFolderButNothingSwitchesToOne() {
+        let tab = [CommandBar.Tab(title: "Page", url: "https://p.example/", age: 0)]
+        let withFolder = spaces + [CommandBar.SpaceEntry(id: "folder:F", title: "Recipes")]
+        let r = CommandBar.rows(for: "recip", tabs: tab, shown: 0, history: [], engine: .google, spaces: withFolder, shownSpace: "P")
+        let move = r.rows.first { $0.kind == .move }
+        #expect(move?.title == "Move Tab to Recipes")
+        #expect(move?.subtitle == "Folder")
+        #expect(move?.url == "folder:F")
+        #expect(!r.rows.contains { $0.kind == .space })
+        let noTab = CommandBar.rows(for: "recip", tabs: [], shown: nil, history: [], engine: .google, spaces: withFolder, shownSpace: "P")
+        #expect(!noTab.rows.contains { $0.kind == .move })
+        let made = CommandBar.rows(for: "folder", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(made.rows.contains { $0.kind == .command && $0.url == "newFolder" })
+    }
+
     @Test func theCFunctionTakesTheSpaces() {
         let p = argo_core_command_bar("work", "0\thttps://p.example/\tPage", 0, "google", "P\tPersonal\nW\tWork", "P", 0)
         let text = take(p)
