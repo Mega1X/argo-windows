@@ -516,8 +516,15 @@ void BrowserWindow::OpenBarRow(size_t index) {
     // Once this keystroke is done, so the field doesn't keep what was typed.
     CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
       const Tab* tab = self->ShownTab();
-      if (self->address_) self->address_->SetText(tab ? ShownAddress(tab->url) : std::string());
-      self->bar_text_ = self->address_ ? self->address_->GetText().ToString() : std::string();
+      if (!self->address_) return;
+      const std::string before = self->address_->GetText().ToString();
+      self->address_->SetText(tab ? ShownAddress(tab->url) : std::string());
+      self->address_->SelectAll(false);
+      self->bar_typed_.clear();
+      self->bar_text_ = self->address_->GetText().ToString();
+      if (!self->check_file_.empty()) {
+        LOG(WARNING) << "check: field after the command: '" << before << "' -> '" << self->bar_text_ << "'";
+      }
     }, CefRefPtr<BrowserWindow>(this)));
     return;
   }
