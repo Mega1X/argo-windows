@@ -391,7 +391,10 @@ std::optional<int> BrowserWindow::RestoreTabs() {
 
 void BrowserWindow::SaveTabs() {
   // Closing the window closes every tab; the file keeps them for next time.
-  if (window_closing_ || !core::ArgoCoreLoaded()) return;
+  if (window_closing_ || !core::ArgoCoreLoaded()) {
+    CHECK_TRACE("not saving: " << (window_closing_ ? "window closing" : "no ArgoCore"));
+    return;
+  }
   std::vector<core::SavedTab> saved;
   std::vector<Tab*> kept;
   for (Tab& tab : tabs_) {
@@ -403,6 +406,7 @@ void BrowserWindow::SaveTabs() {
     LOG(WARNING) << "argocore: couldn't save the tabs to sidebar.json";
     return;
   }
+  CHECK_TRACE("saved " << saved.size() << " tabs");
   for (size_t i = 0; i < kept.size(); ++i) kept[i]->saved_id = saved[i].id;
 }
 

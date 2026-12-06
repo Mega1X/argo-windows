@@ -71,6 +71,8 @@ function Test-Argo($name, $argument, $typed, $reuse) {
       -not ((Test-Path $log) -and (Select-String -Path $log -Pattern "argocore: ArgoCore " -Quiet))) {
     return "$name`: ArgoCoreC.dll is there but Argo didn't load it"
   }
+  $sidebar = Join-Path $data "sidebar.json"
+  if (Test-Path $sidebar) { Write-Host "$name`: sidebar.json has $((Get-Item $sidebar).Length) bytes" }
   if (-not (Test-Path $result)) { return "$name`: never finished loading" }
   $text = (Get-Content $result -Raw).Trim()
   Write-Host "$name`: $text"
