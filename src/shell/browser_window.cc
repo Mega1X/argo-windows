@@ -307,6 +307,8 @@ std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
 std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
 std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
 std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
+// A muted tab's mark, the Mac's speaker.slash: Windows' icon font's Mute (U+E74F).
+std::string MutedGlyph() { return "\xEE\x9D\x8F"; }
 // The find bar's, as ordinary Unicode like the buttons above: Windows' icon fonts
 // aren't on every Windows (the build's Windows Server draws them as boxes).
 std::string ChevronUpGlyph() { return "\xE2\x86\x91"; }    // ↑ U+2191
@@ -946,6 +948,10 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
       }
       if (button->IsSame(tab.close)) {
         CloseTab(tab.id);
+        return;
+      }
+      if (tab.mute && button->IsSame(tab.mute)) {
+        SetMuted(*FindTab(tab.id), false);
         return;
       }
     }
@@ -1598,6 +1604,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     }
   } else if (id == "renameTab") {
     if (page) OpenTabEditor(tab->id);
+  } else if (id == "muteTab") {
+    if (page) SetMuted(*tab, !tab->muted);
   } else if (id == "duplicateTab") {
     if (page) {
       const std::string url = tab->url;  // AddTab moves the tabs
@@ -2127,8 +2135,13 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.row = CefPanel::CreatePanel(nullptr);
   tab.label = MakeButton("New tab", "Show tab", false);
   tab.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  tab.mute = MakeButton(MutedGlyph(), "Unmute tab", true);
+  tab.mute->SetFontList(kSymbolFonts);
+  tab.mute->SetEnabledTextColors(kSecondary);
+  tab.mute->SetVisible(false);
   tab.close = MakeButton(CloseIcon(), "Close tab", true);
   tab.row->AddChildView(tab.label);
+  tab.row->AddChildView(tab.mute);
   tab.row->AddChildView(tab.close);
   LayoutRow(tab.row, tab.label, 0);
 
@@ -2329,6 +2342,18 @@ void BrowserWindow::OpenTabEditor(int id) {
   CHECK_TRACE("tab editor open");
 }
 
+void BrowserWindow::SetMuted(Tab& tab, bool muted) {
+  tab.muted = muted;
+  if (CefRefPtr<CefBrowser> browser = tab.view ? tab.view->GetBrowser() : nullptr) {
+    browser->GetHost()->SetAudioMuted(muted);
+  }
+  RefreshTabRow(tab);
+  SaveTabs();
+  CHECK_TRACE("tab " << (muted ? "muted" : "unmuted") << ", engine says "
+                     << (tab.view && tab.view->GetBrowser() && tab.view->GetBrowser()->GetHost()->IsAudioMuted()
+                             ? "muted" : "not muted"));
+}
+
 void BrowserWindow::PlaceEntry(const std::string& key, const std::string& section, const std::string& parent) {
   std::erase(order_, key);
   size_t at = order_.size();
@@ -2444,6 +2469,7 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
       tab->url = s.url;
       tab->title = s.title;
       tab->name = s.name;
+      tab->muted = s.muted;
       tab->saved_id = s.id;
       tab->last_active = s.last_active;
     }
@@ -2501,6 +2527,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     tab->url = saved.url;
     tab->title = saved.title;
     tab->name = saved.name;
+    tab->muted = saved.muted;
     tab->saved_id = saved.id;
     tab->last_active = saved.last_active;
     if (saved.section != "today" && FindFolder(saved.parent)) {
@@ -2525,7 +2552,8 @@ void BrowserWindow::SaveTabs() {
   std::vector<Tab*> kept;  // a tab for each saved line, null for a folder
   auto save_tab = [&](Tab& tab) {
     if (tab.url.empty() || tab.url == "about:blank" || core::IsBuiltInPage(tab.url)) return;
-    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent, tab.last_active, tab.name});
+    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent, tab.last_active, tab.name,
+                     tab.muted});
     kept.push_back(&tab);
   };
   // Favorites and pinned tabs with their folders, in the sidebar's order, then Today.
@@ -2816,6 +2844,10 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
   tab.row->SetBackgroundColor(shown ? ShownColor() : SidebarColor());
   // A tab's own name wins over the page's title, as the Mac's displayTitle.
   tab.label->SetText(core::TabLabel(tab.name.empty() ? tab.title : tab.name, tab.url));
+  if (tab.mute && tab.mute->IsVisible() != tab.muted) {
+    tab.mute->SetVisible(tab.muted);
+    tab.row->Layout();
+  }
   tab.label->SetEnabledTextColors(shown ? kInk : kSecondary);
 }
 
@@ -2874,7 +2906,11 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
     }
   }
   for (Tab& tab : tabs_) {
-    if (tab.view && tab.view->IsSame(browser_view)) tab.browser_id = browser->GetIdentifier();
+    if (tab.view && tab.view->IsSame(browser_view)) {
+      tab.browser_id = browser->GetIdentifier();
+      // A muted tab's page starts muted, whenever it loads.
+      if (tab.muted) browser->GetHost()->SetAudioMuted(true);
+    }
   }
 }
 

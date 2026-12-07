@@ -293,6 +293,12 @@ int main(int argc, char* argv[]) {
             "a tab's own name is kept");
       all.back().name.clear();
       Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().name.empty(), "and cleared");
+      // Mute / Unmute Tab: kept with the tab.
+      all.back().muted = true;
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().muted && !LoadSidebarTabs(added)[0].muted,
+            "a muted tab is kept muted");
+      all.back().muted = false;
+      Check(SaveSidebarTabs(all, added) && !LoadSidebarTabs(added).back().muted, "and unmuted");
       std::vector<DueTab> due = AutoArchiveDue({});
       Check(due.size() == 1 && due[0].id == all.back().id && due[0].space == added, "a tab left unused is due");
       Check(AutoArchiveDue({all.back().id}).empty(), "the shown tab isn't");

@@ -33,6 +33,7 @@ public enum CommandBar {
         Command(id: "closeTab", name: "Close Tab", triggers: ["close", "archive tab"]),
         Command(id: "duplicateTab", name: "Duplicate Tab", triggers: ["duplicate"]),
         Command(id: "renameTab", name: "Rename Tab…", triggers: ["rename"]),
+        Command(id: "muteTab", name: "Mute / Unmute Tab", triggers: ["mute"]),
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
