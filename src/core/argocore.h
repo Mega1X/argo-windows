@@ -259,6 +259,11 @@ void RecordVisit(const std::string& url, const std::string& title);
 void RecordTitle(const std::string& url, const std::string& title);
 void RecordTyped(const std::string& url);
 void SaveHistory();
+// Clear History…: the choices of time (Chrome's period number, name), and
+// clearing one: history.json loses the pages last visited in it and archive.json
+// the tabs closed in it, as on the Mac. Pages removed, or -1. Nothing without ArgoCore.
+std::vector<std::pair<int, std::string>> ClearHistoryChoices();
+int ClearHistory(int period);
 // View History: the pages visited, the latest first, at most `limit`. Empty without ArgoCore.
 std::vector<HistoryRow> VisitedPages(int limit);
 

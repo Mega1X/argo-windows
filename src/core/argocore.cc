@@ -83,12 +83,14 @@ struct Api {
   char* (*settings_set_shared_favorites)(const char*, int) = nullptr;
   char* (*sidebar_share_favorites)(const char*, int) = nullptr;
   char* (*history_list)(int) = nullptr;
+  char* (*clear_history_choices)() = nullptr;
+  std::ptrdiff_t (*clear_history)(int) = nullptr;
   int (*windows_sidebar_shown)(const char*) = nullptr;
   char* (*windows_set_sidebar_shown)(const char*, int) = nullptr;
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
 };
 
-constexpr int kAbi = 26;
+constexpr int kAbi = 27;
 
 struct State {
   std::once_flag once;
@@ -246,6 +248,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_share_favorites", &api.sidebar_share_favorites) &&
                      Bind(library, "argo_core_shortcut_target", &api.shortcut_target) &&
                      Bind(library, "argo_core_history_list", &api.history_list) &&
+                     Bind(library, "argo_core_clear_history_choices", &api.clear_history_choices) &&
+                     Bind(library, "argo_core_clear_history", &api.clear_history) &&
                      Bind(library, "argo_core_windows_sidebar_shown", &api.windows_sidebar_shown) &&
                      Bind(library, "argo_core_windows_set_sidebar_shown", &api.windows_set_sidebar_shown) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
@@ -728,6 +732,32 @@ std::vector<HistoryRow> VisitedPages(int limit) {
     rows.push_back({parts[0], parts[1], std::atoll(parts[2].c_str())});
   }
   return rows;
+}
+
+namespace {
+void SaveArchive(State& state);
+}  // namespace
+
+std::vector<std::pair<int, std::string>> ClearHistoryChoices() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<std::pair<int, std::string>> choices;
+  for (const std::string& line : Split(Take(state.api, state.api.clear_history_choices()), '\n')) {
+    const size_t tab = line.find('\t');
+    if (tab == std::string::npos) continue;
+    choices.emplace_back(std::atoi(line.substr(0, tab).c_str()), line.substr(tab + 1));
+  }
+  return choices;
+}
+
+int ClearHistory(int period) {
+  State& state = Shared();
+  if (!state.loaded) return -1;
+  const std::ptrdiff_t removed = state.api.clear_history(period);
+  if (removed < 0) return -1;
+  SaveHistory();
+  SaveArchive(state);
+  return static_cast<int>(removed);
 }
 
 bool SidebarShown() {

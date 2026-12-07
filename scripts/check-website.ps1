@@ -47,6 +47,8 @@
 #   sidebar-kept - Argo again on sidebar's data: it opens with the sidebar hidden
 #   history   - with completed's history.json, example.com, then Ctrl+Y on the page:
 #               View History opens Argo's history page, which lists example.com
+#   cleared   - with completed's history.json, example.com, then Clear History… from
+#               the bar, Shift+Tab to Clear and Space: the last hour's visit goes
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -155,6 +157,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "restored" $null $null "typed"
   $seen = '[{"url":"https://example.com/","title":"Example Domain","lastVisit":"2026-12-01T09:00:00Z","visitCount":3,"typedCount":2}]'
   $checks += Test-Argo "completed" $null "exam{ENTER}" $null $seen "loaded 200 https://example.com/"
+  $checks += Test-Argo "cleared" "https://example.com/" "{F6}||clear hist{ENTER}||chord:10+09||chord:20" $null $seen "loaded 200 https://example.com/" "check: cleared history, Last hour: 1 pages" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "history" "https://example.com/" "chord:11+59" $null $seen "loaded 200 https://example.com/" "check: history page lists 1 pages" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')

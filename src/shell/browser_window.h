@@ -257,6 +257,11 @@ class BrowserWindow : public CefWindowDelegate,
   // The shown space's pages load again in its profile, now that it changed.
   void ReloadInProfile();
   void AskDeleteSpace();
+  // Clear History… (Ctrl+Shift+Delete), in the same place: a time to choose,
+  // pressed through as the profile is, then Clear.
+  void AskClearHistory();
+  void RefreshClearChoice();
+  void ClearChosenHistory();
   void CloseSpacePanel();
   void SaveSpaceName();
   void DeleteShownSpace();
@@ -353,7 +358,9 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
   CefRefPtr<CefLabelButton> space_cancel_;
-  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder };
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kClearHistory };
+  std::vector<std::pair<int, std::string>> clear_choices_;  // Clear History's times
+  size_t chosen_clear_ = 0;
   SpacePanel space_panel_mode_ = SpacePanel::kNone;
   CefRefPtr<CefPanel> find_panel_;                // the find bar, over the page
   CefRefPtr<CefOverlayController> find_overlay_;

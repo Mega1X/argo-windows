@@ -261,3 +261,9 @@ history.json (`HistoryList`, `argo_core_history_list`: pages visited, not only t
 built into the app as a data: address like the start page (`HistoryPageUrl`), grouped by day in the PC's time with a
 field that narrows it. Like the start page it is never saved, archived or shown in the address bar. The website
 check's `history` run presses Ctrl+Y and expects the page to list example.com.
+
+Clear History… follows what the Mac's Clear Browsing Data takes from Argo (`BrowsingDataClear`): the Mac opens Chrome's
+dialog and, when it deletes history, takes the pages last visited in its time out of history.json and the tabs closed
+in it out of the archive. Windows asks for the time itself, in the space panel (Chrome's periods by their numbers,
+`HistoryClear.choices`), and clears the same two (`argo_core_clear_history`). It doesn't clear the engine's cookies or
+cache. The website check's `cleared` run opens example.com, clears the last hour and expects that visit gone.
