@@ -28,6 +28,7 @@ add_library(argo_core STATIC
   src/core/address.cc
   src/core/find.cc
   src/core/zoom.cc
+  src/core/downloads.cc
   src/core/argocore.cc
   src/core/profile.cc
   src/core/start_page.cc
@@ -143,6 +144,8 @@ set(ARGO_SHELL_SRCS
   src/shell/block_lists.cc
   src/shell/clipboard.cc
   src/shell/clipboard.h
+  src/shell/files.cc
+  src/shell/files.h
   src/shell/block_lists.h
   src/shell/request_filter.cc
   src/shell/request_filter.h
@@ -163,7 +166,8 @@ if(OS_WINDOWS)
     ADD_WINDOWS_MANIFEST("${CMAKE_CURRENT_SOURCE_DIR}/resources/win" argo "exe")
   endif()
   add_dependencies(argo libcef_dll_wrapper)
-  target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+  # shell32 and ole32: the Downloads folder, and opening a download (src/shell/files.cc).
+  target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
   # Argo's ad and tracker lists, which ArgoCore's blocker reads at launch.

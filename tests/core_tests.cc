@@ -1,12 +1,15 @@
 // Tests for the decisions in src/core. They need no CEF and no window:
 //   cmake -S . -B build-core -DARGO_CORE_ONLY=ON && cmake --build build-core && ctest --test-dir build-core
+#include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
 
 #include "core/address.h"
 #include "core/find.h"
+#include "core/downloads.h"
 #include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
@@ -176,6 +179,37 @@ void Zoom() {
   CHECK(ZoomedLevel(level, ZoomStep::kIn) > level);
 }
 
+void DownloadNames() {
+  CHECK_EQ(DownloadFileName("report.pdf"), std::string("report.pdf"));
+  CHECK_EQ(DownloadFileName("a/b:c.txt"), std::string("a-b-c.txt"));        // as the Mac
+  CHECK_EQ(DownloadFileName("..\\..\\evil.exe"), std::string("-..-evil.exe"));  // never another folder
+  CHECK_EQ(DownloadFileName("...hidden"), std::string("hidden"));
+  CHECK_EQ(DownloadFileName("what?<now>|*.txt"), std::string("what--now---.txt"));
+  CHECK_EQ(DownloadFileName("name. "), std::string("name"));
+  CHECK_EQ(DownloadFileName("   "), std::string("download"));
+  CHECK_EQ(DownloadFileName(""), std::string("download"));
+  const std::filesystem::path folder("downloads");
+  std::vector<std::filesystem::path> taken = {folder / "report.pdf", folder / "report (1).pdf", folder / "notes"};
+  auto exists = [&](const std::filesystem::path& p) {
+    return std::find(taken.begin(), taken.end(), p) != taken.end();
+  };
+  CHECK(DownloadPath(folder, "report.pdf", exists) == folder / "report (2).pdf");
+  CHECK(DownloadPath(folder, "notes", exists) == folder / "notes (1)");
+  CHECK(DownloadPath(folder, "new.zip", exists) == folder / "new.zip");
+  CHECK(DownloadPath(folder, "archive.tar.gz", [](const std::filesystem::path& p) {
+          return p.filename() == "archive.tar.gz";
+        }) == folder / "archive.tar (1).gz");
+}
+
+void DownloadSizes() {
+  CHECK_EQ(DownloadBytes(980), std::string("980 bytes"));
+  CHECK_EQ(DownloadBytes(12000), std::string("12 KB"));
+  CHECK_EQ(DownloadBytes(3000000), std::string("3 MB"));
+  CHECK_EQ(DownloadBytes(1200000), std::string("1.2 MB"));
+  CHECK_EQ(DownloadBytes(1500000000), std::string("1.5 GB"));
+  CHECK_EQ(DownloadBytes(999960), std::string("1 MB"));
+}
+
 }  // namespace
 
 int main() {
@@ -191,6 +225,8 @@ int main() {
       {"start page", StartPage},
       {"find counts", FindCounts},
       {"zoom", Zoom},
+      {"download names", DownloadNames},
+      {"download sizes", DownloadSizes},
   };
   for (const auto& [name, run] : tests) {
     const int before = g_failures;

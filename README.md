@@ -26,6 +26,12 @@ builds behave the same.
 - **Zoom**: Ctrl+= (or Ctrl++) and Ctrl+- zoom in and out half a step at a time, as on the
   Mac, and Ctrl+0 goes back to actual size; Ctrl and the mouse wheel work too. The level is kept
   for the site, so its pages open at it again.
+- **Downloads** go to your Downloads folder under a name no other file there has ("report
+  (1).pdf"), and are listed at the sidebar's foot as on the Mac's downloads tray: the newest
+  files, with how long ago they finished, and downloads still running with how far they are.
+  A name opens its file, Show shows it in File Explorer, and the cross cancels a
+  running download. Ctrl+J (or Ctrl+Shift+J, and the bar's View Downloads…) opens the list.
+  Finished downloads are kept in `downloads.json`, as the Mac keeps them.
 - **Pop-ups** open as tabs and keep their link to the page that opened them, so sign-in windows
   still work.
 - **New tabs** open on a greeting over Argo's navy-to-Aegean glow. The page is built into the
@@ -108,7 +114,7 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 
 ## Not yet
 
-Settings, history and bookmarks screens, downloads UI, more than one window,
+Settings, history and bookmarks screens, more than one window,
 an app icon and installer, code signing, updates, spaces, the command center, ad blocking and the
 rest of Argo's protections (Stronghold, Lookout's rules, the unfamiliar-site shield). The Mac
 app's `ArgoCore` and its tests are the specification to port them from.

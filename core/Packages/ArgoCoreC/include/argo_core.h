@@ -224,6 +224,17 @@ char *argo_core_page_filter(const char *url);
 char *argo_core_block_lists_due(const char *settings, const char *folder, int at_launch);
 char *argo_core_block_list_store(const char *folder, const char *address, const char *text);
 
+/* Downloads (ABI 22), kept in downloads.json as the Mac keeps them (newest last, at most 200). add: json (NULL: no
+ * file yet) with a finished download at path added, from the profile whose Chromium folder is profile ("Default" for
+ * NULL or empty). hide: json without the entry id. tray: the newest limit entries whose files are still there, oldest
+ * first, as "id\tpath\tsubtitle" lines, subtitle how long ago it finished ("2 minutes ago"). subtitle: the line under a
+ * download Chromium still reports on (state 0 running, 1 paused, 2 failed, 3 cancelled; bytes_per_second 0 while
+ * unmeasured): "1.2 MB of 3 MB — 400 KB/s", "Failed to Download". */
+char *argo_core_downloads_add(const char *json, const char *path, const char *profile);
+char *argo_core_downloads_hide(const char *json, const char *id);
+char *argo_core_downloads_tray(const char *json, int limit);
+char *argo_core_download_subtitle(int state, long long received, long long total, double bytes_per_second);
+
 #ifdef __cplusplus
 }
 #endif

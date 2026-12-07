@@ -178,6 +178,16 @@ step, 0 for actual size, by Ctrl+=, Ctrl++, Ctrl+-, Ctrl+0 (and the number pad's
 Chromium's 25% to 500% (`src/core/zoom.h`). Chromium keeps the level for the site in the space's profile, as it does on the
 Mac. The website check's `zoomed` run zooms example.com in from the bar, and `zoom-kept` starts again on its data and
 expects example.com at 110%.
+Downloads are the Mac's (`DownloadFileName`, `DownloadList`, `DownloadRow`, `DownloadHistory`): each goes to the
+person's Downloads folder (Windows' known folder) under a name with " (1)" before its extension while the name is
+taken, without the characters Windows refuses in a name (`src/core/downloads.h`), without asking where. Finished ones
+are kept in downloads.json in the Mac's format (newest last, at most 200, with the profile's Chromium folder;
+`Downloads.swift`, ABI 22). The list at the sidebar's foot is the Mac's tray: the newest five rows, oldest first,
+finished files still on disk with how long ago they finished, then what is still running with its progress and speed,
+or failed or cancelled. It opens when a download starts, and with View Downloads… (the Mac's ⇧⌘J, and Ctrl+J). A name
+opens its file, Show shows it in File Explorer, the cross cancels a running download or takes an ended
+one away. Not on Windows yet: Pause and Resume, Move to Trash, asking where to save, and Library ▸ Downloads. The
+website check's `downloaded` run opens a page on this PC that downloads a small file and expects it finished and kept.
 
 The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):
 the shell asks the engine's suggest endpoint (`SearchEngine.suggestURL`) for each keystroke, without cookies, and a

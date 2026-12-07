@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "include/cef_client.h"
+#include "include/cef_download_handler.h"
 #include "include/cef_urlrequest.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/views/cef_browser_view.h"
@@ -36,6 +37,7 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefClient,
                       public CefDisplayHandler,
                       public CefFindHandler,
+                      public CefDownloadHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler {
@@ -86,6 +88,7 @@ class BrowserWindow : public CefWindowDelegate,
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -103,6 +106,12 @@ class BrowserWindow : public CefWindowDelegate,
   // CefFindHandler: how many matches the shown page has, and which one is selected.
   void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count, const CefRect& selection_rect,
                     int active_match_ordinal, bool final_update) override;
+  // CefDownloadHandler: every download goes to the Downloads folder, without asking
+  // where, as on the Mac by default, and is listed at the sidebar's foot.
+  bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
+                        const CefString& suggested_name, CefRefPtr<CefBeforeDownloadCallback> callback) override;
+  void OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
+                         CefRefPtr<CefDownloadItemCallback> callback) override;
 
   // CefLifeSpanHandler
   bool DoClose(CefRefPtr<CefBrowser> browser) override;
@@ -267,6 +276,15 @@ class BrowserWindow : public CefWindowDelegate,
   void FindOnShownPage(bool forward);
   void RefreshFindCount();
 
+  // The downloads list at the sidebar's foot, as the Mac's downloads tray: the
+  // newest finished files, and downloads running, failed or cancelled.
+  void ShowDownloads(bool open);
+  void RefreshDownloads();
+  // A row's name pressed: opens a finished file. Its button: shows a finished
+  // file in its folder, cancels a running download, takes an ended one away.
+  void OpenDownloadRow(size_t index);
+  void DownloadRowAction(size_t index);
+
   Tab* FindTab(int id);
   Tab* FindTab(CefRefPtr<CefBrowser> browser);
   Tab* ShownTab() { return FindTab(shown_); }
@@ -362,6 +380,32 @@ class BrowserWindow : public CefWindowDelegate,
   std::vector<std::string> order_;
   std::string editing_folder_;  // the folder the editor names
   std::set<std::string> expanded_;  // the open folders, every space's
+  // A download Chromium still reports on, or one that ended without a file (this launch only).
+  struct LiveDownload {
+    uint32_t id = 0;
+    std::string name;
+    std::string path;             // where it's saved, once known
+    long long received = 0;
+    long long total = 0;          // 0 or less while unknown
+    long long speed = 0;          // bytes a second, as Chromium measures it
+    core::DownloadState state = core::DownloadState::kRunning;
+    CefRefPtr<CefDownloadItemCallback> control;  // cancels it while it runs
+  };
+  std::vector<LiveDownload> live_downloads_;  // oldest first
+  // A row of the list: a finished file (`finished` its entry) or a live download.
+  struct DownloadRowView {
+    std::string key;                       // "f<entry id>" or "l<download id>"
+    std::optional<core::FinishedDownload> finished;
+    uint32_t live = 0;
+    CefRefPtr<CefLabelButton> name;
+    CefRefPtr<CefLabelButton> subtitle;
+    CefRefPtr<CefLabelButton> action;
+  };
+  std::vector<DownloadRowView> download_rows_;
+  CefRefPtr<CefPanel> downloads_panel_;
+  CefRefPtr<CefPanel> download_list_;
+  CefRefPtr<CefLabelButton> downloads_close_;
+  bool downloads_open_ = false;
   CefRefPtr<CefLabelButton> notice_;  // after tabs were archived
   int archived_pending_ = 0;          // archived since the notice last showed
   int notice_shown_ = 0;
