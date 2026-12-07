@@ -145,7 +145,7 @@ struct SidebarTabsTests {
         let json = take(argo_core_sidebar_set_tabs(nil, nil, "today\t\thttps://a.example/\tPage\ttab\t\t\tMine\ntoday\t\thttps://b.example/\tB\ttab\t\t\t"))
         let lines = take(argo_core_sidebar_tabs(json, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
         #expect(lines.count == 2)
-        #expect(lines.map { $0.count } == [8, 8])
+        #expect(lines.map { $0.count } == [9, 9])
         #expect(lines[0][3] == "Page" && lines[0][7] == "Mine")
         #expect(lines[1][7] == "")
     }
@@ -158,6 +158,35 @@ struct SidebarTabsTests {
         // Rename Folder… still leads for its own words.
         let folder = CommandBar.rows(for: "rename folder", tabs: [], shown: nil, history: [], engine: .google)
         #expect(folder.rows.first?.url == "renameFolder")
+    }
+
+    @Test func aMutedTabStaysMutedAsTheMacKeepsIt() throws {
+        let d = SidebarTabs.write([Tab(section: .today, id: nil, url: "https://a.example/", title: "A", muted: true),
+                                   Tab(section: .today, id: nil, url: "https://b.example/", title: "B")],
+                                  into: SidebarDocument.fresh())
+        let read = SidebarTabs.read(d)
+        #expect(read.map(\.muted) == [true, false])
+        // TabData.muted, where the Mac's Mute / Unmute Tab keeps it.
+        #expect(d.items.first { $0.id == read[0].id }?.tab?.muted == true)
+        // It stays when the tab is pinned, and goes when unmuted.
+        var moved = read[0]
+        moved.section = .pinned
+        let pinned = SidebarTabs.write([moved, read[1]], into: d)
+        #expect(SidebarTabs.read(pinned).first?.muted == true)
+        moved.muted = false
+        #expect(SidebarTabs.read(SidebarTabs.write([moved, read[1]], into: pinned)).map(\.muted) == [false, false])
+        // Through the C functions: a ninth field, "1" for muted.
+        let json = take(argo_core_sidebar_set_tabs(nil, nil, "today\t\thttps://m.example/\tM\ttab\t\t\t\t1"))
+        let line = take(argo_core_sidebar_tabs(json, nil)).split(separator: "\t", omittingEmptySubsequences: false)
+        #expect(line.count == 9 && line[8] == "1")
+    }
+
+    @Test func muteTabIsACommand() {
+        // The website check types "mute tab": the command leads, not a search for the words.
+        for typed in ["mute", "mute tab", "unmute tab"] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "muteTab", "\(typed)")
+        }
     }
 
     @Test func throughTheCFunctions() {

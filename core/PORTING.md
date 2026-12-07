@@ -273,3 +273,8 @@ trimmed, none when nothing is left, shown in place of the page's title and kept 
 `argo_core_sidebar_tabs` and `set_tabs` carry it as an eighth field (ABI 28). The Mac renames in place on the row;
 Windows names it in the space panel, opened from the bar. The website check's `renamed` run names example.com's tab
 Docs.
+
+Mute / Unmute Tab keeps `TabData.muted` in sidebar.json, as the Mac's `SidebarStore.setMuted` does, carried as a ninth
+field of the sidebar tab lines (ABI 29). The engine mutes the page (`SetAudioMuted`) at once and each time the tab's page
+is created again. The Mac's row shows a speaker for any tab playing sound; Windows shows only the muted mark, which
+unmutes when pressed. The website check's `muted` run mutes example.com from the bar and expects the engine to say so.

@@ -35,6 +35,9 @@ builds behave the same.
 - **Rename Tab…**: the bar's Rename Tab… names the shown tab, and the sidebar shows that name in
   place of the page's title while the tab goes from page to page. Clearing the name brings the
   page's title back. The name is kept in `sidebar.json`, where the Mac keeps it.
+- **Mute / Unmute Tab**: the bar's Mute / Unmute Tab silences the shown tab's page, and a
+  crossed-out speaker shows on its row until it's pressed or the command runs again. The tab
+  stays muted when it loads again and after Argo restarts, kept in `sidebar.json` as on the Mac.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds

@@ -134,9 +134,11 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefBrowserView> view;      // null for a favorite or pinned tab not loaded
     CefRefPtr<CefPanel> row;              // the tab's row in the sidebar
     CefRefPtr<CefLabelButton> label;      // shows the tab when pressed
+    CefRefPtr<CefLabelButton> mute;       // shown while muted; unmutes it
     CefRefPtr<CefLabelButton> close;      // closes it
     std::string title;
     std::string name;                     // its own name from Rename Tab…, shown in place of the title
+    bool muted = false;                   // Mute / Unmute Tab, kept in sidebar.json
     std::string url;
     std::string saved_id;                 // its item in sidebar.json, once saved
     std::string section = "today";        // favorite, pinned or today; tabs_ keeps them in that order
@@ -192,6 +194,8 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenFolderEditor(const std::string& id);
   // Rename Tab…: the editor names the tab, which keeps the name until it's cleared.
   void OpenTabEditor(int id);
+  // Mute / Unmute Tab: its page plays no sound, now and whenever it loads again.
+  void SetMuted(Tab& tab, bool muted);
   void RefreshFolderRow(const Folder& folder);
   // Opens or closes it and saves which are open (windows.json, as on the Mac).
   void SetFolderOpen(Folder& folder, bool open);

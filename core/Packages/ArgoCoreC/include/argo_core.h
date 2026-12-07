@@ -134,7 +134,8 @@ char *argo_core_sidebar_tabs(const char *json, const char *space);
 /* (ABI 16) Each tab line ends with a seventh field, lastActive: when the tab was last shown, in whole seconds since
  * 1970, empty for never. set_tabs keeps it as the tab's timeLastActiveAt, which the archive clock counts from. */
 /* (ABI 28) And an eighth, name: a tab's own name from Rename Tab… (the item's title, trimmed), empty for none, which
- * set_tabs keeps as the Mac's rename does. */
+ * set_tabs keeps as the Mac's rename does. (ABI 29) And a ninth, muted: "1" for a tab Mute / Unmute Tab muted
+ * (TabData.muted), empty otherwise. */
 char *argo_core_sidebar_set_tabs(const char *json, const char *space, const char *tabs);
 
 /* The space editor and Delete Space (ABI 12). rename_space: sidebar.json with space named title (trimmed, at most
