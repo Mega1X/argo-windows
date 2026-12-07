@@ -4,6 +4,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace argo::core {
 
@@ -16,5 +17,24 @@ std::string StartPageUrl(std::string_view greeting);
 
 // True for an address StartPageUrl made. The address bar shows it as empty.
 bool IsStartPage(std::string_view url);
+
+// A page View History lists: its address, title and last visit (seconds since 1970).
+struct HistoryRow {
+  std::string url;
+  std::string title;
+  long long visited = 0;
+};
+
+// View History's page for `rows` (the latest first), built into the app as a
+// data: address like the start page: grouped by day in the PC's own time, with a
+// field that narrows it while typing. A page opens where it's clicked.
+std::string HistoryPageUrl(const std::vector<HistoryRow>& rows);
+
+// True for an address HistoryPageUrl made.
+bool IsHistoryPage(std::string_view url);
+
+// The start page or the history page: Argo's own, not a page to save, archive,
+// show in the address bar or copy.
+bool IsBuiltInPage(std::string_view url);
 
 }  // namespace argo::core

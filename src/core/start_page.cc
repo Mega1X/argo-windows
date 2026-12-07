@@ -77,4 +77,93 @@ std::string StartPageUrl(std::string_view greeting) {
 
 bool IsStartPage(std::string_view url) { return url.substr(0, kPrefix.size()) == kPrefix; }
 
+namespace {
+
+constexpr std::string_view kHistoryPrefix = "data:text/html;charset=utf-8,%3C!--argo-history--%3E";
+
+// A JSON string literal that is also safe inside a <script>: no "</", no
+// line separators, no HTML characters.
+std::string JsonString(std::string_view s) {
+  static const char kHex[] = "0123456789abcdef";
+  std::string out = "\"";
+  for (size_t i = 0; i < s.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += static_cast<char>(c);
+    } else if (c < 0x20 || c == '<' || c == '>' || c == '&') {
+      out += "\\u00";
+      out += kHex[c >> 4];
+      out += kHex[c & 0xF];
+    } else if (c == 0xE2 && i + 2 < s.size() && static_cast<unsigned char>(s[i + 1]) == 0x80 &&
+               (static_cast<unsigned char>(s[i + 2]) == 0xA8 || static_cast<unsigned char>(s[i + 2]) == 0xA9)) {
+      out += static_cast<unsigned char>(s[i + 2]) == 0xA8 ? "\\u2028" : "\\u2029";
+      i += 2;
+    } else {
+      out += static_cast<char>(c);
+    }
+  }
+  out += '"';
+  return out;
+}
+
+constexpr std::string_view kHistoryStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>History</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0 auto;max-width:720px;padding:48px 32px;color:#111827;"
+    "font:14px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 40px 'Instrument Serif',Georgia,serif;margin:0 0 24px}"
+    "input{box-sizing:border-box;width:100%;padding:8px 12px;border:1px solid #D6D1C4;border-radius:10px;"
+    "background:#fff;color:#111827;font:inherit;outline:none}"
+    "input:focus{border-color:#1F4E79}"
+    "h2{font-size:13px;font-weight:600;color:#4B5563;margin:28px 0 8px}"
+    "a{display:flex;gap:16px;align-items:baseline;padding:6px 8px;margin:0 -8px;border-radius:6px;"
+    "color:inherit;text-decoration:none}"
+    "a:hover,a:focus{background:#ECE8DF;outline:none}"
+    ".time{flex:none;width:72px;white-space:nowrap;color:#4B5563;font-variant-numeric:tabular-nums}"
+    ".title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    ".site{flex:none;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4B5563}"
+    ".empty{color:#4B5563;margin-top:28px}"
+    "</style></head><body><h1>History</h1>"
+    "<input id=\"q\" type=\"search\" placeholder=\"Search history\" aria-label=\"Search history\">"
+    "<div id=\"list\"></div><script>const rows=";
+
+constexpr std::string_view kHistoryEnd =
+    ";"
+    "const list=document.getElementById('list'),field=document.getElementById('q');"
+    "function midnight(d){const m=new Date(d);m.setHours(0,0,0,0);return m}"
+    "function day(t){const d=new Date(t*1000),days=Math.round((midnight(new Date())-midnight(d))/864e5);"
+    "if(days===0)return 'Today';if(days===1)return 'Yesterday';"
+    "return d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}"
+    "function host(u){try{return new URL(u).hostname.replace(/^www\\./,'')}catch(e){return ''}}"
+    "function span(c,t){const s=document.createElement('span');s.className=c;s.textContent=t;return s}"
+    "function draw(){const q=field.value.trim().toLowerCase();list.textContent='';let last='',n=0;"
+    "for(const r of rows){if(q&&!r[1].toLowerCase().includes(q)&&!r[0].toLowerCase().includes(q))continue;"
+    "const h=day(r[2]);if(h!==last){const e=document.createElement('h2');e.textContent=h;list.appendChild(e);last=h}"
+    "const a=document.createElement('a');if(/^https?:/i.test(r[0]))a.href=r[0];"
+    "a.append(span('time',new Date(r[2]*1000).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})),"
+    "span('title',r[1]||host(r[0])||r[0]),span('site',host(r[0])));list.appendChild(a);n++}"
+    "if(!n)list.appendChild(span('empty',q?'Nothing in your history matches.':'Pages you visit show up here.'))}"
+    "field.addEventListener('input',draw);draw();field.focus();"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string HistoryPageUrl(const std::vector<HistoryRow>& rows) {
+  std::string html(kHistoryStart);
+  html += '[';
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (i) html += ',';
+    html += '[' + JsonString(rows[i].url) + ',' + JsonString(rows[i].title) + ',' + std::to_string(rows[i].visited) + ']';
+  }
+  html += ']';
+  html += kHistoryEnd;
+  return std::string(kHistoryPrefix) + PercentEncode(html);
+}
+
+bool IsHistoryPage(std::string_view url) { return url.substr(0, kHistoryPrefix.size()) == kHistoryPrefix; }
+
+bool IsBuiltInPage(std::string_view url) { return IsStartPage(url) || IsHistoryPage(url); }
+
 }  // namespace argo::core

@@ -26,6 +26,9 @@ builds behave the same.
   window, and Ctrl+S shows it again; Argo opens the way it was left. While it's hidden, Ctrl+L,
   Ctrl+K, F6 and a new tab bring it back for typing an address, and it hides again once the page
   has the keys; the space editor and the downloads list bring it back while they're open.
+- **View History**: Ctrl+Y (the Mac's ⌘Y), Ctrl+H or the bar's View History opens a page of the
+  pages you visited, newest first and grouped by day, with a field that narrows it as you type.
+  It is built into the app from `history.json`, like the start page, and lists the newest 1,000.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds

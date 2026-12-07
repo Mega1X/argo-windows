@@ -204,6 +204,7 @@ enum Command {
   kCommandPreviousSpace,
   kCommandCopyURL,
   kCommandToggleSidebar,
+  kCommandViewHistory,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -267,6 +268,9 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandPreviousSpace, kKeyLeft, false, true, true},
     // Copy URL, the Mac's ⇧⌘C.
     {kCommandCopyURL, 'C', true, true, false},
+    // View History, the Mac's ⌘Y, and Ctrl+H as Windows browsers have it.
+    {kCommandViewHistory, 'Y', false, true, false},
+    {kCommandViewHistory, 'H', false, true, false},
     // Hide Sidebar, the Mac's ⌘S.
     {kCommandToggleSidebar, 'S', false, true, false},
     // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
@@ -339,7 +343,7 @@ std::string NewStartPage() {
 }
 
 std::string ShownAddress(const std::string& url) {
-  return core::IsStartPage(url) || url == "about:blank" ? std::string() : url;
+  return core::IsBuiltInPage(url) || url == "about:blank" ? std::string() : url;
 }
 
 }  // namespace
@@ -549,6 +553,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandToggleSidebar:
       ToggleSidebar();
+      return true;
+    case kCommandViewHistory:
+      RunCommand("viewArchive");
       return true;
     default:
       if (command_id >= kCommandTab1 && command_id < kCommandTab1 + 9) {
@@ -1373,7 +1380,7 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
     if (tab.id == shown_) shown = i;
     const double age = tab.last_shown
         ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
-    tabs.push_back({core::IsStartPage(tab.url) ? std::string() : tab.url, tab.title, age});
+    tabs.push_back({core::IsBuiltInPage(tab.url) ? std::string() : tab.url, tab.title, age});
   }
   // The shown space's folders go with the spaces, as places to move the tab to.
   std::vector<core::SpaceInfo> places = spaces_;
@@ -1525,7 +1532,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
   Tab* tab = ShownTab();
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
-  const bool page = tab && !tab->url.empty() && !core::IsStartPage(tab->url);
+  const bool page = tab && !tab->url.empty() && !core::IsBuiltInPage(tab->url);
   if (id == "newTab") {
     NewTab(std::string());
   } else if (id == "newSpace") {
@@ -1598,6 +1605,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
       CHECK_TRACE("favorites " << (on ? "shared" : "per space"));
       ReloadFavorites();
     }
+  } else if (id == "viewArchive") {
+    // View History (the Mac's id for it): Argo's own page of history.json, in a new tab.
+    const std::vector<core::HistoryRow> visited = core::VisitedPages(1000);
+    CHECK_TRACE("view history, " << visited.size() << " pages");
+    OpenTab(core::HistoryPageUrl(visited));
   } else if (id == "toggleSidebar") {
     ToggleSidebar();
   } else if (id == "copyURL") {
@@ -2009,7 +2021,7 @@ void BrowserWindow::DeleteShownSpace() {
 
 void BrowserWindow::MoveShownTab(const std::string& space) {
   Tab* tab = ShownTab();
-  if (!tab || space == space_ || tab->url.empty() || core::IsStartPage(tab->url)) return;
+  if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
   if (!core::AddTodayTab(space, tab->url, tab->title)) return;
   const int id = tab->id;
   CHECK_TRACE("moved a tab to " << space);
@@ -2406,7 +2418,7 @@ void BrowserWindow::SaveTabs() {
   std::vector<core::SavedTab> saved;
   std::vector<Tab*> kept;  // a tab for each saved line, null for a folder
   auto save_tab = [&](Tab& tab) {
-    if (tab.url.empty() || tab.url == "about:blank" || core::IsStartPage(tab.url)) return;
+    if (tab.url.empty() || tab.url == "about:blank" || core::IsBuiltInPage(tab.url)) return;
     saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent, tab.last_active});
     kept.push_back(&tab);
   };
@@ -2585,7 +2597,7 @@ void BrowserWindow::CloseTab(int id, const char* archive) {
     CHECK_TRACE("unloading the " << (tab ? tab->section : std::string()) << " tab");
     return;
   }
-  if (archive && !tab->url.empty() && !core::IsStartPage(tab->url)) {
+  if (archive && !tab->url.empty() && !core::IsBuiltInPage(tab->url)) {
     core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, archive);
     CHECK_TRACE("archived " << tab->url.substr(0, 80));
   }
@@ -2895,7 +2907,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   if (check_file_.empty()) return;
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
                           << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
-  if (core::IsStartPage(url) || url == "about:blank") return;
+  if (core::IsHistoryPage(url)) CHECK_TRACE("history page lists " << core::VisitedPages(1000).size() << " pages");
+  if (core::IsBuiltInPage(url) || url == "about:blank") return;
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }
 

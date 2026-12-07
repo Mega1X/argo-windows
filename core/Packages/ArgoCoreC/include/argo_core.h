@@ -255,6 +255,10 @@ ptrdiff_t argo_core_shortcut_target(int kind, ptrdiff_t number, ptrdiff_t index,
 int argo_core_windows_sidebar_shown(const char *json);
 char *argo_core_windows_set_sidebar_shown(const char *json, int shown);
 
+/* View History (ABI 26): history.json's visited pages, the latest first, at most `limit`, as
+ * "url\ttitle\tseconds since 1970" lines. */
+char *argo_core_history_list(int limit);
+
 #ifdef __cplusplus
 }
 #endif
