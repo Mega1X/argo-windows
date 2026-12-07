@@ -136,6 +136,12 @@ int main(int argc, char* argv[]) {
                 visited[0].visited > 1700000000,
             "View History lists the visit, with its latest title");
       Check(VisitedPages(0).empty(), "and no more than asked for");
+      // Clear History…'s last hour takes the visit just made, and the history.json kept on disk with it.
+      const std::vector<std::pair<int, std::string>> choices = ClearHistoryChoices();
+      Check(choices.size() == 5 && choices[0] == std::make_pair(0, std::string("Last hour")) &&
+                choices[4].second == "All time",
+            "Clear History offers Chrome's times");
+      Check(ClearHistory(42) == -1, "a time Chrome hasn't is refused");
       Check(typed.completion == "example.com", "a typed site completes: " + typed.completion);
       Check(!typed.rows.empty() && typed.rows[0].kind == "history" &&
                 typed.rows[0].url == "https://example.com/" && typed.rows[0].title == "Example",
@@ -170,6 +176,14 @@ int main(int argc, char* argv[]) {
             "they follow what was typed");
       ResetSearchSuggestions();
       Check(CommandBarRows("argo ship", {}, std::nullopt).rows.size() == 1, "and go when the bar closes");
+      // Clear History…, the last hour: the visit and a tab closed just now go, from memory and from the files.
+      ArchiveTab("https://zephyr.test/cleared", "Zephyr cleared", "", "", "manual");
+      Check(ClearHistory(0) >= 1, "the last hour's pages are cleared");
+      Check(VisitedPages(1000).empty(), "View History lists none of them");
+      Check(!RestoreLastClosedTab(), "nor is the tab closed in it kept");
+      std::ifstream cleared(data / "history.json");
+      const std::string kept((std::istreambuf_iterator<char>(cleared)), std::istreambuf_iterator<char>());
+      Check(kept.find("example.com") == std::string::npos, "history.json no longer has it");
     } else {
       Check(SearchSuggestURL("argo ship").empty(), "nothing is asked without ArgoCore");
       ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", "manual");
@@ -177,6 +191,7 @@ int main(int argc, char* argv[]) {
       Check(typed.completion.empty() && typed.rows.size() == 1 && typed.rows[0].kind == "search",
             "without ArgoCore only the typed row");
       Check(!std::filesystem::exists(data / "history.json"), "no history without ArgoCore");
+      Check(ClearHistoryChoices().empty() && ClearHistory(4) == -1, "nothing to clear without ArgoCore");
     }
   }
 

@@ -29,6 +29,9 @@ builds behave the same.
 - **View History**: Ctrl+Y (the Mac's ⌘Y), Ctrl+H or the bar's View History opens a page of the
   pages you visited, newest first and grouped by day, with a field that narrows it as you type.
   It is built into the app from `history.json`, like the start page, and lists the newest 1,000.
+- **Clear History…**: Ctrl+Shift+Delete or the bar's Clear History… asks for a time (the last
+  hour, 24 hours, 7 days, 4 weeks, or all time) and takes the pages visited in it out of Argo's
+  history, and the tabs closed in it out of the archive, as the Mac's Delete browsing data does.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds

@@ -205,6 +205,7 @@ enum Command {
   kCommandCopyURL,
   kCommandToggleSidebar,
   kCommandViewHistory,
+  kCommandClearHistory,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -217,6 +218,7 @@ constexpr int kKeyLeft = 0x25;
 constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
 constexpr int kKeyDown = 0x28;
+constexpr int kKeyDelete = 0x2E;
 constexpr int kKeyF3 = 0x72;
 constexpr int kKeyF5 = 0x74;
 constexpr int kKeyF6 = 0x75;
@@ -271,6 +273,8 @@ constexpr Shortcut kShortcuts[] = {
     // View History, the Mac's ⌘Y, and Ctrl+H as Windows browsers have it.
     {kCommandViewHistory, 'Y', false, true, false},
     {kCommandViewHistory, 'H', false, true, false},
+    // Clear History…, the Mac's ⇧⌘⌫ for Clear Browsing Data, as Windows browsers have it too.
+    {kCommandClearHistory, kKeyDelete, true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
     {kCommandToggleSidebar, 'S', false, true, false},
     // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
@@ -556,6 +560,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandViewHistory:
       RunCommand("viewArchive");
+      return true;
+    case kCommandClearHistory:
+      AskClearHistory();
       return true;
     default:
       if (command_id >= kCommandTab1 && command_id < kCommandTab1 + 9) {
@@ -858,11 +865,16 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   } else if (button->IsSame(space_confirm_)) {
     if (space_panel_mode_ == SpacePanel::kEdit || space_panel_mode_ == SpacePanel::kFolder) SaveSpaceName();
     else if (space_panel_mode_ == SpacePanel::kDelete) DeleteShownSpace();
+    else if (space_panel_mode_ == SpacePanel::kClearHistory) ClearChosenHistory();
     else CloseSpacePanel();
   } else if (button->IsSame(space_cancel_)) {
     CloseSpacePanel();
   } else if (space_picture_ && button->IsSame(space_picture_)) {
     ChoosePicture();
+  } else if (space_profile_ && button->IsSame(space_profile_) && space_panel_mode_ == SpacePanel::kClearHistory) {
+    // Clear History's time: each press goes to the next.
+    if (!clear_choices_.empty()) chosen_clear_ = (chosen_clear_ + 1) % clear_choices_.size();
+    RefreshClearChoice();
   } else if (space_profile_ && button->IsSame(space_profile_)) {
     chosen_profile_ = (chosen_profile_ + 1) % (profiles_.size() + 1);
     RefreshProfileChoice();
@@ -1610,6 +1622,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const std::vector<core::HistoryRow> visited = core::VisitedPages(1000);
     CHECK_TRACE("view history, " << visited.size() << " pages");
     OpenTab(core::HistoryPageUrl(visited));
+  } else if (id == "clearHistory") {
+    AskClearHistory();
   } else if (id == "toggleSidebar") {
     ToggleSidebar();
   } else if (id == "copyURL") {
@@ -1920,6 +1934,49 @@ void BrowserWindow::AskDeleteSpace() {
   space_panel_->SetVisible(true);
   Relayout();
   space_cancel_->RequestFocus();
+}
+
+void BrowserWindow::AskClearHistory() {
+  if (!space_panel_ || !core::ArgoCoreLoaded()) return;
+  clear_choices_ = core::ClearHistoryChoices();
+  if (clear_choices_.empty()) return;
+  chosen_clear_ = 0;  // Last hour, as Chrome's dialog opens on it
+  space_panel_mode_ = SpacePanel::kClearHistory;
+  space_name_->SetVisible(false);
+  space_icon_->SetVisible(false);
+  space_swatches_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
+  space_symbols_->SetVisible(false);
+  space_picture_->SetVisible(false);
+  space_heading_->SetText("Clear History");
+  space_note_->SetText("Pages visited and tabs closed in this");
+  space_note_more_->SetText("time leave history and the archive.");
+  space_note_->SetVisible(true);
+  space_note_more_->SetVisible(true);
+  space_profile_->SetVisible(true);
+  RefreshClearChoice();
+  space_confirm_->SetText("Clear");
+  space_cancel_->SetVisible(true);
+  PeekSidebar();
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_cancel_->RequestFocus();
+  CHECK_TRACE("clear history asked");
+}
+
+void BrowserWindow::RefreshClearChoice() {
+  if (!space_profile_ || clear_choices_.empty()) return;
+  space_profile_->SetText("Time: " + clear_choices_[chosen_clear_ % clear_choices_.size()].second);
+  Relayout();
+}
+
+void BrowserWindow::ClearChosenHistory() {
+  if (!clear_choices_.empty()) {
+    const auto& [period, name] = clear_choices_[chosen_clear_ % clear_choices_.size()];
+    const int removed = core::ClearHistory(period);
+    CHECK_TRACE("cleared history, " << name << ": " << removed << " pages");
+  }
+  CloseSpacePanel();
 }
 
 void BrowserWindow::CloseSpacePanel() {

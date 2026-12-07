@@ -259,6 +259,12 @@ char *argo_core_windows_set_sidebar_shown(const char *json, int shown);
  * "url\ttitle\tseconds since 1970" lines. */
 char *argo_core_history_list(int limit);
 
+/* Clear History… (ABI 27), what the Mac's "Delete browsing data" takes from Argo (BrowsingDataClear). choices:
+ * "period\tname" lines, Chrome's time periods. clear_history: takes the pages last visited and the tabs closed in
+ * `period` out of the history and archive held (write both files after); how many pages went, -1 for no such period. */
+char *argo_core_clear_history_choices(void);
+ptrdiff_t argo_core_clear_history(int period);
+
 #ifdef __cplusplus
 }
 #endif
