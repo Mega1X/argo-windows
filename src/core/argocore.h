@@ -307,4 +307,16 @@ std::string ArgoCoreLastSave();
 // The library's file name on this system: ArgoCoreC.dll or libArgoCoreC.so.
 const char* ArgoCoreLibraryName();
 
+// Settings ▸ Tabs ▸ "Share Favorites across Spaces with the same profile"
+// (settings.json's sharedFavorites, off by default): on, every space shows its
+// profile's one list of favorites, as on the Mac. False without ArgoCore.
+bool SharedFavoritesOn();
+// Turns it on or off and shapes sidebar.json for it: the spaces' favorites join
+// their profile's list, or each space gets its own again.
+bool SetSharedFavorites(bool on);
+// sidebar.json shaped as settings.json says, as the Mac does when it loads the
+// file (one another Argo or a hand edit wrote). Adding a space and changing a
+// space's profile do this themselves.
+bool ShapeFavorites();
+
 }  // namespace argo::core

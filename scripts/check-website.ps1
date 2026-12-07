@@ -16,6 +16,8 @@
 #               command bar, its editor names it Work, then example.com opens in it
 #   switched  - Argo again on spaces' data, which opens the first space: "work",
 #               Down and Enter switches to Work, whose example.com tab loads
+#   shared    - Argo again on spaces' data: example.org added to the first space's
+#               favorites, Share Favorites from the bar, then Work: it lists it too
 #   suggested - with ArgoCoreC.dll: "argo ship" typed, then a pause, Down and
 #               Enter: the search engine's first suggestion, the second row, opens
 #   reopened  - with ArgoCoreC.dll: an archive.json that has example.com closed,
@@ -138,6 +140,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "banners" ([System.Uri]$banner).AbsoluteUri $null $null $null "loaded * file:*" "check: title banner none" '{"blockCookieBanners": true}'
   $checks += Test-Argo "spaces" $null "new spa{ENTER}||Work{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space renamed to Work"
   $checks += Test-Argo "switched" $null "work{DOWN}{ENTER}" "spaces" $null "loaded 200 https://example.com/" "check: bar opens space"
+  $checks += Test-Argo "shared" $null "example.org{ENTER}||{F6}||add to fav{ENTER}||{F6}||share fav{ENTER}||{F6}||work{DOWN}{ENTER}" "spaces" $null "loaded * https://example.org/" "check: restored the favorite tab https://example.org/" '{"searchSuggestions": false}' $null 30
   $listed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-listed.html"
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'

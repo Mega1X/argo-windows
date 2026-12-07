@@ -191,6 +191,11 @@ class BrowserWindow : public CefWindowDelegate,
   std::string FirstLoad(const std::string& url);
   // Opens the tabs sidebar.json kept, without showing them. Returns the first one's id.
   std::optional<int> RestoreTabs();
+  // The shown space's favorites again from sidebar.json, keeping the pages of the
+  // ones still there: another space may have changed a list they share, or the
+  // space now shows another (Share Favorites, a new profile).
+  // `show_another`: when the shown tab went with them, another is shown.
+  void ReloadFavorites(bool show_another = true);
   // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
   void SaveTabs();
   // Archives the Today tabs left unused (the Mac's archive clock), in every space;

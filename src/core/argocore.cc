@@ -75,9 +75,12 @@ struct Api {
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
   char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
+  int (*settings_shared_favorites)(const char*) = nullptr;
+  char* (*settings_set_shared_favorites)(const char*, int) = nullptr;
+  char* (*sidebar_share_favorites)(const char*, int) = nullptr;
 };
 
-constexpr int kAbi = 21;
+constexpr int kAbi = 22;
 
 struct State {
   std::once_flag once;
@@ -226,6 +229,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
                      Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
                      Bind(library, "argo_core_sidebar_space_profile", &api.sidebar_space_profile) &&
+                     Bind(library, "argo_core_settings_shared_favorites", &api.settings_shared_favorites) &&
+                     Bind(library, "argo_core_settings_set_shared_favorites", &api.settings_set_shared_favorites) &&
+                     Bind(library, "argo_core_sidebar_share_favorites", &api.sidebar_share_favorites) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -504,7 +510,42 @@ bool ChangeSidebar(State& state, const std::function<char*(const char*)>& change
   return !written.empty() && WriteAtomically(path, written, &note);
 }
 
+bool SharingOn(const State& state) {
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  return state.api.settings_shared_favorites(settings ? settings->c_str() : nullptr) != 0;
+}
+
+// sidebar.json shaped for the setting, as the Mac does after a change that can need it.
+bool Shape(State& state, bool on) {
+  return ChangeSidebar(state, [&](const char* json) { return state.api.sidebar_share_favorites(json, on ? 1 : 0); });
+}
+
 }  // namespace
+
+bool SharedFavoritesOn() {
+  const State& state = Shared();
+  return state.loaded && SharingOn(state);
+}
+
+bool SetSharedFavorites(bool on) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "settings.json";
+  const std::optional<std::string> settings = ReadFile(path);
+  const std::string written =
+      Take(state.api, state.api.settings_set_shared_favorites(settings ? settings->c_str() : nullptr, on ? 1 : 0));
+  std::string note;
+  if (written.empty() || !WriteAtomically(path, written, &note)) return false;
+  return Shape(state, on);
+}
+
+bool ShapeFavorites() {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  std::error_code error;
+  if (!std::filesystem::exists(state.data_dir / "sidebar.json", error)) return true;
+  return Shape(state, SharingOn(state));
+}
 
 bool EnsureSidebar() {
   State& state = Shared();
@@ -519,6 +560,8 @@ std::string AddSpace() {
   State& state = Shared();
   if (!state.loaded) return {};
   if (!ChangeSidebar(state, [&](const char* json) { return state.api.sidebar_add_space(json); })) return {};
+  // With shared favorites on, the new space shows its profile's list (SidebarStore.addSpace).
+  if (SharingOn(state)) Shape(state, true);
   const std::vector<SpaceInfo> spaces = LoadSpaces();
   return spaces.empty() ? std::string() : spaces.back().id;
 }
@@ -563,9 +606,14 @@ std::vector<ProfileInfo> LoadProfiles() {
 bool SetSpaceProfile(const std::string& space, const std::string& profile, const std::string& new_name) {
   State& state = Shared();
   if (!state.loaded) return false;
-  return ChangeSidebar(state, [&](const char* json) {
-    return state.api.sidebar_space_profile(json, space.c_str(), profile.c_str(), new_name.c_str());
-  });
+  if (!ChangeSidebar(state, [&](const char* json) {
+        return state.api.sidebar_space_profile(json, space.c_str(), profile.c_str(), new_name.c_str());
+      })) {
+    return false;
+  }
+  // Favorites belong to the profile: with sharing on, the space shows its new profile's list.
+  if (SharingOn(state)) Shape(state, true);
+  return true;
 }
 
 void UseSpaceEngine(const std::string& engine) { Shared().space_engine = engine; }

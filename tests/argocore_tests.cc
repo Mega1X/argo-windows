@@ -349,6 +349,39 @@ int main(int argc, char* argv[]) {
     Check(PageFilterScript("about:blank").empty(), "nothing for a page that isn't on the web");
   }
 
+  // Shared favorites: two spaces on one profile show one list, and each its own again when turned off.
+  {
+    Check(!SharedFavoritesOn(), "favorites aren't shared by default");
+    if (require) {
+      if (LoadSpaces().size() < 2) AddSpace();
+      const std::vector<SpaceInfo> spaces = LoadSpaces();
+      Check(spaces.size() >= 2, "two spaces to share between");
+      if (spaces.size() >= 2) {
+        std::vector<SavedTab> first = LoadSidebarTabs(spaces[0].id);
+        first.push_back({"", "https://shared-one.test/", "One", "favorite"});
+        SaveSidebarTabs(first, spaces[0].id);
+        std::vector<SavedTab> second = LoadSidebarTabs(spaces[1].id);
+        second.push_back({"", "https://shared-two.test/", "Two", "favorite"});
+        SaveSidebarTabs(second, spaces[1].id);
+        auto favorites = [](const std::string& space) {
+          std::vector<std::string> urls;
+          for (const SavedTab& t : LoadSidebarTabs(space)) {
+            if (t.section == "favorite" && !t.folder) urls.push_back(t.url);
+          }
+          return urls;
+        };
+        Check(SetSharedFavorites(true) && SharedFavoritesOn(), "sharing turns on");
+        Check(favorites(spaces[0].id) == favorites(spaces[1].id) && favorites(spaces[0].id).size() >= 2,
+              "both spaces show one list");
+        Check(ShapeFavorites() && favorites(spaces[0].id) == favorites(spaces[1].id), "shaping again changes nothing");
+        Check(SetSharedFavorites(false) && !SharedFavoritesOn(), "and off");
+        Check(favorites(spaces[0].id) == favorites(spaces[1].id), "each space keeps the list as its own");
+      }
+    } else {
+      Check(!SetSharedFavorites(true) && !ShapeFavorites(), "nothing to share without ArgoCore");
+    }
+  }
+
   std::filesystem::remove_all(data);
   std::printf("%d checks, %d failed\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

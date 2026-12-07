@@ -19,6 +19,9 @@ builds behave the same.
   "localhost:3000" are addresses.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
+- **Shared favorites**: the bar's "Share Favorites across Spaces with the Same Profile" turns
+  on the Mac's setting of that name. Every space on a profile then shows one list of
+  favorites; turned off, each space keeps a copy of its own.
 - **Pop-ups** open as tabs and keep their link to the page that opened them, so sign-in windows
   still work.
 - **New tabs** open on a greeting over Argo's navy-to-Aegean glow. The page is built into the
