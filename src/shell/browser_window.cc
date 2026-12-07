@@ -13,6 +13,7 @@
 
 #include "core/address.h"
 #include "core/argocore.h"
+#include "core/find.h"
 #include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
@@ -189,6 +190,9 @@ enum Command {
   kCommandNextTab,
   kCommandPreviousTab,
   kCommandReopenClosedTab,
+  kCommandFind,
+  kCommandFindNext,
+  kCommandFindPrevious,
 };
 
 // Windows virtual-key codes, which CEF uses on every platform.
@@ -199,6 +203,7 @@ constexpr int kKeyLeft = 0x25;
 constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
 constexpr int kKeyDown = 0x28;
+constexpr int kKeyF3 = 0x72;
 constexpr int kKeyF5 = 0x74;
 constexpr int kKeyF6 = 0x75;
 
@@ -222,6 +227,12 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandForward, kKeyRight, false, false, true},
     {kCommandNextTab, kKeyTab, false, true, false},
     {kCommandPreviousTab, kKeyTab, true, true, false},
+    // Find in page: the Mac's ⌘F, ⌘G and ⇧⌘G, and F3 as Windows apps have it.
+    {kCommandFind, 'F', false, true, false},
+    {kCommandFindNext, 'G', false, true, false},
+    {kCommandFindPrevious, 'G', true, true, false},
+    {kCommandFindNext, kKeyF3, false, false, false},
+    {kCommandFindPrevious, kKeyF3, true, false, false},
 };
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
@@ -231,6 +242,12 @@ std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
 std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
 std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
 std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
+// The find bar's, in Windows' icon font (kSymbolFonts), as the Mac's SF Symbols
+// magnifyingglass, chevron.up, chevron.down and xmark.
+std::string SearchGlyph() { return "\xEE\x9C\xA1"; }       // U+E721 Search
+std::string ChevronUpGlyph() { return "\xEE\x9C\x8E"; }    // U+E70E ChevronUp
+std::string ChevronDownGlyph() { return "\xEE\x9C\x8D"; }  // U+E70D ChevronDown
+std::string CancelGlyph() { return "\xEE\x9C\x91"; }       // U+E711 Cancel
 
 // A new folder's id, a random UUID as sidebar.json's ids are.
 std::string NewItemId() {
@@ -302,6 +319,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   content_->SetToFillLayout();
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
+  BuildFindBar();
 
   // high_priority: before the focused view. A page has its own window, so its keys
   // come through OnPreKeyEvent instead.
@@ -347,6 +365,11 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
   notice_ = nullptr;
+  find_panel_ = nullptr;
+  find_overlay_ = nullptr;
+  find_field_ = nullptr;
+  find_count_ = find_previous_ = find_next_ = find_close_ = nullptr;
+  find_browser_ = nullptr;
   space_name_ = space_icon_ = space_profile_name_ = nullptr;
   space_swatches_ = nullptr;
   space_profile_ = nullptr;
@@ -428,6 +451,15 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandReopenClosedTab:
       RunCommand("reopenClosedTab");
+      return true;
+    case kCommandFind:
+      ShowFindBar();
+      return true;
+    case kCommandFindNext:
+      FindNext(true);
+      return true;
+    case kCommandFindPrevious:
+      FindNext(false);
       return true;
     default:
       return false;
@@ -617,6 +649,7 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if (sidebar_ && view->IsSame(sidebar_)) return CefSize(kSidebarWidth, kSidebarWidth);
   // A hairline between favorites and pinned tabs, and Today.
   if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(kSidebarWidth - 2 * kPadding, 1);
+  if (find_panel_ && view->IsSame(find_panel_)) return CefSize(core::kFindBarWidth, core::kFindBarHeight);
   return CefSize();
 }
 
@@ -699,6 +732,12 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     chosen_profile_ = (chosen_profile_ + 1) % (profiles_.size() + 1);
     RefreshProfileChoice();
     if (chosen_profile_ == profiles_.size()) space_profile_name_->RequestFocus();
+  } else if (find_previous_ && button->IsSame(find_previous_)) {
+    FindNext(false);
+  } else if (find_next_ && button->IsSame(find_next_)) {
+    FindNext(true);
+  } else if (find_close_ && button->IsSame(find_close_)) {
+    HideFindBar();
   } else if (notice_ && button->IsSame(notice_)) {
     notice_->SetVisible(false);
     Relayout();
@@ -750,6 +789,19 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  if (find_field_ && textfield->IsSame(find_field_)) {
+    // Enter finds the next match and Shift+Enter the one before; Esc closes the bar.
+    const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
+    if (event.windows_key_code == kKeyReturn || event.windows_key_code == kKeyF3) {
+      FindNext(!shift);
+      return true;
+    }
+    if (event.windows_key_code == kKeyEscape) {
+      HideFindBar();
+      return true;
+    }
+    return false;
+  }
   if ((space_name_ && textfield->IsSame(space_name_)) || (space_icon_ && textfield->IsSame(space_icon_)) ||
       (space_profile_name_ && textfield->IsSame(space_profile_name_))) {
     if (event.windows_key_code == kKeyReturn) {
@@ -795,6 +847,14 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
 }
 
 void BrowserWindow::OnAfterUserAction(CefRefPtr<CefTextfield> textfield) {
+  if (find_field_ && textfield->IsSame(find_field_)) {
+    const std::string text = textfield->GetText().ToString();
+    if (text == find_query_) return;  // the cursor moved, the text didn't
+    // Finds while typing, from the top of the page, as the Mac's bar does.
+    find_query_ = text;
+    FindOnShownPage(true);
+    return;
+  }
   if (!address_ || !textfield->IsSame(address_)) return;
   const std::string text = textfield->GetText().ToString();
   if (text == bar_text_) return;  // the cursor moved, the text didn't
@@ -812,6 +872,122 @@ void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
     if (self->address_ && !self->address_->HasFocus()) self->HideBar();
   }, CefRefPtr<BrowserWindow>(this)), 200);
+}
+
+// ---- Find in page ----------------------------------------------------------
+
+void BrowserWindow::BuildFindBar() {
+  // Over the page's top right corner, in from both edges, as the Mac's find bar
+  // (FindBarView): glyph, field, "2/7", previous, next, close.
+  find_panel_ = CefPanel::CreatePanel(this);
+  find_panel_->SetBackgroundColor(kSidebar);
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  row.between_child_spacing = 4;
+  row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  row.inside_border_insets = {4, 8, 4, 4};
+  CefRefPtr<CefBoxLayout> layout = find_panel_->SetToBoxLayout(row);
+  CefRefPtr<CefLabelButton> glyph = MakeButton(SearchGlyph(), "Find in page", false);
+  glyph->SetFontList(kSymbolFonts);
+  glyph->SetInkDropEnabled(false);
+  glyph->SetEnabled(false);
+  find_panel_->AddChildView(glyph);
+  find_field_ = CefTextfield::CreateTextfield(this);
+  find_field_->SetPlaceholderText("Find in page");
+  find_field_->SetAccessibleName("Find in page");
+  find_panel_->AddChildView(find_field_);
+  layout->SetFlexForView(find_field_, 1);
+  find_count_ = MakeButton(std::string(), "Matches", false);
+  find_count_->SetInkDropEnabled(false);
+  find_count_->SetEnabled(false);
+  find_panel_->AddChildView(find_count_);
+  auto action = [this](const std::string& glyph_text, const std::string& name) {
+    CefRefPtr<CefLabelButton> button = MakeButton(glyph_text, name, false);
+    button->SetFontList(kSymbolFonts);
+    button->SetEnabledTextColors(kSecondary);
+    find_panel_->AddChildView(button);
+    return button;
+  };
+  find_previous_ = action(ChevronUpGlyph(), "Previous match");
+  find_next_ = action(ChevronDownGlyph(), "Next match");
+  find_close_ = action(CancelGlyph(), "Close Find");
+  // The sidebar is on the left, so the window's top right corner is the page's.
+  find_overlay_ = window_->AddOverlayView(find_panel_, CEF_DOCKING_MODE_TOP_RIGHT, true);
+  find_overlay_->SetInsets(CefInsets(core::kFindBarInset, 0, 0, core::kFindBarInset));
+  find_overlay_->SetVisible(false);
+}
+
+void BrowserWindow::ShowFindBar(bool focus) {
+  if (!find_overlay_) return;
+  const bool opening = !find_visible_;
+  find_visible_ = true;
+  find_overlay_->SetVisible(true);
+  // Opening finds the text again on the page in front: a fresh search, from its first match.
+  if (opening && !find_query_.empty()) FindOnShownPage(true);
+  RefreshFindCount();
+  if (focus) {
+    find_field_->RequestFocus();
+    find_field_->SelectAll(false);
+  }
+  CHECK_TRACE("find bar shown");
+}
+
+void BrowserWindow::HideFindBar() {
+  if (!find_overlay_ || !find_visible_) return;
+  find_visible_ = false;
+  find_matches_.reset();
+  if (find_browser_) find_browser_->GetHost()->StopFinding(true);
+  find_browser_ = nullptr;
+  find_overlay_->SetVisible(false);
+  // Typing goes back to the page.
+  if (const Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
+}
+
+void BrowserWindow::FindNext(bool forward) {
+  if (!find_visible_) {
+    ShowFindBar();
+    return;
+  }
+  FindOnShownPage(forward);
+}
+
+void BrowserWindow::FindOnShownPage(bool forward) {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  // The page it was found on before keeps no highlights.
+  if (find_browser_ && (!browser || !find_browser_->IsSame(browser))) find_browser_->GetHost()->StopFinding(true);
+  find_browser_ = browser;
+  find_matches_.reset();
+  find_active_ = 0;
+  if (browser) {
+    if (find_query_.empty()) {
+      browser->GetHost()->StopFinding(true);
+    } else {
+      // Always a follow-up find: the engine starts over when the text changes, and
+      // selects a match, so the count says "1/3" rather than "0/3" (as on the Mac).
+      browser->GetHost()->Find(find_query_, forward, false, true);
+    }
+  }
+  RefreshFindCount();
+}
+
+void BrowserWindow::RefreshFindCount() {
+  if (!find_count_) return;
+  const std::string text = core::FindCountText(find_query_, find_matches_, find_active_);
+  find_count_->SetText(text);
+  find_count_->SetVisible(!text.empty());
+  find_panel_->Layout();
+}
+
+void BrowserWindow::OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
+                                 const CefRect& selection_rect, int active_match_ordinal, bool final_update) {
+  if (!find_visible_ || !find_browser_ || !find_browser_->IsSame(browser)) return;
+  find_matches_ = count;
+  if (active_match_ordinal > 0) find_active_ = active_match_ordinal;
+  RefreshFindCount();
+  if (final_update) {
+    CHECK_TRACE("find " << (count > 0 ? "found " : "no match for ") << find_query_ << ": "
+                        << core::FindCountText(find_query_, find_matches_, find_active_));
+  }
 }
 
 // ---- Command bar -----------------------------------------------------------
@@ -1043,6 +1219,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     }
     NewTab(std::string());
     for (int closing : today) CloseTab(closing, "clear");
+  } else if (id == "find") {
+    ShowFindBar();
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
   } else if (id == "print") {
@@ -1851,6 +2029,8 @@ void BrowserWindow::ShowTab(int id) {
   RefreshWindowTitle();
   Relayout();
   if (!core::IsStartPage(tab->url)) tab->view->RequestFocus();
+  // The find bar stays and finds its text on the page now in front.
+  if (find_visible_) FindOnShownPage(true);
 }
 
 void BrowserWindow::ShowNeighbourTab(int step) {
@@ -2262,6 +2442,7 @@ bool BrowserWindow::DoClose(CefRefPtr<CefBrowser> browser) {
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   script_observers_.erase(browser->GetIdentifier());
   page_filters_.erase(browser->GetIdentifier());
+  if (find_browser_ && find_browser_->IsSame(browser)) find_browser_ = nullptr;
   // A page of the profile its space left.
   for (auto it = retiring_.begin(); it != retiring_.end(); ++it) {
     if (it->first != browser->GetIdentifier()) continue;

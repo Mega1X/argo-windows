@@ -46,6 +46,7 @@ public enum CommandBar {
         Command(id: "renameFolder", name: "Rename Folder…", triggers: ["rename folder"]),
         Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
+        Command(id: "find", name: "Find…", triggers: ["find", "search page"]),
         Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
         Command(id: "print", name: "Print"),
         Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),

@@ -31,6 +31,8 @@
 #   hidden    - with EasyList switched on, example.com: once the list is in, the
 #               page adds an element EasyList hides (.ad_banner) and reads its
 #               display into its title, which Argo's stylesheet has made "none"
+#   found     - example.com, then F3 and "domain": the find bar opens over the
+#               page and finds the word in its heading
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -178,6 +180,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     [System.IO.File]::WriteAllText($iconSidebar, ([System.IO.File]::ReadAllText($iconSidebar) -replace '"emoji"', $icon[1]))
     $checks += Test-Argo ($icon[0] + "-shown") $null $null $icon[0] $null "loaded 200 https://example.com/" $icon[2]
   }
+  # F3 opens the find bar (F rather than Ctrl+F: see "pinned"), and typing finds the heading's word.
+  $checks += Test-Argo "found" "https://example.com/" "{F3}||domain" $null $null "loaded 200 https://example.com/" "check: find found domain: " $null $null 20
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }
