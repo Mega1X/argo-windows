@@ -38,4 +38,22 @@ std::string TabLabel(std::string_view title, std::string_view url) {
   return label.substr(0, n) + "\xE2\x80\xA6";  // …
 }
 
+std::optional<size_t> NumberedTab(int number, size_t count) {
+  if (number < 1 || number > 9 || count == 0) return std::nullopt;
+  if (number == 9) return count - 1;
+  if (static_cast<size_t>(number) > count) return std::nullopt;
+  return static_cast<size_t>(number - 1);
+}
+
+std::optional<size_t> NumberedSpace(int number, size_t count) {
+  if (number < 1 || number > 9 || static_cast<size_t>(number) > count) return std::nullopt;
+  return static_cast<size_t>(number - 1);
+}
+
+std::optional<size_t> SteppedSpace(int step, size_t index, size_t count) {
+  if (count < 2 || index >= count || step == 0) return std::nullopt;
+  const long long n = static_cast<long long>(count);
+  return static_cast<size_t>(((static_cast<long long>(index) + step) % n + n) % n);
+}
+
 }  // namespace argo::core

@@ -116,6 +116,23 @@ void ClosingTabs() {
   CHECK(!CloseSuccessor<int>(1, std::nullopt, {1}).has_value());     // last tab
 }
 
+void Shortcuts() {
+  using Place = std::optional<size_t>;
+  CHECK(NumberedTab(1, 3) == Place(0));
+  CHECK(NumberedTab(3, 3) == Place(2));
+  CHECK(!NumberedTab(4, 3));
+  CHECK(NumberedTab(9, 3) == Place(2));  // the last tab
+  CHECK(NumberedTab(9, 12) == Place(11));
+  CHECK(!NumberedTab(1, 0));
+  CHECK(!NumberedTab(0, 3));
+  CHECK(NumberedSpace(2, 3) == Place(1));
+  CHECK(!NumberedSpace(4, 3));
+  CHECK(SteppedSpace(1, 2, 3) == Place(0));   // wraps to the first
+  CHECK(SteppedSpace(-1, 0, 3) == Place(2));  // and to the last
+  CHECK(SteppedSpace(1, 0, 3) == Place(1));
+  CHECK(!SteppedSpace(1, 0, 1));
+}
+
 void ProfileFolder() {
   namespace fs = std::filesystem;
   const auto test = ResolveProfile(std::string("/tmp/argo-test"), std::string("C:/Users/h/AppData/Local"),
@@ -221,6 +238,7 @@ int main() {
       {"hosts", Hosts},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
+      {"shortcuts", Shortcuts},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
       {"find counts", FindCounts},

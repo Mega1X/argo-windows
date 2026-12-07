@@ -82,9 +82,10 @@ struct Api {
   int (*settings_shared_favorites)(const char*) = nullptr;
   char* (*settings_set_shared_favorites)(const char*, int) = nullptr;
   char* (*sidebar_share_favorites)(const char*, int) = nullptr;
+  std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
 };
 
-constexpr int kAbi = 23;
+constexpr int kAbi = 24;
 
 struct State {
   std::once_flag once;
@@ -240,6 +241,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_settings_shared_favorites", &api.settings_shared_favorites) &&
                      Bind(library, "argo_core_settings_set_shared_favorites", &api.settings_set_shared_favorites) &&
                      Bind(library, "argo_core_sidebar_share_favorites", &api.sidebar_share_favorites) &&
+                     Bind(library, "argo_core_shortcut_target", &api.shortcut_target) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -469,6 +471,33 @@ std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> 
       previous ? static_cast<std::ptrdiff_t>(*previous) : -1, static_cast<std::ptrdiff_t>(count));
   if (next < 0) return std::nullopt;
   return static_cast<size_t>(next);
+}
+
+namespace {
+
+// argo_core_shortcut_target's answer, or `fallback`'s without ArgoCore.
+std::optional<size_t> ShortcutTarget(int kind, int number, size_t index, size_t count,
+                                     const std::optional<size_t>& fallback) {
+  const State& state = Shared();
+  if (!state.loaded) return fallback;
+  const std::ptrdiff_t target = state.api.shortcut_target(kind, number, static_cast<std::ptrdiff_t>(index),
+                                                          static_cast<std::ptrdiff_t>(count));
+  if (target < 0 || static_cast<size_t>(target) >= count) return std::nullopt;
+  return static_cast<size_t>(target);
+}
+
+}  // namespace
+
+std::optional<size_t> NumberedTabIndex(int number, size_t count) {
+  return ShortcutTarget(0, number, 0, count, NumberedTab(number, count));
+}
+
+std::optional<size_t> NumberedSpaceIndex(int number, size_t count) {
+  return ShortcutTarget(1, number, 0, count, NumberedSpace(number, count));
+}
+
+std::optional<size_t> SteppedSpaceIndex(int step, size_t index, size_t count) {
+  return ShortcutTarget(2, step, index, count, SteppedSpace(step, index, count));
 }
 
 std::vector<SavedTab> LoadTodayTabs(const std::string& space) {

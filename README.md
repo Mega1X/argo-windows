@@ -17,6 +17,11 @@ builds behave the same.
 - **Address bar**: type an address or a search and press Enter. Ctrl+L or Ctrl+K puts the cursor
   there, Esc puts the page's address back. "3.14" is a search; "example.com" and
   "localhost:3000" are addresses.
+- **Go to a tab or a space by number**, as on the Mac: Ctrl+1 to Ctrl+8 show the sidebar's first
+  to eighth tab (favorites, then pinned tabs, then Today, a folder's tabs where it sits) and Ctrl+9
+  the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
+  previous space, round to the first or last. Ctrl+Shift+C copies the page's address, without
+  tracking parameters.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds
