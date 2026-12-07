@@ -2904,10 +2904,11 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     const Tab* tab = FindTab(browser);
     core::RecordVisit(url, tab ? tab->title : std::string());
   }
+  // Logged in a check after its result too (FinishCheck clears check_file_).
+  if (core::IsHistoryPage(url)) CHECK_TRACE("history page lists " << core::VisitedPages(1000).size() << " pages");
   if (check_file_.empty()) return;
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
                           << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
-  if (core::IsHistoryPage(url)) CHECK_TRACE("history page lists " << core::VisitedPages(1000).size() << " pages");
   if (core::IsBuiltInPage(url) || url == "about:blank") return;
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }
