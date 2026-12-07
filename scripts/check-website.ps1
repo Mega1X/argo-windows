@@ -52,6 +52,15 @@
 param([Parameter(Mandatory)][string]$Build)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+# A chord pressed key by key ("chord:11+31" is Ctrl+1), each key down before the
+# next and up in reverse: SendKeys can let Ctrl up before the key it holds.
+Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);'
+function Send-Chord($keys) {
+  $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
+  foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+  [array]::Reverse($codes)
+  foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+}
 
 $copy = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-copy"
 if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
@@ -99,7 +108,7 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
     Start-Sleep 1
     # "||" between keystrokes waits two seconds there.
     foreach ($part in ($typed -split '\|\|')) {
-      $shell.SendKeys($part)
+      if ($part.StartsWith("chord:")) { Send-Chord $part.Substring(6) } else { $shell.SendKeys($part) }
       Start-Sleep 2
     }
   }
@@ -162,8 +171,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Pin/Unpin Tab from the bar, then a launch that keeps the pinned tab without loading it.
   $checks += Test-Argo "pinned" $null "example.com{ENTER}||{F6}||pin tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" $null $null 20
   $checks += Test-Argo "kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: restored the pinned tab https://example.com/, not loaded"
-  # Go to Tab 1 (Ctrl+1) after F6, so the keys reach the window, not a page.
-  $checks += Test-Argo "numbered" "https://example.org/" "{F6}||^1" "pinned" $null "loaded * https://example.org/" "check: go to tab 1, https://example.com/" $null $null 20
+  # Go to Tab 1 (Ctrl+1, pressed key by key) after F6, so the keys reach the window, not a page.
+  $checks += Test-Argo "numbered" "https://example.org/" "{F6}||chord:11+31" "pinned" $null "loaded * https://example.org/" "check: go to tab 1, https://example.com/" $null $null 20
   # Next Space (Ctrl+Alt+Right) from the first space to Work.
   $checks += Test-Argo "stepped" $null "{F6}||^%{RIGHT}" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
   # New Folder… named Recipes, then Move Tab to Recipes from the bar; a new launch keeps the folder.
