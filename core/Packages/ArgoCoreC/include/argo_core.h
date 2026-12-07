@@ -203,6 +203,11 @@ void argo_core_archive_add(const char *url, const char *title, const char *id, c
 char *argo_core_archive_restore_last(void);
 int argo_core_archive_restore(const char *url);
 char *argo_core_archive_json(void);
+/* View Archive… and Clear Archive (ABI 31). archive_list: the archived tabs, newest first, at most limit, as
+ * "url\ttitle\tarchivedAt" lines (whole seconds since 1970). archive_clear: empties the archive (SidebarStore.clearArchive)
+ * and answers how many entries went; write archive_json back after it. */
+char *argo_core_archive_list(int limit);
+int argo_core_archive_clear(void);
 
 /* Settings > Privacy > "Block third-party ads and trackers". load reads Argo's lists (domains.txt and filters.txt's
  * text), settings.json (the switch, the downloaded lists switched on, and pausedFilterHosts) and the downloaded

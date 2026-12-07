@@ -58,6 +58,25 @@ public enum Archive {
         }
     }
 
+    /// View Archive…: the archived tabs, newest first, at most `limit`, as "url<TAB>title<TAB>archivedAt" lines
+    /// (whole seconds since 1970), the form the history page's rows take.
+    public static func list(limit: Int = 1000) -> String {
+        func flat(_ s: String) -> String { String(s.map { $0 == "\t" || $0.isNewline ? " " : $0 }) }
+        return entries.compactMap { entry -> String? in
+            guard let tab = entry.item.tab, tab.url.hasPrefix("http") else { return nil }
+            return "\(flat(tab.url))\t\(flat(entry.item.displayTitle))\t\(Int64(entry.archivedAt.timeIntervalSince1970))"
+        }.prefix(max(0, limit)).joined(separator: "\n")
+    }
+
+    /// Clear Archive (SidebarStore.clearArchive): every entry goes. The number that went.
+    @discardableResult public static func clear() -> Int {
+        change { entries in
+            let count = entries.count
+            entries.removeAll()
+            return count
+        }
+    }
+
     public static func json() -> String {
         let data = (try? Store.encoder.encode(entries)) ?? Data("[]".utf8)
         return String(decoding: data, as: UTF8.self)
@@ -112,4 +131,15 @@ public func argo_core_archive_restore(_ url: UnsafePointer<CChar>?) -> Int32 {
 @_cdecl("argo_core_archive_json")
 public func argo_core_archive_json() -> UnsafeMutablePointer<CChar> {
     returned(Archive.json())
+}
+
+@_cdecl("argo_core_archive_list")
+public func argo_core_archive_list(_ limit: Int32) -> UnsafeMutablePointer<CChar> {
+    returned(Archive.list(limit: Int(limit)))
+}
+
+/// How many entries Clear Archive took out.
+@_cdecl("argo_core_archive_clear")
+public func argo_core_archive_clear() -> Int32 {
+    Int32(clamping: Archive.clear())
 }

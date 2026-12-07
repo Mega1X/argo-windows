@@ -253,6 +253,10 @@ void ArchiveTab(const std::string& url, const std::string& title, const std::str
                 const std::string& space, const std::string& reason);
 std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab();
 bool RestoreArchived(const std::string& url);
+// View Archive…: the archived tabs, newest first, at most `limit` (`visited`: when
+// each was archived). Clear Archive empties archive.json; how many went.
+std::vector<HistoryRow> ArchivedTabs(int limit);
+int ClearArchive();
 
 // history.json in the data folder, which the command bar suggests from. A page that
 // loaded (http or https only), a page's later title, an address entered in the bar.

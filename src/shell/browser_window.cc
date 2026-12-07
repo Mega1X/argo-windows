@@ -1667,6 +1667,14 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const std::vector<core::HistoryRow> visited = core::VisitedPages(1000);
     CHECK_TRACE("view history, " << visited.size() << " pages");
     OpenTab(core::HistoryPageUrl(visited));
+  } else if (id == "showArchive") {
+    // View Archive…: Argo's own page of archive.json, in a new tab, as the Mac's Library shows it.
+    const std::vector<core::HistoryRow> archived = core::ArchivedTabs(1000);
+    CHECK_TRACE("view archive, " << archived.size() << " tabs");
+    OpenTab(core::ArchivePageUrl(archived));
+  } else if (id == "clearArchive") {
+    const int cleared = core::ClearArchive();
+    CHECK_TRACE("cleared the archive, " << cleared << " tabs");
   } else if (id == "clearHistory") {
     AskClearHistory();
   } else if (id == "toggleSidebar") {
@@ -3003,6 +3011,12 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   // A new page brings its own title, if it has one; until then the tab shows
   // the host rather than the previous page's title.
   if (tab->url != url.ToString()) tab->title.clear();
+  // A tab picked on the archive page comes back out of the archive, as the
+  // Mac's Library restores it.
+  if (core::IsArchivePage(tab->url) && core::OriginOf(url.ToString()).size() &&
+      core::RestoreArchived(url.ToString())) {
+    CHECK_TRACE("restored from the archive page");
+  }
   tab->url = url.ToString();
   RefreshTabRow(*tab);
   if (tab->id == shown_) RefreshToolbar();
@@ -3109,6 +3123,7 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   }
   // Logged in a check after its result too (FinishCheck clears check_file_).
   if (core::IsHistoryPage(url)) CHECK_TRACE("history page lists " << core::VisitedPages(1000).size() << " pages");
+  if (core::IsArchivePage(url)) CHECK_TRACE("archive page lists " << core::ArchivedTabs(1000).size() << " tabs");
   if (check_file_.empty()) return;
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
                           << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));

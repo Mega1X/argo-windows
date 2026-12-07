@@ -23,6 +23,8 @@
 #   reopened  - with ArgoCoreC.dll: an archive.json that has example.com closed,
 #               then Ctrl+Shift+T on the start page: Restore Last Closed Tab
 #               opens it again
+#   archived  - with reopened's archive.json, example.com, then View Archive… from the
+#               bar: Argo's archive page lists the closed example.com
 #   blocked   - with ArgoCoreC.dll: a page on this PC that loads a script from
 #               doubleclick.net, which Argo's list stops before it leaves
 #   secure    - http://example.com/ as the argument opens https://example.com/:
@@ -183,6 +185,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "suggested" $null "argo ship||{DOWN}{ENTER}" $null $null "loaded *" "check: bar opens row 1, search"
   $closed = '[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]'
   $checks += Test-Argo "reopened" $null "^+t" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed
+  $checks += Test-Argo "archived" "https://example.com/" "{F6}||view archive{ENTER}" $null $null "loaded 200 https://example.com/" "check: archive page lists 1 tabs" '{"searchSuggestions": false}' $closed 20
   $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   # F6 rather than Ctrl+L: the runner's typed Ctrl can come up before the L reaches the page.
   # Pin/Unpin Tab from the bar, then a launch that keeps the pinned tab without loading it.

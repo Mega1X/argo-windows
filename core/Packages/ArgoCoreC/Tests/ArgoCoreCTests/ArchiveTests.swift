@@ -91,6 +91,28 @@ import Testing
         #expect(Archive.restoreLast()?.url == "https://example.com/")
     }
 
+    @Test func viewArchiveListsNewestFirstAndClearArchiveEmptiesIt() {
+        Archive.load(nil)
+        let then = Date(timeIntervalSince1970: 1_796_000_000)
+        Archive.add(url: "https://a.example/", title: "A\tone", id: nil, space: nil, reason: .manual, now: then)
+        Archive.add(url: "https://b.example/", title: "B", id: nil, space: nil, reason: .manual, now: then.addingTimeInterval(60))
+        #expect(Archive.list() == "https://b.example/\tB\t1796000060\nhttps://a.example/\tA one\t1796000000")
+        #expect(Archive.list(limit: 1) == "https://b.example/\tB\t1796000060")
+        // SidebarStore.clearArchive: all of it goes.
+        #expect(Archive.clear() == 2)
+        #expect(Archive.entries.isEmpty && Archive.list().isEmpty)
+        Archive.add(url: "https://c.example/", title: "C", id: nil, space: nil, reason: .manual)
+        #expect(argo_core_archive_clear() == 1)
+        #expect(Archive.entries.isEmpty)
+    }
+
+    @Test func viewAndClearArchiveAreCommands() {
+        let view = CommandBar.rows(for: "view archive", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(view.rows.first?.kind == .command && view.rows.first?.url == "showArchive")
+        let clear = CommandBar.rows(for: "clear archive", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(clear.rows.first?.kind == .command && clear.rows.first?.url == "clearArchive")
+    }
+
     @Test func throughTheCFunctions() {
         argo_core_archive_load(nil)
         argo_core_archive_add("https://zephyr.test/c", "Zephyr C", "", "", "clear")

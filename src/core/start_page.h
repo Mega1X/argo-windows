@@ -33,7 +33,14 @@ std::string HistoryPageUrl(const std::vector<HistoryRow>& rows);
 // True for an address HistoryPageUrl made.
 bool IsHistoryPage(std::string_view url);
 
-// The start page or the history page: Argo's own, not a page to save, archive,
+// View Archive…'s page for `rows`, the tabs archive.json keeps (`visited`: when
+// each was archived, the latest first), built like the history page.
+std::string ArchivePageUrl(const std::vector<HistoryRow>& rows);
+
+// True for an address ArchivePageUrl made.
+bool IsArchivePage(std::string_view url);
+
+// The start page, the history page or the archive page: Argo's own, not a page to save, archive,
 // show in the address bar or copy.
 bool IsBuiltInPage(std::string_view url);
 
