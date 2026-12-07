@@ -242,12 +242,10 @@ std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
 std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
 std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
 std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
-// The find bar's, in Windows' icon font (kSymbolFonts), as the Mac's SF Symbols
-// magnifyingglass, chevron.up, chevron.down and xmark.
-std::string SearchGlyph() { return "\xEE\x9C\xA1"; }       // U+E721 Search
-std::string ChevronUpGlyph() { return "\xEE\x9C\x8E"; }    // U+E70E ChevronUp
-std::string ChevronDownGlyph() { return "\xEE\x9C\x8D"; }  // U+E70D ChevronDown
-std::string CancelGlyph() { return "\xEE\x9C\x91"; }       // U+E711 Cancel
+// The find bar's, as ordinary Unicode like the buttons above: Windows' icon fonts
+// aren't on every Windows (the build's Windows Server draws them as boxes).
+std::string ChevronUpGlyph() { return "\xE2\x86\x91"; }    // ↑ U+2191
+std::string ChevronDownGlyph() { return "\xE2\x86\x93"; }  // ↓ U+2193
 
 // A new folder's id, a random UUID as sidebar.json's ids are.
 std::string NewItemId() {
@@ -878,7 +876,7 @@ void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
 
 void BrowserWindow::BuildFindBar() {
   // Over the page's top right corner, in from both edges, as the Mac's find bar
-  // (FindBarView): glyph, field, "2/7", previous, next, close.
+  // (FindBarView): field, "2/7", previous, next, close.
   find_panel_ = CefPanel::CreatePanel(this);
   find_panel_->SetBackgroundColor(kSidebar);
   CefBoxLayoutSettings row;
@@ -887,11 +885,6 @@ void BrowserWindow::BuildFindBar() {
   row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
   row.inside_border_insets = {4, 8, 4, 4};
   CefRefPtr<CefBoxLayout> layout = find_panel_->SetToBoxLayout(row);
-  CefRefPtr<CefLabelButton> glyph = MakeButton(SearchGlyph(), "Find in page", false);
-  glyph->SetFontList(kSymbolFonts);
-  glyph->SetInkDropEnabled(false);
-  glyph->SetEnabled(false);
-  find_panel_->AddChildView(glyph);
   find_field_ = CefTextfield::CreateTextfield(this);
   find_field_->SetPlaceholderText("Find in page");
   find_field_->SetAccessibleName("Find in page");
@@ -902,15 +895,14 @@ void BrowserWindow::BuildFindBar() {
   find_count_->SetEnabled(false);
   find_panel_->AddChildView(find_count_);
   auto action = [this](const std::string& glyph_text, const std::string& name) {
-    CefRefPtr<CefLabelButton> button = MakeButton(glyph_text, name, false);
-    button->SetFontList(kSymbolFonts);
+    CefRefPtr<CefLabelButton> button = MakeButton(glyph_text, name, true);
     button->SetEnabledTextColors(kSecondary);
     find_panel_->AddChildView(button);
     return button;
   };
   find_previous_ = action(ChevronUpGlyph(), "Previous match");
   find_next_ = action(ChevronDownGlyph(), "Next match");
-  find_close_ = action(CancelGlyph(), "Close Find");
+  find_close_ = action(CloseIcon(), "Close Find");
   // The sidebar is on the left, so the window's top right corner is the page's.
   find_overlay_ = window_->AddOverlayView(find_panel_, CEF_DOCKING_MODE_TOP_RIGHT, true);
   find_overlay_->SetInsets(CefInsets(core::kFindBarInset, 0, 0, core::kFindBarInset));
