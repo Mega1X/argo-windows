@@ -60,6 +60,7 @@ public enum CommandBar {
         Command(id: "zoomOut", name: "Zoom Out"),
         Command(id: "viewSource", name: "View Source"),
         Command(id: "devTools", name: "Developer Tools", triggers: ["devtools", "inspect", "console"]),
+        Command(id: "toggleSidebar", name: "Hide Sidebar", triggers: ["sidebar", "hide sidebar", "show sidebar"]),
     ]
 
     /// A space of sidebar.json, as the window gives them. An id that starts "folder:" is one of the shown space's

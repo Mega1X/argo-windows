@@ -248,3 +248,9 @@ Go to Tab 1–8 counts the space's tabs in the sidebar's order and 9 is the last
 space; Next and Previous Space wrap (`WheelSpaceSwitch.menuTarget`, with no Library on Windows). Windows keys:
 Ctrl+1–9 for ⌘1–9, Alt+1–9 for ⌃1–9 (Ctrl is taken, and Ctrl+Alt is AltGr), Ctrl+Alt+Right and Left for ⌥⌘→ and
 ⌥⌘←, Ctrl+Shift+C for Copy URL. The website check's `numbered` and `stepped` runs press Ctrl+1 and Ctrl+Alt+Right.
+
+Hide Sidebar (the Mac's ⌘S, Ctrl+S here, and the bar's command) is kept where the Mac keeps it for new windows,
+windows.json's `sidebarVisibleInNewWindows` (`SidebarShown`, `argo_core_windows_sidebar_shown`), so Argo opens the way
+it was left. The Mac shows the command bar over the page while its sidebar is hidden; Windows' bar lives in the sidebar,
+so the sidebar shows while the address field, the space editor or the downloads list is in use and hides again after.
+The website check's `sidebar` and `sidebar-kept` runs hide it from the bar and expect the next launch to keep it hidden.

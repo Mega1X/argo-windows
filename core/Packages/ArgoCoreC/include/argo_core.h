@@ -250,6 +250,11 @@ char *argo_core_sidebar_share_favorites(const char *json, int on);
  * or -1 for none. */
 ptrdiff_t argo_core_shortcut_target(int kind, ptrdiff_t number, ptrdiff_t index, ptrdiff_t count);
 
+/* Hide Sidebar (ABI 25), kept as the Mac keeps it for new windows: windows.json's sidebarVisibleInNewWindows.
+ * sidebar_shown: 1 unless the text (NULL: no file) says hidden. set_sidebar_shown: the text with it set, other keys kept. */
+int argo_core_windows_sidebar_shown(const char *json);
+char *argo_core_windows_set_sidebar_shown(const char *json, int shown);
+
 #ifdef __cplusplus
 }
 #endif

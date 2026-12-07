@@ -26,6 +26,40 @@ public enum FolderState {
     }
 }
 
+/// Whether the sidebar shows, kept as the Mac keeps it for new windows: windows.json's `sidebarVisibleInNewWindows`
+/// (WindowPrefs; ⌘S hides it, and the next window opens without it). Shown for a missing or unreadable file.
+public enum SidebarShown {
+    public static func read(_ json: String?) -> Bool {
+        guard let json, let data = json.data(using: .utf8),
+              let prefs = try? Store.decoder.decode(WindowPrefs.self, from: data) else { return true }
+        return prefs.sidebarVisibleInNewWindows
+    }
+
+    /// `json` (nil: none yet) with `sidebarVisibleInNewWindows` set, every other key kept.
+    public static func setting(_ shown: Bool, in json: String?) -> String {
+        var object: [String: Any] = [:]
+        if let json, let data = json.data(using: .utf8),
+           let read = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            object = read
+        }
+        object["sidebarVisibleInNewWindows"] = shown
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else {
+            return json ?? "{}"
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+@_cdecl("argo_core_windows_sidebar_shown")
+public func argo_core_windows_sidebar_shown(_ json: UnsafePointer<CChar>?) -> Int32 {
+    SidebarShown.read(json.map { String(cString: $0) }) ? 1 : 0
+}
+
+@_cdecl("argo_core_windows_set_sidebar_shown")
+public func argo_core_windows_set_sidebar_shown(_ json: UnsafePointer<CChar>?, _ shown: Int32) -> UnsafeMutablePointer<CChar> {
+    returned(SidebarShown.setting(shown != 0, in: json.map { String(cString: $0) }))
+}
+
 @_cdecl("argo_core_windows_expanded_folders")
 public func argo_core_windows_expanded_folders(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     returned(FolderState.expanded(json.map { String(cString: $0) }).map(\.uuidString).sorted().joined(separator: "\n"))

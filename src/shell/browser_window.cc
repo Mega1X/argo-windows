@@ -203,6 +203,7 @@ enum Command {
   kCommandNextSpace,
   kCommandPreviousSpace,
   kCommandCopyURL,
+  kCommandToggleSidebar,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -266,6 +267,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandPreviousSpace, kKeyLeft, false, true, true},
     // Copy URL, the Mac's ⇧⌘C.
     {kCommandCopyURL, 'C', true, true, false},
+    // Hide Sidebar, the Mac's ⌘S.
+    {kCommandToggleSidebar, 'S', false, true, false},
     // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
     // Windows browsers too), and Go to Space 1 to 9, the Mac's ⌃1 to ⌃9 (Alt here:
     // Ctrl is taken, and Ctrl+Alt is AltGr, which types characters).
@@ -387,6 +390,10 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
   RefreshSpaceLabel();
+  // Hidden last time (Ctrl+S): it stays hidden, and shows only while it's in use.
+  sidebar_shown_ = core::SidebarShown();
+  sidebar_->SetVisible(sidebar_shown_);
+  CHECK_TRACE("sidebar " << (sidebar_shown_ ? "shown" : "hidden") << " at launch");
   ArchiveUnusedTabs(true);
   const std::optional<int> restored = RestoreTabs();
   CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
@@ -488,6 +495,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       if (shown_) CloseTab(shown_);
       return true;
     case kCommandFocusAddress:
+      PeekSidebar();
       address_->RequestFocus();
       address_->SelectAll(false);
       return true;
@@ -538,6 +546,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandCopyURL:
       RunCommand("copyURL");
+      return true;
+    case kCommandToggleSidebar:
+      ToggleSidebar();
       return true;
     default:
       if (command_id >= kCommandTab1 && command_id < kCommandTab1 + 9) {
@@ -999,7 +1010,10 @@ void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
   if (!address_ || !view->IsSame(address_)) return;
   // A click on a row takes the focus first: let it land before the rows go.
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
-    if (self->address_ && !self->address_->HasFocus()) self->HideBar();
+    if (self->address_ && !self->address_->HasFocus()) {
+      self->HideBar();
+      self->SettleSidebar();
+    }
   }, CefRefPtr<BrowserWindow>(this)), 200);
 }
 
@@ -1189,9 +1203,45 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<C
 
 void BrowserWindow::ShowDownloads(bool open) {
   if (!downloads_panel_) return;
+  if (open) PeekSidebar();
   downloads_open_ = open;
   downloads_panel_->SetVisible(open);
   RefreshDownloads();
+  Relayout();
+  if (!open) SettleSidebar();
+}
+
+void BrowserWindow::ToggleSidebar() {
+  if (!sidebar_) return;
+  sidebar_shown_ = !sidebar_shown_;
+  core::SaveSidebarShown(sidebar_shown_);
+  CHECK_TRACE("sidebar " << (sidebar_shown_ ? "shown" : "hidden"));
+  if (!sidebar_shown_) {
+    // What it held goes away with it; typing goes to the page.
+    HideBar();
+    if (space_panel_mode_ != SpacePanel::kNone) CloseSpacePanel();
+    downloads_open_ = false;
+    if (downloads_panel_) downloads_panel_->SetVisible(false);
+    if (Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
+  }
+  sidebar_->SetVisible(sidebar_shown_);
+  Relayout();
+}
+
+void BrowserWindow::PeekSidebar() {
+  if (!sidebar_ || sidebar_->IsVisible()) return;
+  CHECK_TRACE("sidebar peeks");
+  sidebar_->SetVisible(true);
+  Relayout();
+}
+
+void BrowserWindow::SettleSidebar() {
+  // A hidden sidebar shows only while it is in use: the address field, the
+  // space editor or a question, the downloads list.
+  if (!sidebar_ || sidebar_shown_ || !sidebar_->IsVisible()) return;
+  if ((address_ && address_->HasFocus()) || space_panel_mode_ != SpacePanel::kNone || downloads_open_) return;
+  CHECK_TRACE("sidebar hides again");
+  sidebar_->SetVisible(false);
   Relayout();
 }
 
@@ -1548,6 +1598,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
       CHECK_TRACE("favorites " << (on ? "shared" : "per space"));
       ReloadFavorites();
     }
+  } else if (id == "toggleSidebar") {
+    ToggleSidebar();
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
   } else if (id == "print") {
@@ -1726,6 +1778,7 @@ void BrowserWindow::OpenSpaceEditor() {
   space_note_more_->SetVisible(false);
   space_confirm_->SetText("Save");
   space_cancel_->SetVisible(true);
+  PeekSidebar();
   space_panel_->SetVisible(true);
   Relayout();
   space_name_->RequestFocus();
@@ -1851,6 +1904,7 @@ void BrowserWindow::AskDeleteSpace() {
     space_confirm_->SetText("Delete");
     space_cancel_->SetVisible(true);
   }
+  PeekSidebar();
   space_panel_->SetVisible(true);
   Relayout();
   space_cancel_->RequestFocus();
@@ -1868,11 +1922,13 @@ void BrowserWindow::CloseSpacePanel() {
       address_->SetText(ShownAddress(tab->url));
       address_->SelectAll(false);
       address_->RequestFocus();
+      SettleSidebar();
       CHECK_TRACE("field after the panel: '" << address_->GetText().ToString() << "'");
     } else if (tab->view) {
       tab->view->RequestFocus();
     }
   }
+  SettleSidebar();
 }
 
 void BrowserWindow::SaveSpaceName() {
@@ -2149,6 +2205,7 @@ void BrowserWindow::OpenFolderEditor(const std::string& id) {
   space_note_more_->SetVisible(false);
   space_confirm_->SetText("Save");
   space_cancel_->SetVisible(true);
+  PeekSidebar();
   space_panel_->SetVisible(true);
   Relayout();
   space_name_->RequestFocus();
@@ -2217,6 +2274,7 @@ void BrowserWindow::OpenTab(const std::string& url) {
   ShowTab(id);
   SaveTabs();
   if (core::IsStartPage(url) && address_) {
+    PeekSidebar();
     address_->RequestFocus();
   }
 }
