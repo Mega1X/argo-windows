@@ -8,10 +8,12 @@
 #include <vector>
 
 #include "core/address.h"
+#include "core/find.h"
 #include "core/downloads.h"
 #include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
+#include "core/zoom.h"
 
 using namespace argo::core;
 
@@ -151,6 +153,32 @@ void StartPage() {
   }
 }
 
+void FindCounts() {
+  CHECK_EQ(FindCountText("domain", 7, 2), std::string("2/7"));
+  CHECK_EQ(FindCountText("domain", 0, 0), std::string("0/0"));
+  CHECK_EQ(FindCountText("domain", 0, 1), std::string("0/0"));  // a stale ordinal shows no match
+  CHECK_EQ(FindCountText("domain", 3, 5), std::string("3/3"));
+  CHECK_EQ(FindCountText("domain", std::nullopt, 0), std::string());  // the page hasn't answered
+  CHECK_EQ(FindCountText("", 4, 1), std::string());                     // no text, no count
+}
+
+void Zoom() {
+  CHECK_EQ(ZoomedLevel(0, ZoomStep::kIn), 0.5);    // the Mac's zoom(by: 0.5)
+  CHECK_EQ(ZoomedLevel(0.5, ZoomStep::kOut), 0.0);
+  CHECK_EQ(ZoomedLevel(3, ZoomStep::kReset), 0.0);
+  CHECK_EQ(ZoomPercent(0), std::string("100%"));
+  CHECK_EQ(ZoomPercent(0.5), std::string("110%"));
+  CHECK_EQ(ZoomPercent(-0.5), std::string("91%"));
+  // Never past Chromium's 25% and 500%, however many presses.
+  double level = 0;
+  for (int i = 0; i < 40; ++i) level = ZoomedLevel(level, ZoomStep::kIn);
+  CHECK_EQ(ZoomPercent(level), std::string("500%"));
+  CHECK(ZoomedLevel(level, ZoomStep::kOut) < level);
+  for (int i = 0; i < 80; ++i) level = ZoomedLevel(level, ZoomStep::kOut);
+  CHECK_EQ(ZoomPercent(level), std::string("25%"));
+  CHECK(ZoomedLevel(level, ZoomStep::kIn) > level);
+}
+
 void DownloadNames() {
   CHECK_EQ(DownloadFileName("report.pdf"), std::string("report.pdf"));
   CHECK_EQ(DownloadFileName("a/b:c.txt"), std::string("a-b-c.txt"));        // as the Mac
@@ -195,6 +223,8 @@ int main() {
       {"closing tabs", ClosingTabs},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
+      {"find counts", FindCounts},
+      {"zoom", Zoom},
       {"download names", DownloadNames},
       {"download sizes", DownloadSizes},
   };

@@ -186,6 +186,14 @@ struct SpacesTests {
         #expect(r.completion == nil)
     }
 
+    @Test func findInPageIsACommand() {
+        // The Mac's Edit ▸ Find…, with its triggers: "search page" finds it as well as "find".
+        for typed in ["find", "search pa"] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.contains { $0.kind == .command && $0.url == "find" && $0.title == "Find…" })
+        }
+    }
+
     @Test func triggersNameCommandsToo() {
         let r = CommandBar.rows(for: "devt", tabs: [], shown: nil, history: [], engine: .google)
         #expect(r.rows.contains { $0.kind == .command && $0.url == "devTools" })

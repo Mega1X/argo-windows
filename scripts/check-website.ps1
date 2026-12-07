@@ -31,6 +31,10 @@
 #   hidden    - with EasyList switched on, example.com: once the list is in, the
 #               page adds an element EasyList hides (.ad_banner) and reads its
 #               display into its title, which Argo's stylesheet has made "none"
+#   found     - example.com, then F3 and "domain": the find bar opens over the
+#               page and finds the word in its heading
+#   zoomed    - example.com, then "zoom in" from the bar: the page is at 110%
+#   zoom-kept - Argo again on zoomed's data: example.com opens at 110% again
 #   downloaded - a page on this PC that downloads a small file: it goes to the
 #               Downloads folder and is kept in downloads.json
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
@@ -180,6 +184,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     [System.IO.File]::WriteAllText($iconSidebar, ([System.IO.File]::ReadAllText($iconSidebar) -replace '"emoji"', $icon[1]))
     $checks += Test-Argo ($icon[0] + "-shown") $null $null $icon[0] $null "loaded 200 https://example.com/" $icon[2]
   }
+  # F3 opens the find bar (F rather than Ctrl+F: see "pinned"), and typing finds the heading's word.
+  $checks += Test-Argo "found" "https://example.com/" "{F3}||domain" $null $null "loaded 200 https://example.com/" "check: find found domain: " $null $null 20
+  # Zoom In from the bar (F6, as in "pinned"); Chromium keeps the level for the site.
+  $checks += Test-Argo "zoomed" "https://example.com/" "{F6}||zoom in{ENTER}" $null $null "loaded 200 https://example.com/" "check: zoom set to 110%" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "zoom-kept" "https://example.com/" $null "zoomed" $null "loaded 200 https://example.com/" "check: load end 200 https://example.com/ at 110%"
   $download = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-download.html"
   [System.IO.File]::WriteAllText($download, '<!doctype html><title>Download</title><a id="d" href="data:text/plain,Argo" download="argo-check.txt">Download</a><script>document.getElementById("d").click()</script>')
   $checks += Test-Argo "downloaded" ([System.Uri]$download).AbsoluteUri $null $null $null "loaded * file:*" "check: download finished, kept: argo-check"

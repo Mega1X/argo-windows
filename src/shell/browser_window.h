@@ -19,11 +19,13 @@
 #include "include/cef_devtools_message_observer.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_label_button.h"
+#include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
 #include "include/views/cef_scroll_view.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
 #include "core/argocore.h"
+#include "core/zoom.h"
 #include "shell/request_filter.h"
 
 namespace argo {
@@ -34,6 +36,7 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefTextfieldDelegate,
                       public CefClient,
                       public CefDisplayHandler,
+                      public CefFindHandler,
                       public CefDownloadHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
@@ -84,6 +87,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -99,6 +103,9 @@ class BrowserWindow : public CefWindowDelegate,
                        const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
 
+  // CefFindHandler: how many matches the shown page has, and which one is selected.
+  void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count, const CefRect& selection_rect,
+                    int active_match_ordinal, bool final_update) override;
   // CefDownloadHandler: every download goes to the Downloads folder, without asking
   // where, as on the Mac by default, and is listed at the sidebar's foot.
   bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
@@ -254,6 +261,20 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t SidebarColor() const;
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
+  // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
+  void Zoom(core::ZoomStep step);
+
+  // Find in page (Ctrl+F): a bar over the page's top right corner, as on the Mac.
+  void BuildFindBar();
+  // Shows the bar; `focus` puts the cursor in its field. Opening finds its text
+  // again on the page in front.
+  void ShowFindBar(bool focus = true);
+  void HideFindBar();
+  // The next (or previous) match of the bar's text; opens the bar when it's hidden.
+  void FindNext(bool forward);
+  // Finds the bar's text on the shown page, where the bar now follows it.
+  void FindOnShownPage(bool forward);
+  void RefreshFindCount();
 
   // The downloads list at the sidebar's foot, as the Mac's downloads tray: the
   // newest finished files, and downloads running, failed or cancelled.
@@ -318,6 +339,18 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_cancel_;
   enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder };
   SpacePanel space_panel_mode_ = SpacePanel::kNone;
+  CefRefPtr<CefPanel> find_panel_;                // the find bar, over the page
+  CefRefPtr<CefOverlayController> find_overlay_;
+  CefRefPtr<CefTextfield> find_field_;
+  CefRefPtr<CefLabelButton> find_count_;          // "2/7"
+  CefRefPtr<CefLabelButton> find_previous_;
+  CefRefPtr<CefLabelButton> find_next_;
+  CefRefPtr<CefLabelButton> find_close_;
+  CefRefPtr<CefBrowser> find_browser_;            // the page the bar's text was last found on
+  std::string find_query_;
+  std::optional<int> find_matches_;               // empty until the page answers
+  int find_active_ = 0;
+  bool find_visible_ = false;
   CefRefPtr<CefPanel> bar_;                       // the command bar's rows
   std::vector<CefRefPtr<CefLabelButton>> bar_buttons_;
   std::vector<core::BarRow> bar_rows_;
