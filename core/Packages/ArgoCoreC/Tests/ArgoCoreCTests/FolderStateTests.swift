@@ -42,4 +42,27 @@ struct FolderStateTests {
         #expect(take(argo_core_windows_expanded_folders(written)) == id)
         #expect(take(argo_core_windows_expanded_folders(take(argo_core_windows_set_expanded_folders(written, "")))) == "")
     }
+
+    /// Hide Sidebar (⌘S, Ctrl+S on Windows), kept as the Mac keeps it for new windows.
+    @Test func theSidebarStaysHiddenOrShown() throws {
+        #expect(SidebarShown.read(nil))
+        #expect(SidebarShown.read("not json"))
+        #expect(SidebarShown.read(mac))
+        let hidden = SidebarShown.setting(false, in: mac)
+        #expect(!SidebarShown.read(hidden))
+        #expect(FolderState.expanded(hidden) == FolderState.expanded(mac))
+        #expect(hidden.contains("littleWindowSize"))
+        let prefs = try Store.decoder.decode(WindowPrefs.self, from: Data(hidden.utf8))
+        #expect(!prefs.sidebarVisibleInNewWindows)
+        #expect(SidebarShown.read(SidebarShown.setting(true, in: hidden)))
+        #expect(argo_core_windows_sidebar_shown(take(argo_core_windows_set_sidebar_shown(nil, 0))) == 0)
+        #expect(argo_core_windows_sidebar_shown(nil) == 1)
+    }
+
+    @Test func hideSidebarIsACommand() {
+        for typed in ["hide side", "show sidebar"] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "toggleSidebar", "\(typed)")
+        }
+    }
 }

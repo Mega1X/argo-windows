@@ -171,6 +171,11 @@ std::string SearchEngineName();
 std::set<std::string> LoadExpandedFolders();
 bool SaveExpandedFolders(const std::set<std::string>& open);
 
+// Hide Sidebar: whether the sidebar shows (windows.json's sidebarVisibleInNewWindows,
+// as the Mac keeps it for new windows), and keeping it. Shown without ArgoCore.
+bool SidebarShown();
+bool SaveSidebarShown(bool shown);
+
 // The editor's colours as "#RRGGBB", from ArgoCore; empty when it isn't loaded.
 std::vector<std::string> SpaceSwatches();
 

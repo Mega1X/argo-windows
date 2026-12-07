@@ -271,6 +271,12 @@ class BrowserWindow : public CefWindowDelegate,
   void GoToTab(int number);
   void GoToSpace(int number);
   void StepSpace(int step);
+  // Hide Sidebar (Ctrl+S, kept in windows.json). While hidden it shows again
+  // for what lives in it (the address field, the space editor, the downloads
+  // list) and hides once that's done.
+  void ToggleSidebar();
+  void PeekSidebar();
+  void SettleSidebar();
   // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
   void Zoom(core::ZoomStep step);
 
@@ -433,6 +439,7 @@ class BrowserWindow : public CefWindowDelegate,
   std::optional<int> previous_;     // the tab shown before `shown_`
   int next_id_ = 1;
   bool window_closing_ = false;
+  bool sidebar_shown_ = true;  // Hide Sidebar's switch, as windows.json keeps it
 
   IMPLEMENT_REFCOUNTING(BrowserWindow);
 };

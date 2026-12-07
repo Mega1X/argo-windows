@@ -186,6 +186,15 @@ int main(int argc, char* argv[]) {
     const std::string text((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
     Check(text.find("sidebarWidth") != std::string::npos, "the rest of windows.json stays");
   }
+  // Hide Sidebar is kept in windows.json with ArgoCore; without it the sidebar always shows.
+  Check(SidebarShown(), "the sidebar shows at first");
+  Check(SaveSidebarShown(false) == require, "hiding it is kept only with ArgoCore");
+  Check(SidebarShown() == !require, "and read back");
+  if (require) {
+    Check(LoadExpandedFolders() == std::set<std::string>{"0F000000-0000-0000-0000-0000000000F1"},
+          "the open folders stay beside it");
+    Check(SaveSidebarShown(true) && SidebarShown(), "shown again");
+  }
 
   // A first launch: the first space keeps its id once sidebar.json is written, so
   // the editor can change it.

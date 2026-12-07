@@ -22,6 +22,10 @@ builds behave the same.
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
   previous space, round to the first or last. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
+- **Hide Sidebar**: Ctrl+S (or the bar's Hide Sidebar) hides the sidebar so the page takes the
+  window, and Ctrl+S shows it again; Argo opens the way it was left. While it's hidden, Ctrl+L,
+  Ctrl+K, F6 and a new tab bring it back for typing an address, and it hides again once the page
+  has the keys; the space editor and the downloads list bring it back while they're open.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds
