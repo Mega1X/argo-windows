@@ -16,6 +16,7 @@
 #include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
+#include "core/zoom.h"
 #include "shell/app.h"
 #include "include/cef_app.h"
 #include "include/cef_image.h"
@@ -189,6 +190,9 @@ enum Command {
   kCommandNextTab,
   kCommandPreviousTab,
   kCommandReopenClosedTab,
+  kCommandZoomIn,
+  kCommandZoomOut,
+  kCommandResetZoom,
 };
 
 // Windows virtual-key codes, which CEF uses on every platform.
@@ -201,6 +205,11 @@ constexpr int kKeyRight = 0x27;
 constexpr int kKeyDown = 0x28;
 constexpr int kKeyF5 = 0x74;
 constexpr int kKeyF6 = 0x75;
+constexpr int kKeyNumpad0 = 0x60;
+constexpr int kKeyNumpadAdd = 0x6B;
+constexpr int kKeyNumpadSubtract = 0x6D;
+constexpr int kKeyPlus = 0xBB;   // VK_OEM_PLUS, the = and + key
+constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -222,6 +231,14 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandForward, kKeyRight, false, false, true},
     {kCommandNextTab, kKeyTab, false, true, false},
     {kCommandPreviousTab, kKeyTab, true, true, false},
+    // The Mac's ⌘=, ⇧⌘= (⌘+), ⌘- and ⌘0, and the number pad's.
+    {kCommandZoomIn, kKeyPlus, false, true, false},
+    {kCommandZoomIn, kKeyPlus, true, true, false},
+    {kCommandZoomIn, kKeyNumpadAdd, false, true, false},
+    {kCommandZoomOut, kKeyMinus, false, true, false},
+    {kCommandZoomOut, kKeyNumpadSubtract, false, true, false},
+    {kCommandResetZoom, '0', false, true, false},
+    {kCommandResetZoom, kKeyNumpad0, false, true, false},
 };
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
@@ -428,6 +445,15 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandReopenClosedTab:
       RunCommand("reopenClosedTab");
+      return true;
+    case kCommandZoomIn:
+      Zoom(core::ZoomStep::kIn);
+      return true;
+    case kCommandZoomOut:
+      Zoom(core::ZoomStep::kOut);
+      return true;
+    case kCommandResetZoom:
+      Zoom(core::ZoomStep::kReset);
       return true;
     default:
       return false;
@@ -1052,15 +1078,23 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "hardReload") {
     if (browser) browser->ReloadIgnoreCache();
   } else if (id == "zoomIn" || id == "zoomOut" || id == "resetZoom") {
-    if (host) {
-      host->Zoom(id == "zoomIn" ? CEF_ZOOM_COMMAND_IN
-                 : id == "zoomOut" ? CEF_ZOOM_COMMAND_OUT : CEF_ZOOM_COMMAND_RESET);
-    }
+    Zoom(id == "zoomIn" ? core::ZoomStep::kIn : id == "zoomOut" ? core::ZoomStep::kOut : core::ZoomStep::kReset);
   } else if (id == "viewSource") {
     if (page) OpenTab("view-source:" + tab->url);
   } else if (id == "devTools") {
     if (host) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
   }
+}
+
+void BrowserWindow::Zoom(core::ZoomStep step) {
+  // Chromium keeps the level for the page's site in its profile, so the site
+  // opens at it again, as on the Mac.
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  CefRefPtr<CefBrowserHost> host = browser->GetHost();
+  const double level = core::ZoomedLevel(host->GetZoomLevel(), step);
+  host->SetZoomLevel(level);
+  CHECK_TRACE("zoom set to " << core::ZoomPercent(level));
 }
 
 void BrowserWindow::SwitchSpace(const std::string& space) {
@@ -2195,7 +2229,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     core::RecordVisit(url, tab ? tab->title : std::string());
   }
   if (check_file_.empty()) return;
-  CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80));
+  CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
+                          << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
   if (core::IsStartPage(url) || url == "about:blank") return;
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }

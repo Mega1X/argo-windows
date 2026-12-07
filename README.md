@@ -19,6 +19,9 @@ builds behave the same.
   "localhost:3000" are addresses.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
+- **Zoom**: Ctrl+= (or Ctrl++) and Ctrl+- zoom in and out half a step at a time, as on the
+  Mac, and Ctrl+0 goes back to actual size; Ctrl and the mouse wheel work too. The level is kept
+  for the site, so its pages open at it again.
 - **Pop-ups** open as tabs and keep their link to the page that opened them, so sign-in windows
   still work.
 - **New tabs** open on a greeting over Argo's navy-to-Aegean glow. The page is built into the
@@ -101,7 +104,7 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 
 ## Not yet
 
-Settings, history and bookmarks screens, downloads UI, find in page, zoom, more than one window,
+Settings, history and bookmarks screens, downloads UI, find in page, more than one window,
 an app icon and installer, code signing, updates, spaces, the command center, ad blocking and the
 rest of Argo's protections (Stronghold, Lookout's rules, the unfamiliar-site shield). The Mac
 app's `ArgoCore` and its tests are the specification to port them from.

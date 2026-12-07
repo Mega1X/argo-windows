@@ -31,6 +31,8 @@
 #   hidden    - with EasyList switched on, example.com: once the list is in, the
 #               page adds an element EasyList hides (.ad_banner) and reads its
 #               display into its title, which Argo's stylesheet has made "none"
+#   zoomed    - example.com, then "zoom in" from the bar: the page is at 110%
+#   zoom-kept - Argo again on zoomed's data: example.com opens at 110% again
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -178,6 +180,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     [System.IO.File]::WriteAllText($iconSidebar, ([System.IO.File]::ReadAllText($iconSidebar) -replace '"emoji"', $icon[1]))
     $checks += Test-Argo ($icon[0] + "-shown") $null $null $icon[0] $null "loaded 200 https://example.com/" $icon[2]
   }
+  # Zoom In from the bar (F6, as in "pinned"); Chromium keeps the level for the site.
+  $checks += Test-Argo "zoomed" "https://example.com/" "{F6}||zoom in{ENTER}" $null $null "loaded 200 https://example.com/" "check: zoom set to 110%" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "zoom-kept" "https://example.com/" $null "zoomed" $null "loaded 200 https://example.com/" "check: load end 200 https://example.com/ at 110%"
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

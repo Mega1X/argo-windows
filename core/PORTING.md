@@ -167,6 +167,12 @@ the count adding up over passes until then (`AutoArchiveNotice`). The website ch
 dates set back and expects the tab archived at launch and the notice for it. The
 website check's `reopened` run starts with example.com in archive.json, presses Ctrl+Shift+T and expects it to load.
 
+Zoom is the Mac's (`zoomIn`, `zoomOut`, `resetZoom` and `MainWindowController.zoom(by:)`): half a Chromium zoom level a
+step, 0 for actual size, by Ctrl+=, Ctrl++, Ctrl+-, Ctrl+0 (and the number pad's) or the bar's commands, kept within
+Chromium's 25% to 500% (`src/core/zoom.h`). Chromium keeps the level for the site in the space's profile, as it does on the
+Mac. The website check's `zoomed` run zooms example.com in from the bar, and `zoom-kept` starts again on its data and
+expects example.com at 110%.
+
 The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):
 the shell asks the engine's suggest endpoint (`SearchEngine.suggestURL`) for each keystroke, without cookies, and a
 newer keystroke cancels the older request. ArgoCore reads the answer (Google's site suggestions become site rows, its
