@@ -26,6 +26,7 @@ option(ARGO_SWIFT_CORE "Build ArgoCore with Swift and ship it beside Argo" OFF)
 
 add_library(argo_core STATIC
   src/core/address.cc
+  src/core/find.cc
   src/core/zoom.cc
   src/core/argocore.cc
   src/core/profile.cc

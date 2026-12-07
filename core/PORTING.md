@@ -167,6 +167,12 @@ the count adding up over passes until then (`AutoArchiveNotice`). The website ch
 dates set back and expects the tab archived at launch and the notice for it. The
 website check's `reopened` run starts with example.com in archive.json, presses Ctrl+Shift+T and expects it to load.
 
+Find in page is the Mac's find bar (`FindBarView`, the `find`, `findNext` and `findPrevious` key actions): Ctrl+F (and
+the bar's Find… command) opens it over the page's top right corner at the Mac's size and inset, it finds while typing
+and always as a follow-up find, so the count reads "1/3" rather than "0/3", Enter and Shift+Enter go forward and back,
+Esc closes it and clears the highlights, and the bar follows the page in front. Windows adds F3 and Shift+F3 beside
+Ctrl+G and Ctrl+Shift+G. The count's words are in `src/core/find.h`. The website check's `found` run opens example.com,
+presses F3, types "domain" and expects a match.
 Zoom is the Mac's (`zoomIn`, `zoomOut`, `resetZoom` and `MainWindowController.zoom(by:)`): half a Chromium zoom level a
 step, 0 for actual size, by Ctrl+=, Ctrl++, Ctrl+-, Ctrl+0 (and the number pad's) or the bar's commands, kept within
 Chromium's 25% to 500% (`src/core/zoom.h`). Chromium keeps the level for the site in the space's profile, as it does on the

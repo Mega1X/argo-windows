@@ -19,6 +19,10 @@ builds behave the same.
   "localhost:3000" are addresses.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
+- **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds
+  while you type and counts the matches ("2/7"); Enter or F3 goes to the next, Shift+Enter or
+  Shift+F3 to the one before (Ctrl+G and Ctrl+Shift+G too), and Esc closes it. Switching tabs
+  keeps the bar and finds its text on the page now in front.
 - **Zoom**: Ctrl+= (or Ctrl++) and Ctrl+- zoom in and out half a step at a time, as on the
   Mac, and Ctrl+0 goes back to actual size; Ctrl and the mouse wheel work too. The level is kept
   for the site, so its pages open at it again.
@@ -104,7 +108,7 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 
 ## Not yet
 
-Settings, history and bookmarks screens, downloads UI, find in page, more than one window,
+Settings, history and bookmarks screens, downloads UI, more than one window,
 an app icon and installer, code signing, updates, spaces, the command center, ad blocking and the
 rest of Argo's protections (Stronghold, Lookout's rules, the unfamiliar-site shield). The Mac
 app's `ArgoCore` and its tests are the specification to port them from.
