@@ -283,3 +283,9 @@ Clear Cache and Refresh and Clear Cookies and Refresh are the Mac's `clearSiteDa
 `Network.clearBrowserCache`, or `Storage.clearDataForOrigin` with `storageTypes: cookies` for the page's origin
 (`OriginOf`: scheme, host and a given port), then a reload once the engine answers. The bar lists them as the Mac's does
 (ABI 30). The website check's `cookies` run clears example.com's cookies from the bar and expects the reload.
+
+View Archive… shows the Mac's Library archive as a page of Argo's own, built like the history page from archive.json
+(`Archive.list`, `argo_core_archive_list`: tabs, newest first, by when they were archived) and never saved or archived
+itself. A tab opened from it comes back out of the archive (`RestoreArchived`), as a restore from the Library does.
+Clear Archive empties it, as `SidebarStore.clearArchive` does (`argo_core_archive_clear`, ABI 31). The website check's
+`archived` run opens the page on an archive with example.com and expects it listed.

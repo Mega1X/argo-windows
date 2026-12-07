@@ -151,6 +151,14 @@ void HistoryPage() {
         std::string::npos);
   CHECK(html.find(R"(["https://a.example/","",1795990000])") != std::string::npos);
   CHECK(IsHistoryPage(HistoryPageUrl({})));
+  // View Archive…'s page is built the same way, and is Argo's own too.
+  const std::string archive = ArchivePageUrl({{"https://example.com/", "Closed", 1796000000}});
+  CHECK(IsArchivePage(archive) && IsBuiltInPage(archive) && !IsHistoryPage(archive) && !IsArchivePage(url));
+  const std::string archived = PercentDecode(archive);
+  CHECK(archived.find("<title>Archive</title>") != std::string::npos);
+  CHECK(archived.find("Tabs you close show up here.") != std::string::npos);
+  CHECK(archived.find(R"(["https://example.com/","Closed",1796000000])") != std::string::npos);
+  CHECK(html.find("Pages you visit show up here.") != std::string::npos);
   CHECK(IsBuiltInPage(StartPageUrl("Hello")));
   CHECK(!IsBuiltInPage("https://example.com/"));
 }

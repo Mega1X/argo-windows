@@ -83,6 +83,8 @@ struct Api {
   char* (*settings_set_shared_favorites)(const char*, int) = nullptr;
   char* (*sidebar_share_favorites)(const char*, int) = nullptr;
   char* (*history_list)(int) = nullptr;
+  char* (*archive_list)(int) = nullptr;
+  int (*archive_clear)() = nullptr;
   char* (*clear_history_choices)() = nullptr;
   std::ptrdiff_t (*clear_history)(int) = nullptr;
   int (*windows_sidebar_shown)(const char*) = nullptr;
@@ -90,7 +92,7 @@ struct Api {
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
 };
 
-constexpr int kAbi = 30;
+constexpr int kAbi = 31;
 
 struct State {
   std::once_flag once;
@@ -248,6 +250,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_share_favorites", &api.sidebar_share_favorites) &&
                      Bind(library, "argo_core_shortcut_target", &api.shortcut_target) &&
                      Bind(library, "argo_core_history_list", &api.history_list) &&
+                     Bind(library, "argo_core_archive_list", &api.archive_list) &&
+                     Bind(library, "argo_core_archive_clear", &api.archive_clear) &&
                      Bind(library, "argo_core_clear_history_choices", &api.clear_history_choices) &&
                      Bind(library, "argo_core_clear_history", &api.clear_history) &&
                      Bind(library, "argo_core_windows_sidebar_shown", &api.windows_sidebar_shown) &&
@@ -1090,6 +1094,26 @@ std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab() {
   const size_t tab = answer.find('\t');
   if (tab == std::string::npos) return std::make_pair(answer, std::string());
   return std::make_pair(answer.substr(0, tab), answer.substr(tab + 1));
+}
+
+std::vector<HistoryRow> ArchivedTabs(int limit) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<HistoryRow> rows;
+  for (const std::string& line : Split(Take(state.api, state.api.archive_list(limit)), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() < 3 || parts[0].empty()) continue;
+    rows.push_back({parts[0], parts[1], std::atoll(parts[2].c_str())});
+  }
+  return rows;
+}
+
+int ClearArchive() {
+  State& state = Shared();
+  if (!state.loaded) return 0;
+  const int cleared = state.api.archive_clear();
+  SaveArchive(state);
+  return cleared;
 }
 
 bool RestoreArchived(const std::string& url) {

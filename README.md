@@ -40,6 +40,9 @@ builds behave the same.
   stays muted when it loads again and after Argo restarts, kept in `sidebar.json` as on the Mac.
 - **Clear Cache and Refresh** and **Clear Cookies and Refresh** in the bar, as on the Mac: the
   first empties the engine's cache, the second the shown site's cookies, then the page loads again.
+- **View Archive…** in the bar opens a page of the tabs you closed, newest first and grouped
+  by day, with a field that narrows it; picking one opens it and takes it out of the archive, as
+  the Mac's Library does. **Clear Archive** empties `archive.json`.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds

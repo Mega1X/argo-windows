@@ -165,6 +165,22 @@ int main(int argc, char* argv[]) {
       Check(last && last->first == "https://zephyr.test/closed" && last->second == "Zephyr closed",
             "Restore Last Closed Tab brings back the newest");
       Check(!RestoreLastClosedTab(), "a start page wasn't kept");
+      // View Archive… lists the archive newest first; Clear Archive empties it, file and all.
+      ArchiveTab("https://zephyr.test/one", "One", "", "", "manual");
+      ArchiveTab("https://zephyr.test/two", "Two", "", "", "manual");
+      const std::vector<HistoryRow> archived = ArchivedTabs(1000);
+      Check(archived.size() == 2 && archived[0].url == "https://zephyr.test/two" && archived[1].title == "One" &&
+                archived[0].visited > 0,
+            "View Archive lists the closed tabs, newest first");
+      Check(ArchivedTabs(1).size() == 1, "at most as many as asked");
+      Check(RestoreArchived("https://zephyr.test/one") && ArchivedTabs(1000).size() == 1,
+            "a tab picked on the page leaves the archive");
+      Check(ClearArchive() == 1 && ArchivedTabs(1000).empty() && !RestoreLastClosedTab(), "Clear Archive empties it");
+      {
+        std::ifstream file(data / "archive.json");
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        Check(text.find("zephyr") == std::string::npos, "and archive.json");
+      }
       // The search engine's suggestions fill the bar once they're in.
       Check(SearchSuggestURL("argo ship").rfind("https://", 0) == 0, "words are asked about");
       Check(SearchSuggestURL("https://example.com/").empty(), "an address isn't");
@@ -188,6 +204,7 @@ int main(int argc, char* argv[]) {
       Check(SearchSuggestURL("argo ship").empty(), "nothing is asked without ArgoCore");
       ArchiveTab("https://zephyr.test/closed", "Zephyr closed", "", "", "manual");
       Check(!RestoreLastClosedTab(), "no archive without ArgoCore");
+      Check(ArchivedTabs(1000).empty() && ClearArchive() == 0, "nor an archive page");
       Check(typed.completion.empty() && typed.rows.size() == 1 && typed.rows[0].kind == "search",
             "without ArgoCore only the typed row");
       Check(!std::filesystem::exists(data / "history.json"), "no history without ArgoCore");
