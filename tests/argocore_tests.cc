@@ -73,6 +73,15 @@ int main(int argc, char* argv[]) {
   Check(CloseSuccessorIndex(2, 2, 4) == std::optional<size_t>(1), "not the closing tab itself");
   Check(!CloseSuccessorIndex(0, std::nullopt, 1), "the last tab hands over to nothing");
 
+  // The Mac's shortcuts, the same with ArgoCore or the C++ rules.
+  Check(NumberedTabIndex(2, 5) == std::optional<size_t>(1), "Ctrl+2 shows the second tab");
+  Check(NumberedTabIndex(9, 5) == std::optional<size_t>(4), "Ctrl+9 shows the last tab");
+  Check(!NumberedTabIndex(6, 5), "no sixth tab");
+  Check(NumberedSpaceIndex(2, 2) == std::optional<size_t>(1) && !NumberedSpaceIndex(3, 2), "Go to Space 2 of 2");
+  Check(SteppedSpaceIndex(1, 1, 2) == std::optional<size_t>(0), "Next Space wraps to the first");
+  Check(SteppedSpaceIndex(-1, 0, 3) == std::optional<size_t>(2), "Previous Space wraps to the last");
+  Check(!SteppedSpaceIndex(1, 0, 1), "one space has nowhere to go");
+
   // Copying a link drops its trackers only when ArgoCore is there to say which.
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";
   Check(CleanUrl(link) == (require ? "https://example.com/a?id=4#top" : link), "copied links");

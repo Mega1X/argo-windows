@@ -241,3 +241,10 @@ Settings ▸ Privacy ▸ "Block cookie banners" (off by default) hides the conse
 (`argo_core_cookie_banner_script`, run through DevTools' `Page.addScriptToEvaluateOnNewDocument` with `worldName`).
 Paused sites are left alone. The website check's `banners` run turns it on and opens a page with a OneTrust banner,
 which reads the banner's display into its title: "none".
+
+The Mac's numbered and stepping shortcuts decide in ArgoCore too (`Shortcuts.swift`, `argo_core_shortcut_target`):
+Go to Tab 1–8 counts the space's tabs in the sidebar's order and 9 is the last, as `ItemTable.numberedTab` does
+(a test checks the two agree on a space with favorites, a folder, pinned tabs and Today); Go to Space N is the Nth
+space; Next and Previous Space wrap (`WheelSpaceSwitch.menuTarget`, with no Library on Windows). Windows keys:
+Ctrl+1–9 for ⌘1–9, Alt+1–9 for ⌃1–9 (Ctrl is taken, and Ctrl+Alt is AltGr), Ctrl+Alt+Right and Left for ⌥⌘→ and
+⌥⌘←, Ctrl+Shift+C for Copy URL. The website check's `numbered` and `stepped` runs press Ctrl+1 and Ctrl+Alt+Right.

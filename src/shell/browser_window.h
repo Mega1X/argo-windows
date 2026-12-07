@@ -266,6 +266,11 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t SidebarColor() const;
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
+  // Go to Tab 1 to 8 (9: the last), counted as the sidebar lists them; Go to
+  // Space 1 to 9; Next (1) and Previous (-1) Space, wrapping. As on the Mac.
+  void GoToTab(int number);
+  void GoToSpace(int number);
+  void StepSpace(int step);
   // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
   void Zoom(core::ZoomStep step);
 

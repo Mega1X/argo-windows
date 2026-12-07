@@ -33,4 +33,15 @@ std::optional<Id> CloseSuccessor(const Id& closing, const std::optional<Id>& pre
   return std::nullopt;
 }
 
+// The Mac's numbered and stepping shortcuts (ArgoCore's NumberedSidebarTab and
+// WheelSpaceSwitch.menuTarget), for the window's own lists:
+// The place among `count` tabs, in the sidebar's order, that Go to Tab `number`
+// shows: 1-8 count from the top, 9 is the last tab. Nothing for none.
+std::optional<size_t> NumberedTab(int number, size_t count);
+// The space Go to Space `number` (1-9) shows among `count`.
+std::optional<size_t> NumberedSpace(int number, size_t count);
+// The space Next Space (`step` 1) or Previous Space (-1) shows from the one at
+// `index`, wrapping round; nothing with one space.
+std::optional<size_t> SteppedSpace(int step, size_t index, size_t count);
+
 }  // namespace argo::core

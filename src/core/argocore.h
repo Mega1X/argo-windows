@@ -46,6 +46,15 @@ SearchEngine SettingsSearchEngine();
 std::optional<size_t> CloseSuccessorIndex(size_t closing, std::optional<size_t> previous,
                                           size_t count);
 
+// The Mac's shortcuts (ArgoCore's NumberedSidebarTab and WheelSpaceSwitch), with
+// the C++ rules in tabs.h without it. Go to Tab `number` (1-8; 9 the last) among
+// `count` tabs in the sidebar's order.
+std::optional<size_t> NumberedTabIndex(int number, size_t count);
+// Go to Space `number` among `count` spaces.
+std::optional<size_t> NumberedSpaceIndex(int number, size_t count);
+// Next Space (`step` 1) or Previous Space (-1) from the one at `index`, wrapping.
+std::optional<size_t> SteppedSpaceIndex(int step, size_t index, size_t count);
+
 // The address without tracking parameters, for copying a link.
 std::string CleanUrl(std::string_view url);
 

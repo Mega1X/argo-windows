@@ -244,6 +244,12 @@ int argo_core_settings_shared_favorites(const char *settings);
 char *argo_core_settings_set_shared_favorites(const char *settings, int on);
 char *argo_core_sidebar_share_favorites(const char *json, int on);
 
+/* The Mac's numbered and stepping shortcuts (ABI 24). kind 0: Go to Tab `number` (1-8, 9 the last) among `count` tabs
+ * in the sidebar's order (favorites, pinned, Today; a folder's tabs where it sits); kind 1: Go to Space `number` among
+ * `count`; kind 2: Next (`number` 1) or Previous (-1) Space from the one at `index`, wrapping. The place shown, from 0,
+ * or -1 for none. */
+ptrdiff_t argo_core_shortcut_target(int kind, ptrdiff_t number, ptrdiff_t index, ptrdiff_t count);
+
 #ifdef __cplusplus
 }
 #endif

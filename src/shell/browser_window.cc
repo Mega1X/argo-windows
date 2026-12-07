@@ -200,6 +200,11 @@ enum Command {
   kCommandZoomOut,
   kCommandResetZoom,
   kCommandViewDownloads,
+  kCommandNextSpace,
+  kCommandPreviousSpace,
+  kCommandCopyURL,
+  kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
+  kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
 
 // Windows virtual-key codes, which CEF uses on every platform.
@@ -256,6 +261,32 @@ constexpr Shortcut kShortcuts[] = {
     // View Downloads…: the Mac's ⇧⌘J, and Ctrl+J as Windows browsers have it.
     {kCommandViewDownloads, 'J', true, true, false},
     {kCommandViewDownloads, 'J', false, true, false},
+    // The Mac's ⌥⌘→ and ⌥⌘←, Next and Previous Space.
+    {kCommandNextSpace, kKeyRight, false, true, true},
+    {kCommandPreviousSpace, kKeyLeft, false, true, true},
+    // Copy URL, the Mac's ⇧⌘C.
+    {kCommandCopyURL, 'C', true, true, false},
+    // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
+    // Windows browsers too), and Go to Space 1 to 9, the Mac's ⌃1 to ⌃9 (Alt here:
+    // Ctrl is taken, and Ctrl+Alt is AltGr, which types characters).
+    {kCommandTab1 + 0, '1', false, true, false},
+    {kCommandTab1 + 1, '2', false, true, false},
+    {kCommandTab1 + 2, '3', false, true, false},
+    {kCommandTab1 + 3, '4', false, true, false},
+    {kCommandTab1 + 4, '5', false, true, false},
+    {kCommandTab1 + 5, '6', false, true, false},
+    {kCommandTab1 + 6, '7', false, true, false},
+    {kCommandTab1 + 7, '8', false, true, false},
+    {kCommandTab1 + 8, '9', false, true, false},
+    {kCommandSpace1 + 0, '1', false, false, true},
+    {kCommandSpace1 + 1, '2', false, false, true},
+    {kCommandSpace1 + 2, '3', false, false, true},
+    {kCommandSpace1 + 3, '4', false, false, true},
+    {kCommandSpace1 + 4, '5', false, false, true},
+    {kCommandSpace1 + 5, '6', false, false, true},
+    {kCommandSpace1 + 6, '7', false, false, true},
+    {kCommandSpace1 + 7, '8', false, false, true},
+    {kCommandSpace1 + 8, '9', false, false, true},
 };
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
@@ -499,7 +530,24 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
     case kCommandViewDownloads:
       ShowDownloads(!downloads_open_);
       return true;
+    case kCommandNextSpace:
+      StepSpace(1);
+      return true;
+    case kCommandPreviousSpace:
+      StepSpace(-1);
+      return true;
+    case kCommandCopyURL:
+      RunCommand("copyURL");
+      return true;
     default:
+      if (command_id >= kCommandTab1 && command_id < kCommandTab1 + 9) {
+        GoToTab(command_id - kCommandTab1 + 1);
+        return true;
+      }
+      if (command_id >= kCommandSpace1 && command_id < kCommandSpace1 + 9) {
+        GoToSpace(command_id - kCommandSpace1 + 1);
+        return true;
+      }
       return false;
   }
 }
@@ -2409,6 +2457,40 @@ void BrowserWindow::ShowTab(int id) {
   if (!core::IsStartPage(tab->url)) tab->view->RequestFocus();
   // The find bar stays and finds its text on the page now in front.
   if (find_visible_) FindOnShownPage(true);
+}
+
+void BrowserWindow::GoToTab(int number) {
+  // The tabs as the sidebar lists them: favorites and pinned tabs (a folder's,
+  // open or closed, where it sits), then Today.
+  std::vector<int> rows;
+  for (const std::string& key : order_) {
+    if (key[0] == 't' && FindTab(std::stoi(key.substr(1)))) rows.push_back(std::stoi(key.substr(1)));
+  }
+  for (const Tab& tab : tabs_) {
+    if (tab.section == "today") rows.push_back(tab.id);
+  }
+  const std::optional<size_t> place = core::NumberedTabIndex(number, rows.size());
+  if (!place) return;
+  CHECK_TRACE("go to tab " << number << ", " << FindTab(rows[*place])->url.substr(0, 60));
+  ShowTab(rows[*place]);
+}
+
+void BrowserWindow::GoToSpace(int number) {
+  const std::optional<size_t> place = core::NumberedSpaceIndex(number, spaces_.size());
+  if (!place) return;
+  CHECK_TRACE("go to space " << number << ", " << spaces_[*place].title);
+  SwitchSpace(spaces_[*place].id);
+}
+
+void BrowserWindow::StepSpace(int step) {
+  for (size_t i = 0; i < spaces_.size(); ++i) {
+    if (spaces_[i].id != space_) continue;
+    const std::optional<size_t> place = core::SteppedSpaceIndex(step, i, spaces_.size());
+    if (!place) return;
+    CHECK_TRACE((step > 0 ? "next" : "previous") << " space, " << spaces_[*place].title);
+    SwitchSpace(spaces_[*place].id);
+    return;
+  }
 }
 
 void BrowserWindow::ShowNeighbourTab(int step) {
