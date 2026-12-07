@@ -59,6 +59,9 @@ public enum CommandBar {
         Command(id: "print", name: "Print"),
         Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),
         Command(id: "hardReload", name: "Force Refresh the Page"),
+        // Arc's command bar (1.171), as the Mac lists them: "clear" lists both, cache first.
+        Command(id: "clearCache", name: "Clear Cache and Refresh"),
+        Command(id: "clearCookies", name: "Clear Cookies and Refresh"),
         Command(id: "resetZoom", name: "Zoom to Actual Size", triggers: ["reset zoom"]),
         Command(id: "zoomIn", name: "Zoom In"),
         Command(id: "zoomOut", name: "Zoom Out"),

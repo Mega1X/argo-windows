@@ -90,7 +90,7 @@ struct Api {
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
 };
 
-constexpr int kAbi = 29;
+constexpr int kAbi = 30;
 
 struct State {
   std::once_flag once;

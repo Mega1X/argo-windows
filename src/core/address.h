@@ -34,4 +34,8 @@ std::string FirstPageArgument(const std::vector<std::string>& args);
 // The host of an http(s) address, or empty.
 std::string HostOf(std::string_view url);
 
+// The origin of an http(s) address, "scheme://host[:port]", or empty: what Clear
+// Cookies and Refresh clears, as the Mac builds it (SiteData.swift).
+std::string OriginOf(std::string_view url);
+
 }  // namespace argo::core

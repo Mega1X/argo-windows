@@ -278,3 +278,8 @@ Mute / Unmute Tab keeps `TabData.muted` in sidebar.json, as the Mac's `SidebarSt
 field of the sidebar tab lines (ABI 29). The engine mutes the page (`SetAudioMuted`) at once and each time the tab's page
 is created again. The Mac's row shows a speaker for any tab playing sound; Windows shows only the muted mark, which
 unmutes when pressed. The website check's `muted` run mutes example.com from the bar and expects the engine to say so.
+
+Clear Cache and Refresh and Clear Cookies and Refresh are the Mac's `clearSiteDataAndReload` (SiteData.swift): DevTools'
+`Network.clearBrowserCache`, or `Storage.clearDataForOrigin` with `storageTypes: cookies` for the page's origin
+(`OriginOf`: scheme, host and a given port), then a reload once the engine answers. The bar lists them as the Mac's does
+(ABI 30). The website check's `cookies` run clears example.com's cookies from the bar and expects the reload.

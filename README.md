@@ -38,6 +38,8 @@ builds behave the same.
 - **Mute / Unmute Tab**: the bar's Mute / Unmute Tab silences the shown tab's page, and a
   crossed-out speaker shows on its row until it's pressed or the command runs again. The tab
   stays muted when it loads again and after Argo restarts, kept in `sidebar.json` as on the Mac.
+- **Clear Cache and Refresh** and **Clear Cookies and Refresh** in the bar, as on the Mac: the
+  first empties the engine's cache, the second the shown site's cookies, then the page loads again.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds

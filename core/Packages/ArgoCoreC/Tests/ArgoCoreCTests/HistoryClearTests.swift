@@ -56,4 +56,16 @@ struct HistoryClearTests {
             #expect(r.rows.first?.kind == .command && r.rows.first?.url == "clearHistory", "\(typed)")
         }
     }
+
+    @Test func clearCacheAndCookiesAreCommands() {
+        let cache = CommandBar.rows(for: "clear cache", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(cache.rows.first?.kind == .command && cache.rows.first?.url == "clearCache")
+        let cookies = CommandBar.rows(for: "clear cookies", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(cookies.rows.first?.kind == .command && cookies.rows.first?.url == "clearCookies")
+        // "clear" lists them, Clear Cache first, as the Mac's bar does.
+        let both = CommandBar.rows(for: "clear", tabs: [], shown: nil, history: [], engine: .google).rows.map(\.url)
+        let at = { (id: String) in both.firstIndex(of: id) }
+        #expect(at("clearCache") != nil && at("clearCookies") != nil)
+        #expect((at("clearCache") ?? 0) < (at("clearCookies") ?? 0))
+    }
 }
