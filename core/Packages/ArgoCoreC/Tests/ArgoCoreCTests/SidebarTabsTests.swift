@@ -182,8 +182,11 @@ struct SidebarTabsTests {
     }
 
     @Test func muteTabIsACommand() {
-        let r = CommandBar.rows(for: "mute", tabs: [], shown: nil, history: [], engine: .google)
-        #expect(r.rows.first?.kind == .command && r.rows.first?.url == "muteTab")
+        // The website check types "mute tab": the command leads, not a search for the words.
+        for typed in ["mute", "mute tab", "unmute tab"] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "muteTab", "\(typed)")
+        }
     }
 
     @Test func throughTheCFunctions() {
