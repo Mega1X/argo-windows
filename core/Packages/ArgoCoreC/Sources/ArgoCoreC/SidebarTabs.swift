@@ -29,9 +29,11 @@ public enum SidebarTabs {
         public var folder: UUID?
         /// When it was last shown (TabData.timeLastActiveAt), what the archive clock counts from; nil if never.
         public var lastActive: Date?
+        /// A tab's own name from Rename Tab… (SidebarItem.title), shown in place of the page's title; nil for none.
+        public var name: String?
 
         public init(section: Section, id: UUID?, url: String, title: String, kind: Kind = .tab, folder: UUID? = nil,
-                    lastActive: Date? = nil) {
+                    lastActive: Date? = nil, name: String? = nil) {
             self.section = section
             self.id = id
             self.url = url
@@ -39,6 +41,13 @@ public enum SidebarTabs {
             self.kind = kind
             self.folder = folder
             self.lastActive = lastActive
+            self.name = name
+        }
+
+        /// Rename Tab…'s name as the Mac keeps it (SidebarStore.rename): trimmed, and none when nothing is left.
+        public static func named(_ typed: String?) -> String? {
+            let trimmed = typed?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (trimmed?.isEmpty ?? true) ? nil : trimmed
         }
 
         public static func folder(_ section: Section, id: UUID?, name: String, in parent: UUID? = nil) -> Tab {
@@ -77,7 +86,7 @@ public enum SidebarTabs {
                 guard let item = byID[child], seen.insert(child).inserted else { continue }
                 if let tab = item.tab {
                     out.append(Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle, folder: folder,
-                                   lastActive: tab.timeLastActiveAt))
+                                   lastActive: tab.timeLastActiveAt, name: Tab.named(item.title)))
                 } else if plainFolder(item), section != .today {
                     out.append(.folder(section, id: item.id, name: item.displayTitle, in: folder))
                     walk(item.children, section, item.id)
@@ -156,6 +165,7 @@ public enum SidebarTabs {
                     if let at = tab.lastActive { data.timeLastActiveAt = at }
                     document.items[i].data = .tab(data)
                     document.items[i].parentID = parent
+                    document.items[i].title = Tab.named(tab.name)
                     kept.insert(id)
                     order[parent, default: []].append(id)
                 } else {
@@ -165,6 +175,7 @@ public enum SidebarTabs {
                         data.timeLastActiveAt = tab.lastActive
                         item.data = .tab(data)
                     }
+                    item.title = Tab.named(tab.name)
                     document.items.append(item)
                     order[parent, default: []].append(item.id)
                 }
@@ -189,13 +200,14 @@ public enum SidebarTabs {
         return document
     }
 
-    /// One line per tab or folder, "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder<TAB>lastActive" (whole
-    /// seconds since 1970, empty for never): the C interface's form.
+    /// One line per tab or folder, "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder<TAB>lastActive<TAB>name"
+    /// (lastActive in whole seconds since 1970, empty for never; name a tab's own, empty for none): the C interface's
+    /// form.
     public static func lines(_ tabs: [Tab]) -> String {
-        tabs.map { tab in
-            let title = String(tab.title.map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 })
+        func flat(_ s: String) -> String { String(s.map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 }) }
+        return tabs.map { tab in
             let active = tab.lastActive.map { String(Int64($0.timeIntervalSince1970.rounded(.down))) } ?? ""
-            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(title)\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)"
+            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(flat(tab.title))\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)\t\(flat(tab.name ?? ""))"
         }.joined(separator: "\n")
     }
 
@@ -210,7 +222,8 @@ public enum SidebarTabs {
             return Tab(section: section, id: UUID(uuidString: parts[1]), url: kind == .folder ? "" : parts[2],
                        title: parts.count > 3 ? parts[3] : "", kind: kind,
                        folder: parts.count > 5 ? UUID(uuidString: parts[5]) : nil,
-                       lastActive: parts.count > 6 ? Int64(parts[6]).map { Date(timeIntervalSince1970: TimeInterval($0)) } : nil)
+                       lastActive: parts.count > 6 ? Int64(parts[6]).map { Date(timeIntervalSince1970: TimeInterval($0)) } : nil,
+                       name: kind == .tab && parts.count > 7 ? Tab.named(parts[7]) : nil)
         }
     }
 }

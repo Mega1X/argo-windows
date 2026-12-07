@@ -32,6 +32,9 @@ builds behave the same.
 - **Clear History…**: Ctrl+Shift+Delete or the bar's Clear History… asks for a time (the last
   hour, 24 hours, 7 days, 4 weeks, or all time) and takes the pages visited in it out of Argo's
   history, and the tabs closed in it out of the archive, as the Mac's Delete browsing data does.
+- **Rename Tab…**: the bar's Rename Tab… names the shown tab, and the sidebar shows that name in
+  place of the page's title while the tab goes from page to page. Clearing the name brings the
+  page's title back. The name is kept in `sidebar.json`, where the Mac keeps it.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
   into stop while a page loads.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds

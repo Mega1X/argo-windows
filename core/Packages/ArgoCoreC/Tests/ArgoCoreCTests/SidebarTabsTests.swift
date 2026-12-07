@@ -115,6 +115,51 @@ struct SidebarTabsTests {
         #expect(written.items.contains { $0.id == tab.id })
     }
 
+    @Test func aRenamedTabKeepsItsNameAsTheMacDoes() throws {
+        let d = SidebarTabs.write([Tab(section: .today, id: nil, url: "https://a.example/", title: "Page", name: "  Mine ")],
+                                  into: SidebarDocument.fresh())
+        let tab = try #require(SidebarTabs.read(d).first)
+        // Trimmed, in the item's title (SidebarItem.title, the Mac's custom name), with the page's title beside it.
+        #expect(tab.name == "Mine" && tab.title == "Page")
+        let item = try #require(d.items.first { $0.id == tab.id })
+        #expect(item.title == "Mine" && item.tab?.savedTitle == "Page")
+        // It stays while the page changes and when the tab is pinned.
+        var moved = tab
+        moved.url = "https://a.example/next"
+        moved.title = "Next"
+        moved.section = .pinned
+        let pinned = SidebarTabs.write([moved], into: d)
+        #expect(SidebarTabs.read(pinned).first?.name == "Mine")
+        // Nothing left after trimming is no name: the page's title shows again.
+        moved.name = "   "
+        let cleared = SidebarTabs.write([moved], into: pinned)
+        #expect(SidebarTabs.read(cleared).first?.name == nil)
+        #expect(cleared.items.first { $0.id == tab.id }?.title == nil)
+        // A name the Mac gave is read too.
+        var mac = d
+        if let i = mac.items.firstIndex(where: { $0.id == tab.id }) { mac.items[i].title = "From the Mac" }
+        #expect(SidebarTabs.read(mac).first?.name == "From the Mac")
+    }
+
+    @Test func aTabsNameGoesThroughTheCFunctions() {
+        let json = take(argo_core_sidebar_set_tabs(nil, nil, "today\t\thttps://a.example/\tPage\ttab\t\t\tMine\ntoday\t\thttps://b.example/\tB\ttab\t\t\t"))
+        let lines = take(argo_core_sidebar_tabs(json, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        #expect(lines.count == 2)
+        #expect(lines.map { $0.count } == [8, 8])
+        #expect(lines[0][3] == "Page" && lines[0][7] == "Mine")
+        #expect(lines[1][7] == "")
+    }
+
+    @Test func renameTabIsACommand() {
+        for typed in ["rename tab", "rename"] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "renameTab", "\(typed)")
+        }
+        // Rename Folder… still leads for its own words.
+        let folder = CommandBar.rows(for: "rename folder", tabs: [], shown: nil, history: [], engine: .google)
+        #expect(folder.rows.first?.url == "renameFolder")
+    }
+
     @Test func throughTheCFunctions() {
         let json = take(argo_core_sidebar_set_tabs(nil, nil, "pinned\t\thttps://p.example/\tP\ntoday\t\thttps://t.example/\tT\nnone\t\thttps://x.example/\tX"))
         let lines = take(argo_core_sidebar_tabs(json, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }

@@ -267,3 +267,9 @@ dialog and, when it deletes history, takes the pages last visited in its time ou
 in it out of the archive. Windows asks for the time itself, in the space panel (Chrome's periods by their numbers,
 `HistoryClear.choices`), and clears the same two (`argo_core_clear_history`). It doesn't clear the engine's cookies or
 cache. The website check's `cleared` run opens example.com, clears the last hour and expects that visit gone.
+
+Rename Tab… names the tab as the Mac's rename does (`SidebarStore.rename`): the item's own `title` in sidebar.json,
+trimmed, none when nothing is left, shown in place of the page's title and kept while the page changes or the tab moves.
+`argo_core_sidebar_tabs` and `set_tabs` carry it as an eighth field (ABI 28). The Mac renames in place on the row;
+Windows names it in the space panel, opened from the bar. The website check's `renamed` run names example.com's tab
+Docs.
