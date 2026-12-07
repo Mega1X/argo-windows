@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <random>
 #include <utility>
@@ -74,6 +75,34 @@ class ScriptAdded : public CefDevToolsMessageObserver {
   std::string url_;
   int message_id_ = 0;
   IMPLEMENT_REFCOUNTING(ScriptAdded);
+};
+
+// Clear Cache and Refresh, Clear Cookies and Refresh: the page loads again once
+// the engine has cleared, as the Mac's clearSiteDataAndReload does, then lets
+// `done` drop its registration.
+class SiteDataCleared : public CefDevToolsMessageObserver {
+ public:
+  SiteDataCleared(std::string what, std::function<void()> done) : what_(std::move(what)), done_(std::move(done)) {}
+  void Await(int message_id) { message_id_ = message_id; }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
+                              const void* result, size_t result_size) override {
+    if (message_id != message_id_ || message_id_ == 0) return;
+    message_id_ = 0;
+    if (success) {
+      LOG(WARNING) << "site data: cleared " << what_ << ", reloading";
+    } else {
+      LOG(WARNING) << "clearing site data failed: "
+                   << std::string(static_cast<const char*>(result), result_size).substr(0, 200);
+    }
+    browser->Reload();
+    if (done_) CefPostTask(TID_UI, base::BindOnce([](std::function<void()> f) { f(); }, std::move(done_)));
+  }
+
+ private:
+  std::string what_;
+  std::function<void()> done_;
+  int message_id_ = 0;
+  IMPLEMENT_REFCOUNTING(SiteDataCleared);
 };
 
 // Keeps the identifiers of the lists' scripts the engine added for a page
@@ -1650,6 +1679,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (browser) browser->Reload();
   } else if (id == "hardReload") {
     if (browser) browser->ReloadIgnoreCache();
+  } else if (id == "clearCache" || id == "clearCookies") {
+    if (page) ClearSiteDataAndReload(id == "clearCookies");
   } else if (id == "zoomIn" || id == "zoomOut" || id == "resetZoom") {
     Zoom(id == "zoomIn" ? core::ZoomStep::kIn : id == "zoomOut" ? core::ZoomStep::kOut : core::ZoomStep::kReset);
   } else if (id == "viewSource") {
@@ -1657,6 +1688,35 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "devTools") {
     if (host) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
   }
+}
+
+void BrowserWindow::ClearSiteDataAndReload(bool cookies) {
+  const Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!tab || !browser) return;
+  // Cookies for the page's own origin, or the engine's whole cache (the Mac's
+  // Network.clearBrowserCache clears the profile's, not only the site's).
+  const std::string origin = core::OriginOf(tab->url);
+  if (origin.empty()) return;
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  if (cookies) {
+    params->SetString("origin", origin);
+    params->SetString("storageTypes", "cookies");
+  }
+  const int id = browser->GetIdentifier();
+  CefRefPtr<SiteDataCleared> observer = new SiteDataCleared(
+      cookies ? "cookies of " + origin : std::string("the cache"),
+      [self = CefRefPtr<BrowserWindow>(this), id]() { self->clearing_.erase(id); });
+  clearing_[id] = browser->GetHost()->AddDevToolsMessageObserver(observer);
+  const int sent = browser->GetHost()->ExecuteDevToolsMethod(
+      0, cookies ? "Storage.clearDataForOrigin" : "Network.clearBrowserCache", params);
+  if (sent) {
+    observer->Await(sent);
+  } else {
+    clearing_.erase(id);
+    browser->Reload();
+  }
+  CHECK_TRACE("clearing " << (cookies ? "cookies" : "cache") << (sent ? "" : ": the engine refused"));
 }
 
 void BrowserWindow::Zoom(core::ZoomStep step) {

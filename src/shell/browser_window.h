@@ -289,6 +289,9 @@ class BrowserWindow : public CefWindowDelegate,
   void ToggleSidebar();
   void PeekSidebar();
   void SettleSidebar();
+  // Clear Cache and Refresh (`cookies` false) or Clear Cookies and Refresh on the shown page.
+  void ClearSiteDataAndReload(bool cookies);
+  std::map<int, CefRefPtr<CefRegistration>> clearing_;  // by browser id, until the engine answers
   // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
   void Zoom(core::ZoomStep step);
 

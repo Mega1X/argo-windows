@@ -141,4 +141,21 @@ std::string HostOf(std::string_view url) {
   return std::string(rest);
 }
 
+std::string OriginOf(std::string_view url) {
+  const bool secure = StartsWith(url, "https://");
+  if (!secure && !StartsWith(url, "http://")) return {};
+  std::string_view rest = url.substr(secure ? 8 : 7);
+  rest = rest.substr(0, rest.find_first_of("/?#"));
+  if (const size_t at = rest.rfind('@'); at != std::string_view::npos) rest = rest.substr(at + 1);
+  if (rest.empty()) return {};
+  // An IPv6 host keeps its brackets; a port follows the host.
+  const size_t bracket = rest.front() == '[' ? rest.find(']') : std::string_view::npos;
+  const size_t colon = rest.find(':', bracket == std::string_view::npos ? 0 : bracket);
+  std::string_view host = rest.substr(0, colon);
+  std::string_view port = colon == std::string_view::npos ? std::string_view() : rest.substr(colon);
+  if (host.empty()) return {};
+  if (port == ":") port = {};
+  return std::string(secure ? "https://" : "http://") + std::string(host) + std::string(port);
+}
+
 }  // namespace argo::core

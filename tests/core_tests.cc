@@ -88,6 +88,13 @@ void Hosts() {
   CHECK_EQ(HostOf("https://user@www.example.com:8443/a?b#c"), std::string("www.example.com"));
   CHECK_EQ(HostOf("http://example.com"), std::string("example.com"));
   CHECK_EQ(HostOf("about:blank"), std::string());
+  // Clear Cookies and Refresh's origin: scheme, host and a port only when given.
+  CHECK_EQ(OriginOf("https://user@www.example.com:8443/a?b#c"), std::string("https://www.example.com:8443"));
+  CHECK_EQ(OriginOf("http://example.com/path"), std::string("http://example.com"));
+  CHECK_EQ(OriginOf("https://[::1]:3000/"), std::string("https://[::1]:3000"));
+  CHECK_EQ(OriginOf("https://[::1]/"), std::string("https://[::1]"));
+  CHECK_EQ(OriginOf("data:text/html,x"), std::string());
+  CHECK_EQ(OriginOf("https://"), std::string());
 }
 
 void TabLabels() {

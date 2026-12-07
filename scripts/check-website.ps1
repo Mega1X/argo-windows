@@ -53,6 +53,8 @@
 #               the name, in sidebar.json
 #   muted     - example.com, then Mute / Unmute Tab from the bar: the engine mutes
 #               the page
+#   cookies   - example.com, then Clear Cookies and Refresh from the bar: the engine
+#               clears example.com's cookies and the page loads again
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -164,6 +166,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "cleared" "https://example.com/" "{F6}||clear hist{ENTER}||chord:10+09||chord:20" $null $seen "loaded 200 https://example.com/" "check: cleared history, Last hour: 1 pages" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "renamed" "https://example.com/" "{F6}||rename tab{ENTER}||Docs{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab named 'Docs'" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "muted" "https://example.com/" "{F6}||mute tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab muted, engine says muted" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "cookies" "https://example.com/" "{F6}||clear cookies{ENTER}" $null $null "loaded 200 https://example.com/" "site data: cleared cookies of https://example.com, reloading" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "history" "https://example.com/" "chord:11+59" $null $seen "loaded 200 https://example.com/" "check: history page lists 1 pages" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')
