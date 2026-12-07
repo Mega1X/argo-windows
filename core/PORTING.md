@@ -174,7 +174,7 @@ are kept in downloads.json in the Mac's format (newest last, at most 200, with t
 `Downloads.swift`, ABI 22). The list at the sidebar's foot is the Mac's tray: the newest five rows, oldest first,
 finished files still on disk with how long ago they finished, then what is still running with its progress and speed,
 or failed or cancelled. It opens when a download starts, and with View Downloads… (the Mac's ⇧⌘J, and Ctrl+J). A name
-opens its file, the folder button shows it in File Explorer, the cross cancels a running download or takes an ended
+opens its file, Show shows it in File Explorer, the cross cancels a running download or takes an ended
 one away. Not on Windows yet: Pause and Resume, Move to Trash, asking where to save, and Library ▸ Downloads. The
 website check's `downloaded` run opens a page on this PC that downloads a small file and expects it finished and kept.
 

@@ -22,7 +22,7 @@ builds behave the same.
 - **Downloads** go to your Downloads folder under a name no other file there has ("report
   (1).pdf"), and are listed at the sidebar's foot as on the Mac's downloads tray: the newest
   files, with how long ago they finished, and downloads still running with how far they are.
-  A name opens its file, the folder button shows it in File Explorer, and the cross cancels a
+  A name opens its file, Show shows it in File Explorer, and the cross cancels a
   running download. Ctrl+J (or Ctrl+Shift+J, and the bar's View Downloads…) opens the list.
   Finished downloads are kept in `downloads.json`, as the Mac keeps them.
 - **Pop-ups** open as tabs and keep their link to the page that opened them, so sign-in windows

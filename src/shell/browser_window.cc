@@ -237,9 +237,6 @@ std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
 std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
 std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
 std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
-// A download row's buttons, in Windows' icon font (kSymbolFonts).
-std::string FolderGlyph() { return "\xEE\xA0\xB8"; }  // U+E838 FolderOpen: show in its folder
-std::string CancelGlyph() { return "\xEE\x9C\x91"; }  // U+E711 Cancel
 
 // A new folder's id, a random UUID as sidebar.json's ids are.
 std::string NewItemId() {
@@ -1000,7 +997,6 @@ void BrowserWindow::RefreshDownloads() {
       line->AddChildView(words);
       line_layout->SetFlexForView(words, 1);
       row.action = MakeButton(std::string(), "Download", false);
-      row.action->SetFontList(kSymbolFonts);
       row.action->SetEnabledTextColors(kSecondary);
       line->AddChildView(row.action);
       download_list_->AddChildView(line);
@@ -1014,7 +1010,8 @@ void BrowserWindow::RefreshDownloads() {
     if (row.finished) {
       name = core::PathToUtf8(core::PathFromUtf8(row.finished->path).filename());
       subtitle = row.finished->subtitle;
-      action = FolderGlyph();
+      // In words: Windows' icon fonts aren't on every Windows.
+      action = "Show";
       action_name = "Show in Folder";
     } else {
       const auto live = std::find_if(live_downloads_.begin(), live_downloads_.end(),
@@ -1023,7 +1020,7 @@ void BrowserWindow::RefreshDownloads() {
       name = live->name.empty() ? "Download" : live->name;
       subtitle = core::DownloadSubtitle(live->state, live->received, live->total, static_cast<double>(live->speed));
       const bool running = live->state == core::DownloadState::kRunning || live->state == core::DownloadState::kPaused;
-      action = CancelGlyph();
+      action = CloseIcon();
       action_name = running ? "Cancel Download" : "Hide from Library";
     }
     row.name->SetText(name);
