@@ -24,6 +24,7 @@
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
 #include "core/argocore.h"
+#include "core/zoom.h"
 #include "shell/request_filter.h"
 
 namespace argo {
@@ -251,6 +252,8 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t SidebarColor() const;
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
+  // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
+  void Zoom(core::ZoomStep step);
 
   // Find in page (Ctrl+F): a bar over the page's top right corner, as on the Mac.
   void BuildFindBar();

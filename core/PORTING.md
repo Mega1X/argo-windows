@@ -173,6 +173,11 @@ and always as a follow-up find, so the count reads "1/3" rather than "0/3", Ente
 Esc closes it and clears the highlights, and the bar follows the page in front. Windows adds F3 and Shift+F3 beside
 Ctrl+G and Ctrl+Shift+G. The count's words are in `src/core/find.h`. The website check's `found` run opens example.com,
 presses F3, types "domain" and expects a match.
+Zoom is the Mac's (`zoomIn`, `zoomOut`, `resetZoom` and `MainWindowController.zoom(by:)`): half a Chromium zoom level a
+step, 0 for actual size, by Ctrl+=, Ctrl++, Ctrl+-, Ctrl+0 (and the number pad's) or the bar's commands, kept within
+Chromium's 25% to 500% (`src/core/zoom.h`). Chromium keeps the level for the site in the space's profile, as it does on the
+Mac. The website check's `zoomed` run zooms example.com in from the bar, and `zoom-kept` starts again on its data and
+expects example.com at 110%.
 
 The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):
 the shell asks the engine's suggest endpoint (`SearchEngine.suggestURL`) for each keystroke, without cookies, and a

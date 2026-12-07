@@ -33,6 +33,8 @@
 #               display into its title, which Argo's stylesheet has made "none"
 #   found     - example.com, then F3 and "domain": the find bar opens over the
 #               page and finds the word in its heading
+#   zoomed    - example.com, then "zoom in" from the bar: the page is at 110%
+#   zoom-kept - Argo again on zoomed's data: example.com opens at 110% again
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -182,6 +184,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # F3 opens the find bar (F rather than Ctrl+F: see "pinned"), and typing finds the heading's word.
   $checks += Test-Argo "found" "https://example.com/" "{F3}||domain" $null $null "loaded 200 https://example.com/" "check: find found domain: " $null $null 20
+  # Zoom In from the bar (F6, as in "pinned"); Chromium keeps the level for the site.
+  $checks += Test-Argo "zoomed" "https://example.com/" "{F6}||zoom in{ENTER}" $null $null "loaded 200 https://example.com/" "check: zoom set to 110%" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "zoom-kept" "https://example.com/" $null "zoomed" $null "loaded 200 https://example.com/" "check: load end 200 https://example.com/ at 110%"
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }
