@@ -224,6 +224,26 @@ char *argo_core_page_filter(const char *url);
 char *argo_core_block_lists_due(const char *settings, const char *folder, int at_launch);
 char *argo_core_block_list_store(const char *folder, const char *address, const char *text);
 
+/* Downloads (ABI 22), kept in downloads.json as the Mac keeps them (newest last, at most 200). add: json (NULL: no
+ * file yet) with a finished download at path added, from the profile whose Chromium folder is profile ("Default" for
+ * NULL or empty). hide: json without the entry id. tray: the newest limit entries whose files are still there, oldest
+ * first, as "id\tpath\tsubtitle" lines, subtitle how long ago it finished ("2 minutes ago"). subtitle: the line under a
+ * download Chromium still reports on (state 0 running, 1 paused, 2 failed, 3 cancelled; bytes_per_second 0 while
+ * unmeasured): "1.2 MB of 3 MB — 400 KB/s", "Failed to Download". */
+char *argo_core_downloads_add(const char *json, const char *path, const char *profile);
+char *argo_core_downloads_hide(const char *json, const char *id);
+char *argo_core_downloads_tray(const char *json, int limit);
+char *argo_core_download_subtitle(int state, long long received, long long total, double bytes_per_second);
+
+/* Settings > Tabs > "Share Favorites across Spaces with the same profile" (ABI 23). settings_shared_favorites: 1 when
+ * settings.json's text (NULL: none) has sharedFavorites on. settings_set_shared_favorites: that text with the switch set,
+ * every other key kept. sidebar_share_favorites: sidebar.json shaped for the switch, as the Mac shapes it: on, each
+ * profile's spaces show one list (profileFavorites) that their own favorites join; off, each space showing a list gets
+ * its own, the first the favorites and the others copies. */
+int argo_core_settings_shared_favorites(const char *settings);
+char *argo_core_settings_set_shared_favorites(const char *settings, int on);
+char *argo_core_sidebar_share_favorites(const char *json, int on);
+
 #ifdef __cplusplus
 }
 #endif

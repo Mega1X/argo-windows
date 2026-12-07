@@ -129,7 +129,7 @@ the same profile" (`sharedFavorites`, off by default) is a bar command on Window
 sidebar.json is shaped as the Mac shapes it (`FavoritesSharing.share`, `profileFavorites`), each profile's spaces
 showing one list; off, each space gets its own again, the first the favorites and the others copies (`unshare`). As on
 the Mac this is redone at launch, when a space is added and when a space's profile changes (`SharedFavorites.swift`,
-ABI 22), and a space coming back into view reads its favorites again, keeping the pages of those still listed. The
+ABI 23), and a space coming back into view reads its favorites again, keeping the pages of those still listed. The
 website check's `shared` run favorites a page in the first space, shares, then switches to Work and expects it there. The website check's `profiled` run makes a profile called Work and loads a
 page in it. Besides an emoji, the icon can be a symbol or a picture, as on the Mac (`SpaceIcons`). The Mac's symbols
 are SF Symbols, which only Apple's systems draw, so Windows shows each with the nearest glyph of its own icon font
@@ -171,6 +171,28 @@ folders hold stay. The pass runs at launch before any tab loads, then every ten 
 the count adding up over passes until then (`AutoArchiveNotice`). The website check's `archived` run starts on the typed run's data with its
 dates set back and expects the tab archived at launch and the notice for it. The
 website check's `reopened` run starts with example.com in archive.json, presses Ctrl+Shift+T and expects it to load.
+
+Find in page is the Mac's find bar (`FindBarView`, the `find`, `findNext` and `findPrevious` key actions): Ctrl+F (and
+the bar's Find… command) opens it over the page's top right corner at the Mac's size and inset, it finds while typing
+and always as a follow-up find, so the count reads "1/3" rather than "0/3", Enter and Shift+Enter go forward and back,
+Esc closes it and clears the highlights, and the bar follows the page in front. Windows adds F3 and Shift+F3 beside
+Ctrl+G and Ctrl+Shift+G. The count's words are in `src/core/find.h`. The website check's `found` run opens example.com,
+presses F3, types "domain" and expects a match.
+Zoom is the Mac's (`zoomIn`, `zoomOut`, `resetZoom` and `MainWindowController.zoom(by:)`): half a Chromium zoom level a
+step, 0 for actual size, by Ctrl+=, Ctrl++, Ctrl+-, Ctrl+0 (and the number pad's) or the bar's commands, kept within
+Chromium's 25% to 500% (`src/core/zoom.h`). Chromium keeps the level for the site in the space's profile, as it does on the
+Mac. The website check's `zoomed` run zooms example.com in from the bar, and `zoom-kept` starts again on its data and
+expects example.com at 110%.
+Downloads are the Mac's (`DownloadFileName`, `DownloadList`, `DownloadRow`, `DownloadHistory`): each goes to the
+person's Downloads folder (Windows' known folder) under a name with " (1)" before its extension while the name is
+taken, without the characters Windows refuses in a name (`src/core/downloads.h`), without asking where. Finished ones
+are kept in downloads.json in the Mac's format (newest last, at most 200, with the profile's Chromium folder;
+`Downloads.swift`, ABI 22). The list at the sidebar's foot is the Mac's tray: the newest five rows, oldest first,
+finished files still on disk with how long ago they finished, then what is still running with its progress and speed,
+or failed or cancelled. It opens when a download starts, and with View Downloads… (the Mac's ⇧⌘J, and Ctrl+J). A name
+opens its file, Show shows it in File Explorer, the cross cancels a running download or takes an ended
+one away. Not on Windows yet: Pause and Resume, Move to Trash, asking where to save, and Library ▸ Downloads. The
+website check's `downloaded` run opens a page on this PC that downloads a small file and expects it finished and kept.
 
 The search engine's own suggestions fill the bar up to its five rows, as on the Mac (`SearchSuggestions.swift`):
 the shell asks the engine's suggest endpoint (`SearchEngine.suggestURL`) for each keystroke, without cookies, and a

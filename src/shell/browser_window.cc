@@ -12,10 +12,13 @@
 #include <utility>
 
 #include "core/address.h"
+#include "core/downloads.h"
 #include "core/argocore.h"
+#include "core/find.h"
 #include "core/profile.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
+#include "core/zoom.h"
 #include "shell/app.h"
 #include "include/cef_app.h"
 #include "include/cef_image.h"
@@ -30,6 +33,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/block_lists.h"
 #include "shell/clipboard.h"
+#include "shell/files.h"
 
 namespace argo {
 namespace {
@@ -189,6 +193,13 @@ enum Command {
   kCommandNextTab,
   kCommandPreviousTab,
   kCommandReopenClosedTab,
+  kCommandFind,
+  kCommandFindNext,
+  kCommandFindPrevious,
+  kCommandZoomIn,
+  kCommandZoomOut,
+  kCommandResetZoom,
+  kCommandViewDownloads,
 };
 
 // Windows virtual-key codes, which CEF uses on every platform.
@@ -199,8 +210,14 @@ constexpr int kKeyLeft = 0x25;
 constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
 constexpr int kKeyDown = 0x28;
+constexpr int kKeyF3 = 0x72;
 constexpr int kKeyF5 = 0x74;
 constexpr int kKeyF6 = 0x75;
+constexpr int kKeyNumpad0 = 0x60;
+constexpr int kKeyNumpadAdd = 0x6B;
+constexpr int kKeyNumpadSubtract = 0x6D;
+constexpr int kKeyPlus = 0xBB;   // VK_OEM_PLUS, the = and + key
+constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -222,6 +239,23 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandForward, kKeyRight, false, false, true},
     {kCommandNextTab, kKeyTab, false, true, false},
     {kCommandPreviousTab, kKeyTab, true, true, false},
+    // Find in page: the Mac's ⌘F, ⌘G and ⇧⌘G, and F3 as Windows apps have it.
+    {kCommandFind, 'F', false, true, false},
+    {kCommandFindNext, 'G', false, true, false},
+    {kCommandFindPrevious, 'G', true, true, false},
+    {kCommandFindNext, kKeyF3, false, false, false},
+    {kCommandFindPrevious, kKeyF3, true, false, false},
+    // The Mac's ⌘=, ⇧⌘= (⌘+), ⌘- and ⌘0, and the number pad's.
+    {kCommandZoomIn, kKeyPlus, false, true, false},
+    {kCommandZoomIn, kKeyPlus, true, true, false},
+    {kCommandZoomIn, kKeyNumpadAdd, false, true, false},
+    {kCommandZoomOut, kKeyMinus, false, true, false},
+    {kCommandZoomOut, kKeyNumpadSubtract, false, true, false},
+    {kCommandResetZoom, '0', false, true, false},
+    {kCommandResetZoom, kKeyNumpad0, false, true, false},
+    // View Downloads…: the Mac's ⇧⌘J, and Ctrl+J as Windows browsers have it.
+    {kCommandViewDownloads, 'J', true, true, false},
+    {kCommandViewDownloads, 'J', false, true, false},
 };
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
@@ -231,6 +265,10 @@ std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
 std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
 std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
 std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
+// The find bar's, as ordinary Unicode like the buttons above: Windows' icon fonts
+// aren't on every Windows (the build's Windows Server draws them as boxes).
+std::string ChevronUpGlyph() { return "\xE2\x86\x91"; }    // ↑ U+2191
+std::string ChevronDownGlyph() { return "\xE2\x86\x93"; }  // ↓ U+2193
 
 // A new folder's id, a random UUID as sidebar.json's ids are.
 std::string NewItemId() {
@@ -302,6 +340,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   content_->SetToFillLayout();
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
+  BuildFindBar();
 
   // high_priority: before the focused view. A page has its own window, so its keys
   // come through OnPreKeyEvent instead.
@@ -348,6 +387,15 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
   notice_ = nullptr;
+  find_panel_ = nullptr;
+  find_overlay_ = nullptr;
+  find_field_ = nullptr;
+  find_count_ = find_previous_ = find_next_ = find_close_ = nullptr;
+  find_browser_ = nullptr;
+  downloads_panel_ = download_list_ = nullptr;
+  downloads_close_ = nullptr;
+  download_rows_.clear();
+  live_downloads_.clear();
   space_name_ = space_icon_ = space_profile_name_ = nullptr;
   space_swatches_ = nullptr;
   space_profile_ = nullptr;
@@ -429,6 +477,27 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandReopenClosedTab:
       RunCommand("reopenClosedTab");
+      return true;
+    case kCommandFind:
+      ShowFindBar();
+      return true;
+    case kCommandFindNext:
+      FindNext(true);
+      return true;
+    case kCommandFindPrevious:
+      FindNext(false);
+      return true;
+    case kCommandZoomIn:
+      Zoom(core::ZoomStep::kIn);
+      return true;
+    case kCommandZoomOut:
+      Zoom(core::ZoomStep::kOut);
+      return true;
+    case kCommandResetZoom:
+      Zoom(core::ZoomStep::kReset);
+      return true;
+    case kCommandViewDownloads:
+      ShowDownloads(!downloads_open_);
       return true;
     default:
       return false;
@@ -604,6 +673,37 @@ void BrowserWindow::BuildSidebar() {
   sidebar_->AddChildView(tab_scroll_);
   layout->SetFlexForView(tab_scroll_, 1);
 
+  // The downloads list, as the Mac's downloads tray: a heading with a close button, then the rows.
+  downloads_panel_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings downloads_column;
+  downloads_column.horizontal = false;
+  downloads_column.between_child_spacing = 2;
+  downloads_panel_->SetToBoxLayout(downloads_column);
+  CefRefPtr<CefPanel> downloads_head = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings head_row;
+  head_row.horizontal = true;
+  head_row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  CefRefPtr<CefBoxLayout> head_layout = downloads_head->SetToBoxLayout(head_row);
+  CefRefPtr<CefLabelButton> downloads_title = MakeButton("Downloads", "Downloads", false);
+  downloads_title->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  downloads_title->SetFontList("Segoe UI, Bold 12px");
+  downloads_title->SetInkDropEnabled(false);
+  downloads_title->SetEnabled(false);
+  downloads_title->SetTextColor(CEF_BUTTON_STATE_DISABLED, kInk);
+  downloads_head->AddChildView(downloads_title);
+  head_layout->SetFlexForView(downloads_title, 1);
+  downloads_close_ = MakeButton(CloseIcon(), "Close Downloads", true);
+  downloads_close_->SetEnabledTextColors(kSecondary);
+  downloads_head->AddChildView(downloads_close_);
+  downloads_panel_->AddChildView(downloads_head);
+  download_list_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings list_column;
+  list_column.horizontal = false;
+  download_list_->SetToBoxLayout(list_column);
+  downloads_panel_->AddChildView(download_list_);
+  downloads_panel_->SetVisible(false);
+  sidebar_->AddChildView(downloads_panel_);
+
   // "Auto archived 3 tabs", once someone is at the window; a press hides it.
   notice_ = MakeButton(std::string(), "Archived tabs", false);
   notice_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
@@ -618,6 +718,7 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if (sidebar_ && view->IsSame(sidebar_)) return CefSize(kSidebarWidth, kSidebarWidth);
   // A hairline between favorites and pinned tabs, and Today.
   if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(kSidebarWidth - 2 * kPadding, 1);
+  if (find_panel_ && view->IsSame(find_panel_)) return CefSize(core::kFindBarWidth, core::kFindBarHeight);
   return CefSize();
 }
 
@@ -700,10 +801,28 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     chosen_profile_ = (chosen_profile_ + 1) % (profiles_.size() + 1);
     RefreshProfileChoice();
     if (chosen_profile_ == profiles_.size()) space_profile_name_->RequestFocus();
+  } else if (find_previous_ && button->IsSame(find_previous_)) {
+    FindNext(false);
+  } else if (find_next_ && button->IsSame(find_next_)) {
+    FindNext(true);
+  } else if (find_close_ && button->IsSame(find_close_)) {
+    HideFindBar();
+  } else if (downloads_close_ && button->IsSame(downloads_close_)) {
+    ShowDownloads(false);
   } else if (notice_ && button->IsSame(notice_)) {
     notice_->SetVisible(false);
     Relayout();
   } else {
+    for (size_t i = 0; i < download_rows_.size(); ++i) {
+      if (button->IsSame(download_rows_[i].name)) {
+        OpenDownloadRow(i);
+        return;
+      }
+      if (button->IsSame(download_rows_[i].action)) {
+        DownloadRowAction(i);
+        return;
+      }
+    }
     for (size_t i = 0; i < bar_buttons_.size(); ++i) {
       if (button->IsSame(bar_buttons_[i])) {
         OpenBarRow(i);
@@ -751,6 +870,19 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  if (find_field_ && textfield->IsSame(find_field_)) {
+    // Enter finds the next match and Shift+Enter the one before; Esc closes the bar.
+    const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
+    if (event.windows_key_code == kKeyReturn || event.windows_key_code == kKeyF3) {
+      FindNext(!shift);
+      return true;
+    }
+    if (event.windows_key_code == kKeyEscape) {
+      HideFindBar();
+      return true;
+    }
+    return false;
+  }
   if ((space_name_ && textfield->IsSame(space_name_)) || (space_icon_ && textfield->IsSame(space_icon_)) ||
       (space_profile_name_ && textfield->IsSame(space_profile_name_))) {
     if (event.windows_key_code == kKeyReturn) {
@@ -796,6 +928,14 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
 }
 
 void BrowserWindow::OnAfterUserAction(CefRefPtr<CefTextfield> textfield) {
+  if (find_field_ && textfield->IsSame(find_field_)) {
+    const std::string text = textfield->GetText().ToString();
+    if (text == find_query_) return;  // the cursor moved, the text didn't
+    // Finds while typing, from the top of the page, as the Mac's bar does.
+    find_query_ = text;
+    FindOnShownPage(true);
+    return;
+  }
   if (!address_ || !textfield->IsSame(address_)) return;
   const std::string text = textfield->GetText().ToString();
   if (text == bar_text_) return;  // the cursor moved, the text didn't
@@ -813,6 +953,310 @@ void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
     if (self->address_ && !self->address_->HasFocus()) self->HideBar();
   }, CefRefPtr<BrowserWindow>(this)), 200);
+}
+
+// ---- Find in page ----------------------------------------------------------
+
+void BrowserWindow::BuildFindBar() {
+  // Over the page's top right corner, in from both edges, as the Mac's find bar
+  // (FindBarView): field, "2/7", previous, next, close.
+  find_panel_ = CefPanel::CreatePanel(this);
+  find_panel_->SetBackgroundColor(kSidebar);
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  row.between_child_spacing = 4;
+  row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  row.inside_border_insets = {4, 8, 4, 4};
+  CefRefPtr<CefBoxLayout> layout = find_panel_->SetToBoxLayout(row);
+  find_field_ = CefTextfield::CreateTextfield(this);
+  find_field_->SetPlaceholderText("Find in page");
+  find_field_->SetAccessibleName("Find in page");
+  find_panel_->AddChildView(find_field_);
+  layout->SetFlexForView(find_field_, 1);
+  find_count_ = MakeButton(std::string(), "Matches", false);
+  find_count_->SetInkDropEnabled(false);
+  find_count_->SetEnabled(false);
+  find_panel_->AddChildView(find_count_);
+  auto action = [this](const std::string& glyph_text, const std::string& name) {
+    CefRefPtr<CefLabelButton> button = MakeButton(glyph_text, name, true);
+    button->SetEnabledTextColors(kSecondary);
+    find_panel_->AddChildView(button);
+    return button;
+  };
+  find_previous_ = action(ChevronUpGlyph(), "Previous match");
+  find_next_ = action(ChevronDownGlyph(), "Next match");
+  find_close_ = action(CloseIcon(), "Close Find");
+  // The sidebar is on the left, so the window's top right corner is the page's.
+  find_overlay_ = window_->AddOverlayView(find_panel_, CEF_DOCKING_MODE_TOP_RIGHT, true);
+  find_overlay_->SetInsets(CefInsets(core::kFindBarInset, 0, 0, core::kFindBarInset));
+  find_overlay_->SetVisible(false);
+}
+
+void BrowserWindow::ShowFindBar(bool focus) {
+  if (!find_overlay_) return;
+  const bool opening = !find_visible_;
+  find_visible_ = true;
+  find_overlay_->SetVisible(true);
+  // Opening finds the text again on the page in front: a fresh search, from its first match.
+  if (opening && !find_query_.empty()) FindOnShownPage(true);
+  RefreshFindCount();
+  if (focus) {
+    find_field_->RequestFocus();
+    find_field_->SelectAll(false);
+  }
+  CHECK_TRACE("find bar shown");
+}
+
+void BrowserWindow::HideFindBar() {
+  if (!find_overlay_ || !find_visible_) return;
+  find_visible_ = false;
+  find_matches_.reset();
+  if (find_browser_) find_browser_->GetHost()->StopFinding(true);
+  find_browser_ = nullptr;
+  find_overlay_->SetVisible(false);
+  // Typing goes back to the page.
+  if (const Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
+}
+
+void BrowserWindow::FindNext(bool forward) {
+  if (!find_visible_) {
+    ShowFindBar();
+    return;
+  }
+  FindOnShownPage(forward);
+}
+
+void BrowserWindow::FindOnShownPage(bool forward) {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  // The page it was found on before keeps no highlights.
+  if (find_browser_ && (!browser || !find_browser_->IsSame(browser))) find_browser_->GetHost()->StopFinding(true);
+  find_browser_ = browser;
+  find_matches_.reset();
+  find_active_ = 0;
+  if (browser) {
+    if (find_query_.empty()) {
+      browser->GetHost()->StopFinding(true);
+    } else {
+      // Always a follow-up find: the engine starts over when the text changes, and
+      // selects a match, so the count says "1/3" rather than "0/3" (as on the Mac).
+      browser->GetHost()->Find(find_query_, forward, false, true);
+    }
+  }
+  RefreshFindCount();
+}
+
+void BrowserWindow::RefreshFindCount() {
+  if (!find_count_) return;
+  const std::string text = core::FindCountText(find_query_, find_matches_, find_active_);
+  find_count_->SetText(text);
+  find_count_->SetVisible(!text.empty());
+  find_panel_->Layout();
+}
+
+void BrowserWindow::OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count,
+                                 const CefRect& selection_rect, int active_match_ordinal, bool final_update) {
+  if (!find_visible_ || !find_browser_ || !find_browser_->IsSame(browser)) return;
+  find_matches_ = count;
+  if (active_match_ordinal > 0) find_active_ = active_match_ordinal;
+  RefreshFindCount();
+  if (final_update) {
+    CHECK_TRACE("find " << (count > 0 ? "found " : "no match for ") << find_query_ << ": "
+                        << core::FindCountText(find_query_, find_matches_, find_active_));
+  }
+}
+
+// ---- Downloads -------------------------------------------------------------
+
+bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
+                                     const CefString& suggested_name, CefRefPtr<CefBeforeDownloadCallback> callback) {
+  // The Downloads folder, under a name no other file or running download has
+  // (DownloadFileName), as the Mac saves them unless asked otherwise.
+  std::set<std::filesystem::path> running;
+  for (const LiveDownload& d : live_downloads_) {
+    if (!d.path.empty()) running.insert(core::PathFromUtf8(d.path));
+  }
+  const std::filesystem::path path =
+      core::DownloadPath(DownloadsFolder(), suggested_name.ToString(), [&](const std::filesystem::path& p) {
+        std::error_code error;
+        return running.count(p) > 0 || std::filesystem::exists(p, error);
+      });
+  const uint32_t id = download_item->GetId();
+  auto it = std::find_if(live_downloads_.begin(), live_downloads_.end(), [&](const LiveDownload& d) { return d.id == id; });
+  if (it == live_downloads_.end()) {
+    live_downloads_.push_back(LiveDownload{});
+    it = live_downloads_.end() - 1;
+    it->id = id;
+  }
+  it->path = core::PathToUtf8(path);
+  it->name = core::PathToUtf8(path.filename());
+  CHECK_TRACE("download starts as " << it->name);
+  callback->Continue(it->path, false);
+  ShowDownloads(true);
+  return true;
+}
+
+void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> download_item,
+                                      CefRefPtr<CefDownloadItemCallback> callback) {
+  const uint32_t id = download_item->GetId();
+  auto it = std::find_if(live_downloads_.begin(), live_downloads_.end(), [&](const LiveDownload& d) { return d.id == id; });
+  if (it == live_downloads_.end()) {
+    // Chromium reports before OnBeforeDownload names it; a report on an ended one isn't new.
+    if (!download_item->IsInProgress()) return;
+    live_downloads_.push_back(LiveDownload{});
+    it = live_downloads_.end() - 1;
+    it->id = id;
+    it->name = download_item->GetSuggestedFileName().ToString();
+  }
+  const std::string full = download_item->GetFullPath().ToString();
+  if (!full.empty()) {
+    it->path = full;
+    it->name = core::PathToUtf8(core::PathFromUtf8(full).filename());
+  }
+  it->received = download_item->GetReceivedBytes();
+  it->total = download_item->GetTotalBytes();
+  it->speed = download_item->GetCurrentSpeed();
+  it->control = callback;
+  if (download_item->IsComplete()) {
+    // Finished: kept in downloads.json with the profile it came in, as on the Mac.
+    std::string profile;
+    for (const core::SpaceInfo& space : spaces_) {
+      if (space.id == space_) profile = space.profile;
+    }
+    const std::string path = it->path;
+    const bool kept = core::AddDownload(path, profile);
+    CHECK_TRACE("download finished" << (kept ? ", kept" : "") << ": " << it->name);
+    live_downloads_.erase(it);
+  } else if (download_item->IsCanceled()) {
+    it->state = core::DownloadState::kCancelled;
+    it->control = nullptr;
+  } else if (download_item->IsInterrupted()) {
+    it->state = core::DownloadState::kFailed;
+    it->control = nullptr;
+    CHECK_TRACE("download failed " << it->name << " (" << static_cast<int>(download_item->GetInterruptReason()) << ")");
+  } else {
+    it->state = download_item->IsPaused() ? core::DownloadState::kPaused : core::DownloadState::kRunning;
+  }
+  RefreshDownloads();
+}
+
+void BrowserWindow::ShowDownloads(bool open) {
+  if (!downloads_panel_) return;
+  downloads_open_ = open;
+  downloads_panel_->SetVisible(open);
+  RefreshDownloads();
+  Relayout();
+}
+
+void BrowserWindow::RefreshDownloads() {
+  if (!downloads_open_ || !download_list_) return;
+  // The Mac's tray: its newest rows, oldest first, finished files before what still runs.
+  constexpr int kRows = 5;
+  const int live_rows = std::min<int>(kRows, static_cast<int>(live_downloads_.size()));
+  std::vector<DownloadRowView> rows;
+  for (const core::FinishedDownload& f : core::DownloadTray(kRows - live_rows)) {
+    DownloadRowView row;
+    row.key = "f" + f.id;
+    row.finished = f;
+    rows.push_back(std::move(row));
+  }
+  for (size_t i = live_downloads_.size() - live_rows; i < live_downloads_.size(); ++i) {
+    DownloadRowView row;
+    row.key = "l" + std::to_string(live_downloads_[i].id);
+    row.live = live_downloads_[i].id;
+    rows.push_back(std::move(row));
+  }
+  const bool same = rows.size() == download_rows_.size() &&
+                    std::equal(rows.begin(), rows.end(), download_rows_.begin(),
+                               [](const DownloadRowView& a, const DownloadRowView& b) { return a.key == b.key; });
+  if (!same) {
+    download_list_->RemoveAllChildViews();
+    for (DownloadRowView& row : rows) {
+      CefRefPtr<CefPanel> line = CefPanel::CreatePanel(nullptr);
+      CefBoxLayoutSettings line_row;
+      line_row.horizontal = true;
+      line_row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+      CefRefPtr<CefBoxLayout> line_layout = line->SetToBoxLayout(line_row);
+      CefRefPtr<CefPanel> words = CefPanel::CreatePanel(nullptr);
+      CefBoxLayoutSettings words_column;
+      words_column.horizontal = false;
+      words->SetToBoxLayout(words_column);
+      row.name = MakeButton(std::string(), "Open download", false);
+      row.name->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+      row.subtitle = MakeButton(std::string(), "Download", false);
+      row.subtitle->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+      row.subtitle->SetInkDropEnabled(false);
+      row.subtitle->SetEnabled(false);
+      row.subtitle->SetFontList("Segoe UI, 11px");
+      words->AddChildView(row.name);
+      words->AddChildView(row.subtitle);
+      line->AddChildView(words);
+      line_layout->SetFlexForView(words, 1);
+      row.action = MakeButton(std::string(), "Download", false);
+      row.action->SetEnabledTextColors(kSecondary);
+      line->AddChildView(row.action);
+      download_list_->AddChildView(line);
+    }
+    download_rows_ = std::move(rows);
+  } else {
+    for (size_t i = 0; i < rows.size(); ++i) download_rows_[i].finished = rows[i].finished;
+  }
+  for (DownloadRowView& row : download_rows_) {
+    std::string name, subtitle, action, action_name;
+    if (row.finished) {
+      name = core::PathToUtf8(core::PathFromUtf8(row.finished->path).filename());
+      subtitle = row.finished->subtitle;
+      // In words: Windows' icon fonts aren't on every Windows.
+      action = "Show";
+      action_name = "Show in Folder";
+    } else {
+      const auto live = std::find_if(live_downloads_.begin(), live_downloads_.end(),
+                                     [&](const LiveDownload& d) { return d.id == row.live; });
+      if (live == live_downloads_.end()) continue;
+      name = live->name.empty() ? "Download" : live->name;
+      subtitle = core::DownloadSubtitle(live->state, live->received, live->total, static_cast<double>(live->speed));
+      const bool running = live->state == core::DownloadState::kRunning || live->state == core::DownloadState::kPaused;
+      action = CloseIcon();
+      action_name = running ? "Cancel Download" : "Hide from Library";
+    }
+    row.name->SetText(name);
+    row.name->SetTooltipText(name);
+    row.subtitle->SetText(subtitle);
+    row.action->SetText(action);
+    row.action->SetTooltipText(action_name);
+    row.action->SetAccessibleName(action_name);
+  }
+  // With nothing to list, the heading says so in its place.
+  if (download_rows_.empty() && download_list_->GetChildViewCount() == 0) {
+    CefRefPtr<CefLabelButton> none = MakeButton("No downloads", "No downloads", false);
+    none->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    none->SetInkDropEnabled(false);
+    none->SetEnabled(false);
+    download_list_->AddChildView(none);
+  }
+  Relayout();
+}
+
+void BrowserWindow::OpenDownloadRow(size_t index) {
+  if (index >= download_rows_.size() || !download_rows_[index].finished) return;
+  OpenFile(core::PathFromUtf8(download_rows_[index].finished->path));
+}
+
+void BrowserWindow::DownloadRowAction(size_t index) {
+  if (index >= download_rows_.size()) return;
+  const DownloadRowView& row = download_rows_[index];
+  if (row.finished) {
+    ShowInFolder(core::PathFromUtf8(row.finished->path));
+    return;
+  }
+  const auto live = std::find_if(live_downloads_.begin(), live_downloads_.end(),
+                                 [&](const LiveDownload& d) { return d.id == row.live; });
+  if (live == live_downloads_.end()) return;
+  if (live->control) {
+    live->control->Cancel();  // Chromium's next report shows it cancelled
+  } else {
+    live_downloads_.erase(live);
+    RefreshDownloads();
+  }
 }
 
 // ---- Command bar -----------------------------------------------------------
@@ -1044,6 +1488,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     }
     NewTab(std::string());
     for (int closing : today) CloseTab(closing, "clear");
+  } else if (id == "find") {
+    ShowFindBar();
+  } else if (id == "viewDownloads") {
+    ShowDownloads(true);
   } else if (id == "shareFavorites") {
     // Settings ▸ Tabs ▸ Share Favorites, turned on or off.
     SaveTabs();
@@ -1061,15 +1509,23 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "hardReload") {
     if (browser) browser->ReloadIgnoreCache();
   } else if (id == "zoomIn" || id == "zoomOut" || id == "resetZoom") {
-    if (host) {
-      host->Zoom(id == "zoomIn" ? CEF_ZOOM_COMMAND_IN
-                 : id == "zoomOut" ? CEF_ZOOM_COMMAND_OUT : CEF_ZOOM_COMMAND_RESET);
-    }
+    Zoom(id == "zoomIn" ? core::ZoomStep::kIn : id == "zoomOut" ? core::ZoomStep::kOut : core::ZoomStep::kReset);
   } else if (id == "viewSource") {
     if (page) OpenTab("view-source:" + tab->url);
   } else if (id == "devTools") {
     if (host) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
   }
+}
+
+void BrowserWindow::Zoom(core::ZoomStep step) {
+  // Chromium keeps the level for the page's site in its profile, so the site
+  // opens at it again, as on the Mac.
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  CefRefPtr<CefBrowserHost> host = browser->GetHost();
+  const double level = core::ZoomedLevel(host->GetZoomLevel(), step);
+  host->SetZoomLevel(level);
+  CHECK_TRACE("zoom set to " << core::ZoomPercent(level));
 }
 
 void BrowserWindow::SwitchSpace(const std::string& space) {
@@ -1951,6 +2407,8 @@ void BrowserWindow::ShowTab(int id) {
   RefreshWindowTitle();
   Relayout();
   if (!core::IsStartPage(tab->url)) tab->view->RequestFocus();
+  // The find bar stays and finds its text on the page now in front.
+  if (find_visible_) FindOnShownPage(true);
 }
 
 void BrowserWindow::ShowNeighbourTab(int step) {
@@ -2295,7 +2753,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     core::RecordVisit(url, tab ? tab->title : std::string());
   }
   if (check_file_.empty()) return;
-  CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80));
+  CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
+                          << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
   if (core::IsStartPage(url) || url == "about:blank") return;
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }
@@ -2362,6 +2821,7 @@ bool BrowserWindow::DoClose(CefRefPtr<CefBrowser> browser) {
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   script_observers_.erase(browser->GetIdentifier());
   page_filters_.erase(browser->GetIdentifier());
+  if (find_browser_ && find_browser_->IsSame(browser)) find_browser_ = nullptr;
   // A page of the profile its space left.
   for (auto it = retiring_.begin(); it != retiring_.end(); ++it) {
     if (it->first != browser->GetIdentifier()) continue;

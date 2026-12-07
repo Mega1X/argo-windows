@@ -349,6 +349,23 @@ int main(int argc, char* argv[]) {
     Check(PageFilterScript("about:blank").empty(), "nothing for a page that isn't on the web");
   }
 
+  // Downloads in downloads.json, as the Mac keeps them, and the tray's rows.
+  {
+    const std::filesystem::path file = data / "downloaded.txt";
+    { std::ofstream(file) << "hello"; }
+    Check(AddDownload(file.string(), "") == require, "a finished download is kept only with ArgoCore");
+    const std::vector<FinishedDownload> tray = DownloadTray(5);
+    Check(require ? tray.size() == 1 && tray[0].path == file.string() && !tray[0].subtitle.empty() : tray.empty(),
+          "the tray lists it");
+    if (require) {
+      Check(HideDownload(tray[0].id) && DownloadTray(5).empty() && std::filesystem::exists(file),
+            "hiding it keeps the file");
+    }
+    Check(DownloadSubtitle(DownloadState::kRunning, 1200000, 3000000, 400000) == "1.2 MB of 3 MB \xE2\x80\x94 400 KB/s",
+          "a running download says how far it is, with or without ArgoCore");
+    Check(DownloadSubtitle(DownloadState::kFailed, 0, 0, 0) == "Failed to Download", "and a failed one");
+  }
+
   // Shared favorites: two spaces on one profile show one list, and each its own again when turned off.
   {
     Check(!SharedFavoritesOn(), "favorites aren't shared by default");
