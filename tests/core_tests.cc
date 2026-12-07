@@ -157,6 +157,8 @@ void FindCounts() {
   CHECK_EQ(FindCountText("domain", 3, 5), std::string("3/3"));
   CHECK_EQ(FindCountText("domain", std::nullopt, 0), std::string());  // the page hasn't answered
   CHECK_EQ(FindCountText("", 4, 1), std::string());                     // no text, no count
+}
+
 void Zoom() {
   CHECK_EQ(ZoomedLevel(0, ZoomStep::kIn), 0.5);    // the Mac's zoom(by: 0.5)
   CHECK_EQ(ZoomedLevel(0.5, ZoomStep::kOut), 0.0);
