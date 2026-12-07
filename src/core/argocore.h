@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/address.h"
+#include "core/downloads.h"
 
 namespace argo::core {
 
@@ -306,5 +307,26 @@ std::string ArgoCoreLastSave();
 
 // The library's file name on this system: ArgoCoreC.dll or libArgoCoreC.so.
 const char* ArgoCoreLibraryName();
+
+// Downloads, kept in downloads.json as the Mac keeps them (DownloadList.Entry,
+// newest last, at most 200). Nothing is kept without ArgoCore.
+// A finished download at `path`, from the profile in Chromium's folder `profile`
+// ("Default" when empty).
+bool AddDownload(const std::string& path, const std::string& profile);
+// Hide from Library: the entry leaves the list, the file stays.
+bool HideDownload(const std::string& id);
+// A finished download the tray lists.
+struct FinishedDownload {
+  std::string id;
+  std::string path;
+  std::string subtitle;  // how long ago it finished ("2 minutes ago")
+};
+// The newest `limit` finished downloads whose files are still there, oldest
+// first, as the Mac's downloads tray lists them.
+std::vector<FinishedDownload> DownloadTray(int limit);
+// The line under a download Chromium still reports on (DownloadRow.subtitle):
+// "1.2 MB of 3 MB — 400 KB/s", "Paused", "Failed to Download", "Cancelled".
+// `bytes_per_second` 0 while unmeasured.
+std::string DownloadSubtitle(DownloadState state, long long received, long long total, double bytes_per_second);
 
 }  // namespace argo::core

@@ -75,9 +75,13 @@ struct Api {
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
   char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
+  char* (*downloads_add)(const char*, const char*, const char*) = nullptr;
+  char* (*downloads_hide)(const char*, const char*) = nullptr;
+  char* (*downloads_tray)(const char*, int) = nullptr;
+  char* (*download_subtitle)(int, long long, long long, double) = nullptr;
 };
 
-constexpr int kAbi = 21;
+constexpr int kAbi = 22;
 
 struct State {
   std::once_flag once;
@@ -226,6 +230,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
                      Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
                      Bind(library, "argo_core_sidebar_space_profile", &api.sidebar_space_profile) &&
+                     Bind(library, "argo_core_downloads_add", &api.downloads_add) &&
+                     Bind(library, "argo_core_downloads_hide", &api.downloads_hide) &&
+                     Bind(library, "argo_core_downloads_tray", &api.downloads_tray) &&
+                     Bind(library, "argo_core_download_subtitle", &api.download_subtitle) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -625,6 +633,59 @@ bool SaveExpandedFolders(const std::set<std::string>& open) {
       Take(state.api, state.api.windows_set_expanded_folders(json ? json->c_str() : nullptr, ids.c_str()));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+bool AddDownload(const std::string& path, const std::string& profile) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path file = state.data_dir / "downloads.json";
+  const std::optional<std::string> json = ReadFile(file);
+  const std::string written =
+      Take(state.api, state.api.downloads_add(json ? json->c_str() : nullptr, path.c_str(), profile.c_str()));
+  std::string note;
+  return !written.empty() && WriteAtomically(file, written, &note);
+}
+
+bool HideDownload(const std::string& id) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path file = state.data_dir / "downloads.json";
+  const std::optional<std::string> json = ReadFile(file);
+  if (!json) return false;
+  const std::string written = Take(state.api, state.api.downloads_hide(json->c_str(), id.c_str()));
+  std::string note;
+  return !written.empty() && WriteAtomically(file, written, &note);
+}
+
+std::vector<FinishedDownload> DownloadTray(int limit) {
+  const State& state = Shared();
+  if (!state.loaded || limit <= 0) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "downloads.json");
+  if (!json) return {};
+  std::vector<FinishedDownload> rows;
+  for (const std::string& line : Split(Take(state.api, state.api.downloads_tray(json->c_str(), limit)), '\n')) {
+    const std::vector<std::string> fields = Split(line, '\t');
+    if (fields.size() < 3) continue;
+    rows.push_back({fields[0], fields[1], fields[2]});
+  }
+  return rows;
+}
+
+std::string DownloadSubtitle(DownloadState state_now, long long received, long long total, double bytes_per_second) {
+  const State& state = Shared();
+  if (state.loaded) {
+    return Take(state.api, state.api.download_subtitle(static_cast<int>(state_now), received, total, bytes_per_second));
+  }
+  switch (state_now) {
+    case DownloadState::kPaused: return "Paused";
+    case DownloadState::kFailed: return "Failed to Download";
+    case DownloadState::kCancelled: return "Cancelled";
+    case DownloadState::kRunning: break;
+  }
+  std::string text = DownloadBytes(received);
+  if (total > 0) text += " of " + DownloadBytes(total);
+  if (bytes_per_second > 0) text += " \xE2\x80\x94 " + DownloadBytes(static_cast<long long>(bytes_per_second)) + "/s";
+  return text;
 }
 
 std::vector<std::string> SpaceSwatches() {
