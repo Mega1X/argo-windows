@@ -90,7 +90,7 @@ struct Api {
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
 };
 
-constexpr int kAbi = 27;
+constexpr int kAbi = 28;
 
 struct State {
   std::once_flag once;
@@ -942,6 +942,7 @@ std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
     tab.folder = parts.size() > 4 && parts[4] == "folder";
     if (parts.size() > 5) tab.parent = parts[5];
     if (parts.size() > 6 && !parts[6].empty()) tab.last_active = std::atoll(parts[6].c_str());
+    if (parts.size() > 7) tab.name = parts[7];
     if (tab.folder) tab.url.clear();
     if (!tab.folder && tab.url.empty()) continue;
     tabs.push_back(std::move(tab));
@@ -968,7 +969,7 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
     if (!lines.empty()) lines += '\n';
     lines += OneLine(tab.section) + '\t' + OneLine(tab.id) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title) +
              (tab.folder ? "\tfolder\t" : "\ttab\t") + OneLine(tab.parent) + '\t' +
-             (tab.last_active > 0 ? std::to_string(tab.last_active) : std::string());
+             (tab.last_active > 0 ? std::to_string(tab.last_active) : std::string()) + '\t' + OneLine(tab.name);
   }
   const std::filesystem::path path = state.data_dir / "sidebar.json";
   const std::optional<std::string> json = ReadFile(path);

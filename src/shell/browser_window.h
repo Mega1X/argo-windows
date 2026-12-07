@@ -136,6 +136,7 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefLabelButton> label;      // shows the tab when pressed
     CefRefPtr<CefLabelButton> close;      // closes it
     std::string title;
+    std::string name;                     // its own name from Rename Tab…, shown in place of the title
     std::string url;
     std::string saved_id;                 // its item in sidebar.json, once saved
     std::string section = "today";        // favorite, pinned or today; tabs_ keeps them in that order
@@ -189,6 +190,8 @@ class BrowserWindow : public CefWindowDelegate,
                         const std::string& parent);
   void NewFolder();
   void OpenFolderEditor(const std::string& id);
+  // Rename Tab…: the editor names the tab, which keeps the name until it's cleared.
+  void OpenTabEditor(int id);
   void RefreshFolderRow(const Folder& folder);
   // Opens or closes it and saves which are open (windows.json, as on the Mac).
   void SetFolderOpen(Folder& folder, bool open);
@@ -358,7 +361,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
   CefRefPtr<CefLabelButton> space_cancel_;
-  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kClearHistory };
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kClearHistory };
   std::vector<std::pair<int, std::string>> clear_choices_;  // Clear History's times
   size_t chosen_clear_ = 0;
   SpacePanel space_panel_mode_ = SpacePanel::kNone;
@@ -402,6 +405,7 @@ class BrowserWindow : public CefWindowDelegate,
   // holds: "t<tab id>" or "f<folder id>". Today's order is tabs_'.
   std::vector<std::string> order_;
   std::string editing_folder_;  // the folder the editor names
+  int editing_tab_ = 0;         // the tab Rename Tab… names
   std::set<std::string> expanded_;  // the open folders, every space's
   // A download Chromium still reports on, or one that ended without a file (this launch only).
   struct LiveDownload {

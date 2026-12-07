@@ -863,10 +863,16 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   } else if (button->IsSame(space_label_)) {
     OpenSpaceEditor();
   } else if (button->IsSame(space_confirm_)) {
-    if (space_panel_mode_ == SpacePanel::kEdit || space_panel_mode_ == SpacePanel::kFolder) SaveSpaceName();
-    else if (space_panel_mode_ == SpacePanel::kDelete) DeleteShownSpace();
-    else if (space_panel_mode_ == SpacePanel::kClearHistory) ClearChosenHistory();
-    else CloseSpacePanel();
+    if (space_panel_mode_ == SpacePanel::kEdit || space_panel_mode_ == SpacePanel::kFolder ||
+        space_panel_mode_ == SpacePanel::kTab) {
+      SaveSpaceName();
+    } else if (space_panel_mode_ == SpacePanel::kDelete) {
+      DeleteShownSpace();
+    } else if (space_panel_mode_ == SpacePanel::kClearHistory) {
+      ClearChosenHistory();
+    } else {
+      CloseSpacePanel();
+    }
   } else if (button->IsSame(space_cancel_)) {
     CloseSpacePanel();
   } else if (space_picture_ && button->IsSame(space_picture_)) {
@@ -1392,7 +1398,7 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
     if (tab.id == shown_) shown = i;
     const double age = tab.last_shown
         ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
-    tabs.push_back({core::IsBuiltInPage(tab.url) ? std::string() : tab.url, tab.title, age});
+    tabs.push_back({core::IsBuiltInPage(tab.url) ? std::string() : tab.url, tab.name.empty() ? tab.title : tab.name, age});
   }
   // The shown space's folders go with the spaces, as places to move the tab to.
   std::vector<core::SpaceInfo> places = spaces_;
@@ -1590,6 +1596,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
       CHECK_TRACE("restored closed tab " << closed->first.substr(0, 80));
       OpenTab(closed->first);
     }
+  } else if (id == "renameTab") {
+    if (page) OpenTabEditor(tab->id);
   } else if (id == "duplicateTab") {
     if (page) {
       const std::string url = tab->url;  // AddTab moves the tabs
@@ -2001,6 +2009,18 @@ void BrowserWindow::CloseSpacePanel() {
 }
 
 void BrowserWindow::SaveSpaceName() {
+  if (space_panel_mode_ == SpacePanel::kTab && space_name_) {
+    if (Tab* tab = FindTab(editing_tab_)) {
+      // Trimmed, and nothing left is no name: the page's title shows again (SidebarStore.rename).
+      tab->name = core::Trim(space_name_->GetText().ToString());
+      RefreshTabRow(*tab);
+      SaveTabs();
+      CHECK_TRACE("tab named '" << tab->name << "'");
+    }
+    editing_tab_ = 0;
+    CloseSpacePanel();
+    return;
+  }
   if (space_panel_mode_ == SpacePanel::kFolder && space_name_) {
     if (Folder* folder = FindFolder(editing_folder_)) {
       const std::string name = core::Trim(space_name_->GetText().ToString());
@@ -2282,6 +2302,33 @@ void BrowserWindow::OpenFolderEditor(const std::string& id) {
   CHECK_TRACE("folder editor open");
 }
 
+void BrowserWindow::OpenTabEditor(int id) {
+  const Tab* tab = FindTab(id);
+  if (!space_panel_ || !tab) return;
+  editing_tab_ = id;
+  space_panel_mode_ = SpacePanel::kTab;
+  space_heading_->SetText("Rename tab");
+  // What the row shows now, to change: its name, else the page's title.
+  space_name_->SetText(tab->name.empty() ? core::Trim(tab->title) : tab->name);
+  space_name_->SetVisible(true);
+  space_icon_->SetVisible(false);
+  space_swatches_->SetVisible(false);
+  space_profile_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
+  space_symbols_->SetVisible(false);
+  space_picture_->SetVisible(false);
+  space_note_->SetVisible(false);
+  space_note_more_->SetVisible(false);
+  space_confirm_->SetText("Save");
+  space_cancel_->SetVisible(true);
+  PeekSidebar();
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_name_->RequestFocus();
+  space_name_->SelectAll(false);
+  CHECK_TRACE("tab editor open");
+}
+
 void BrowserWindow::PlaceEntry(const std::string& key, const std::string& section, const std::string& parent) {
   std::erase(order_, key);
   size_t at = order_.size();
@@ -2396,6 +2443,7 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
       Tab* tab = FindTab(id);
       tab->url = s.url;
       tab->title = s.title;
+      tab->name = s.name;
       tab->saved_id = s.id;
       tab->last_active = s.last_active;
     }
@@ -2452,6 +2500,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     Tab* tab = FindTab(id);
     tab->url = saved.url;
     tab->title = saved.title;
+    tab->name = saved.name;
     tab->saved_id = saved.id;
     tab->last_active = saved.last_active;
     if (saved.section != "today" && FindFolder(saved.parent)) {
@@ -2476,7 +2525,7 @@ void BrowserWindow::SaveTabs() {
   std::vector<Tab*> kept;  // a tab for each saved line, null for a folder
   auto save_tab = [&](Tab& tab) {
     if (tab.url.empty() || tab.url == "about:blank" || core::IsBuiltInPage(tab.url)) return;
-    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent, tab.last_active});
+    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent, tab.last_active, tab.name});
     kept.push_back(&tab);
   };
   // Favorites and pinned tabs with their folders, in the sidebar's order, then Today.
@@ -2765,7 +2814,8 @@ CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
 void BrowserWindow::RefreshTabRow(const Tab& tab) {
   const bool shown = tab.id == shown_;
   tab.row->SetBackgroundColor(shown ? ShownColor() : SidebarColor());
-  tab.label->SetText(core::TabLabel(tab.title, tab.url));
+  // A tab's own name wins over the page's title, as the Mac's displayTitle.
+  tab.label->SetText(core::TabLabel(tab.name.empty() ? tab.title : tab.name, tab.url));
   tab.label->SetEnabledTextColors(shown ? kInk : kSecondary);
 }
 

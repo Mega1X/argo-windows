@@ -286,6 +286,13 @@ int main(int argc, char* argv[]) {
       all.back().last_active = 1000;  // 1970
       Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().last_active == 1000,
             "when a tab was last shown is kept");
+      // Rename Tab…: the tab's own name is kept beside the page's title, trimmed, until cleared.
+      all.back().name = " Old one ";
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().name == "Old one" &&
+                LoadSidebarTabs(added).back().title == "Old",
+            "a tab's own name is kept");
+      all.back().name.clear();
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().name.empty(), "and cleared");
       std::vector<DueTab> due = AutoArchiveDue({});
       Check(due.size() == 1 && due[0].id == all.back().id && due[0].space == added, "a tab left unused is due");
       Check(AutoArchiveDue({all.back().id}).empty(), "the shown tab isn't");

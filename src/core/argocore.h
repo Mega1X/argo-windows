@@ -69,6 +69,7 @@ struct SavedTab {
   bool folder = false;            // a folder: `title` its name, `url` empty
   std::string parent;             // the folder it is in, empty at the top of its place
   long long last_active = 0;      // when it was last shown, seconds since 1970; 0 for never
+  std::string name;               // a tab's own name from Rename Tab…, empty for none
 };
 
 // A Today tab the archive clock says is due.
