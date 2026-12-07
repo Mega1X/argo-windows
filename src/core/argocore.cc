@@ -82,12 +82,13 @@ struct Api {
   int (*settings_shared_favorites)(const char*) = nullptr;
   char* (*settings_set_shared_favorites)(const char*, int) = nullptr;
   char* (*sidebar_share_favorites)(const char*, int) = nullptr;
+  char* (*history_list)(int) = nullptr;
   int (*windows_sidebar_shown)(const char*) = nullptr;
   char* (*windows_set_sidebar_shown)(const char*, int) = nullptr;
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
 };
 
-constexpr int kAbi = 25;
+constexpr int kAbi = 26;
 
 struct State {
   std::once_flag once;
@@ -244,6 +245,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_settings_set_shared_favorites", &api.settings_set_shared_favorites) &&
                      Bind(library, "argo_core_sidebar_share_favorites", &api.sidebar_share_favorites) &&
                      Bind(library, "argo_core_shortcut_target", &api.shortcut_target) &&
+                     Bind(library, "argo_core_history_list", &api.history_list) &&
                      Bind(library, "argo_core_windows_sidebar_shown", &api.windows_sidebar_shown) &&
                      Bind(library, "argo_core_windows_set_sidebar_shown", &api.windows_set_sidebar_shown) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
@@ -714,6 +716,18 @@ bool SaveExpandedFolders(const std::set<std::string>& open) {
       Take(state.api, state.api.windows_set_expanded_folders(json ? json->c_str() : nullptr, ids.c_str()));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::vector<HistoryRow> VisitedPages(int limit) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<HistoryRow> rows;
+  for (const std::string& line : Split(Take(state.api, state.api.history_list(limit)), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() < 3 || parts[0].empty()) continue;
+    rows.push_back({parts[0], parts[1], std::atoll(parts[2].c_str())});
+  }
+  return rows;
 }
 
 bool SidebarShown() {

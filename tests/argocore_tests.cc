@@ -128,8 +128,14 @@ int main(int argc, char* argv[]) {
                                       {"https://www.argo-tab.example/x/", "Argo tab", 30}};
     const BarResult typed = CommandBarRows("exam", tabs, 0);
     const BarResult tab = CommandBarRows("argo tab", tabs, 0);
+    if (!require) Check(VisitedPages(1000).empty(), "View History lists nothing without ArgoCore");
     if (require) {
       Check(std::filesystem::exists(data / "history.json"), "history.json is written");
+      const std::vector<HistoryRow> visited = VisitedPages(1000);
+      Check(!visited.empty() && visited[0].url == "https://example.com/" && visited[0].title == "Example" &&
+                visited[0].visited > 1700000000,
+            "View History lists the visit, with its latest title");
+      Check(VisitedPages(0).empty(), "and no more than asked for");
       Check(typed.completion == "example.com", "a typed site completes: " + typed.completion);
       Check(!typed.rows.empty() && typed.rows[0].kind == "history" &&
                 typed.rows[0].url == "https://example.com/" && typed.rows[0].title == "Example",

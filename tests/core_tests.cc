@@ -116,6 +116,38 @@ void ClosingTabs() {
   CHECK(!CloseSuccessor<int>(1, std::nullopt, {1}).has_value());     // last tab
 }
 
+std::string PercentDecode(const std::string& s) {
+  std::string out;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (s[i] == '%' && i + 2 < s.size()) {
+      out += static_cast<char>(std::stoi(s.substr(i + 1, 2), nullptr, 16));
+      i += 2;
+    } else {
+      out += s[i];
+    }
+  }
+  return out;
+}
+
+void HistoryPage() {
+  const std::string url = HistoryPageUrl({{"https://example.com/", "Example \"</script><b>\\ \xE2\x80\xA8", 1796000000},
+                                          {"https://a.example/", "", 1795990000}});
+  CHECK(IsHistoryPage(url));
+  CHECK(IsBuiltInPage(url));
+  CHECK(!IsStartPage(url));
+  CHECK(url.rfind("data:text/html;charset=utf-8,", 0) == 0);
+  const std::string html = PercentDecode(url);
+  CHECK(html.find("<title>History</title>") != std::string::npos);
+  // A title can't end the script or the string it's in.
+  CHECK(html.find("</script><b>") == std::string::npos);
+  CHECK(html.find(R"(["https://example.com/","Example \"\u003c/script\u003e\u003cb\u003e\\ \u2028",1796000000])") !=
+        std::string::npos);
+  CHECK(html.find(R"(["https://a.example/","",1795990000])") != std::string::npos);
+  CHECK(IsHistoryPage(HistoryPageUrl({})));
+  CHECK(IsBuiltInPage(StartPageUrl("Hello")));
+  CHECK(!IsBuiltInPage("https://example.com/"));
+}
+
 void Shortcuts() {
   using Place = std::optional<size_t>;
   CHECK(NumberedTab(1, 3) == Place(0));
@@ -239,6 +271,7 @@ int main() {
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},
+      {"history page", HistoryPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
       {"find counts", FindCounts},

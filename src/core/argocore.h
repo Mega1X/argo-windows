@@ -18,6 +18,7 @@
 
 #include "core/address.h"
 #include "core/downloads.h"
+#include "core/start_page.h"
 
 namespace argo::core {
 
@@ -258,6 +259,8 @@ void RecordVisit(const std::string& url, const std::string& title);
 void RecordTitle(const std::string& url, const std::string& title);
 void RecordTyped(const std::string& url);
 void SaveHistory();
+// View History: the pages visited, the latest first, at most `limit`. Empty without ArgoCore.
+std::vector<HistoryRow> VisitedPages(int limit);
 
 // ---- Privacy switches -------------------------------------------------------
 

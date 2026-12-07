@@ -48,6 +48,7 @@ public enum CommandBar {
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
         Command(id: "find", name: "Find…", triggers: ["find", "search page"]),
         Command(id: "viewDownloads", name: "View Downloads…", triggers: ["downloads"]),
+        Command(id: HistoryPage.action, name: "View History", triggers: HistoryPage.triggers),
         // Settings ▸ Tabs ▸ Share Favorites, which Windows has no settings window for: the bar turns it on and off.
         Command(id: "shareFavorites", name: "Share Favorites across Spaces with the Same Profile",
                 triggers: ["share favorites", "shared favorites"]),

@@ -254,3 +254,10 @@ windows.json's `sidebarVisibleInNewWindows` (`SidebarShown`, `argo_core_windows_
 it was left. The Mac shows the command bar over the page while its sidebar is hidden; Windows' bar lives in the sidebar,
 so the sidebar shows while the address field, the space editor or the downloads list is in use and hides again after.
 The website check's `sidebar` and `sidebar-kept` runs hide it from the bar and expect the next launch to keep it hidden.
+
+View History (the Mac's ⌘Y, `HistoryPage.action`, so the bar's command has the Mac's id and words) opens Chromium's
+History page on the Mac. Windows' engine keeps no history Argo can show there, so Windows builds a page of its own from
+history.json (`HistoryList`, `argo_core_history_list`: pages visited, not only typed, the latest first, at most 1,000),
+built into the app as a data: address like the start page (`HistoryPageUrl`), grouped by day in the PC's time with a
+field that narrows it. Like the start page it is never saved, archived or shown in the address bar. The website
+check's `history` run presses Ctrl+Y and expects the page to list example.com.
