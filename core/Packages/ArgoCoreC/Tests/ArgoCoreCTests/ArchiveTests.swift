@@ -69,6 +69,21 @@ import Testing
         #expect(restore.rows.contains { $0.kind == .command && $0.url == "reopenClosedTab" })
     }
 
+    /// The command bar reading the archive while a tab closes on another thread doesn't crash (the Windows test
+    /// run crashed in `Archive.rows` with an index out of range).
+    @Test(.bug(id: "crash-archive-rows")) func readingWhileATabClosesDoesNotCrash() {
+        Archive.load(nil)
+        DispatchQueue.concurrentPerform(iterations: 4000) { n in
+            if n % 2 == 0 {
+                Archive.add(url: "https://zephyr.test/\(n)", title: "Zephyr \(n)", id: nil, space: nil, reason: .manual)
+                _ = Archive.restoreLast()
+            } else {
+                _ = Archive.rows(CommandBarScore.Query("zephyr"), now: Date())
+            }
+        }
+        Archive.load(nil)
+    }
+
     /// What the website check's `reopened` run writes as archive.json.
     @Test func theWebsiteChecksArchiveLoads() {
         let check = #"[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]"#

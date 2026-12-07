@@ -4,15 +4,23 @@ import Foundation
 /// archive.json, the Mac app's archive of closed tabs (SidebarStore.archiveOne): a tab closed with Close Tab or
 /// Clear Today goes in, newest first, up to ArchiveLimit.kept. Restore Last Closed Tab takes the newest back out,
 /// and the command bar offers what's there as rows to restore (SuggestionEngine.archiveSuggestions). Kept here,
-/// in memory, between calls on the shell's UI thread: the shell loads it once and writes `json()` back.
+/// in memory, between calls on the shell's UI thread: the shell loads it once and writes `json()` back. A lock keeps
+/// a read on one thread from meeting a change on another (the tests run suites side by side).
 public enum Archive {
-    nonisolated(unsafe) static var entries: [ArchivedItem] = []
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var held: [ArchivedItem] = []
+    static var entries: [ArchivedItem] {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
+    }
+    private static func change<T>(_ body: (inout [ArchivedItem]) -> T) -> T {
+        lock.withLock { body(&held) }
+    }
 
     /// Replaces what's held with archive.json's text; nothing (or an unreadable file) is an empty archive.
     public static func load(_ json: String?) {
-        entries = []
-        guard let json, let list = try? Store.decoder.decode([ArchivedItem].self, from: Data(json.utf8)) else { return }
-        entries = list
+        let list = json.flatMap { try? Store.decoder.decode([ArchivedItem].self, from: Data($0.utf8)) }
+        entries = list ?? []
     }
 
     /// A tab closed: `id` its item in sidebar.json when it has one (the archive keeps the same item), `space` the
@@ -22,25 +30,32 @@ public enum Archive {
         guard url.hasPrefix("http") else { return }
         var item = SidebarItem.tab(url, title: title, parent: nil)
         if let id = id.flatMap(UUID.init(uuidString:)) { item.id = id }
-        entries.insert(ArchivedItem(archivedAt: now, reason: reason, sourceSpaceID: space.flatMap(UUID.init(uuidString:)),
-                                    wasPinned: false, item: item), at: 0)
-        let over = ArchiveLimit.overflow(entries.count)
-        if over > 0 { entries.removeLast(over) }
+        let entry = ArchivedItem(archivedAt: now, reason: reason, sourceSpaceID: space.flatMap(UUID.init(uuidString:)),
+                                 wasPinned: false, item: item)
+        change { entries in
+            entries.insert(entry, at: 0)
+            let over = ArchiveLimit.overflow(entries.count)
+            if over > 0 { entries.removeLast(over) }
+        }
     }
 
     /// Takes the newest tab back out (Restore Last Closed Tab): its address and title, nil for an empty archive.
     public static func restoreLast() -> (url: String, title: String)? {
-        guard let i = entries.firstIndex(where: { $0.item.tab != nil }), let tab = entries[i].item.tab else { return nil }
-        let title = entries[i].item.displayTitle
-        entries.remove(at: i)
-        return (tab.url, title)
+        change { entries in
+            guard let i = entries.firstIndex(where: { $0.item.tab != nil }), let tab = entries[i].item.tab else { return nil }
+            let title = entries[i].item.displayTitle
+            entries.remove(at: i)
+            return (tab.url, title)
+        }
     }
 
     /// Takes the newest entry for `url` back out (a command bar row picked); false when there is none.
     public static func restore(url: String) -> Bool {
-        guard let i = entries.firstIndex(where: { $0.item.tab?.url == url }) else { return false }
-        entries.remove(at: i)
-        return true
+        change { entries in
+            guard let i = entries.firstIndex(where: { $0.item.tab?.url == url }) else { return false }
+            entries.remove(at: i)
+            return true
+        }
     }
 
     public static func json() -> String {
