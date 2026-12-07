@@ -18,6 +18,7 @@
 #include "include/cef_devtools_message_observer.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_label_button.h"
+#include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
 #include "include/views/cef_scroll_view.h"
 #include "include/views/cef_textfield.h"
@@ -33,6 +34,7 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefTextfieldDelegate,
                       public CefClient,
                       public CefDisplayHandler,
+                      public CefFindHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
                       public CefLoadHandler {
@@ -82,6 +84,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -95,6 +98,10 @@ class BrowserWindow : public CefWindowDelegate,
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+
+  // CefFindHandler: how many matches the shown page has, and which one is selected.
+  void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count, const CefRect& selection_rect,
+                    int active_match_ordinal, bool final_update) override;
 
   // CefLifeSpanHandler
   bool DoClose(CefRefPtr<CefBrowser> browser) override;
@@ -245,6 +252,18 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
 
+  // Find in page (Ctrl+F): a bar over the page's top right corner, as on the Mac.
+  void BuildFindBar();
+  // Shows the bar; `focus` puts the cursor in its field. Opening finds its text
+  // again on the page in front.
+  void ShowFindBar(bool focus = true);
+  void HideFindBar();
+  // The next (or previous) match of the bar's text; opens the bar when it's hidden.
+  void FindNext(bool forward);
+  // Finds the bar's text on the shown page, where the bar now follows it.
+  void FindOnShownPage(bool forward);
+  void RefreshFindCount();
+
   Tab* FindTab(int id);
   Tab* FindTab(CefRefPtr<CefBrowser> browser);
   Tab* ShownTab() { return FindTab(shown_); }
@@ -299,6 +318,18 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_cancel_;
   enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder };
   SpacePanel space_panel_mode_ = SpacePanel::kNone;
+  CefRefPtr<CefPanel> find_panel_;                // the find bar, over the page
+  CefRefPtr<CefOverlayController> find_overlay_;
+  CefRefPtr<CefTextfield> find_field_;
+  CefRefPtr<CefLabelButton> find_count_;          // "2/7"
+  CefRefPtr<CefLabelButton> find_previous_;
+  CefRefPtr<CefLabelButton> find_next_;
+  CefRefPtr<CefLabelButton> find_close_;
+  CefRefPtr<CefBrowser> find_browser_;            // the page the bar's text was last found on
+  std::string find_query_;
+  std::optional<int> find_matches_;               // empty until the page answers
+  int find_active_ = 0;
+  bool find_visible_ = false;
   CefRefPtr<CefPanel> bar_;                       // the command bar's rows
   std::vector<CefRefPtr<CefLabelButton>> bar_buttons_;
   std::vector<core::BarRow> bar_rows_;
