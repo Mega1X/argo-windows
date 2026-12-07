@@ -235,6 +235,15 @@ char *argo_core_downloads_hide(const char *json, const char *id);
 char *argo_core_downloads_tray(const char *json, int limit);
 char *argo_core_download_subtitle(int state, long long received, long long total, double bytes_per_second);
 
+/* Settings > Tabs > "Share Favorites across Spaces with the same profile" (ABI 23). settings_shared_favorites: 1 when
+ * settings.json's text (NULL: none) has sharedFavorites on. settings_set_shared_favorites: that text with the switch set,
+ * every other key kept. sidebar_share_favorites: sidebar.json shaped for the switch, as the Mac shapes it: on, each
+ * profile's spaces show one list (profileFavorites) that their own favorites join; off, each space showing a list gets
+ * its own, the first the favorites and the others copies. */
+int argo_core_settings_shared_favorites(const char *settings);
+char *argo_core_settings_set_shared_favorites(const char *settings, int on);
+char *argo_core_sidebar_share_favorites(const char *json, int on);
+
 #ifdef __cplusplus
 }
 #endif

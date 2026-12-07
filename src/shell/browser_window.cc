@@ -351,6 +351,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // The tabs from last time (the first space's), then the page Argo was asked to
   // open; the start page only when there is neither.
   core::EnsureSidebar();  // the first space keeps its id from here
+  core::ShapeFavorites();  // shared or per space, as settings.json says (the Mac does this at load)
   expanded_ = core::LoadExpandedFolders();
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
@@ -1491,6 +1492,14 @@ void BrowserWindow::RunCommand(const std::string& id) {
     ShowFindBar();
   } else if (id == "viewDownloads") {
     ShowDownloads(true);
+  } else if (id == "shareFavorites") {
+    // Settings ▸ Tabs ▸ Share Favorites, turned on or off.
+    SaveTabs();
+    const bool on = !core::SharedFavoritesOn();
+    if (core::SetSharedFavorites(on)) {
+      CHECK_TRACE("favorites " << (on ? "shared" : "per space"));
+      ReloadFavorites();
+    }
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
   } else if (id == "print") {
@@ -1545,6 +1554,8 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
     first = it->second.shown;
     parked_.erase(it);
     for (Tab& tab : tabs_) RefreshTabRow(tab);
+    // Another space may have changed favorites this one shares (Share Favorites).
+    ReloadFavorites(false);
   } else {
     first = RestoreTabs();
   }
@@ -1845,6 +1856,7 @@ void BrowserWindow::SaveSpaceName() {
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_) profile_before = space.profile;
   }
+  SaveTabs();  // the favorites as the window has them, before they may move to another list
   if (chosen_profile_ < profiles_.size()) {
     core::SetSpaceProfile(space_, profiles_[chosen_profile_].id, std::string());
   } else if (!core::Trim(space_profile_name_->GetText().ToString()).empty()) {
@@ -1855,7 +1867,10 @@ void BrowserWindow::SaveSpaceName() {
   // The pages open again in the new profile before the panel closes, so the field it
   // leaves selected for typing stays that way.
   for (const core::SpaceInfo& space : spaces_) {
-    if (space.id == space_ && space.profile != profile_before) ReloadInProfile();
+    if (space.id != space_ || space.profile == profile_before) continue;
+    // Favorites belong to the profile when they're shared: the space shows its new profile's list.
+    if (core::SharedFavoritesOn()) ReloadFavorites();
+    ReloadInProfile();
   }
   CloseSpacePanel();
 }
@@ -2156,6 +2171,91 @@ void BrowserWindow::OpenTab(const std::string& url) {
   if (core::IsStartPage(url) && address_) {
     address_->RequestFocus();
   }
+}
+
+void BrowserWindow::ReloadFavorites(bool show_another) {
+  if (!core::ArgoCoreLoaded()) return;
+  const std::vector<core::SavedTab> saved = core::LoadSidebarTabs(space_);
+  // The window's favorites come out; the ones the file still lists go back in its
+  // order with their pages, and new ones wait unloaded, as at launch.
+  std::map<std::string, Tab> kept;
+  std::vector<Tab> gone;
+  for (auto it = tabs_.begin(); it != tabs_.end();) {
+    if (it->section != "favorite") {
+      ++it;
+      continue;
+    }
+    std::erase(order_, "t" + std::to_string(it->id));
+    if (!it->saved_id.empty() && !kept.count(it->saved_id)) {
+      kept[it->saved_id] = *it;
+    } else {
+      gone.push_back(*it);
+    }
+    it = tabs_.erase(it);
+  }
+  for (auto it = folders_.begin(); it != folders_.end();) {
+    if (it->section != "favorite") {
+      ++it;
+      continue;
+    }
+    std::erase(order_, "f" + it->id);
+    it = folders_.erase(it);
+  }
+  auto rank = [](const std::string& place) { return place == "favorite" ? 0 : place == "pinned" ? 1 : 2; };
+  int count = 0;
+  for (const core::SavedTab& s : saved) {
+    if (s.section != "favorite") continue;
+    if (s.folder) {
+      FindFolder(AddFolder(s.id, s.title, "favorite", s.parent))->open = expanded_.count(s.id) > 0;
+      continue;
+    }
+    int id = 0;
+    if (auto found = kept.find(s.id); found != kept.end()) {
+      Tab tab = found->second;
+      kept.erase(found);
+      tab.parent.clear();
+      id = tab.id;
+      tabs_.insert(std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) > 0; }), tab);
+    } else {
+      id = AddTab(nullptr, "favorite");
+      Tab* tab = FindTab(id);
+      tab->url = s.url;
+      tab->title = s.title;
+      tab->saved_id = s.id;
+      tab->last_active = s.last_active;
+    }
+    Tab* tab = FindTab(id);
+    if (FindFolder(s.parent)) tab->parent = s.parent;
+    PlaceEntry("t" + std::to_string(id), "favorite", tab->parent);
+    RefreshTabRow(*tab);
+    ++count;
+  }
+  for (auto& [saved_id, tab] : kept) gone.push_back(tab);
+  // Pages of favorites the list no longer has close.
+  for (Tab& tab : gone) {
+    if (!tab.view) continue;
+    tab.view->SetVisible(false);
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+      retiring_.emplace_back(browser->GetIdentifier(), tab.view);
+      browser->GetHost()->CloseBrowser(true);
+    } else {
+      content_->RemoveChildView(tab.view);
+    }
+  }
+  RebuildTabRows();
+  CHECK_TRACE("favorites reloaded: " << count << " listed, " << gone.size() << " gone");
+  if (show_another && !FindTab(shown_)) {
+    shown_ = 0;
+    const auto today = std::find_if(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; });
+    if (today != tabs_.end()) {
+      ShowTab(today->id);
+    } else if (!tabs_.empty()) {
+      ShowTab(tabs_.front().id);
+    } else {
+      NewTab(std::string());
+    }
+  }
+  Relayout();
 }
 
 std::optional<int> BrowserWindow::RestoreTabs() {

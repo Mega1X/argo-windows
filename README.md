@@ -32,6 +32,9 @@ builds behave the same.
   A name opens its file, Show shows it in File Explorer, and the cross cancels a
   running download. Ctrl+J (or Ctrl+Shift+J, and the bar's View Downloads…) opens the list.
   Finished downloads are kept in `downloads.json`, as the Mac keeps them.
+- **Shared favorites**: the bar's "Share Favorites across Spaces with the Same Profile" turns
+  on the Mac's setting of that name. Every space on a profile then shows one list of
+  favorites; turned off, each space keeps a copy of its own.
 - **Pop-ups** open as tabs and keep their link to the page that opened them, so sign-in windows
   still work.
 - **New tabs** open on a greeting over Argo's navy-to-Aegean glow. The page is built into the

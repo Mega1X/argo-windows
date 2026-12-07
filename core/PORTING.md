@@ -124,8 +124,13 @@ suggestions use it instead of the settings' engine. The website check's `engined
 profiles sidebar.json lists and New profile, which takes a name (`Profiles.setting`, as the Mac's New Profile… does);
 the bar's New Profile for This Space… opens it there. A space's pages load in its profile's own engine context, with its
 own cookies and site storage in the Mac's folder name (`Profile <id>`, `BrowserProfile.directoryName`) under Argo's
-engine folder, and when the profile changes the pages open again in the new one. Profiles shared favorites
-(`profileFavorites`) aren't on Windows yet. The website check's `profiled` run makes a profile called Work and loads a
+engine folder, and when the profile changes the pages open again in the new one. Settings ▸ Tabs ▸ "Share Favorites across Spaces with
+the same profile" (`sharedFavorites`, off by default) is a bar command on Windows, which has no settings window: on,
+sidebar.json is shaped as the Mac shapes it (`FavoritesSharing.share`, `profileFavorites`), each profile's spaces
+showing one list; off, each space gets its own again, the first the favorites and the others copies (`unshare`). As on
+the Mac this is redone at launch, when a space is added and when a space's profile changes (`SharedFavorites.swift`,
+ABI 23), and a space coming back into view reads its favorites again, keeping the pages of those still listed. The
+website check's `shared` run favorites a page in the first space, shares, then switches to Work and expects it there. The website check's `profiled` run makes a profile called Work and loads a
 page in it. Besides an emoji, the icon can be a symbol or a picture, as on the Mac (`SpaceIcons`). The Mac's symbols
 are SF Symbols, which only Apple's systems draw, so Windows shows each with the nearest glyph of its own icon font
 (Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10); the editor offers the 24 first of those, and a symbol without
