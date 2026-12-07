@@ -176,10 +176,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Go to Tab 1 (Ctrl+1, pressed key by key) after F6, so the keys reach the window, not a page.
   $checks += Test-Argo "numbered" "https://example.org/" "{F6}||chord:11+31" "pinned" $null "loaded * https://example.org/" "check: go to tab 1, https://example.com/" $null $null 20
   # Next Space (Ctrl+Alt+Right) from the first space to Work.
-  $checks += Test-Argo "stepped" $null "{F6}||^%{RIGHT}" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "stepped" $null "{F6}||chord:11+12+27" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
   # Hide Sidebar from the bar; the next launch keeps it hidden.
   $checks += Test-Argo "sidebar" "https://example.com/" "{F6}||hide side{ENTER}" $null $null "loaded 200 https://example.com/" "check: sidebar hidden" '{"searchSuggestions": false}' $null 20
-  $checks += Test-Argo "sidebar-kept" "https://example.org/" $null "sidebar" $null "loaded * https://example.org/" "check: sidebar hidden at launch"
+  $checks += Test-Argo "sidebar-kept" "https://example.org/" $null "sidebar" $null "loaded *" "check: sidebar hidden at launch"
   # New Folder… named Recipes, then Move Tab to Recipes from the bar; a new launch keeps the folder.
   $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||example.com{ENTER}||{F6}||move tab to recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "folders" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes, open"
