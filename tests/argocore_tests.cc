@@ -86,6 +86,24 @@ int main(int argc, char* argv[]) {
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";
   Check(CleanUrl(link) == (require ? "https://example.com/a?id=4#top" : link), "copied links");
 
+  // The settings page: rows from settings.json, and a change written there and read again.
+  {
+    const std::vector<SettingRow> rows = SettingsRows();
+    if (require) {
+      Check(rows.size() >= 6 && rows[0].key == "searchEngine" && rows[0].value == "duckduckgo", "the settings page's rows");
+      Check(!ChangeSetting("searchEngine", "altavista") && !ChangeSetting("nothing", "1"), "a setting it hasn't is refused");
+      Check(ChangeSetting("searchEngine", "bing") && SettingsSearchEngine() == SearchEngine::kBing, "the engine changes");
+      Check(ChangeSetting("httpsOnly", "0") && !HttpsOnly(), "HTTPS-only turns off");
+      Check(ChangeSetting("httpsOnly", "1") && HttpsOnly(), "and on");
+      Check(ChangeSetting("blockCookieBanners", "1") && BlockCookieBanners() && !CookieBannerScript().empty(),
+            "cookie banners are hidden");
+      Check(ChangeSetting("blockCookieBanners", "0") && !BlockCookieBanners(), "and shown");
+      Check(ChangeSetting("searchEngine", "duckduckgo"), "the engine goes back");
+    } else {
+      Check(rows.empty() && !ChangeSetting("httpsOnly", "0"), "no settings without ArgoCore");
+    }
+  }
+
   // Copy URL as Markdown: the same link, without trackers only with ArgoCore.
   Check(MarkdownLink("", "Example Domain", "https://example.com/") == "[Example Domain](https://example.com/)",
         "a markdown link");

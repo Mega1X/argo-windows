@@ -12,6 +12,10 @@ namespace argo {
 // at start, and each space profile's once it's ready. Logs what the engine took.
 void ApplyHttpsOnly(CefRefPtr<CefRequestContext> context);
 
+// The same on the global context and every space profile's made so far, after
+// the settings page changed it.
+void ApplyHttpsOnlyEverywhere();
+
 // The context of a space's profile: its own cookies and site storage in the engine's
 // folder `folder` ("Profile <id>"), made once and kept. Empty: the global context.
 CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder);

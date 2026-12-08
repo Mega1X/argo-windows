@@ -158,6 +158,36 @@ std::string PercentDecode(const std::string& s) {
   return out;
 }
 
+void SettingsPage() {
+  const std::vector<SettingRow> rows = {
+      {"Search", "searchEngine", "choice", "google", "Search engine", "", {{"google", "Google"}, {"kagi", "Kagi"}}},
+      {"Connection security", "httpsOnly", "toggle", "1", "Always use secure connections", "Pages </script>", {}}};
+  const std::string url = SettingsPageUrl(rows, "7f3a");
+  CHECK(IsSettingsPage(url));
+  CHECK(IsBuiltInPage(url));
+  CHECK(!IsHistoryPage(url) && !IsArchivePage(url) && !IsStartPage(url));
+  const std::string html = PercentDecode(url);
+  CHECK(html.find("<title>Settings</title>") != std::string::npos);
+  CHECK(html.find("</script>\"") == std::string::npos);
+  CHECK(html.find(R"(["Search","searchEngine","choice","google","Search engine","",[["google","Google"],["kagi","Kagi"]]])") !=
+        std::string::npos);
+  CHECK(html.find(R"(const token="7f3a")") != std::string::npos);
+  // Without rows (no ArgoCore) it says so.
+  CHECK(PercentDecode(SettingsPageUrl({}, "7f3a")).find("be changed in this build") != std::string::npos);
+
+  // A change comes back in the page's own fragment, with the page's token.
+  using Change = std::optional<std::pair<std::string, std::string>>;
+  CHECK(SettingsPageChange(url + "#argo:7f3a:1:httpsOnly=0", "7f3a") == Change({"httpsOnly", "0"}));
+  CHECK(SettingsPageChange(url + "#argo:7f3a:12:clearHistory=", "7f3a") == Change({"clearHistory", ""}));
+  CHECK(!SettingsPageChange(url, "7f3a"));
+  CHECK(!SettingsPageChange(url + "#argo:0000:1:httpsOnly=0", "7f3a"));          // another token
+  CHECK(!SettingsPageChange(url + "#argo:7f3a:1:httpsOnly=0", ""));             // no token yet
+  CHECK(!SettingsPageChange(url + "#argo:7f3a:x:httpsOnly=0", "7f3a"));         // not a number
+  CHECK(!SettingsPageChange(url + "#argo:7f3a:1:https%20Only=0", "7f3a"));      // not the page's characters
+  CHECK(!SettingsPageChange(url + "#argo:7f3a:1:a=b=c", "7f3a"));
+  CHECK(!SettingsPageChange("https://example.com/#argo:7f3a:1:httpsOnly=0", "7f3a"));  // not the settings page
+}
+
 void HistoryPage() {
   const std::string url = HistoryPageUrl({{"https://example.com/", "Example \"</script><b>\\ \xE2\x80\xA8", 1796000000},
                                           {"https://a.example/", "", 1795990000}});
@@ -311,6 +341,7 @@ int main() {
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},
       {"history page", HistoryPage},
+      {"settings page", SettingsPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
       {"find counts", FindCounts},

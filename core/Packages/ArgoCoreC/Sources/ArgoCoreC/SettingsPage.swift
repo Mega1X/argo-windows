@@ -1,0 +1,120 @@
+import ArgoCore
+import Foundation
+
+/// Windows' settings page (the Mac's Settings window, ⌘,): the settings Windows applies, in the Mac's sections, words
+/// and order, each read from settings.json as the Mac loads it (AppSettings) and changed as the Mac's switch changes
+/// it. A change keeps every other key of the file, including ones this Argo doesn't know.
+public enum SettingsPage {
+    public enum Kind: String, Sendable { case toggle, choice, button }
+
+    public struct Row: Equatable, Sendable {
+        public var section: String
+        public var key: String
+        public var kind: Kind
+        /// "1" or "0" for a switch, the chosen option's value for a choice, empty for a button.
+        public var value: String
+        public var label: String
+        public var detail: String
+        /// A choice's options (value, label), or a button's title as its one option's label.
+        public var options: [(String, String)] = []
+
+        public static func == (a: Row, b: Row) -> Bool {
+            a.section == b.section && a.key == b.key && a.kind == b.kind && a.value == b.value && a.label == b.label
+                && a.detail == b.detail && a.options.map { "\($0.0)=\($0.1)" } == b.options.map { "\($0.0)=\($0.1)" }
+        }
+    }
+
+    static func bit(_ on: Bool) -> String { on ? "1" : "0" }
+
+    /// The page's rows for settings.json's text (nil: no file yet, the Mac's defaults).
+    public static func rows(_ json: String?) -> [Row] {
+        let s = settingsLoaded(json).settings
+        return [
+            Row(section: "Search", key: "searchEngine", kind: .choice, value: s.searchEngine.rawValue,
+                label: "Search engine", detail: "", options: SearchEngine.allCases.map { ($0.rawValue, $0.label) }),
+            Row(section: "Search", key: "searchSuggestions", kind: .toggle, value: bit(s.searchSuggestions),
+                label: "Include search engine suggestions",
+                detail: "While you type in the address bar, what you type goes to the search engine for its suggestions."),
+            Row(section: "Content blocking", key: "blockAdsAndTrackers", kind: .toggle, value: bit(s.blocksAdsAndTrackers),
+                label: "Block ads and trackers",
+                detail: "Ads and trackers are stopped before they leave your PC, so pages load less and sooner."),
+            Row(section: "Content blocking", key: "blockCookieBanners", kind: .toggle, value: bit(s.blockCookieBanners),
+                label: "Block cookie banners",
+                detail: "Cookie banners from the common consent tools are hidden on pages you open after the change."),
+            Row(section: "Connection security", key: "httpsOnly", kind: .toggle, value: bit(s.httpsOnly),
+                label: "Always use secure connections",
+                detail: "Pages load over HTTPS. Before opening a public site that doesn’t support it, Argo warns you first. "
+                    + "Addresses on your own network, such as 192.168… or a .local name, load as they are."),
+            Row(section: "Tabs and Favorites", key: "sharedFavorites", kind: .toggle, value: bit(s.sharedFavorites),
+                label: "Share Favorites across Spaces",
+                detail: "Spaces on the same profile show the same Favorites. Turning it on combines their Favorites; "
+                    + "turning it off gives each Space its own copy."),
+            Row(section: "Data", key: "clearHistory", kind: .button, value: "", label: "Clear browsing data",
+                detail: "Delete the pages you visited and the tabs you closed in a time you choose.",
+                options: [("", "Clear…")]),
+        ]
+    }
+
+    /// settings.json's text with `key` set to `value` as the page's control gives it ("1"/"0", or an option), every
+    /// other key kept; nil for a key or value the page doesn't have. sharedFavorites also reshapes sidebar.json,
+    /// which SharedFavorites does.
+    public static func setting(_ key: String, to value: String, in json: String?) -> String? {
+        var s = settingsLoaded(json).settings
+        let before = encoded(s)
+        func on() -> Bool? { value == "1" ? true : value == "0" ? false : nil }
+        switch key {
+        case "searchEngine":
+            guard let engine = SearchEngine(rawValue: value) else { return nil }
+            s.searchEngine = engine
+        case "searchSuggestions": guard let v = on() else { return nil }; s.searchSuggestions = v
+        case "blockAdsAndTrackers": guard let v = on() else { return nil }; s.blocksAdsAndTrackers = v
+        case "blockCookieBanners": guard let v = on() else { return nil }; s.blockCookieBanners = v
+        case "httpsOnly": guard let v = on() else { return nil }; s.httpsOnly = v
+        case "sharedFavorites": guard let v = on() else { return nil }; s.sharedFavorites = v
+        default: return nil
+        }
+        // Only what the change changed goes into the file as it is.
+        var object: [String: Any] = [:]
+        if let json, let read = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] { object = read }
+        let after = encoded(s)
+        for (k, v) in after where !same(before[k], v) { object[k] = v }
+        for k in before.keys where after[k] == nil { object.removeValue(forKey: k) }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else {
+            return nil
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func encoded(_ s: AppSettings) -> [String: Any] {
+        guard let data = try? Store.encoder.encode(s),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return object
+    }
+
+    static func same(_ a: Any?, _ b: Any) -> Bool {
+        guard let a else { return false }
+        return (a as? NSObject)?.isEqual(b) ?? false
+    }
+
+    /// The rows as lines: section, key, kind, value, label, detail and options ("value=label" joined by "|"),
+    /// separated by tabs.
+    public static func lines(_ json: String?) -> String {
+        rows(json).map { r in
+            [r.section, r.key, r.kind.rawValue, r.value, r.label, r.detail,
+             r.options.map { "\($0.0)=\($0.1)" }.joined(separator: "|")].joined(separator: "\t")
+        }.joined(separator: "\n")
+    }
+}
+
+/// The settings page (ABI 34): its rows for settings.json's text (NULL: none), as SettingsPage.lines.
+@_cdecl("argo_core_settings_page")
+public func argo_core_settings_page(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(SettingsPage.lines(json.map { String(cString: $0) }))
+}
+
+/// settings.json's text with `key` set to `value`, or "" for a key or value the page doesn't have.
+@_cdecl("argo_core_settings_set")
+public func argo_core_settings_set(_ json: UnsafePointer<CChar>?, _ key: UnsafePointer<CChar>?,
+                                   _ value: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(SettingsPage.setting(string(key), to: string(value), in: json.map { String(cString: $0) }) ?? "")
+}

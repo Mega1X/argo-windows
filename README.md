@@ -22,6 +22,11 @@ builds behave the same.
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
   previous space, round to the first or last. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
+- **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
+  tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
+  always using secure connections, sharing favorites across spaces, and clearing browsing data.
+  A change is saved to `settings.json` at once, where the Mac keeps it, and Argo uses it straight
+  away. The page is built into the app, like the history page.
 - **Copy URL as Markdown**: Ctrl+Alt+Shift+C (the Mac's ⌥⇧⌘C) or the bar's command copies the
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.

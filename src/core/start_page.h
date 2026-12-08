@@ -3,7 +3,9 @@
 #pragma once
 
 #include <string>
+#include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace argo::core {
@@ -40,7 +42,31 @@ std::string ArchivePageUrl(const std::vector<HistoryRow>& rows);
 // True for an address ArchivePageUrl made.
 bool IsArchivePage(std::string_view url);
 
-// The start page, the history page or the archive page: Argo's own, not a page to save, archive,
+// A row of the settings page, as ArgoCore's SettingsPage gives it.
+struct SettingRow {
+  std::string section;  // "Search", "Content blocking", ...
+  std::string key;      // settings.json's key, or the button's action
+  std::string kind;     // toggle, choice or button
+  std::string value;    // "1"/"0", the chosen option, or empty
+  std::string label;
+  std::string detail;
+  std::vector<std::pair<std::string, std::string>> options;  // value and label; a button's title
+};
+
+// Settings… (Ctrl+,): Argo's own page of `rows`, built into the app like the
+// history page. A change goes back to Argo as the page's own fragment,
+// "#argo:<token>:<n>:<key>=<value>", which only this page knows `token` for.
+// Without rows (no ArgoCore) it says settings can't be changed in this build.
+std::string SettingsPageUrl(const std::vector<SettingRow>& rows, std::string_view token);
+
+// True for an address SettingsPageUrl made, with or without a fragment.
+bool IsSettingsPage(std::string_view url);
+
+// The change a settings page's address carries for `token` ({key, value}), or
+// nullopt for none, another page or another token.
+std::optional<std::pair<std::string, std::string>> SettingsPageChange(std::string_view url, std::string_view token);
+
+// The start page, the history page, the archive page or the settings page: Argo's own, not a page to save, archive,
 // show in the address bar or copy.
 bool IsBuiltInPage(std::string_view url);
 

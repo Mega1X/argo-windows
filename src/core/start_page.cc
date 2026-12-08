@@ -1,5 +1,7 @@
 #include "core/start_page.h"
 
+#include <cctype>
+
 #include <array>
 
 namespace argo::core {
@@ -186,6 +188,105 @@ bool IsArchivePage(std::string_view url) { return url.substr(0, kArchivePrefix.s
 
 bool IsHistoryPage(std::string_view url) { return url.substr(0, kHistoryPrefix.size()) == kHistoryPrefix; }
 
-bool IsBuiltInPage(std::string_view url) { return IsStartPage(url) || IsHistoryPage(url) || IsArchivePage(url); }
+namespace {
+
+constexpr std::string_view kSettingsPrefix = "data:text/html;charset=utf-8,%3C!--argo-settings--%3E";
+
+// The page's look follows the list pages': the cream page, the serif heading, white cards.
+constexpr std::string_view kSettingsStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Settings</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0 auto;max-width:720px;padding:48px 32px;color:#111827;"
+    "font:14px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 40px 'Instrument Serif',Georgia,serif;margin:0 0 8px}"
+    "h2{font-size:13px;font-weight:600;color:#4B5563;margin:28px 0 8px}"
+    ".card{background:#fff;border:1px solid #E5E0D5;border-radius:10px}"
+    ".row{display:flex;gap:16px;align-items:center;padding:12px 16px}"
+    ".row+.row{border-top:1px solid #EEEAE1}"
+    ".text{flex:1;min-width:0}.label{font-weight:500}.detail{color:#4B5563;font-size:12px;margin-top:2px}"
+    "select,button{font:inherit;color:#111827;background:#fff;border:1px solid #D6D1C4;border-radius:6px;"
+    "padding:4px 12px}"
+    "select:focus,button:focus,input:focus{outline:2px solid #1F4E79;outline-offset:2px}"
+    "input[type=checkbox]{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;"
+    "background:#D6D1C4;position:relative;cursor:pointer;transition:background .2s}"
+    "input[type=checkbox]::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;"
+    "border-radius:50%;background:#fff;transition:left .2s}"
+    "input[type=checkbox]:checked{background:#1F4E79}input[type=checkbox]:checked::after{left:18px}"
+    "@media (prefers-reduced-motion:reduce){input[type=checkbox],input[type=checkbox]::after{transition:none}}"
+    ".empty{color:#4B5563;margin-top:28px}"
+    "</style></head><body><h1>Settings</h1><div id=\"list\"></div><script>const rows=";
+
+constexpr std::string_view kSettingsEnd =
+    ";"
+    "const list=document.getElementById('list');let n=0;"
+    "function send(k,v){location.replace('#argo:'+token+':'+(++n)+':'+k+'='+v)}"
+    "function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}"
+    "let section='',card=null,first=null;"
+    "for(const r of rows){const[sec,key,kind,value,label,detail,options]=r;"
+    "if(sec!==section){section=sec;list.appendChild(el('h2','',sec));card=el('div','card');list.appendChild(card)}"
+    "const row=el('div','row'),text=el('div','text');text.appendChild(el('div','label',label));"
+    "if(detail)text.appendChild(el('div','detail',detail));row.appendChild(text);let c;"
+    "if(kind==='toggle'){c=document.createElement('input');c.type='checkbox';c.setAttribute('role','switch');"
+    "c.checked=value==='1';c.addEventListener('change',()=>send(key,c.checked?'1':'0'))}"
+    "else if(kind==='choice'){c=document.createElement('select');"
+    "for(const[v,l]of options){const o=el('option','',l);o.value=v;o.selected=v===value;c.appendChild(o)}"
+    "c.addEventListener('change',()=>send(key,c.value))}"
+    "else{c=el('button','',options.length?options[0][1]:label);c.addEventListener('click',()=>send(key,''))}"
+    "c.setAttribute('aria-label',label);row.appendChild(c);card.appendChild(row);if(!first)first=c}"
+    "if(!rows.length)list.appendChild(el('p','empty','Settings can\u2019t be changed in this build.'));"
+    "if(first)first.focus();"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string SettingsPageUrl(const std::vector<SettingRow>& rows, std::string_view token) {
+  std::string html(kSettingsStart);
+  html += '[';
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const SettingRow& r = rows[i];
+    if (i) html += ',';
+    html += '[' + JsonString(r.section) + ',' + JsonString(r.key) + ',' + JsonString(r.kind) + ',' +
+            JsonString(r.value) + ',' + JsonString(r.label) + ',' + JsonString(r.detail) + ",[";
+    for (size_t j = 0; j < r.options.size(); ++j) {
+      if (j) html += ',';
+      html += '[' + JsonString(r.options[j].first) + ',' + JsonString(r.options[j].second) + ']';
+    }
+    html += "]]";
+  }
+  html += "];const token=" + JsonString(token);
+  html += kSettingsEnd;
+  return std::string(kSettingsPrefix) + PercentEncode(html);
+}
+
+bool IsSettingsPage(std::string_view url) { return url.substr(0, kSettingsPrefix.size()) == kSettingsPrefix; }
+
+std::optional<std::pair<std::string, std::string>> SettingsPageChange(std::string_view url, std::string_view token) {
+  if (!IsSettingsPage(url) || token.empty()) return std::nullopt;
+  const size_t hash = url.rfind('#');
+  if (hash == std::string_view::npos) return std::nullopt;
+  std::string_view fragment = url.substr(hash + 1);
+  const std::string head = "argo:" + std::string(token) + ":";
+  if (fragment.substr(0, head.size()) != head) return std::nullopt;
+  fragment.remove_prefix(head.size());
+  const size_t colon = fragment.find(':');  // after the change's number
+  if (colon == std::string_view::npos || colon == 0) return std::nullopt;
+  for (const char c : fragment.substr(0, colon)) {
+    if (c < '0' || c > '9') return std::nullopt;
+  }
+  fragment.remove_prefix(colon + 1);
+  const size_t equals = fragment.find('=');
+  if (equals == std::string_view::npos || equals == 0) return std::nullopt;
+  // Keys and values are letters and digits: anything else isn't the page's own.
+  for (const char c : fragment) {
+    if (c != '=' && !std::isalnum(static_cast<unsigned char>(c))) return std::nullopt;
+  }
+  if (fragment.find('=', equals + 1) != std::string_view::npos) return std::nullopt;
+  return std::make_pair(std::string(fragment.substr(0, equals)), std::string(fragment.substr(equals + 1)));
+}
+
+bool IsBuiltInPage(std::string_view url) {
+  return IsStartPage(url) || IsHistoryPage(url) || IsArchivePage(url) || IsSettingsPage(url);
+}
 
 }  // namespace argo::core
