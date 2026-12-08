@@ -2064,7 +2064,9 @@ void BrowserWindow::EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::str
           if (CefRefPtr<CefValue> parsed = CefParseJSON(result, JSON_PARSER_RFC);
               parsed && parsed->GetType() == VTYPE_DICTIONARY) {
             CefRefPtr<CefDictionaryValue> inner = parsed->GetDictionary()->GetDictionary("result");
-            if (inner && inner->HasKey("value")) value = inner->GetValue("value");
+            // A copy: a list or dictionary taken from `parsed` is only a view of it,
+            // and goes invalid with it.
+            if (inner && inner->HasKey("value")) value = inner->GetValue("value")->Copy();
           }
         }
         answered(value);
@@ -2140,7 +2142,7 @@ void BrowserWindow::PauseAllMedia() {
   for (size_t n = 0; n < pages.size(); ++n) {
     EvaluateInPage(pages[n], script, [run, n, finish](CefRefPtr<CefValue> value) {
       if (value && value->GetType() != VTYPE_LIST) {
-        LOG(WARNING) << "pause all media: a page answered " << CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+        LOG(WARNING) << "check: pause all media: a page answered " << CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
       }
       if (value && value->GetType() == VTYPE_LIST && value->GetList()->GetSize() == 2) {
         CefRefPtr<CefListValue> counts = value->GetList();
