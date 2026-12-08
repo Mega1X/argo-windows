@@ -86,6 +86,18 @@ int main(int argc, char* argv[]) {
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";
   Check(CleanUrl(link) == (require ? "https://example.com/a?id=4#top" : link), "copied links");
 
+  // Paste and Go: the same with ArgoCore or the C++ rules.
+  {
+    using Kind = PasteAndGoOutcome::Kind;
+    Check(PasteAndGo(true, std::string("example.com")).kind == Kind::kPaste, "in a field it pastes");
+    const PasteAndGoOutcome link = PasteAndGo(false, std::string(" example.com\n"));
+    Check(link.kind == Kind::kAddress && link.line == "example.com", "a copied link opens");
+    const PasteAndGoOutcome words = PasteAndGo(false, std::string("calm\nbrowsers"));
+    Check(words.kind == Kind::kSearch && words.line == "calm browsers", "other text is searched");
+    Check(PasteAndGo(false, std::nullopt).kind == Kind::kNothing, "nothing on the clipboard");
+    Check(PasteAndGo(false, std::string("  ")).kind == Kind::kNothing, "only spaces");
+  }
+
   // Tabs go into sidebar.json and come back in order, keeping their ids.
   std::vector<SavedTab> tabs = {{"", "https://a.example/", "A\tfirst"}, {"", "https://b.example/", "B"}};
   Check(SaveTodayTabs(tabs) == require, "tabs are saved only with ArgoCore");

@@ -158,4 +158,24 @@ std::string OriginOf(std::string_view url) {
   return std::string(secure ? "https://" : "http://") + std::string(host) + std::string(port);
 }
 
+std::string PasteLine(std::string_view clipboard) {
+  std::string line;
+  bool space = false;
+  size_t characters = 0;
+  for (const char c : clipboard) {
+    if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f') {
+      space = !line.empty();
+      continue;
+    }
+    if (space) {
+      line += ' ';
+      ++characters;
+      space = false;
+    }
+    line += c;
+    if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++characters;  // a UTF-8 character's first byte
+  }
+  return characters > 2048 ? std::string() : line;
+}
+
 }  // namespace argo::core

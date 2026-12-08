@@ -273,6 +273,11 @@ char *argo_core_history_list(int limit);
 char *argo_core_clear_history_choices(void);
 ptrdiff_t argo_core_clear_history(int period);
 
+/* Paste and Go (ABI 32), the Mac's ⌥⌘V: what Ctrl+Alt+V does with `clipboard` (NULL: no text on it), `typing` 1 when a
+ * text field has the keys. "paste" (paste there), "address\t<line>" or "search\t<line>" (open it in a new tab), or
+ * "nothing". */
+char *argo_core_paste_and_go(int typing, const char *clipboard);
+
 #ifdef __cplusplus
 }
 #endif

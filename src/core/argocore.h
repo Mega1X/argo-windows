@@ -59,6 +59,15 @@ std::optional<size_t> SteppedSpaceIndex(int step, size_t index, size_t count);
 // The address without tracking parameters, for copying a link.
 std::string CleanUrl(std::string_view url);
 
+// Paste and Go (the Mac's ⌥⌘V, Ctrl+Alt+V here): what to do with the clipboard's
+// text (nullopt: none on it), `typing` when a text field has the keys. In a field
+// it pastes; else a link opens in a new tab and other text is searched there.
+struct PasteAndGoOutcome {
+  enum class Kind { kPaste, kAddress, kSearch, kNothing } kind = Kind::kNothing;
+  std::string line;  // what opens, on one line
+};
+PasteAndGoOutcome PasteAndGo(bool typing, const std::optional<std::string>& clipboard);
+
 // A tab of the window as sidebar.json keeps it: one of the shown space's Today tabs.
 // `id` is the sidebar item's id, empty for a tab not saved yet.
 struct SavedTab {

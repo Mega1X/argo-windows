@@ -105,6 +105,40 @@ class SiteDataCleared : public CefDevToolsMessageObserver {
   IMPLEMENT_REFCOUNTING(SiteDataCleared);
 };
 
+// The answer to one DevTools method, handed to `answered` on the UI thread after
+// the engine's call returns, so it may drop this observer's registration.
+class DevToolsReply : public CefDevToolsMessageObserver {
+ public:
+  explicit DevToolsReply(std::function<void(bool, std::string)> answered) : answered_(std::move(answered)) {}
+  void Await(int message_id) { message_id_ = message_id; }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
+                              const void* result, size_t result_size) override {
+    if (message_id != message_id_ || message_id_ == 0 || !answered_) return;
+    message_id_ = 0;
+    std::string text(static_cast<const char*>(result), result_size);
+    CefPostTask(TID_UI, base::BindOnce([](std::function<void(bool, std::string)> f, bool ok,
+                                          std::string text) { f(ok, std::move(text)); },
+                                       std::move(answered_), success, std::move(text)));
+  }
+
+ private:
+  std::function<void(bool, std::string)> answered_;
+  int message_id_ = 0;
+  IMPLEMENT_REFCOUNTING(DevToolsReply);
+};
+
+// Whether the page's focused element takes typing (a text input, a text area,
+// editable content, or a frame, whose inside the page can't see), for Paste and
+// Go, which pastes there as the Mac's does in a page's field.
+constexpr char kPageTyping[] =
+    "(()=>{let e=document.activeElement;"
+    "while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;"
+    "if(!e||e===document.body&&!e.isContentEditable)return false;"
+    "if(e.isContentEditable||e.tagName==='TEXTAREA'||e.tagName==='IFRAME'||e.tagName==='FRAME')return true;"
+    "if(e.tagName!=='INPUT')return false;"
+    "return !['button','checkbox','color','file','hidden','image','radio','range','reset','submit']"
+    ".includes(String(e.type).toLowerCase())})()";
+
 // Keeps the identifiers of the lists' scripts the engine added for a page
 // (Page.addScriptToEvaluateOnNewDocument), so the next page's can replace them.
 // In the website check named "hidden", it then has the page itself report whether
@@ -235,6 +269,7 @@ enum Command {
   kCommandToggleSidebar,
   kCommandViewHistory,
   kCommandClearHistory,
+  kCommandPasteAndGo,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -304,6 +339,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandViewHistory, 'H', false, true, false},
     // Clear History…, the Mac's ⇧⌘⌫ for Clear Browsing Data, as Windows browsers have it too.
     {kCommandClearHistory, kKeyDelete, true, true, false},
+    // Paste and Go, the Mac's ⌥⌘V.
+    {kCommandPasteAndGo, 'V', false, true, true},
     // Hide Sidebar, the Mac's ⌘S.
     {kCommandToggleSidebar, 'S', false, true, false},
     // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
@@ -417,8 +454,10 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // high_priority: before the focused view. A page has its own window, so its keys
   // come through OnPreKeyEvent instead.
+  // Paste and Go waits for the field with the keys, which pastes with it.
   for (const Shortcut& shortcut : kShortcuts) {
-    window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt, true);
+    window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
+                           shortcut.command != kCommandPasteAndGo);
   }
 
   // The tabs from last time (the first space's), then the page Argo was asked to
@@ -480,6 +519,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   space_picture_ = nullptr;
   symbol_buttons_.clear();
   retiring_.clear();
+  asking_.clear();
   swatch_buttons_.clear();
   tabs_.clear();
   // GUESS: one window for now, so the app ends with it.
@@ -518,6 +558,12 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
     if (shortcut.key == event.windows_key_code && shortcut.shift == shift && shortcut.ctrl == ctrl &&
         shortcut.alt == alt) {
       CHECK_TRACE("page key for command " << shortcut.command);
+      if (shortcut.command == kCommandPasteAndGo) {
+        // AltGr+V types a character on some keyboards, which Windows sends as Ctrl+Alt+V.
+        if ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown()) return false;
+        PasteAndGoFromPage(browser);
+        return true;
+      }
       return OnAccelerator(window_, shortcut.command);
     }
   }
@@ -595,6 +641,14 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
     case kCommandClearHistory:
       AskClearHistory();
       return true;
+    case kCommandPasteAndGo: {
+      if (AltGrDown()) return false;  // a character on keyboards with AltGr
+      // A field of Argo's own with the keys pastes; anywhere else the clipboard opens.
+      CefRefPtr<CefTextfield> field = FocusedField();
+      PasteAndGo(field ? std::function<void()>([field]() { field->ExecuteCommand(CEF_TFC_PASTE); })
+                       : std::function<void()>());
+      return true;
+    }
     default:
       if (command_id >= kCommandTab1 && command_id < kCommandTab1 + 9) {
         GoToTab(command_id - kCommandTab1 + 1);
@@ -1681,6 +1735,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     ToggleSidebar();
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
+  } else if (id == "pasteAndGo") {
+    PasteAndGo(nullptr);  // the bar has closed: nothing is being typed
   } else if (id == "print") {
     if (host) host->Print();
   } else if (id == "reload") {
@@ -1725,6 +1781,77 @@ void BrowserWindow::ClearSiteDataAndReload(bool cookies) {
     browser->Reload();
   }
   CHECK_TRACE("clearing " << (cookies ? "cookies" : "cache") << (sent ? "" : ": the engine refused"));
+}
+
+CefRefPtr<CefTextfield> BrowserWindow::FocusedField() {
+  for (const CefRefPtr<CefTextfield>& field :
+       {address_, find_field_, space_name_, space_icon_, space_profile_name_}) {
+    if (field && field->HasFocus()) return field;
+  }
+  return nullptr;
+}
+
+std::optional<std::string> BrowserWindow::PasteAndGoClipboard() const {
+  // The website check's own text, so it never reads or needs what the PC copied.
+  if (checking_) {
+    if (const char* text = std::getenv("ARGO_TEST_CLIPBOARD")) return std::string(text);
+  }
+  return ClipboardText();
+}
+
+void BrowserWindow::PasteAndGo(const std::function<void()>& paste) {
+  const core::PasteAndGoOutcome outcome = core::PasteAndGo(paste != nullptr, PasteAndGoClipboard());
+  switch (outcome.kind) {
+    case core::PasteAndGoOutcome::Kind::kPaste:
+      CHECK_TRACE("paste and go: pasted into the field");
+      if (paste) paste();
+      break;
+    case core::PasteAndGoOutcome::Kind::kAddress:
+    case core::PasteAndGoOutcome::Kind::kSearch:
+      CHECK_TRACE("paste and go: " << (outcome.kind == core::PasteAndGoOutcome::Kind::kAddress ? "address" : "search"));
+      NewTab(outcome.line);
+      break;
+    case core::PasteAndGoOutcome::Kind::kNothing:
+      CHECK_TRACE("paste and go: nothing to open");
+      AlertSound();
+      break;
+  }
+}
+
+void BrowserWindow::PasteAndGoFromPage(CefRefPtr<CefBrowser> browser) {
+  // The page says whether its focused element takes typing; until it answers,
+  // nothing happens. Without an answer it pastes, so a press never leaves a field.
+  const int id = browser->GetIdentifier();
+  auto paste = [browser]() {
+    if (CefRefPtr<CefFrame> frame = browser->GetFocusedFrame()) frame->Paste();
+  };
+  CefRefPtr<DevToolsReply> reply = new DevToolsReply(
+      [self = CefRefPtr<BrowserWindow>(this), id, paste](bool ok, std::string result) {
+        self->asking_.erase(id);
+        if (!self->window_) return;
+        bool typing = true;
+        if (ok) {
+          // {"result":{"type":"boolean","value":false}}
+          if (CefRefPtr<CefValue> value = CefParseJSON(result, JSON_PARSER_RFC)) {
+            CefRefPtr<CefDictionaryValue> answer =
+                value->GetType() == VTYPE_DICTIONARY ? value->GetDictionary()->GetDictionary("result") : nullptr;
+            if (answer && answer->GetType("value") == VTYPE_BOOL) typing = answer->GetBool("value");
+          }
+        }
+        if (self->checking_) LOG(WARNING) << "check: paste and go: page typing " << (typing ? "yes" : "no");
+        self->PasteAndGo(typing ? std::function<void()>(paste) : std::function<void()>());
+      });
+  asking_[id] = browser->GetHost()->AddDevToolsMessageObserver(reply);
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", kPageTyping);
+  params->SetBool("returnByValue", true);
+  const int sent = browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+  if (sent) {
+    reply->Await(sent);
+  } else {
+    asking_.erase(id);
+    PasteAndGo(paste);
+  }
 }
 
 void BrowserWindow::Zoom(core::ZoomStep step) {

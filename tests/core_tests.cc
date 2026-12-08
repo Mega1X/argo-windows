@@ -97,6 +97,20 @@ void Hosts() {
   CHECK_EQ(OriginOf("https://"), std::string());
 }
 
+void PasteLines() {
+  // Paste and Go reads the clipboard on one line, as ArgoCore's PasteAndGo.line does.
+  CHECK_EQ(PasteLine("example.com"), std::string("example.com"));
+  CHECK_EQ(PasteLine("  https://example.com/a\r\n"), std::string("https://example.com/a"));
+  CHECK_EQ(PasteLine("calm\nbrowsers\t\t2026"), std::string("calm browsers 2026"));
+  CHECK_EQ(PasteLine(" \n\t"), std::string());
+  CHECK_EQ(PasteLine(std::string(2048, 'a')).size(), size_t{2048});
+  CHECK_EQ(PasteLine(std::string(2049, 'a')), std::string());
+  // Characters, not bytes: 2,048 two-byte letters still fit.
+  std::string accents;
+  for (int i = 0; i < 2048; ++i) accents += "\xC3\xA9";
+  CHECK_EQ(PasteLine(accents).size(), size_t{4096});
+}
+
 void TabLabels() {
   CHECK_EQ(TabLabel("Example Domain", "https://example.com/"), std::string("Example Domain"));
   CHECK_EQ(TabLabel("", "https://www.example.com/a"), std::string("example.com"));
@@ -283,6 +297,7 @@ int main() {
       {"searches are escaped", SearchesAreEscaped},
       {"page arguments", PageArguments},
       {"hosts", Hosts},
+      {"paste lines", PasteLines},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},

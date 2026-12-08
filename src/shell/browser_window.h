@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -294,6 +295,14 @@ class BrowserWindow : public CefWindowDelegate,
   std::map<int, CefRefPtr<CefRegistration>> clearing_;  // by browser id, until the engine answers
   // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
   void Zoom(core::ZoomStep step);
+  // Paste and Go (Ctrl+Alt+V, the bar's command): the clipboard's link opens in a
+  // new tab, other text is searched there; with a field's keys (`paste` set), it
+  // pastes there instead. From a page, the page first says whether it's typing.
+  void PasteAndGo(const std::function<void()>& paste);
+  void PasteAndGoFromPage(CefRefPtr<CefBrowser> browser);
+  std::optional<std::string> PasteAndGoClipboard() const;
+  CefRefPtr<CefTextfield> FocusedField();  // one of Argo's own fields with the keys, if any
+  std::map<int, CefRefPtr<CefRegistration>> asking_;  // by browser id, until the page answers
 
   // Find in page (Ctrl+F): a bar over the page's top right corner, as on the Mac.
   void BuildFindBar();
