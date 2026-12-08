@@ -296,3 +296,9 @@ the clipboard on one line the same way (`PasteLine`). Where the Mac asks Chromiu
 Windows asks the page (DevTools `Runtime.evaluate` on `document.activeElement`, a frame counting as typing), and pastes
 when it can't tell. AltGr+V, which types a character on some keyboards, is left alone. The website check's `pasted` and
 `paste-bar` runs use `ARGO_TEST_CLIPBOARD`, read only while checking, in place of the PC's clipboard.
+
+Copy URL as Markdown is the Mac's ⌥⇧⌘C (`copyURLMarkdown` in AppDelegate), Ctrl+Alt+Shift+C on Windows, and the bar's
+command with the Mac's "markdown" trigger: `[displayTitle](CleanURL.withoutTrackers(url))`, where `displayTitle` is the
+tab's own name, else its page's title, else the host (`argo_core_markdown_link`, ABI 33). The Mac's "Copied URL as
+Markdown" toast has no Windows counterpart yet. The website check's `markdown` run presses the keys on example.com and
+expects the link in the log.

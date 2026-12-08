@@ -58,6 +58,7 @@ public enum CommandBar {
         Command(id: "shareFavorites", name: "Share Favorites across Spaces with the Same Profile",
                 triggers: ["share favorites", "shared favorites"]),
         Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
+        Command(id: "copyURLMarkdown", name: "Copy URL as Markdown", triggers: ["markdown"]),
         Command(id: "pasteAndGo", name: "Paste and Go", triggers: ["paste and go", "paste clipboard", "open clipboard"]),
         Command(id: "print", name: "Print"),
         Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),

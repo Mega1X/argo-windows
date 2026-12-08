@@ -91,9 +91,10 @@ struct Api {
   char* (*windows_set_sidebar_shown)(const char*, int) = nullptr;
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
   char* (*paste_and_go)(int, const char*) = nullptr;
+  char* (*markdown_link)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 32;
+constexpr int kAbi = 33;
 
 struct State {
   std::once_flag once;
@@ -258,6 +259,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_sidebar_shown", &api.windows_sidebar_shown) &&
                      Bind(library, "argo_core_windows_set_sidebar_shown", &api.windows_set_sidebar_shown) &&
                      Bind(library, "argo_core_paste_and_go", &api.paste_and_go) &&
+                     Bind(library, "argo_core_markdown_link", &api.markdown_link) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -1178,6 +1180,12 @@ PasteAndGoOutcome PasteAndGo(bool typing, const std::optional<std::string>& clip
   if (kind == "address" && !line.empty()) return {Kind::kAddress, line};
   if (kind == "search" && !line.empty()) return {Kind::kSearch, line};
   return {Kind::kNothing, std::string()};
+}
+
+std::string MarkdownLink(const std::string& name, const std::string& title, const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return MarkdownLinkFor(name, title, url);
+  return Take(state.api, state.api.markdown_link(name.c_str(), title.c_str(), url.c_str()));
 }
 
 }  // namespace argo::core

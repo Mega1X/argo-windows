@@ -60,6 +60,8 @@
 #   pasted    - example.com and "example.org" on the check's clipboard, then Ctrl+Alt+V
 #               with the page's keys: the page says it isn't typing
 #   paste-bar - the same, then Paste and Go from the bar: it opens example.org as an address
+#   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
+#               "[Example Domain](https://example.com/)"
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -179,6 +181,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "pasted" "https://example.com/" "chord:11+12+56" $null $null "loaded 200 https://example.com/" "check: paste and go: page typing no" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "paste-bar" "https://example.com/" "{F6}||paste and go{ENTER}" $null $null "loaded 200 https://example.com/" "check: paste and go: address" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_TEST_CLIPBOARD
+  $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')
   $checks += Test-Argo "secure" "http://example.com/" $null $null $null "loaded 200 https://example.com/" "https only on (engine: on)"

@@ -62,6 +62,11 @@ std::string CleanUrl(std::string_view url);
 // Paste and Go (the Mac's ⌥⌘V, Ctrl+Alt+V here): what to do with the clipboard's
 // text (nullopt: none on it), `typing` when a text field has the keys. In a field
 // it pastes; else a link opens in a new tab and other text is searched there.
+// Copy URL as Markdown (the Mac's ⌥⇧⌘C, Ctrl+Alt+Shift+C here): "[title](address)"
+// for a tab named `name` (empty: none) showing `title` at `url`. With ArgoCore the
+// address loses its trackers, as Copy URL's does.
+std::string MarkdownLink(const std::string& name, const std::string& title, const std::string& url);
+
 struct PasteAndGoOutcome {
   enum class Kind { kPaste, kAddress, kSearch, kNothing } kind = Kind::kNothing;
   std::string line;  // what opens, on one line

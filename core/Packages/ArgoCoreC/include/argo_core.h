@@ -278,6 +278,10 @@ ptrdiff_t argo_core_clear_history(int period);
  * "nothing". */
 char *argo_core_paste_and_go(int typing, const char *clipboard);
 
+/* Copy URL as Markdown (ABI 33), the Mac's ⌥⇧⌘C: "[title](address)" for a tab named `name` (empty or NULL: none)
+ * showing `title` at `url`, the title as the sidebar names the tab and the address without trackers. */
+char *argo_core_markdown_link(const char *name, const char *title, const char *url);
+
 #ifdef __cplusplus
 }
 #endif
