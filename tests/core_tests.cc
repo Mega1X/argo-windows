@@ -172,6 +172,9 @@ void SettingsPage() {
   CHECK(html.find(R"(["Search","searchEngine","choice","google","Search engine","",[["google","Google"],["kagi","Kagi"]]])") !=
         std::string::npos);
   CHECK(html.find(R"(const token="7f3a")") != std::string::npos);
+  // A change goes out with replaceState: Chromium stops a data: page navigating its fragment.
+  CHECK(html.find("history.replaceState(null,'','#argo:'") != std::string::npos);
+  CHECK(html.find("location.replace(") == std::string::npos);
   // Without rows (no ArgoCore) it says so.
   CHECK(PercentDecode(SettingsPageUrl({}, "7f3a")).find("be changed in this build") != std::string::npos);
 

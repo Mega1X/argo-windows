@@ -220,7 +220,9 @@ constexpr std::string_view kSettingsStart =
 constexpr std::string_view kSettingsEnd =
     ";"
     "const list=document.getElementById('list');let n=0;"
-    "function send(k,v){location.replace('#argo:'+token+':'+(++n)+':'+k+'='+v)}"
+    // history.replaceState: Chromium refuses a page on a data: address a
+    // fragment navigation (it counts as navigating the top frame to data:).
+    "function send(k,v){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v)}"
     "function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}"
     "let section='',card=null,first=null;"
     "for(const r of rows){const[sec,key,kind,value,label,detail,options]=r;"
