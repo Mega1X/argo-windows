@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -1201,6 +1203,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
       DeleteShownSpace();
     } else if (space_panel_mode_ == SpacePanel::kClearHistory) {
       ClearChosenHistory();
+    } else if (space_panel_mode_ == SpacePanel::kImport) {
+      ImportChosenBookmarks();
     } else {
       CloseSpacePanel();
     }
@@ -1208,6 +1212,10 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     CloseSpacePanel();
   } else if (space_picture_ && button->IsSame(space_picture_)) {
     ChoosePicture();
+  } else if (space_profile_ && button->IsSame(space_profile_) && space_panel_mode_ == SpacePanel::kImport) {
+    // The browser to import from: each press goes to the next.
+    if (!import_sources_.empty()) chosen_import_ = (chosen_import_ + 1) % import_sources_.size();
+    RefreshImportChoice();
   } else if (space_profile_ && button->IsSame(space_profile_) && space_panel_mode_ == SpacePanel::kClearHistory) {
     // Clear History's time: each press goes to the next.
     if (!clear_choices_.empty()) chosen_clear_ = (chosen_clear_ + 1) % clear_choices_.size();
@@ -1903,6 +1911,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenNewWindow();
   } else if (id == "closeWindow") {
     if (window_) window_->Close();
+  } else if (id == "importBookmarks") {
+    AskImportBookmarks();
   } else if (id == "addSplitView") {
     AddSplitView();
   } else if (id == "closeSplitPane") {
@@ -2511,6 +2521,92 @@ void BrowserWindow::ClearChosenHistory() {
     CHECK_TRACE("cleared history, " << name << ": " << removed << " pages");
   }
   CloseSpacePanel();
+}
+
+namespace {
+// A folder named by the environment (%LOCALAPPDATA%), empty when it isn't set.
+std::filesystem::path EnvFolder(const char* name) {
+#if defined(_WIN32)
+  const std::wstring wide(name, name + std::strlen(name));
+  wchar_t* value = nullptr;
+  size_t size = 0;
+  if (_wdupenv_s(&value, &size, wide.c_str()) != 0 || !value) return {};
+  std::filesystem::path folder(value);
+  std::free(value);
+  return folder;
+#else
+  const char* value = std::getenv(name);
+  return value ? std::filesystem::path(value) : std::filesystem::path();
+#endif
+}
+}  // namespace
+
+void BrowserWindow::AskImportBookmarks() {
+  if (!space_panel_ || !core::ArgoCoreLoaded()) return;
+  // The website check brings its own browser folder, so it never reads the PC's.
+  std::filesystem::path local = EnvFolder("LOCALAPPDATA");
+  std::filesystem::path roaming = EnvFolder("APPDATA");
+  if (checking_) {
+    if (const std::filesystem::path test = EnvFolder("ARGO_TEST_LOCALAPPDATA"); !test.empty()) local = roaming = test;
+  }
+  import_sources_ = core::BookmarkSources(local, roaming);
+  chosen_import_ = 0;
+  space_name_->SetVisible(false);
+  space_icon_->SetVisible(false);
+  space_swatches_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
+  space_symbols_->SetVisible(false);
+  space_picture_->SetVisible(false);
+  space_heading_->SetText("Import Bookmarks");
+  if (import_sources_.empty()) {
+    space_panel_mode_ = SpacePanel::kOnlyOne;
+    space_note_->SetText("No other browser on this PC");
+    space_note_more_->SetText("has bookmarks to bring over.");
+    space_profile_->SetVisible(false);
+    space_confirm_->SetText("OK");
+    space_cancel_->SetVisible(false);
+  } else {
+    space_panel_mode_ = SpacePanel::kImport;
+    space_note_->SetText("Each profile becomes a space, its");
+    space_note_more_->SetText("bookmarks bar as pinned tabs.");
+    space_profile_->SetVisible(true);
+    RefreshImportChoice();
+    space_confirm_->SetText("Import");
+    space_cancel_->SetVisible(true);
+  }
+  space_note_->SetVisible(true);
+  space_note_more_->SetVisible(true);
+  PeekSidebar();
+  space_panel_->SetVisible(true);
+  Relayout();
+  (space_cancel_->IsVisible() ? space_cancel_ : space_confirm_)->RequestFocus();
+  CHECK_TRACE("import asked, " << import_sources_.size() << " browsers with bookmarks");
+}
+
+void BrowserWindow::RefreshImportChoice() {
+  if (!space_profile_ || import_sources_.empty()) return;
+  space_profile_->SetText("From: " + import_sources_[chosen_import_ % import_sources_.size()].name);
+  Relayout();
+}
+
+void BrowserWindow::ImportChosenBookmarks() {
+  if (import_sources_.empty()) {
+    CloseSpacePanel();
+    return;
+  }
+  const core::ImportSource source = import_sources_[chosen_import_ % import_sources_.size()];
+  SaveTabs();  // this space's tabs, before the file gains spaces
+  std::vector<std::string> added;
+  const int count = core::ImportBookmarks(source, &added);
+  CHECK_TRACE("imported " << count << " bookmarks from " << source.name << " into " << added.size() << " spaces");
+  CloseSpacePanel();
+  if (count < 0 || added.empty()) {
+    AlertSound();
+    return;
+  }
+  SpacesChanged();
+  // The first new space comes into view, its bookmarks as pinned tabs.
+  SwitchSpace(added.front());
 }
 
 void BrowserWindow::CloseSpacePanel() {

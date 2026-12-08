@@ -294,6 +294,37 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Import Bookmarks…: a Chrome profile's bookmarks become a space of pinned tabs.
+  {
+    const std::filesystem::path local = data / "import-local";
+    std::filesystem::remove_all(local);
+    const std::filesystem::path profile = local / "Google" / "Chrome" / "User Data" / "Default";
+    std::filesystem::create_directories(profile);
+    std::filesystem::create_directories(local / "Google" / "Chrome" / "User Data" / "Crashpad");
+    { std::ofstream(profile / "Bookmarks") << "{\"roots\": {\"bookmark_bar\": {\"type\": \"folder\", \"children\": ["
+                                              "{\"type\": \"url\", \"name\": \"Zephyr\", \"url\": \"https://zephyr.example/\"}]}}}"; }
+    const std::vector<ImportSource> sources = BookmarkSources(local, local);
+    if (require) {
+      Check(sources.size() == 1 && sources[0].name == "Chrome" && sources[0].profiles.size() == 1 &&
+                sources[0].profiles[0].space == "Chrome",
+            "Chrome's one profile is found");
+      const size_t before = LoadSpaces().size();
+      std::vector<std::string> added;
+      Check(!sources.empty() && ImportBookmarks(sources[0], &added) == 1 && added.size() == 1, "its bookmark comes over");
+      const std::vector<SpaceInfo> spaces = LoadSpaces();
+      Check(spaces.size() == before + 1 && spaces.back().title == "Chrome" && spaces.back().id == added[0],
+            "as a new space named Chrome");
+      const std::vector<SavedTab> tabs = added.empty() ? std::vector<SavedTab>() : LoadSidebarTabs(added[0]);
+      Check(tabs.size() == 1 && tabs[0].section == "pinned" && tabs[0].url == "https://zephyr.example/" &&
+                tabs[0].name == "Zephyr",
+            "its bookmark a pinned tab named as it was");
+      if (!added.empty()) Check(DeleteSpace(added[0]), "and the space can go again");
+    } else {
+      Check(sources.empty(), "nothing to import without ArgoCore");
+    }
+    std::filesystem::remove_all(local);
+  }
+
   // A first launch: the first space keeps its id once sidebar.json is written, so
   // the editor can change it.
   if (require) {

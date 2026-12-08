@@ -70,6 +70,8 @@
 #   split     - example.com, then Add Split View from the bar and example.org typed in
 #               the new pane: the window shows both, side by side
 #   split-kept - Argo again on split's data: the split comes back with its two panes
+#   imported  - example.com, then Import Bookmarks… from the bar with a Chrome profile the
+#               check makes (ARGO_TEST_LOCALAPPDATA): its bookmark comes over as a space
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
@@ -208,6 +210,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "split" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: split view: 2 panes" '{"searchSuggestions": false}' $null 20
   # The split's panes load beside the new page, so whichever page finishes first ends the check.
   $checks += Test-Argo "split-kept" "https://example.net/" $null "split" $null "loaded 200 https://example.*" "check: restored a split of 2 panes"
+  # Import Bookmarks… from the bar, with the check's own Chrome profile in place of the PC's:
+  # Shift+Tab to Import and Space, and its bookmark comes over as a new space.
+  $importRoot = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-import"
+  Remove-Item $importRoot -Recurse -Force -ErrorAction SilentlyContinue
+  $chromeProfile = Join-Path $importRoot "Google\Chrome\User Data\Default"
+  New-Item -ItemType Directory -Force $chromeProfile | Out-Null
+  [System.IO.File]::WriteAllText((Join-Path $chromeProfile "Bookmarks"), '{"roots": {"bookmark_bar": {"type": "folder", "name": "Bookmarks bar", "children": [{"type": "url", "name": "Example", "url": "https://example.org/"}]}}}')
+  $env:ARGO_TEST_LOCALAPPDATA = $importRoot
+  $checks += Test-Argo "imported" "https://example.com/" "{F6}||import book{ENTER}||chord:10+09||chord:20" $null $null "loaded 200 https://example.com/" "check: imported 1 bookmarks from Chrome into 1 spaces" '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_TEST_LOCALAPPDATA
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
