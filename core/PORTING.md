@@ -361,3 +361,15 @@ asks which browser in the sidebar (pressed through, as Clear History's time), an
 Windows: the Mac's open tabs (Sessions), favicons, history, passwords, the skipped list, and Firefox and other formats.
 The website check's `imported` run gives Argo a Chrome profile of its own (`ARGO_TEST_LOCALAPPDATA`, read only while
 checking) and expects its bookmark to come over.
+
+Picture in Picture and Pause All Media are the Mac's View ▸ Picture in Picture and the bar's Pause All Media, in the bar
+with the Mac's triggers (ABI 39). Picture in Picture runs the Mac's own expression for a Chromium page and the user's ask
+(`PictureInPictureRequest.script(engine: .chromium, automatic: false, request: true)`) through Runtime.evaluate as a user
+gesture, and logs the Mac's line for an answer that opened nothing. The Mac's engine then asks every frame for a player in
+an iframe; CEF has no such request, so that step isn't on Windows. Pause All Media asks every loaded page of every window,
+parked spaces included, never waking an unloaded favorite: the Mac's engine pauses the media session and then each frame
+(Cra.pauseMedia); CEF has neither the session nor frames' isolated worlds, so each page runs the Mac's frame script in its
+main world, reaching open shadow roots and same-origin frames, and answers [paused, resisted]. The outcome and the toast
+are `MediaPause.outcome` and `Report.toast` ("Paused 2 Tabs"), shown at the sidebar's foot where the auto-archive notice
+shows; the Mac's one-second check for sound afterwards and its Show button aren't on Windows yet. The website check's
+`pip` and `paused` runs play a canvas's stream in a muted video on a page on this PC and run each command from the bar.

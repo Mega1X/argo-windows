@@ -445,6 +445,10 @@ std::string ShownAddress(const std::string& url) {
   do {                     \
     if (checking_) LOG(WARNING) << "check: " << msg; \
   } while (false)
+#define CHECK_TRACE_OF(window, msg) \
+  do {                     \
+    if ((window)->checking_) LOG(WARNING) << "check: " << msg; \
+  } while (false)
 
 // static
 std::string BrowserWindow::NewSettingsToken() {
@@ -1149,6 +1153,11 @@ void BrowserWindow::ShowArchiveNotice() {
   const std::string text = core::AutoArchiveNotice(archived_pending_);
   archived_pending_ = 0;
   if (text.empty()) return;
+  ShowNotice(text);
+}
+
+void BrowserWindow::ShowNotice(const std::string& text) {
+  if (!notice_) return;
   notice_->SetText(text);
   notice_->SetVisible(true);
   Relayout();
@@ -2036,6 +2045,106 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (page) OpenTab("view-source:" + tab->url);
   } else if (id == "devTools") {
     if (host) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
+  } else if (id == "pictureInPicture") {
+    if (page) PictureInPicture();
+  } else if (id == "pauseAllMedia") {
+    PauseAllMedia();
+  }
+}
+
+void BrowserWindow::EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
+                                   std::function<void(CefRefPtr<CefValue>)> answered) {
+  const int ask = next_evaluation_++;
+  CefRefPtr<DevToolsReply> reply = new DevToolsReply(
+      [self = CefRefPtr<BrowserWindow>(this), ask, answered](bool ok, std::string result) {
+        self->evaluating_.erase(ask);
+        CefRefPtr<CefValue> value;
+        // {"result":{"type":"string","value":"ok"}}; a thrown error has no "value".
+        if (ok) {
+          if (CefRefPtr<CefValue> parsed = CefParseJSON(result, JSON_PARSER_RFC);
+              parsed && parsed->GetType() == VTYPE_DICTIONARY) {
+            CefRefPtr<CefDictionaryValue> inner = parsed->GetDictionary()->GetDictionary("result");
+            if (inner && inner->HasKey("value")) value = inner->GetValue("value");
+          }
+        }
+        answered(value);
+      });
+  evaluating_[ask] = browser->GetHost()->AddDevToolsMessageObserver(reply);
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", expression);
+  params->SetBool("returnByValue", true);
+  params->SetBool("awaitPromise", true);
+  params->SetBool("userGesture", true);
+  const int sent = browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+  if (sent) {
+    reply->Await(sent);
+  } else {
+    evaluating_.erase(ask);
+    answered(nullptr);
+  }
+}
+
+void BrowserWindow::PictureInPicture() {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  EvaluateInPage(browser, core::PictureInPictureScript(), [self = CefRefPtr<BrowserWindow>(this)](CefRefPtr<CefValue> value) {
+    std::optional<std::string> answer;
+    if (value && value->GetType() == VTYPE_STRING) answer = value->GetString().ToString();
+    const std::string note = core::PictureInPictureNote(answer ? &*answer : nullptr);
+    if (!note.empty()) LOG(WARNING) << "picture in picture: the page " << note;
+    if (self->checking_) {
+      LOG(WARNING) << "check: picture in picture: " << (note.empty() ? std::string("entered") : note);
+    }
+  });
+}
+
+void BrowserWindow::PauseAllMedia() {
+  // Every loaded page Argo holds: each window's tabs and the spaces it keeps parked.
+  // A favorite or pinned tab that isn't loaded has nothing to pause, and stays so.
+  std::vector<CefRefPtr<CefBrowser>> pages;
+  auto add = [&pages](const std::vector<Tab>& tabs) {
+    for (const Tab& tab : tabs) {
+      if (!tab.view || tab.unloading) continue;
+      if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) pages.push_back(browser);
+    }
+  };
+  for (BrowserWindow* window : OpenWindows()) {
+    add(window->tabs_);
+    for (const auto& [space, parked] : window->parked_) add(parked.tabs);
+  }
+  struct Run {
+    std::vector<std::string> answers;
+    size_t left = 0;
+    bool done = false;
+  };
+  auto run = std::make_shared<Run>();
+  run->answers.assign(pages.size(), "-");
+  run->left = pages.size();
+  auto finish = [self = CefRefPtr<BrowserWindow>(this), run, count = pages.size()]() {
+    if (std::exchange(run->done, true)) return;
+    std::string lines;
+    for (const std::string& line : run->answers) lines += (lines.empty() ? "" : "\n") + line;
+    const std::string toast = core::PauseMediaToast(lines);
+    LOG(INFO) << "pause all media: " << count << " pages, " << toast;
+    CHECK_TRACE_OF(self, "pause all media: " << toast);
+    if (self->window_) self->ShowNotice(toast);
+  };
+  if (pages.empty()) {
+    finish();
+    return;
+  }
+  // A page that never answers (a hung renderer, one closing) counts as not having
+  // answered after 1.5 s, as the Mac's engine waits for frames.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](std::function<void()> f) { f(); }, std::function<void()>(finish)), 1500);
+  const std::string script = core::PauseMediaScript();
+  for (size_t n = 0; n < pages.size(); ++n) {
+    EvaluateInPage(pages[n], script, [run, n, finish](CefRefPtr<CefValue> value) {
+      if (value && value->GetType() == VTYPE_LIST && value->GetList()->GetSize() == 2) {
+        CefRefPtr<CefListValue> counts = value->GetList();
+        run->answers[n] = std::to_string(counts->GetInt(0)) + "\t" + std::to_string(counts->GetInt(1));
+      }
+      if (--run->left == 0) finish();
+    });
   }
 }
 

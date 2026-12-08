@@ -12,6 +12,7 @@
 #include <sstream>
 #include <vector>
 
+#include "core/media.h"
 #include "core/profile.h"
 #include "core/tabs.h"
 
@@ -100,9 +101,13 @@ struct Api {
   char* (*import_sources)(const char*, const char*) = nullptr;
   char* (*import_profiles)(const char*, const char*, const char*) = nullptr;
   char* (*import_bookmarks)(const char*, const char*, const char*, const char*, int*) = nullptr;
+  char* (*picture_in_picture_script)() = nullptr;
+  char* (*picture_in_picture_note)(const char*) = nullptr;
+  char* (*pause_media_script)() = nullptr;
+  char* (*pause_media_toast)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 38;
+constexpr int kAbi = 39;
 
 struct State {
   std::once_flag once;
@@ -297,6 +302,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_import_sources", &api.import_sources) &&
                      Bind(library, "argo_core_import_profiles", &api.import_profiles) &&
                      Bind(library, "argo_core_import_bookmarks", &api.import_bookmarks) &&
+                     Bind(library, "argo_core_picture_in_picture_script", &api.picture_in_picture_script) &&
+                     Bind(library, "argo_core_picture_in_picture_note", &api.picture_in_picture_note) &&
+                     Bind(library, "argo_core_pause_media_script", &api.pause_media_script) &&
+                     Bind(library, "argo_core_pause_media_toast", &api.pause_media_toast) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -1382,6 +1391,30 @@ bool ChangeSetting(const std::string& key, const std::string& value) {
   if (written.empty() || !WriteAtomically(path, written, &note)) return false;
   ReadSettings(state);
   return true;
+}
+
+std::string PictureInPictureScript() {
+  const State& state = Shared();
+  if (!state.loaded) return kPictureInPictureScript;
+  return Take(state.api, state.api.picture_in_picture_script());
+}
+
+std::string PictureInPictureNote(const std::string* answer) {
+  const State& state = Shared();
+  if (!state.loaded) return PictureInPictureNoteFor(answer);
+  return Take(state.api, state.api.picture_in_picture_note(answer ? answer->c_str() : nullptr));
+}
+
+std::string PauseMediaScript() {
+  const State& state = Shared();
+  if (!state.loaded) return kPauseMediaScript;
+  return Take(state.api, state.api.pause_media_script());
+}
+
+std::string PauseMediaToast(const std::string& answers) {
+  const State& state = Shared();
+  if (!state.loaded) return PauseMediaToastFor(answers);
+  return Take(state.api, state.api.pause_media_toast(answers.c_str()));
 }
 
 }  // namespace argo::core

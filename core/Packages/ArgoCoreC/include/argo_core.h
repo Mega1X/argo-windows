@@ -295,6 +295,16 @@ char *argo_core_markdown_link(const char *name, const char *title, const char *u
 char *argo_core_windows_restore(const char *windows, const char *settings, const char *spaces, double primary_height);
 char *argo_core_windows_set_open(const char *json, const char *windows, double primary_height);
 
+/* Picture in Picture and Pause All Media (ABI 39). picture_in_picture_script: the Mac's expression for the user's ask in a
+ * Chromium page, run as a gesture; it answers "ok", "none" or the page's refusal. picture_in_picture_note: the log's line
+ * for that answer (NULL: none came), empty when the video went out. pause_media_script: what each loaded page runs, which
+ * answers [paused, resisted]. pause_media_toast: the Mac's toast for the pages' answers, "paused\tresisted" a line each
+ * (any other line: a page that didn't answer). */
+char *argo_core_picture_in_picture_script(void);
+char *argo_core_picture_in_picture_note(const char *answer);
+char *argo_core_pause_media_script(void);
+char *argo_core_pause_media_toast(const char *answers);
+
 #ifdef __cplusplus
 }
 #endif

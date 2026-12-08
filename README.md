@@ -49,6 +49,10 @@ builds behave the same.
 - **Copy URL as Markdown**: Ctrl+Alt+Shift+C (the Mac's ⌥⇧⌘C) or the bar's command copies the
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.
+- **Picture in Picture** in the bar pops the page's video out into a floating window, as the
+  Mac's View menu does: the one playing, else the largest. **Pause All Media** pauses what plays in
+  every page Argo has loaded, in every window and space, and never starts anything again; the
+  sidebar's foot says how many tabs it paused.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
   in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
   pastes instead, so a stray press never leaves what you write.

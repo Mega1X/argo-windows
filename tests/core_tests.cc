@@ -9,6 +9,7 @@
 
 #include "core/address.h"
 #include "core/find.h"
+#include "core/media.h"
 #include "core/downloads.h"
 #include "core/profile.h"
 #include "core/start_page.h"
@@ -137,6 +138,23 @@ void RestoredFrames() {
   CHECK(!FrameShows({100, -200}, 1280, 820, {0, 0}, 1920, 1040));
   CHECK(!FrameShows({1880, 100}, 1280, 820, {0, 0}, 1920, 1040));
   CHECK(!FrameShows({100, 100}, 0, 0, {0, 0}, 1920, 1040));
+}
+
+void MediaCommands() {
+  // Picture in Picture and Pause All Media without ArgoCore: the Mac's notes and toasts.
+  const std::string ok = "ok", none = "none", refused = "NotAllowedError: no";
+  CHECK_EQ(PictureInPictureNoteFor(&ok), std::string());
+  CHECK_EQ(PictureInPictureNoteFor(&none), std::string("has no video for Picture in Picture"));
+  CHECK_EQ(PictureInPictureNoteFor(nullptr), std::string("did not answer the Picture in Picture request"));
+  CHECK_EQ(PictureInPictureNoteFor(&refused), std::string("refuses Picture in Picture: NotAllowedError: no"));
+  CHECK_EQ(PauseMediaToastFor(""), std::string("Nothing Is Playing"));
+  CHECK_EQ(PauseMediaToastFor("0\t0\n-\n"), std::string("Nothing Is Playing"));
+  CHECK_EQ(PauseMediaToastFor("1\t0"), std::string("Paused 1 Tab"));
+  CHECK_EQ(PauseMediaToastFor("2\t0\n0\t0\n3\t0"), std::string("Paused 2 Tabs"));
+  CHECK_EQ(PauseMediaToastFor("0\t1"), std::string("1 Tab Kept Playing"));
+  CHECK_EQ(PauseMediaToastFor("1\t0\n1\t1"), std::string("Paused 1 Tab, 1 Kept Playing"));
+  CHECK(std::string(kPauseMediaScript).find(".play(") == std::string::npos);
+  CHECK(std::string(kPictureInPictureScript).find("requestPictureInPicture") != std::string::npos);
 }
 
 void MarkdownLinks() {
@@ -368,6 +386,7 @@ int main() {
       {"hosts", Hosts},
       {"paste lines", PasteLines},
       {"markdown links", MarkdownLinks},
+      {"media commands", MediaCommands},
       {"windows", Windows},
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
