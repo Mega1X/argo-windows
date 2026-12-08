@@ -22,6 +22,9 @@ builds behave the same.
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
   previous space, round to the first or last. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
+- **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
+  in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
+  pastes instead, so a stray press never leaves what you write.
 - **Hide Sidebar**: Ctrl+S (or the bar's Hide Sidebar) hides the sidebar so the page takes the
   window, and Ctrl+S shows it again; Argo opens the way it was left. While it's hidden, Ctrl+L,
   Ctrl+K, F6 and a new tab bring it back for typing an address, and it hides again once the page

@@ -7,6 +7,8 @@
 #include <windows.h>
 #endif
 
+#include <utility>
+
 namespace argo {
 
 bool CopyToClipboard(const std::string& text) {
@@ -28,6 +30,43 @@ bool CopyToClipboard(const std::string& text) {
 #else
   (void)text;
   return false;
+#endif
+}
+
+std::optional<std::string> ClipboardText() {
+#if defined(_WIN32)
+  if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(nullptr)) return std::nullopt;
+  std::optional<std::string> text;
+  if (HANDLE memory = GetClipboardData(CF_UNICODETEXT)) {
+    if (const auto* wide = static_cast<const wchar_t*>(GlobalLock(memory))) {
+      const int length = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+      if (length > 0) {
+        std::string utf8(static_cast<size_t>(length), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8.data(), length, nullptr, nullptr);
+        utf8.resize(static_cast<size_t>(length) - 1);  // without the closing zero
+        text = std::move(utf8);
+      }
+      GlobalUnlock(memory);
+    }
+  }
+  CloseClipboard();
+  return text;
+#else
+  return std::nullopt;
+#endif
+}
+
+bool AltGrDown() {
+#if defined(_WIN32)
+  return (GetKeyState(VK_RMENU) & 0x8000) != 0;
+#else
+  return false;
+#endif
+}
+
+void AlertSound() {
+#if defined(_WIN32)
+  MessageBeep(MB_OK);
 #endif
 }
 

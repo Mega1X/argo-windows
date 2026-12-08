@@ -289,3 +289,10 @@ View Archive… shows the Mac's Library archive as a page of Argo's own, built l
 itself. A tab opened from it comes back out of the archive (`RestoreArchived`), as a restore from the Library does.
 Clear Archive empties it, as `SidebarStore.clearArchive` does (`argo_core_archive_clear`, ABI 31). The website check's
 `archived` run opens the page on an archive with example.com and expects it listed.
+
+Paste and Go is the Mac's ⌥⌘V (`PasteAndGo`, #610 there), Ctrl+Alt+V on Windows, and the bar's command of that name with
+the Mac's triggers. `argo_core_paste_and_go` (ABI 32) answers paste, address, search or nothing; the C++ stand-in reads
+the clipboard on one line the same way (`PasteLine`). Where the Mac asks Chromium whether a page's field has the keys,
+Windows asks the page (DevTools `Runtime.evaluate` on `document.activeElement`, a frame counting as typing), and pastes
+when it can't tell. AltGr+V, which types a character on some keyboards, is left alone. The website check's `pasted` and
+`paste-bar` runs use `ARGO_TEST_CLIPBOARD`, read only while checking, in place of the PC's clipboard.

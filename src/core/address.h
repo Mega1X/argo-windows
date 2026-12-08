@@ -38,4 +38,9 @@ std::string HostOf(std::string_view url);
 // Cookies and Refresh clears, as the Mac builds it (SiteData.swift).
 std::string OriginOf(std::string_view url);
 
+// Paste and Go's text: the clipboard's on one line, its runs of spaces, tabs and
+// line breaks as one space, as ArgoCore's PasteAndGo.line reads it. Empty when
+// there is none, or more than an address bar takes (2,048 characters).
+std::string PasteLine(std::string_view clipboard);
+
 }  // namespace argo::core

@@ -90,9 +90,10 @@ struct Api {
   int (*windows_sidebar_shown)(const char*) = nullptr;
   char* (*windows_set_sidebar_shown)(const char*, int) = nullptr;
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
+  char* (*paste_and_go)(int, const char*) = nullptr;
 };
 
-constexpr int kAbi = 31;
+constexpr int kAbi = 32;
 
 struct State {
   std::once_flag once;
@@ -256,6 +257,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_clear_history", &api.clear_history) &&
                      Bind(library, "argo_core_windows_sidebar_shown", &api.windows_sidebar_shown) &&
                      Bind(library, "argo_core_windows_set_sidebar_shown", &api.windows_set_sidebar_shown) &&
+                     Bind(library, "argo_core_paste_and_go", &api.paste_and_go) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -1157,6 +1159,25 @@ std::string CleanUrl(std::string_view url) {
   if (!state.loaded) return std::string(url);
   const std::string text(url);
   return Take(state.api, state.api.clean_url(text.c_str()));
+}
+
+PasteAndGoOutcome PasteAndGo(bool typing, const std::optional<std::string>& clipboard) {
+  using Kind = PasteAndGoOutcome::Kind;
+  const State& state = Shared();
+  if (!state.loaded) {
+    if (typing) return {Kind::kPaste, std::string()};
+    const std::string line = clipboard ? PasteLine(*clipboard) : std::string();
+    if (line.empty()) return {Kind::kNothing, std::string()};
+    return {LooksLikeUrl(line) ? Kind::kAddress : Kind::kSearch, line};
+  }
+  const std::string answer = Take(state.api, state.api.paste_and_go(typing ? 1 : 0, clipboard ? clipboard->c_str() : nullptr));
+  const size_t tab = answer.find('\t');
+  const std::string kind = answer.substr(0, tab);
+  const std::string line = tab == std::string::npos ? std::string() : answer.substr(tab + 1);
+  if (kind == "paste") return {Kind::kPaste, std::string()};
+  if (kind == "address" && !line.empty()) return {Kind::kAddress, line};
+  if (kind == "search" && !line.empty()) return {Kind::kSearch, line};
+  return {Kind::kNothing, std::string()};
 }
 
 }  // namespace argo::core
