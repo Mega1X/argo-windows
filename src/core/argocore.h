@@ -7,6 +7,7 @@
 // isn't, so a build without Swift still runs and behaves the same way.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <optional>
@@ -201,6 +202,26 @@ bool SaveExpandedFolders(const std::set<std::string>& open);
 // as the Mac keeps it for new windows), and keeping it. Shown without ArgoCore.
 bool SidebarShown();
 bool SaveSidebarShown(bool shown);
+
+// A window to open at launch, or one open now, as windows.json keeps it (the Mac's
+// WindowSession). The frame is on Windows' screen, top left and size; empty for none.
+struct WindowPlace {
+  std::string id;
+  std::string space;
+  std::optional<std::array<int, 4>> frame;  // x, y, width, height
+  bool sidebar = true;
+  bool maximized = false;
+};
+
+// The windows to open at launch, the one in front first, never none: windows.json's
+// windows on the spaces they showed, a space in one window at a time, while
+// settings.json's "restore windows from previous session" is on (else the first
+// one). `primary_height`: the main display's height, which turns the Mac's frames
+// into Windows'. Without ArgoCore, one window on the first space.
+std::vector<WindowPlace> WindowsToRestore(const std::vector<std::string>& spaces, int primary_height);
+
+// Keeps the open windows in windows.json, the one in front first, every other key kept.
+bool SaveOpenWindows(const std::vector<WindowPlace>& windows, int primary_height);
 
 // The editor's colours as "#RRGGBB", from ArgoCore; empty when it isn't loaded.
 std::vector<std::string> SpaceSwatches();

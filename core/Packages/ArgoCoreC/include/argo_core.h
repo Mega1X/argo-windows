@@ -282,6 +282,14 @@ char *argo_core_paste_and_go(int typing, const char *clipboard);
  * showing `title` at `url`, the title as the sidebar names the tab and the address without trackers. */
 char *argo_core_markdown_link(const char *name, const char *title, const char *url);
 
+/* Reopening windows (ABI 36), kept as the Mac keeps them in windows.json's windows (WindowSessions). Each window is a
+ * line "id\tspace\tx\ty\twidth\theight\tsidebar\tmaximized": the frame's top left and size on Windows' screen (four
+ * empty fields for none), sidebar and maximized "1" or "0". windows_restore: the windows to open at launch, the one in
+ * front first, never none, for windows.json's and settings.json's text (NULL: none), the sidebar's space ids (one a
+ * line) and the main display's height. windows_set_open: windows.json's text with these windows, other keys kept. */
+char *argo_core_windows_restore(const char *windows, const char *settings, const char *spaces, double primary_height);
+char *argo_core_windows_set_open(const char *json, const char *windows, double primary_height);
+
 #ifdef __cplusplus
 }
 #endif

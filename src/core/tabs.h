@@ -61,4 +61,9 @@ struct WindowSpot {
 WindowSpot CascadedSpot(WindowSpot from, int width, int height, WindowSpot area_origin, int area_width,
                         int area_height, int step = 32);
 
+// Whether a window restored at `x`,`y` (`width` by `height`) can be taken hold of on a
+// screen whose work area starts at `area_origin`: enough of its title bar is inside
+// to drag it, 100 pixels across and 24 of its top 40. One that can't opens centred.
+bool FrameShows(WindowSpot at, int width, int height, WindowSpot area_origin, int area_width, int area_height);
+
 }  // namespace argo::core

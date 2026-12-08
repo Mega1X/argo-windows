@@ -98,7 +98,8 @@ void ArgoApp::OnContextInitialized() {
   if (!check_file_.empty()) {
     LOG(WARNING) << "check: context ready, first page '" << first_page_ << "'";
   }
-  BrowserWindow::Open(first_page_, check_file_);
+  // Every window open when Argo last closed comes back, as on the Mac.
+  BrowserWindow::OpenAtLaunch(first_page_, check_file_);
 }
 
 }  // namespace argo

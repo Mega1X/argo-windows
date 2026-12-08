@@ -320,5 +320,17 @@ a new space when every one is shown, where the Mac opens the last window's space
 shows brings that window forward; a space another window only keeps parked moves over, its pages there closing. Moving
 a tab to a space another window shows opens it there. With shared favorites, each save has the other windows show the
 list again, so none writes an older one over it. New windows go down and right of the one in front (`CascadedSpot`).
-Argo still opens one window at launch: windows.json's list of windows isn't restored yet. The website check's `windows`
-run presses Ctrl+N and expects the new window's space in the log.
+The website check's `windows` run presses Ctrl+N and expects the new window's space in the log.
+
+Every window comes back at launch, as the Mac reopens windows.json's `windows` (WindowPrefs, one WindowSession each) while
+Settings ▸ Advanced ▸ "When opening Argo, restore windows from previous session" is on (`restoreWindows`, on by default,
+now on the settings page; off, one window comes back as `keepOnlyActiveWindow` leaves it). Each window opens on the
+space it showed, where it was, with its sidebar shown or hidden (`WindowSessions`, `argo_core_windows_restore` and
+`argo_core_windows_set_open`, ABI 36). The Mac's frame is AppKit's, "{{x, y}, {w, h}}" with y up from the bottom of the
+main display; Windows turns it over with the main display's height, so one windows.json reads the same on both. A space
+shows in one window at a time on Windows, so a window whose space an earlier one took gets the first free space, or
+stays closed. A maximized window is kept as Windows' own `maximized` key, which the Mac leaves alone, with the frame it
+had before; a window whose frame is no longer on a screen opens in the middle (`FrameShows`). The window used last is
+first in the file and opens in front, with the page Argo was given. Closing a window on its own takes it out of the
+list unless it's the last; the bar's Quit (the Mac's Quit Argo, ⌘Q) closes every window and keeps them all. The website
+check's `windows-kept` run starts Argo again on the `windows` run's data and expects both windows back.

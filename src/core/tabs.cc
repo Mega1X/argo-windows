@@ -1,5 +1,7 @@
 #include "core/tabs.h"
 
+#include <algorithm>
+
 #include "core/address.h"
 #include "core/start_page.h"
 
@@ -69,6 +71,15 @@ WindowSpot CascadedSpot(WindowSpot from, int width, int height, WindowSpot area_
   if (spot.x + width > area_origin.x + area_width) spot.x = area_origin.x;
   if (spot.y + height > area_origin.y + area_height) spot.y = area_origin.y;
   return spot;
+}
+
+bool FrameShows(WindowSpot at, int width, int height, WindowSpot area_origin, int area_width, int area_height) {
+  if (width <= 0 || height <= 0) return false;
+  const int left = std::max(at.x, area_origin.x);
+  const int right = std::min(at.x + width, area_origin.x + area_width);
+  const int top = std::max(at.y, area_origin.y);
+  const int bottom = std::min(at.y + std::min(height, 40), area_origin.y + area_height);
+  return right - left >= 100 && bottom - top >= 24;
 }
 
 }  // namespace argo::core

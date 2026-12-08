@@ -31,6 +31,9 @@ public enum CommandBar {
         // The Mac keeps these in its File menu; Windows has no menu bar, so the bar lists them.
         Command(id: "newWindow", name: "New Window", triggers: ["window"]),
         Command(id: "closeWindow", name: "Close Window"),
+        // The Mac's Argo ▸ Quit Argo (⌘Q), named without "Argo" so typing "argo" never offers it: every window
+        // closes, and each opens again at the next launch.
+        Command(id: "quit", name: "Quit", triggers: ["quit", "exit", "quit argo"]),
         Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),
