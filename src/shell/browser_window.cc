@@ -2126,7 +2126,7 @@ void BrowserWindow::PauseAllMedia() {
     for (const std::string& line : run->answers) lines += (lines.empty() ? "" : "\n") + line;
     const std::string toast = core::PauseMediaToast(lines);
     LOG(INFO) << "pause all media: " << count << " pages, " << toast;
-    CHECK_TRACE_OF(self, "pause all media: " << toast);
+    CHECK_TRACE_OF(self, "pause all media: " << toast << " (" << count << " pages: " << (lines.empty() ? "-" : lines) << ")");
     if (self->window_) self->ShowNotice(toast);
   };
   if (pages.empty()) {
@@ -2139,6 +2139,9 @@ void BrowserWindow::PauseAllMedia() {
   const std::string script = core::PauseMediaScript();
   for (size_t n = 0; n < pages.size(); ++n) {
     EvaluateInPage(pages[n], script, [run, n, finish](CefRefPtr<CefValue> value) {
+      if (value && value->GetType() != VTYPE_LIST) {
+        LOG(WARNING) << "pause all media: a page answered " << CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+      }
       if (value && value->GetType() == VTYPE_LIST && value->GetList()->GetSize() == 2) {
         CefRefPtr<CefListValue> counts = value->GetList();
         run->answers[n] = std::to_string(counts->GetInt(0)) + "\t" + std::to_string(counts->GetInt(1));
