@@ -41,6 +41,8 @@ public enum CommandBar {
         Command(id: "separateFromSplit", name: "Separate Page from Split View", triggers: ["separate", "unsplit"]),
         Command(id: "flipSplitOrientation", name: "Flip Split View Orientation",
                 triggers: ["vertical split", "horizontal split", "flip split"]),
+        // The Mac's Import Browser Data… (importData), bookmarks only on Windows so far.
+        Command(id: "importBookmarks", name: "Import Bookmarks…", triggers: ["import", "bookmarks", "import bookmarks"]),
         Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),

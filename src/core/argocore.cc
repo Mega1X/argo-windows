@@ -97,9 +97,12 @@ struct Api {
   char* (*settings_set)(const char*, const char*, const char*) = nullptr;
   char* (*windows_restore)(const char*, const char*, const char*, double) = nullptr;
   char* (*windows_set_open)(const char*, const char*, double) = nullptr;
+  char* (*import_sources)(const char*, const char*) = nullptr;
+  char* (*import_profiles)(const char*, const char*, const char*) = nullptr;
+  char* (*import_bookmarks)(const char*, const char*, const char*, const char*, int*) = nullptr;
 };
 
-constexpr int kAbi = 37;
+constexpr int kAbi = 38;
 
 struct State {
   std::once_flag once;
@@ -291,6 +294,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_settings_set", &api.settings_set) &&
                      Bind(library, "argo_core_windows_restore", &api.windows_restore) &&
                      Bind(library, "argo_core_windows_set_open", &api.windows_set_open) &&
+                     Bind(library, "argo_core_import_sources", &api.import_sources) &&
+                     Bind(library, "argo_core_import_profiles", &api.import_profiles) &&
+                     Bind(library, "argo_core_import_bookmarks", &api.import_bookmarks) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -1091,6 +1097,75 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
 std::string ArgoCoreLastSave() { return Shared().last_save; }
 
 int SplitPaneLimit() { return Shared().split_panes; }
+
+std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app_data,
+                                          const std::filesystem::path& app_data) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<ImportSource> sources;
+  const std::string local = PathToUtf8(local_app_data);
+  const std::string roaming = PathToUtf8(app_data);
+  std::error_code error;
+  auto has_bookmarks = [&](const std::filesystem::path& folder) {
+    return std::filesystem::is_regular_file(folder / "Bookmarks", error) ||
+           std::filesystem::is_regular_file(folder / "AccountBookmarks", error);
+  };
+  for (const std::string& line : Split(Take(state.api, state.api.import_sources(local.c_str(), roaming.c_str())), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() < 2 || parts[1].empty()) continue;
+    std::string folder_text = parts[1];
+#if !defined(_WIN32)
+    std::replace(folder_text.begin(), folder_text.end(), '\\', '/');
+#endif
+    const std::filesystem::path root = PathFromUtf8(folder_text);
+    if (!std::filesystem::is_directory(root, error)) continue;
+    // The profile folders that hold bookmarks; Opera keeps its one profile in the folder itself.
+    std::string folders;
+    for (const auto& entry : std::filesystem::directory_iterator(root, error)) {
+      if (entry.is_directory(error) && has_bookmarks(entry.path())) folders += PathToUtf8(entry.path().filename()) + '\n';
+    }
+    const bool own_folder = folders.empty() && has_bookmarks(root);
+    if (own_folder) folders = "Default\n";
+    if (folders.empty()) continue;
+    const std::optional<std::string> local_state = ReadFile(root / "Local State");
+    ImportSource source;
+    source.name = parts[0];
+    for (const std::string& profile : Split(Take(state.api, state.api.import_profiles(
+             parts[0].c_str(), folders.c_str(), local_state ? local_state->c_str() : nullptr)), '\n')) {
+      const std::vector<std::string> p = Split(profile, '\t');
+      if (p.size() < 2 || p[0].empty()) continue;
+      source.profiles.push_back({own_folder ? root : root / PathFromUtf8(p[0]), p[1]});
+    }
+    if (!source.profiles.empty()) sources.push_back(std::move(source));
+  }
+  return sources;
+}
+
+int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces) {
+  State& state = Shared();
+  if (!state.loaded) return -1;
+  int total = 0;
+  for (const ImportSource::Profile& profile : source.profiles) {
+    const std::optional<std::string> local = ReadFile(profile.folder / "Bookmarks");
+    const std::optional<std::string> account = ReadFile(profile.folder / "AccountBookmarks");
+    const std::vector<SpaceInfo> before = LoadSpaces();
+    int count = 0;
+    const std::filesystem::path path = state.data_dir / "sidebar.json";
+    const std::optional<std::string> json = ReadFile(path);
+    const std::string written = Take(state.api, state.api.import_bookmarks(
+        json ? json->c_str() : nullptr, profile.space.c_str(), local ? local->c_str() : nullptr,
+        account ? account->c_str() : nullptr, &count));
+    if (written.empty()) continue;  // nothing in this profile
+    std::string note;
+    if (!WriteAtomically(path, written, &note)) return -1;
+    total += count;
+    const std::vector<SpaceInfo> after = LoadSpaces();
+    if (spaces && after.size() > before.size()) spaces->push_back(after.back().id);
+  }
+  // With shared favorites on, the new spaces show their profile's list (SidebarStore.addSpace).
+  if (SharingOn(state)) Shape(state, true);
+  return total;
+}
 
 std::string SearchSuggestURL(std::string_view query) {
   const State& state = Shared();

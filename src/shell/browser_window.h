@@ -452,7 +452,14 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
   CefRefPtr<CefLabelButton> space_cancel_;
-  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kClearHistory };
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kClearHistory, kImport };
+  // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only), in the same
+  // place: a browser to choose, pressed through as Clear History's time, then Import.
+  void AskImportBookmarks();
+  void RefreshImportChoice();
+  void ImportChosenBookmarks();
+  std::vector<core::ImportSource> import_sources_;
+  size_t chosen_import_ = 0;
   std::vector<std::pair<int, std::string>> clear_choices_;  // Clear History's times
   size_t chosen_clear_ = 0;
   SpacePanel space_panel_mode_ = SpacePanel::kNone;

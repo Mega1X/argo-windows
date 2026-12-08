@@ -348,3 +348,16 @@ the keys (CefFocusHandler) and the address field. A start page pane isn't saved,
 its panes have pages. Favorites' and pinned splits (the Mac makes them by dropping a tab on a pinned one) stay in the file
 as they are and aren't shown on Windows yet. The website check's `split` run adds a pane beside example.com and opens
 example.org in it; `split-kept` expects the split back at the next launch.
+
+Import Bookmarks… is the bookmarks part of the Mac's Import Browser Data… for the Chromium browsers there are on Windows
+(Chrome, Brave, Edge, Opera, Opera GX, Vivaldi, Chromium, in the Mac's order; ABI 38). As the Mac's `ChromiumImporter`
+plans it and `SidebarStore.apply` adds it, each profile that holds bookmarks (Bookmarks, and AccountBookmarks for a
+Google account without Sync) becomes a new space named for the browser, "Chrome · Work" when there are several, a taken
+name numbered ("Chrome 2"), with 🌐: its bookmarks bar as pinned tabs and folders, its other and synced bookmarks in an
+"Other Bookmarks" folder, folders closed, each bookmark's name the tab's own and its date the tab's (`BookmarksImport`,
+`argo_core_import_sources`, `argo_core_import_profiles`, `argo_core_import_bookmarks`). What `ImportedAddress` leaves out
+stays behind, and a folder left empty with it. The shell finds the browsers' folders under %LOCALAPPDATA% and %APPDATA%,
+asks which browser in the sidebar (pressed through, as Clear History's time), and shows the first new space. Not yet on
+Windows: the Mac's open tabs (Sessions), favicons, history, passwords, the skipped list, and Firefox and other formats.
+The website check's `imported` run gives Argo a Chrome profile of its own (`ARGO_TEST_LOCALAPPDATA`, read only while
+checking) and expects its bookmark to come over.
