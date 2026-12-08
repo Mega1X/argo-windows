@@ -1,5 +1,6 @@
 #include "core/argocore.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdlib>
@@ -98,7 +99,7 @@ struct Api {
   char* (*windows_set_open)(const char*, const char*, double) = nullptr;
 };
 
-constexpr int kAbi = 36;
+constexpr int kAbi = 37;
 
 struct State {
   std::once_flag once;
@@ -119,6 +120,7 @@ struct State {
   bool https_only = true;
   bool block_cookie_banners = false;
   bool search_suggestions = true;
+  int split_panes = 4;
   std::string cookie_banner_script;
 };
 
@@ -197,10 +199,12 @@ void ReadSettings(State& state) {
   state.https_only = true;
   state.block_cookie_banners = false;
   state.search_suggestions = true;
+  state.split_panes = 4;
   for (const std::string& line : Split(Take(api, api.settings_privacy(text)), '\n')) {
     if (line == "httpsOnly=0") state.https_only = false;
     if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
     if (line == "searchSuggestions=0") state.search_suggestions = false;
+    if (line.rfind("splitPanes=", 0) == 0) state.split_panes = (std::max)(2, std::atoi(line.c_str() + 11));
   }
   state.cookie_banner_script = Take(api, api.cookie_banner_script(text));
 }
@@ -1027,8 +1031,11 @@ std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
     if (parts.size() > 6 && !parts[6].empty()) tab.last_active = std::atoll(parts[6].c_str());
     if (parts.size() > 7) tab.name = parts[7];
     tab.muted = parts.size() > 8 && parts[8] == "1";
-    if (tab.folder) tab.url.clear();
-    if (!tab.folder && tab.url.empty()) continue;
+    tab.split = parts.size() > 4 && parts[4] == "split";
+    tab.vertical = tab.split && parts.size() > 9 && parts[9] == "vertical";
+    if (tab.split && parts.size() > 10) tab.focus = std::atoi(parts[10].c_str());
+    if (tab.folder || tab.split) tab.url.clear();
+    if (!tab.folder && !tab.split && tab.url.empty()) continue;
     tabs.push_back(std::move(tab));
   }
   return tabs;
@@ -1052,9 +1059,10 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
   for (const SavedTab& tab : tabs) {
     if (!lines.empty()) lines += '\n';
     lines += OneLine(tab.section) + '\t' + OneLine(tab.id) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title) +
-             (tab.folder ? "\tfolder\t" : "\ttab\t") + OneLine(tab.parent) + '\t' +
+             (tab.folder ? "\tfolder\t" : tab.split ? "\tsplit\t" : "\ttab\t") + OneLine(tab.parent) + '\t' +
              (tab.last_active > 0 ? std::to_string(tab.last_active) : std::string()) + '\t' + OneLine(tab.name) +
              (tab.muted ? "\t1" : "\t");
+    if (tab.split) lines += std::string(tab.vertical ? "\tvertical\t" : "\thorizontal\t") + std::to_string(tab.focus);
   }
   const std::filesystem::path path = state.data_dir / "sidebar.json";
   const std::optional<std::string> json = ReadFile(path);
@@ -1081,6 +1089,8 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
 }
 
 std::string ArgoCoreLastSave() { return Shared().last_save; }
+
+int SplitPaneLimit() { return Shared().split_panes; }
 
 std::string SearchSuggestURL(std::string_view query) {
   const State& state = Shared();

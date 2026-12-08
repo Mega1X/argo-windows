@@ -38,6 +38,7 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefClient,
                       public CefDisplayHandler,
                       public CefFindHandler,
+                      public CefFocusHandler,
                       public CefDownloadHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
@@ -103,6 +104,10 @@ class BrowserWindow : public CefWindowDelegate,
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+  // CefFocusHandler: a pane of the split shown takes the keys, and becomes the shown tab.
+  void OnGotFocus(CefRefPtr<CefBrowser> browser) override;
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -164,6 +169,18 @@ class BrowserWindow : public CefWindowDelegate,
     bool loading = false;
     bool can_go_back = false;
     bool can_go_forward = false;
+    int split = 0;                        // the split it is a pane of (a SplitView's id), 0 for none
+  };
+  // Split View (the Mac's, Arc's): Today tabs shown side by side, or stacked, as panes
+  // of one item in sidebar.json. Its panes are next to each other in tabs_.
+  struct SplitView {
+    int id = 0;
+    std::string saved_id;  // its item in sidebar.json, made here so its panes can name it
+    std::string name;      // its own name, from the Mac; empty for "Split View"
+    bool vertical = false; // stacked top to bottom
+    int focus = 0;         // the pane with the keys, a tab id
+    CefRefPtr<CefPanel> row;
+    CefRefPtr<CefLabelButton> label;  // shows the split
   };
   // A folder among the favorites or pinned tabs.
   struct Folder {
@@ -298,6 +315,25 @@ class BrowserWindow : public CefWindowDelegate,
   void GoToTab(int number);
   void GoToSpace(int number);
   void StepSpace(int step);
+  // Split View: Add Split View (Alt+Shift+=, the Mac's ⌃⇧=) opens a new pane beside
+  // the shown tab, which becomes a split; Close this Split Pane (Alt+Shift+-);
+  // Separate Page from Split View; Flip Split View Orientation.
+  SplitView* FindSplit(int id);
+  std::vector<int> PanesOf(int split) const;
+  // Moves the tab in tabs_ to just after `after`.
+  void PlaceTabAfter(int id, int after);
+  void AddSplitView();
+  void CloseSplitPane();
+  // Takes the pane out of its split, to just after it; `show` shows it alone.
+  void SeparateFromSplit(int id, bool show);
+  void FlipSplitOrientation();
+  // A split left with one pane or none goes; its pane stays where it was.
+  void DissolveLoneSplits();
+  // The page side: the shown tab, or every pane of its split, side by side or stacked.
+  void LayoutContent();
+  void RefreshSplitRow(const SplitView& split);
+  std::vector<SplitView> splits_;
+  int next_split_ = 1;
   // Hide Sidebar (Ctrl+S, kept in windows.json). While hidden it shows again
   // for what lives in it (the address field, the space editor, the downloads
   // list) and hides once that's done.
@@ -494,6 +530,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   struct Parked {
     std::vector<Tab> tabs;
+    std::vector<SplitView> splits;
     int shown = 0;
     std::vector<Folder> folders;
     std::vector<std::string> order;

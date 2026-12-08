@@ -6,14 +6,15 @@ import Foundation
 /// Pin Tab moves a tab to the end of the pinned tabs and makes its page the pinned page (SidebarStore.pinTab); Unpin
 /// puts it first in Today (unpinTab); Add to Favorites moves it to the end of the favorites (addToFavorites). A tab
 /// or folder keeps its item, and so its creation time, icon and name, when it moves. Live folders, Today's groups
-/// and splits stay as they are, after the rest.
+/// stay as they are, after the rest. A Today split (Arc's SidebarSplitViewData) is a `.split` entry followed by its panes,
+/// which name it as `folder`; favorites' and pinned splits stay as they are.
 public enum SidebarTabs {
     public enum Section: String, Sendable, CaseIterable {
         case favorite, pinned, today
     }
 
     public enum Kind: String, Sendable {
-        case tab, folder
+        case tab, folder, split
     }
 
     /// A tab, or a folder (`url` empty, `title` its name), in the order the sidebar draws them: a folder comes
@@ -33,6 +34,10 @@ public enum SidebarTabs {
         public var name: String?
         /// Mute / Unmute Tab (TabData.muted): its page plays no sound.
         public var muted: Bool
+        /// A split's panes stacked top to bottom (SplitOrientation.vertical), not side by side.
+        public var vertical: Bool = false
+        /// A split's pane with the keys (SplitData.focusTabID), counted among its panes from 0.
+        public var focus: Int = 0
 
         public init(section: Section, id: UUID?, url: String, title: String, kind: Kind = .tab, folder: UUID? = nil,
                     lastActive: Date? = nil, name: String? = nil, muted: Bool = false) {
@@ -55,6 +60,15 @@ public enum SidebarTabs {
 
         public static func folder(_ section: Section, id: UUID?, name: String, in parent: UUID? = nil) -> Tab {
             Tab(section: section, id: id, url: "", title: name, kind: .folder, folder: parent)
+        }
+
+        /// A Today split: its own name (empty for none, when the sidebar shows "Split View"), how its panes lie, and
+        /// which has the keys. Its panes follow it, each naming it as `folder`.
+        public static func split(id: UUID?, name: String? = nil, vertical: Bool = false, focus: Int = 0) -> Tab {
+            var tab = Tab(section: .today, id: id, url: "", title: "", kind: .split, name: named(name))
+            tab.vertical = vertical
+            tab.focus = focus
+            return tab
         }
     }
 
@@ -93,6 +107,11 @@ public enum SidebarTabs {
                 } else if plainFolder(item), section != .today {
                     out.append(.folder(section, id: item.id, name: item.displayTitle, in: folder))
                     walk(item.children, section, item.id)
+                } else if let split = item.split, section == .today, folder == nil {
+                    let panes = item.children.filter { byID[$0]?.isTab == true }
+                    out.append(.split(id: item.id, name: item.title, vertical: split.orientation == .vertical,
+                                      focus: item.focusedPaneID.flatMap { panes.firstIndex(of: $0) } ?? 0))
+                    walk(panes, section, item.id)
                 }
             }
         }
@@ -115,6 +134,7 @@ public enum SidebarTabs {
         // What the window manages now: each tab and plain folder, and where it was.
         var old: [UUID: Section] = [:]
         var oldFolders = Set<UUID>()
+        var oldSplits = Set<UUID>()
         func walk(_ parent: UUID, _ section: Section) {
             guard let p = index(parent) else { return }
             for child in document.items[p].children {
@@ -125,13 +145,18 @@ public enum SidebarTabs {
                     old[child] = section
                     oldFolders.insert(child)
                     walk(child, section)
+                } else if document.items[i].isSplit, section == .today, parent == container(space, .today) {
+                    old[child] = section
+                    oldSplits.insert(child)
+                    walk(child, section)
                 }
             }
         }
         for section in Section.allCases { walk(container(space, section), section) }
 
         var kept = Set<UUID>()
-        var folders: [UUID: Section] = [:]  // the folders written so far, and their places
+        var folders: [UUID: Section] = [:]  // the folders and splits written so far, and their places
+        var splits: [(id: UUID, focus: Int)] = []  // the splits written, and the pane with the keys
         var order: [UUID: [UUID]] = [:]  // parent → its window-managed children, in order
         for tab in tabs {
             // A folder named before this tab, in the same place, holds it; otherwise its place does.
@@ -142,6 +167,32 @@ public enum SidebarTabs {
                 parent = container(space, tab.section)
             }
             switch tab.kind {
+            case .split where tab.section != .today, .split where tab.folder != nil:
+                continue
+            case .split:
+                var item: SidebarItem
+                if let id = tab.id, oldSplits.contains(id), !kept.contains(id), let i = index(id) {
+                    item = document.items[i]
+                    kept.insert(id)
+                } else {
+                    item = SidebarItem.split(parent: parent)
+                    if let id = tab.id, index(id) == nil { item.id = id }
+                    if case .split(var data) = item.data {
+                        data.timeLastActiveAt = tab.lastActive
+                        item.data = .split(data)
+                    }
+                    document.items.append(item)
+                }
+                if case .split(var data) = item.data {
+                    data.orientation = tab.vertical ? .vertical : .horizontal
+                    item.data = .split(data)
+                }
+                item.title = Tab.named(tab.name)
+                item.parentID = parent
+                if let i = index(item.id) { document.items[i] = item }
+                folders[item.id] = .today
+                splits.append((item.id, tab.focus))
+                order[parent, default: []].append(item.id)
             case .folder where tab.section == .today:
                 continue
             case .folder:
@@ -188,7 +239,7 @@ public enum SidebarTabs {
         }
         // What left, with everything a folder that left held.
         var gone = Set(old.keys).subtracting(kept)
-        var queue = Array(gone.filter { oldFolders.contains($0) })
+        var queue = Array(gone.filter { oldFolders.contains($0) || oldSplits.contains($0) })
         while let f = queue.popLast() {
             guard let i = index(f) else { continue }
             for child in document.items[i].children where !kept.contains(child) && gone.insert(child).inserted {
@@ -202,17 +253,40 @@ public enum SidebarTabs {
             let others = document.items[i].children.filter { !managed.contains($0) && !gone.contains($0) }
             document.items[i].children = (order[parent] ?? []) + others
         }
+        // Each split's pane with the keys and its panes' widths; a split left with one pane or none goes, and its
+        // pane takes its place (SidebarStore.collapseSplitIfNeeded).
+        for (id, focus) in splits {
+            guard let i = index(id), case .split(var data) = document.items[i].data else { continue }
+            let panes = document.items[i].children
+            if panes.count >= 2 {
+                data.focusTabID = panes[min(max(0, focus), panes.count - 1)]
+                data.widthFactors = data.widthFactors.filter { panes.contains($0.key) }
+                document.items[i].data = .split(data)
+                continue
+            }
+            let today = container(space, .today)
+            guard let t = index(today) else { continue }
+            let at = document.items[t].children.firstIndex(of: id) ?? document.items[t].children.count
+            document.items[t].children.removeAll { $0 == id }
+            for pane in panes.reversed() {
+                if let p = index(pane) { document.items[p].parentID = today }
+                document.items[t].children.insert(pane, at: min(at, document.items[t].children.count))
+            }
+            document.items.removeAll { $0.id == id }
+        }
         return document
     }
 
-    /// One line per tab or folder, "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder<TAB>lastActive<TAB>name<TAB>muted"
-    /// (lastActive in whole seconds since 1970, empty for never; name a tab's own, empty for none; muted "1" or empty):
-    /// the C interface's form.
+    /// One line per tab, folder or split,
+    /// "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder<TAB>lastActive<TAB>name<TAB>muted<TAB>orientation<TAB>focus"
+    /// (lastActive in whole seconds since 1970, empty for never; name a tab's or split's own, empty for none; muted "1"
+    /// or empty; a split's orientation "horizontal" or "vertical" and its focused pane's place): the C interface's form.
     public static func lines(_ tabs: [Tab]) -> String {
         func flat(_ s: String) -> String { String(s.map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 }) }
         return tabs.map { tab in
             let active = tab.lastActive.map { String(Int64($0.timeIntervalSince1970.rounded(.down))) } ?? ""
-            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(flat(tab.title))\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)\t\(flat(tab.name ?? ""))\t\(tab.muted ? "1" : "")"
+            let split = tab.kind == .split ? "\t\(tab.vertical ? "vertical" : "horizontal")\t\(tab.focus)" : ""
+            return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(flat(tab.title))\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)\t\(flat(tab.name ?? ""))\t\(tab.muted ? "1" : "")\(split)"
         }.joined(separator: "\n")
     }
 
@@ -223,7 +297,11 @@ public enum SidebarTabs {
             let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard parts.count >= 3, let section = Section(rawValue: parts[0]) else { return nil }
             let kind = parts.count > 4 ? Kind(rawValue: parts[4]) ?? .tab : .tab
-            guard kind == .folder || !parts[2].isEmpty else { return nil }
+            guard kind != .tab || !parts[2].isEmpty else { return nil }
+            if kind == .split {
+                return .split(id: UUID(uuidString: parts[1]), name: parts.count > 7 ? parts[7] : nil,
+                              vertical: parts.count > 9 && parts[9] == "vertical", focus: parts.count > 10 ? Int(parts[10]) ?? 0 : 0)
+            }
             return Tab(section: section, id: UUID(uuidString: parts[1]), url: kind == .folder ? "" : parts[2],
                        title: parts.count > 3 ? parts[3] : "", kind: kind,
                        folder: parts.count > 5 ? UUID(uuidString: parts[5]) : nil,

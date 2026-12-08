@@ -136,6 +136,10 @@ char *argo_core_sidebar_tabs(const char *json, const char *space);
 /* (ABI 28) And an eighth, name: a tab's own name from Rename Tab… (the item's title, trimmed), empty for none, which
  * set_tabs keeps as the Mac's rename does. (ABI 29) And a ninth, muted: "1" for a tab Mute / Unmute Tab muted
  * (TabData.muted), empty otherwise. */
+/* (ABI 37) Split View: kind "split" for a Today split (the Mac's split item), its url and title empty and its name in
+ * the eighth field, with a tenth, "horizontal" or "vertical", and an eleventh, the place among its panes of the one with
+ * the keys. Its panes follow it, each naming it as folder. set_tabs keeps a split's item and its panes' widths; a split
+ * left with one pane or none goes, the pane taking its place. Favorites' and pinned splits stay as they are. */
 char *argo_core_sidebar_set_tabs(const char *json, const char *space, const char *tabs);
 
 /* The space editor and Delete Space (ABI 12). rename_space: sidebar.json with space named title (trimmed, at most
@@ -152,7 +156,8 @@ char *argo_core_settings_normalized(const char *json, int *ok);
 
 /* Settings > Privacy's switches the shell applies, from settings.json's text (NULL: the defaults), as "name=0" or
  * "name=1" lines: httpsOnly ("Always use secure connections"), blockCookieBanners, blockAdsAndTrackers,
- * searchSuggestions (the search engine's suggestions in the command bar). */
+ * searchSuggestions (the search engine's suggestions in the command bar); and (ABI 37) "splitPanes=4" or "=8", the most
+ * panes a split holds (SplitPaneLimit, eight with splitMorePanes). */
 char *argo_core_settings_privacy(const char *json);
 
 /* Settings > Privacy > "Block cookie banners": the script to run at the start of every document in Argo's own

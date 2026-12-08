@@ -95,7 +95,17 @@ struct SavedTab {
   long long last_active = 0;      // when it was last shown, seconds since 1970; 0 for never
   std::string name;               // a tab's own name from Rename Tab…, empty for none
   bool muted = false;             // Mute / Unmute Tab: its page plays no sound
+  // A Today split (the Mac's Split View): `id` its item, `name` its own name, its
+  // panes after it naming it as `parent`. `vertical`: stacked top to bottom;
+  // `focus`: the place among its panes of the one with the keys.
+  bool split = false;
+  bool vertical = false;
+  int focus = 0;
 };
+
+// The most panes a split holds: four, as Arc's, or eight with settings.json's
+// splitMorePanes (the Mac's SplitPaneLimit). Four without ArgoCore.
+int SplitPaneLimit();
 
 // A Today tab the archive clock says is due.
 struct DueTab {

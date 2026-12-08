@@ -334,3 +334,17 @@ had before; a window whose frame is no longer on a screen opens in the middle (`
 first in the file and opens in front, with the page Argo was given. Closing a window on its own takes it out of the
 list unless it's the last; the bar's Quit (the Mac's Quit Argo, ⌘Q) closes every window and keeps them all. The website
 check's `windows-kept` run starts Argo again on the `windows` run's data and expects both windows back.
+
+Split View is the Mac's (Arc's): Add Split View (⌃⇧=, Alt+Shift+= on Windows since Ctrl+Shift+= is Zoom In), Close this
+Split Pane (⌃⇧-, Alt+Shift+-), Separate Page from Split View and Flip Split View Orientation, in the bar with the Mac's
+triggers (ABI 37). A split is the Mac's split item in Today, its panes its children (`SidebarTabs` reads and writes it as a
+`split` entry before its panes, keeping the item, its orientation, its focused pane and the Mac's pane widths), and a
+split left with one pane goes, the pane taking its place (`collapseSplitIfNeeded`). Add Split View opens the new pane on the
+start page after the one in front, with the address field ready, as Arc's empty pane; on a favorite or pinned tab the
+split is made in Today from a copy of its page, as the Mac's `createSplit` does. A split holds four panes, or eight with
+`splitMorePanes` (`SplitPaneLimit`). Panes share the page side equally with the Mac's 10 pt gap: dragging a divider and
+Expand Current Split aren't on Windows yet, so the widths the Mac stored are kept but not shown. Clicking in a pane gives it
+the keys (CefFocusHandler) and the address field. A start page pane isn't saved, so a split is written only while two of
+its panes have pages. Favorites' and pinned splits (the Mac makes them by dropping a tab on a pinned one) stay in the file
+as they are and aren't shown on Windows yet. The website check's `split` run adds a pane beside example.com and opens
+example.org in it; `split-kept` expects the split back at the next launch.

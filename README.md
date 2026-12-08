@@ -30,6 +30,13 @@ builds behave the same.
   again at launch, each on its space, where it was and as big, as on the Mac (Settings has the
   switch). The bar's Quit closes them all and keeps them for next time; a window closed on
   its own doesn't come back, unless it was the last.
+- **Split View**, as on the Mac: Alt+Shift+= (the Mac's ⌃⇧=) or the bar's Add Split View opens
+  a new pane beside the page, with the cursor in the address field for what it shows; a split
+  holds four panes (eight with the Mac's "more panes" setting). Its panes sit under a Split
+  View row in the sidebar, and clicking in one gives it the keys and the address field. Alt+Shift+-
+  or Close this Split Pane closes the one in front; Separate Page from Split View takes it out;
+  Flip Split View Orientation stacks them or puts them side by side again. A split is kept in
+  `sidebar.json` as the Mac keeps it, so it comes back at launch.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, sharing favorites across spaces, and clearing browsing data.
