@@ -381,6 +381,26 @@ int main(int argc, char* argv[]) {
       Check(AutoArchiveDue({all.back().id}).empty(), "the shown tab isn't");
       Check(RemoveFromSidebar({all.back().id}) && AutoArchiveDue({}).empty() && LoadSidebarTabs(added).size() == 4,
             "and it can leave sidebar.json");
+      // Split View: a Today split before its panes, kept as the Mac keeps it.
+      {
+        std::vector<SavedTab> rest = LoadSidebarTabs(added);
+        std::vector<SavedTab> split_tabs = rest;
+        SavedTab split;
+        split.id = "5B000000-0000-0000-0000-000000000001";
+        split.split = true;
+        split.vertical = true;
+        split.focus = 1;
+        split_tabs.push_back(split);
+        split_tabs.push_back({"", "https://left.example/", "Left", "today", false, split.id});
+        split_tabs.push_back({"", "https://right.example/", "Right", "today", false, split.id});
+        Check(SaveSidebarTabs(split_tabs, added), "a split is saved");
+        const std::vector<SavedTab> with_split = LoadSidebarTabs(added);
+        Check(with_split.size() == 7 && with_split[4].split && with_split[4].id == split.id && with_split[4].vertical &&
+                  with_split[4].focus == 1 && with_split[5].parent == split.id && with_split[6].parent == split.id &&
+                  with_split[6].url == "https://right.example/" && !split_tabs[6].id.empty(),
+              "and comes back before its panes, which name it");
+        Check(SaveSidebarTabs(rest, added) && LoadSidebarTabs(added).size() == 4, "a split closed takes its panes");
+      }
       Check(AutoArchiveNotice(2) == "Auto archived 2 tabs" && AutoArchiveNotice(0).empty(), "the notice says how many");
       // The editor names it; Delete Space hands its tabs to the archive and removes it.
       Check(RenameSpace(added, "Work"), "the editor saves a name");

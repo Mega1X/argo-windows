@@ -34,6 +34,13 @@ public enum CommandBar {
         // The Mac's Argo ▸ Quit Argo (⌘Q), named without "Argo" so typing "argo" never offers it: every window
         // closes, and each opens again at the next launch.
         Command(id: "quit", name: "Quit", triggers: ["quit", "exit", "quit argo"]),
+        // Arc's View ▸ Add Split View (⌃⇧=), Close this Split Pane (⌃⇧-), Separate Page from Split View and Flip Split
+        // View Orientation, as the Mac names them.
+        Command(id: "addSplitView", name: "Add Split View", triggers: ["split", "split view", "add split"]),
+        Command(id: "closeSplitPane", name: "Close this Split Pane", triggers: ["close split", "close pane"]),
+        Command(id: "separateFromSplit", name: "Separate Page from Split View", triggers: ["separate", "unsplit"]),
+        Command(id: "flipSplitOrientation", name: "Flip Split View Orientation",
+                triggers: ["vertical split", "horizontal split", "flip split"]),
         Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),

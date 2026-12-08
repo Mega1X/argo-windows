@@ -67,6 +67,9 @@
 #               the only one is shown
 #   windows-kept - Argo again on windows' data, with example.org: both windows open
 #               again (windows.json), example.org in the one in front
+#   split     - example.com, then Add Split View from the bar and example.org typed in
+#               the new pane: the window shows both, side by side
+#   split-kept - Argo again on split's data: the split comes back with its two panes
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
@@ -200,6 +203,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "settings-switch" "https://example.com/" "{F6}||settings{ENTER}||{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: setting searchSuggestions=1 saved" '{"searchSuggestions": false}' $null 20
   # New Window (Ctrl+N) with the one space shown: the second window gets a new space.
   $checks += Test-Argo "windows" "https://example.com/" "chord:11+4E" $null $null "loaded 200 https://example.com/" "check: new window on space" '{"searchSuggestions": false}' $null 20
+  # Add Split View from the bar opens a pane beside example.com with the cursor in the address
+  # field; example.org typed there loads in it, and the next launch has the split again.
+  $checks += Test-Argo "split" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: split view: 2 panes" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "split-kept" "https://example.net/" $null "split" $null "loaded * https://example.net/" "check: restored a split of 2 panes"
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20

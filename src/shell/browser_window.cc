@@ -274,6 +274,8 @@ enum Command {
   kCommandSettings,
   kCommandNewWindow,
   kCommandCloseWindow,
+  kCommandAddSplitView,
+  kCommandCloseSplitPane,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -353,6 +355,10 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandSettings, kKeyComma, false, true, false},
     // Paste and Go, the Mac's ⌥⌘V.
     {kCommandPasteAndGo, 'V', false, true, true},
+    // Add Split View and Close this Split Pane, the Mac's ⌃⇧= and ⌃⇧- (Alt for the Mac's
+    // Control, as for Go to Space: Ctrl+Shift+= is Zoom In).
+    {kCommandAddSplitView, kKeyPlus, true, false, true},
+    {kCommandCloseSplitPane, kKeyMinus, true, false, true},
     // Hide Sidebar, the Mac's ⌘S.
     {kCommandToggleSidebar, 'S', false, true, false},
     // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
@@ -619,7 +625,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(sidebar_);
 
   content_ = CefPanel::CreatePanel(nullptr);
-  content_->SetToFillLayout();
+  LayoutContent();
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
   BuildFindBar();
@@ -730,6 +736,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   asking_.clear();
   swatch_buttons_.clear();
   tabs_.clear();
+  splits_.clear();
   parked_.clear();
   // Argo ends with its last window.
   if (OpenWindows().empty()) CefQuitMessageLoop();
@@ -853,6 +860,12 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandCloseWindow:
       RunCommand("closeWindow");
+      return true;
+    case kCommandAddSplitView:
+      RunCommand("addSplitView");
+      return true;
+    case kCommandCloseSplitPane:
+      RunCommand("closeSplitPane");
       return true;
     case kCommandCopyURLMarkdown:
       RunCommand("copyURLMarkdown");
@@ -1102,6 +1115,8 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   // A hairline between favorites and pinned tabs, and Today.
   if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(kSidebarWidth - 2 * kPadding, 1);
   if (find_panel_ && view->IsSame(find_panel_)) return CefSize(core::kFindBarWidth, core::kFindBarHeight);
+  // A page takes what the content side has, shared equally between a split's panes.
+  if (view->AsBrowserView()) return CefSize(1, 1);
   return CefSize();
 }
 
@@ -1244,6 +1259,14 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
       if (button->IsSame(swatch_buttons_[i])) {
         chosen_swatch_ = static_cast<int>(i);
         RefreshSwatches();
+        return;
+      }
+    }
+    for (const SplitView& split : splits_) {
+      if (button->IsSame(split.label)) {
+        const std::vector<int> panes = PanesOf(split.id);
+        if (panes.empty()) return;
+        ShowTab(std::find(panes.begin(), panes.end(), split.focus) != panes.end() ? split.focus : panes.front());
         return;
       }
     }
@@ -1880,6 +1903,14 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenNewWindow();
   } else if (id == "closeWindow") {
     if (window_) window_->Close();
+  } else if (id == "addSplitView") {
+    AddSplitView();
+  } else if (id == "closeSplitPane") {
+    CloseSplitPane();
+  } else if (id == "separateFromSplit") {
+    SeparateFromSplit(shown_, true);
+  } else if (id == "flipSplitOrientation") {
+    FlipSplitOrientation();
   } else if (id == "quit") {
     CHECK_TRACE("quit with " << OpenWindows().size() << " windows");
     Quit();
@@ -2159,6 +2190,8 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   // This space's pages stay open, out of sight, for coming back to.
   Parked& leaving = parked_[space_];
   leaving.shown = shown_;
+  leaving.splits = std::move(splits_);
+  splits_.clear();
   leaving.folders = std::move(folders_);
   leaving.order = std::move(order_);
   folders_.clear();
@@ -2174,6 +2207,7 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   std::optional<int> first;
   if (auto it = parked_.find(space); it != parked_.end()) {
     tabs_ = std::move(it->second.tabs);
+    splits_ = std::move(it->second.splits);
     folders_ = std::move(it->second.folders);
     order_ = std::move(it->second.order);
     first = it->second.shown;
@@ -2694,14 +2728,26 @@ void BrowserWindow::RebuildTabRows() {
     }
   }
   if (!order_.empty()) tab_list_->AddChildView(tab_divider_);
+  // A split's row comes before its panes, which sit under it.
+  int last_split = 0;
   for (const Tab& tab : tabs_) {
     if (tab.section != "today") continue;
-    LayoutRow(tab.row, tab.label, 0);
+    if (tab.split && tab.split != last_split) {
+      if (SplitView* split = FindSplit(tab.split)) {
+        LayoutRow(split->row, split->label, 0);
+        RefreshSplitRow(*split);
+        tab_list_->AddChildView(split->row);
+      }
+    }
+    last_split = tab.split;
+    LayoutRow(tab.row, tab.label, tab.split ? 1 : 0);
     tab_list_->AddChildView(tab.row);
   }
 }
 
 void BrowserWindow::MoveToSection(int id, const std::string& section, const std::string& folder) {
+  // A pane leaves its split first, as the Mac's pinTab takes it out.
+  if (const Tab* pane = FindTab(id); pane && pane->split && section != "today") SeparateFromSplit(id, false);
   auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
   if (it == tabs_.end() || (it->section == section && it->parent == folder)) return;
   Tab tab = *it;
@@ -3004,7 +3050,22 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
 
 std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
+  std::map<std::string, std::pair<int, int>> splits;  // saved id: the split here, its focused pane's place
   for (const core::SavedTab& saved : core::LoadSidebarTabs(space_)) {
+    if (saved.split) {
+      SplitView split;
+      split.id = next_split_++;
+      split.saved_id = saved.id;
+      split.name = saved.name;
+      split.vertical = saved.vertical;
+      split.row = CefPanel::CreatePanel(nullptr);
+      split.label = MakeButton("Split View", "Show split view", false);
+      split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+      split.row->AddChildView(split.label);
+      splits.emplace(saved.id, std::make_pair(split.id, saved.focus));
+      splits_.push_back(std::move(split));
+      continue;
+    }
     if (saved.folder) {
       // Open only if windows.json lists it, as on the Mac.
       FindFolder(AddFolder(saved.id, saved.title, saved.section, saved.parent))->open = expanded_.count(saved.id) > 0;
@@ -3029,9 +3090,24 @@ std::optional<int> BrowserWindow::RestoreTabs() {
       tab->parent = saved.parent;
       PlaceEntry("t" + std::to_string(id), saved.section, saved.parent);
     }
+    if (auto split = splits.find(saved.parent); saved.section == "today" && split != splits.end()) {
+      tab->split = split->second.first;
+    }
     RefreshTabRow(*tab);
     if (!view) CHECK_TRACE("restored the " << saved.section << " tab " << saved.url.substr(0, 80) << ", not loaded");
     if (!first && view) first = id;
+  }
+  // Each split's pane with the keys, as it was left.
+  for (const auto& [saved_id, split] : splits) {
+    const std::vector<int> panes = PanesOf(split.first);
+    if (SplitView* view = FindSplit(split.first); view && !panes.empty()) {
+      view->focus = panes[std::min<size_t>(std::max(0, split.second), panes.size() - 1)];
+      CHECK_TRACE("restored a split of " << panes.size() << " panes" << (view->vertical ? ", stacked" : ""));
+    }
+  }
+  DissolveLoneSplits();
+  if (first) {
+    if (const Tab* tab = FindTab(*first); tab && tab->split) first = FindSplit(tab->split)->focus;
   }
   RebuildTabRows();
   return first;
@@ -3045,9 +3121,12 @@ void BrowserWindow::SaveTabs() {
   }
   std::vector<core::SavedTab> saved;
   std::vector<Tab*> kept;  // a tab for each saved line, null for a folder
-  auto save_tab = [&](Tab& tab) {
-    if (tab.url.empty() || tab.url == "about:blank" || core::IsBuiltInPage(tab.url)) return;
-    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, tab.parent, tab.last_active, tab.name,
+  auto savable = [](const Tab& tab) {
+    return !(tab.url.empty() || tab.url == "about:blank" || core::IsBuiltInPage(tab.url));
+  };
+  auto save_tab = [&](Tab& tab, const std::string& parent) {
+    if (!savable(tab)) return;
+    saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, parent, tab.last_active, tab.name,
                      tab.muted});
     kept.push_back(&tab);
   };
@@ -3059,11 +3138,38 @@ void BrowserWindow::SaveTabs() {
         kept.push_back(nullptr);
       }
     } else if (Tab* tab = FindTab(std::stoi(key.substr(1)))) {
-      save_tab(*tab);
+      save_tab(*tab, tab->parent);
     }
   }
+  // Today; a split goes before its panes while two of them have pages to keep.
+  int split_line = 0;
+  std::string split_parent;
   for (Tab& tab : tabs_) {
-    if (tab.section == "today") save_tab(tab);
+    if (tab.section != "today") continue;
+    if (tab.split != split_line) {
+      split_line = tab.split;
+      split_parent.clear();
+      if (const SplitView* split = FindSplit(tab.split)) {
+        std::vector<int> kept_panes;
+        for (const Tab& pane : tabs_) {
+          if (pane.split == split->id && savable(pane)) kept_panes.push_back(pane.id);
+        }
+        if (kept_panes.size() >= 2) {
+          core::SavedTab line;
+          line.id = split->saved_id;
+          line.section = "today";
+          line.split = true;
+          line.name = split->name;
+          line.vertical = split->vertical;
+          const auto focus = std::find(kept_panes.begin(), kept_panes.end(), split->focus);
+          line.focus = focus == kept_panes.end() ? 0 : static_cast<int>(focus - kept_panes.begin());
+          saved.push_back(line);
+          kept.push_back(nullptr);
+          split_parent = split->saved_id;
+        }
+      }
+    }
+    save_tab(tab, split_parent);
   }
   CHECK_TRACE("saving " << saved.size() << " tabs");
   if (!core::SaveSidebarTabs(saved, space_)) {
@@ -3155,10 +3261,15 @@ void BrowserWindow::ShowTab(int id) {
   }
   tab->last_shown = now;
   tab->last_active = static_cast<long long>(std::time(nullptr));
+  // A pane shows with the rest of its split, and has the keys.
+  const int split = tab->split;
+  if (SplitView* shown_split = FindSplit(split)) shown_split->focus = id;
   for (Tab& t : tabs_) {
-    if (t.view) t.view->SetVisible(t.id == id);
+    if (t.view) t.view->SetVisible(t.id == id || (split && t.split == split));
     RefreshTabRow(t);
   }
+  for (const SplitView& s : splits_) RefreshSplitRow(s);
+  LayoutContent();
   // A closed folder keeps only the shown tab in sight.
   if (std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; })) RebuildTabRows();
   RefreshToolbar();
@@ -3167,6 +3278,183 @@ void BrowserWindow::ShowTab(int id) {
   if (!core::IsStartPage(tab->url)) tab->view->RequestFocus();
   // The find bar stays and finds its text on the page now in front.
   if (find_visible_) FindOnShownPage(true);
+}
+
+// ---- Split View ------------------------------------------------------------
+
+BrowserWindow::SplitView* BrowserWindow::FindSplit(int id) {
+  if (!id) return nullptr;
+  for (SplitView& split : splits_) {
+    if (split.id == id) return &split;
+  }
+  return nullptr;
+}
+
+std::vector<int> BrowserWindow::PanesOf(int split) const {
+  std::vector<int> panes;
+  for (const Tab& tab : tabs_) {
+    if (split && tab.split == split) panes.push_back(tab.id);
+  }
+  return panes;
+}
+
+void BrowserWindow::PlaceTabAfter(int id, int after) {
+  auto from = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
+  if (from == tabs_.end() || id == after) return;
+  Tab tab = *from;
+  tabs_.erase(from);
+  auto to = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == after; });
+  tabs_.insert(to == tabs_.end() ? to : to + 1, tab);
+}
+
+void BrowserWindow::AddSplitView() {
+  const Tab* shown = ShownTab();
+  if (!shown || !shown->view) return;
+  int anchor = shown->id;
+  if (shown->split) {
+    if (static_cast<int>(PanesOf(shown->split).size()) >= core::SplitPaneLimit()) {
+      // Arc's four panes, or eight with "More than four panes in a split".
+      CHECK_TRACE("split view: no room for another pane");
+      AlertSound();
+      return;
+    }
+  } else if (shown->section != "today") {
+    // A favorite or pinned tab stays where it is: its page goes into the split as a
+    // Today copy, first in Today, as the Mac's createSplit does.
+    const std::string url = shown->url;
+    const std::string title = shown->title;
+    CefBrowserSettings settings;
+    anchor = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
+    Tab* copy = FindTab(anchor);
+    copy->url = url;
+    copy->title = title;
+    const auto today = std::find_if(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; });
+    if (today != tabs_.end() && today->id != anchor) {
+      Tab moved = *copy;
+      tabs_.erase(std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == anchor; }));
+      tabs_.insert(std::find_if(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; }), moved);
+    }
+  }
+  if (!FindTab(anchor)->split) {
+    SplitView split;
+    split.id = next_split_++;
+    split.saved_id = NewItemId();
+    split.focus = anchor;
+    split.row = CefPanel::CreatePanel(nullptr);
+    split.label = MakeButton("Split View", "Show split view", false);
+    split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    split.row->AddChildView(split.label);
+    FindTab(anchor)->split = split.id;
+    splits_.push_back(std::move(split));
+  }
+  const int split = FindTab(anchor)->split;
+  // The new pane opens on the start page, after the one in front, with the cursor
+  // in the address field (Arc's empty pane, "Search or Enter URL…").
+  const std::string url = NewStartPage();
+  CefBrowserSettings settings;
+  const int pane = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
+  FindTab(pane)->url = url;
+  FindTab(pane)->split = split;
+  PlaceTabAfter(pane, anchor);
+  RebuildTabRows();
+  ShowTab(pane);
+  SaveTabs();
+  CHECK_TRACE("split view: " << PanesOf(split).size() << " panes");
+  if (address_) {
+    PeekSidebar();
+    address_->RequestFocus();
+  }
+}
+
+void BrowserWindow::CloseSplitPane() {
+  const Tab* shown = ShownTab();
+  if (!shown || !shown->split) {
+    AlertSound();
+    return;
+  }
+  CHECK_TRACE("split view: closing a pane");
+  CloseTab(shown->id);
+}
+
+void BrowserWindow::SeparateFromSplit(int id, bool show) {
+  Tab* tab = FindTab(id);
+  if (!tab || !tab->split) {
+    if (show) AlertSound();
+    return;
+  }
+  const std::vector<int> panes = PanesOf(tab->split);
+  tab->split = 0;
+  // Right after the split, as the Mac's separateFromSplit puts it.
+  if (panes.back() != id) PlaceTabAfter(id, panes.back());
+  DissolveLoneSplits();
+  RebuildTabRows();
+  CHECK_TRACE("split view: a pane separated");
+  if (show) {
+    ShowTab(id);
+    Relayout();
+  }
+  SaveTabs();
+}
+
+void BrowserWindow::FlipSplitOrientation() {
+  const Tab* shown = ShownTab();
+  SplitView* split = shown ? FindSplit(shown->split) : nullptr;
+  if (!split) {
+    AlertSound();
+    return;
+  }
+  split->vertical = !split->vertical;
+  CHECK_TRACE("split view: " << (split->vertical ? "stacked" : "side by side"));
+  RefreshSplitRow(*split);
+  LayoutContent();
+  SaveTabs();
+}
+
+void BrowserWindow::DissolveLoneSplits() {
+  for (auto it = splits_.begin(); it != splits_.end();) {
+    const std::vector<int> panes = PanesOf(it->id);
+    if (panes.size() >= 2) {
+      ++it;
+      continue;
+    }
+    for (int pane : panes) FindTab(pane)->split = 0;
+    it = splits_.erase(it);
+  }
+}
+
+void BrowserWindow::RefreshSplitRow(const SplitView& split) {
+  const Tab* shown = ShownTab();
+  const bool in_front = shown && shown->split == split.id;
+  // ◫ side by side, ⊟ stacked (U+25EB, U+229F), then its name.
+  split.label->SetText(std::string(split.vertical ? "\xE2\x8A\x9F  " : "\xE2\x97\xAB  ") +
+                       (split.name.empty() ? std::string("Split View") : split.name));
+  split.label->SetEnabledTextColors(in_front ? kInk : kSecondary);
+  split.row->SetBackgroundColor(SidebarColor());
+}
+
+void BrowserWindow::LayoutContent() {
+  if (!content_) return;
+  const Tab* shown = ShownTab();
+  const SplitView* split = shown ? FindSplit(shown->split) : nullptr;
+  // Hidden pages take no room; a split's panes share it, with the Mac's 10 pt gap.
+  CefBoxLayoutSettings settings;
+  settings.horizontal = !(split && split->vertical);
+  settings.between_child_spacing = split ? 10 : 0;
+  CefRefPtr<CefBoxLayout> layout = content_->SetToBoxLayout(settings);
+  for (const Tab& tab : tabs_) {
+    if (tab.view && tab.view->IsVisible()) layout->SetFlexForView(tab.view, 1);
+  }
+  content_->SetBackgroundColor(SidebarColor());
+  content_->Layout();
+}
+
+void BrowserWindow::OnGotFocus(CefRefPtr<CefBrowser> browser) {
+  // A click in another pane of the split in front: that pane is the tab shown now.
+  const Tab* tab = FindTab(browser);
+  const Tab* shown = ShownTab();
+  if (!tab || !shown || tab->id == shown_ || !tab->split || tab->split != shown->split) return;
+  CHECK_TRACE("split view: pane " << tab->id << " has the keys");
+  ShowTab(tab->id);
 }
 
 void BrowserWindow::GoToTab(int number) {
@@ -3251,6 +3539,15 @@ void BrowserWindow::CloseTab(int id, const char* archive) {
 }
 
 std::optional<int> BrowserWindow::SuccessorOf(int id) {
+  // A pane closing leaves the keys to the pane after it, else the one before.
+  if (const Tab* closing = FindTab(id); closing && closing->split) {
+    std::vector<int> panes;
+    for (const Tab& t : tabs_) {
+      if (t.split == closing->split && (t.id == id || (t.view && !t.unloading))) panes.push_back(t.id);
+    }
+    const auto at = std::find(panes.begin(), panes.end(), id);
+    if (at != panes.end() && panes.size() > 1) return at + 1 != panes.end() ? *(at + 1) : *(at - 1);
+  }
   // ArgoCore's CloseSuccessor decides, on the loaded tabs' places in the sidebar.
   std::vector<int> loaded;
   std::optional<size_t> closing, previous;
@@ -3277,6 +3574,7 @@ void BrowserWindow::RemoveTab(int id) {
   std::erase(order_, "t" + std::to_string(id));
   tabs_.erase(tabs_.begin() + (tab - tabs_.data()));
   if (previous_ == id) previous_.reset();
+  DissolveLoneSplits();
   RebuildTabRows();
 
   if (shown_ == id) {
