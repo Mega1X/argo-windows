@@ -59,12 +59,35 @@ std::map<std::string, CefRefPtr<CefRequestContext>>& Contexts() {
 
 }  // namespace
 
+// The incognito windows' one profile, in memory only, while one is open.
+CefRefPtr<CefRequestContext>& Incognito() {
+  static CefRefPtr<CefRequestContext> context;
+  return context;
+}
+
 void ApplyHttpsOnlyEverywhere() {
   CEF_REQUIRE_UI_THREAD();
   ApplyHttpsOnly(CefRequestContext::GetGlobalContext());
   for (const auto& [folder, context] : Contexts()) {
     if (context) ApplyHttpsOnly(context);
   }
+  if (Incognito()) ApplyHttpsOnly(Incognito());
+}
+
+CefRefPtr<CefRequestContext> IncognitoContext() {
+  CEF_REQUIRE_UI_THREAD();
+  if (!Incognito()) {
+    // No cache path: cookies, storage and cache live in memory and go with the context.
+    CefRequestContextSettings settings;
+    settings.persist_session_cookies = false;
+    Incognito() = CefRequestContext::CreateContext(settings, new ProfileContextHandler());
+  }
+  return Incognito();
+}
+
+void ReleaseIncognitoContext() {
+  CEF_REQUIRE_UI_THREAD();
+  Incognito() = nullptr;
 }
 
 CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder) {

@@ -30,6 +30,11 @@ builds behave the same.
   again at launch, each on its space, where it was and as big, as on the Mac (Settings has the
   switch). The bar's Quit closes them all and keeps them for next time; a window closed on
   its own doesn't come back, unless it was the last.
+- **New Incognito Window**: Ctrl+Shift+N (the Mac's ⇧⌘N) or the bar's New Incognito Window
+  opens a window whose pages load in a profile kept in memory only. It keeps nothing: no tabs,
+  history, closed tabs or downloads list, and it doesn't open again at launch. It shows a space
+  of its own, named Incognito in a cool grey, and leaves out what changes spaces, pins or folders.
+  Closing the last incognito window forgets its cookies and site data.
 - **Split View**, as on the Mac: Alt+Shift+= (the Mac's ⌃⇧=) or the bar's Add Split View opens
   a new pane beside the page, with the cursor in the address field for what it shows; a split
   holds four panes (eight with the Mac's "more panes" setting). Its panes sit under a Split

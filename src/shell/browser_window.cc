@@ -275,6 +275,7 @@ enum Command {
   kCommandCopyURLMarkdown,
   kCommandSettings,
   kCommandNewWindow,
+  kCommandNewIncognitoWindow,
   kCommandCloseWindow,
   kCommandAddSplitView,
   kCommandCloseSplitPane,
@@ -315,6 +316,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandCloseTab, 'W', false, true, false},
     // New Window and Close Window, the Mac's ⌘N and ⇧⌘W.
     {kCommandNewWindow, 'N', false, true, false},
+    // New Incognito Window, the Mac's ⇧⌘N.
+    {kCommandNewIncognitoWindow, 'N', true, true, false},
     {kCommandCloseWindow, 'W', true, true, false},
     {kCommandFocusAddress, 'L', false, true, false},
     {kCommandFocusAddress, 'K', false, true, false},
@@ -497,6 +500,18 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
 }
 
 // static
+void BrowserWindow::OpenIncognito(bool checking) {
+  CEF_REQUIRE_UI_THREAD();
+  CefRefPtr<BrowserWindow> window = new BrowserWindow(std::string(), std::string());
+  window->incognito_ = true;
+  window->checking_ = checking;
+  // A space of its own that sidebar.json never has, so no other window takes it.
+  window->window_id_ = NewItemId();
+  window->space_ = "incognito:" + window->window_id_;
+  CefWindow::CreateTopLevelWindow(window);
+}
+
+// static
 void BrowserWindow::Quit() {
   CEF_REQUIRE_UI_THREAD();
   if (!g_quitting) SaveWindows();
@@ -512,10 +527,14 @@ void BrowserWindow::SaveWindows(const BrowserWindow* leaving) {
   if (g_quitting) return;  // kept as they were when Quit began
   std::vector<BrowserWindow*> open;
   for (BrowserWindow* window : OpenWindows()) {
-    if (window->window_ && !window->window_closing_ && window != leaving && !window->window_id_.empty()) open.push_back(window);
+    if (window->window_ && !window->window_closing_ && window != leaving && !window->window_id_.empty() &&
+        !window->incognito_) {
+      open.push_back(window);
+    }
   }
-  // The last window closing on its own is kept, so Argo opens with it again.
-  if (open.empty() && leaving && leaving->window_) open.push_back(const_cast<BrowserWindow*>(leaving));
+  // The last window closing on its own is kept, so Argo opens with it again; an
+  // incognito window never is (the Mac's WindowPrefs.withoutIncognito).
+  if (open.empty() && leaving && leaving->window_ && !leaving->incognito_) open.push_back(const_cast<BrowserWindow*>(leaving));
   if (open.empty()) return;
   std::stable_sort(open.begin(), open.end(), [](const BrowserWindow* a, const BrowserWindow* b) { return a->activated_ > b->activated_; });
   std::vector<core::WindowPlace> places;
@@ -598,19 +617,20 @@ void BrowserWindow::OpenNewWindow() {
 void BrowserWindow::SpacesChanged() {
   // Every window's list and name; this window's last, so the bar searches with its space's engine.
   for (BrowserWindow* window : OpenWindows()) {
-    if (window == this || !window->window_) continue;
+    if (window == this || !window->window_ || window->incognito_) continue;
     window->spaces_ = core::LoadSpaces();
     window->RefreshSpaceLabel();
   }
+  if (incognito_) return;
   spaces_ = core::LoadSpaces();
   RefreshSpaceLabel();
 }
 
 void BrowserWindow::FavoritesReshaped() {
   for (BrowserWindow* window : OpenWindows()) {
-    if (window != this && window->window_ && !window->window_closing_) window->ReloadFavorites(false);
+    if (window != this && window->window_ && !window->window_closing_ && !window->incognito_) window->ReloadFavorites(false);
   }
-  ReloadFavorites();
+  if (!incognito_) ReloadFavorites();
 }
 
 void BrowserWindow::Activate() {
@@ -647,6 +667,20 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
                            shortcut.command != kCommandPasteAndGo);
   }
 
+  if (incognito_) {
+    // Its own space only, kept nowhere: the start page, in the Mac's incognito look.
+    const core::IncognitoLook look = core::IncognitoWindowLook();
+    RefreshSpaceLabel();
+    window->SetTitle(look.title);
+    sidebar_->SetVisible(true);
+    NewTab(std::string());
+    window->CenterWindow(CefSize(1280, 820));
+    window->Show();
+    activated_ = ++g_activations;
+    address_->RequestFocus();
+    CHECK_TRACE("incognito window opened, look " << look.sidebar);
+    return;
+  }
   // The tabs from last time (the first space's), then the page Argo was asked to
   // open; the start page only when there is neither.
   core::EnsureSidebar();  // the first space keeps its id from here
@@ -713,6 +747,11 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
 void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   std::erase(OpenWindows(), this);
+  // The last incognito window takes its profile with it: the next starts empty.
+  if (incognito_ && std::none_of(OpenWindows().begin(), OpenWindows().end(),
+                                 [](const BrowserWindow* w) { return w->incognito_; })) {
+    ReleaseIncognitoContext();
+  }
   // Counts by type only: what was stopped, never where it was going.
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
   window_ = nullptr;
@@ -866,6 +905,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandNewWindow:
       RunCommand("newWindow");
+      return true;
+    case kCommandNewIncognitoWindow:
+      RunCommand("newIncognitoWindow");
       return true;
     case kCommandCloseWindow:
       RunCommand("closeWindow");
@@ -1576,7 +1618,7 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<C
       if (space.id == space_) profile = space.profile;
     }
     const std::string path = it->path;
-    const bool kept = core::AddDownload(path, profile);
+    const bool kept = !incognito_ && core::AddDownload(path, profile);
     CHECK_TRACE("download finished" << (kept ? ", kept" : "") << ": " << it->name);
     live_downloads_.erase(it);
   } else if (download_item->IsCanceled()) {
@@ -1774,6 +1816,12 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   std::optional<core::BarRow> chosen;
   if (keep && bar_selected_ < bar_rows_.size()) chosen = bar_rows_[bar_selected_];
   bar_rows_ = result.rows;
+  // An incognito window lists only the commands it runs, and no closed tabs to bring back.
+  if (incognito_) {
+    std::erase_if(bar_rows_, [](const core::BarRow& row) {
+      return row.kind == "archived" || (row.kind == "command" && !core::IncognitoAllows(row.url));
+    });
+  }
   // The completion goes in the field, selected, so typing on replaces it.
   if (complete && !result.completion.empty() && result.completion.size() > bar_typed_.size() &&
       StartsWithIgnoringCase(result.completion, bar_typed_)) {
@@ -1889,7 +1937,7 @@ void BrowserWindow::OpenBarRow(size_t index) {
   }
   // An address entered or a visited page picked counts towards completing it next
   // time, as Chromium's typed_count does; a search doesn't.
-  if (row.kind != "search") core::RecordTyped(row.url);
+  if (row.kind != "search" && !incognito_) core::RecordTyped(row.url);
   OpenInShownTab(row.url);
 }
 
@@ -1914,12 +1962,19 @@ void BrowserWindow::HideBar() {
 
 void BrowserWindow::RunCommand(const std::string& id) {
   CHECK_TRACE("command " << id);
+  if (incognito_ && !core::IncognitoAllows(id)) {
+    CHECK_TRACE("not in an incognito window: " << id);
+    return;
+  }
   Tab* tab = ShownTab();
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
   const bool page = tab && !tab->url.empty() && !core::IsBuiltInPage(tab->url);
   if (id == "newTab") {
     NewTab(std::string());
+  } else if (id == "newIncognitoWindow") {
+    SaveTabs();
+    OpenIncognito(checking_);
   } else if (id == "settings") {
     OpenSettings();
   } else if (id == "newWindow") {
@@ -2389,7 +2444,7 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
 }
 
 void BrowserWindow::SwitchSpace(const std::string& space) {
-  if (space == space_ || !core::ArgoCoreLoaded()) return;
+  if (space == space_ || !core::ArgoCoreLoaded() || incognito_) return;
   // A space shows in one window at a time: the window showing it comes to the front.
   if (BrowserWindow* holder = HolderOf(space, true)) {
     CHECK_TRACE("space " << space << " is in another window");
@@ -2449,7 +2504,9 @@ void BrowserWindow::RefreshSpaceLabel() {
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_) shown = &space;
   }
-  const std::string title = shown ? shown->title : std::string();
+  std::string title = shown ? shown->title : std::string();
+  const core::IncognitoLook incognito = incognito_ ? core::IncognitoWindowLook() : core::IncognitoLook{};
+  if (incognito_) title = incognito.title;
   // The bar searches with the space's own engine while it's shown.
   core::UseSpaceEngine(shown ? shown->engine : std::string());
   CHECK_TRACE("search engine " << core::SearchEngineName());
@@ -2485,8 +2542,8 @@ void BrowserWindow::RefreshSpaceLabel() {
     const unsigned long rgb = std::strtoul(hex.c_str() + 1, nullptr, 16);
     return CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
   };
-  sidebar_color_ = shown ? parse(shown->sidebar) : 0;
-  shown_color_ = shown ? parse(shown->shown) : 0;
+  sidebar_color_ = shown ? parse(shown->sidebar) : incognito_ ? parse(incognito.sidebar) : 0;
+  shown_color_ = shown ? parse(shown->shown) : incognito_ ? parse(incognito.shown) : 0;
   if (sidebar_) sidebar_->SetBackgroundColor(SidebarColor());
   for (const Tab& tab : tabs_) RefreshTabRow(tab);
   for (const Folder& folder : folders_) RefreshFolderRow(folder);
@@ -2507,7 +2564,7 @@ void BrowserWindow::RefreshSwatches() {
 }
 
 void BrowserWindow::OpenSpaceEditor() {
-  if (!space_panel_ || space_.empty() || !core::ArgoCoreLoaded()) return;
+  if (!space_panel_ || space_.empty() || !core::ArgoCoreLoaded() || incognito_) return;
   std::string title;
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_) title = space.title;
@@ -2610,6 +2667,7 @@ void BrowserWindow::RefreshProfileChoice() {
 }
 
 CefRefPtr<CefRequestContext> BrowserWindow::SpaceContext() const {
+  if (incognito_) return IncognitoContext();
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_) return ProfileContext(space.profile);
   }
@@ -2925,7 +2983,7 @@ void BrowserWindow::DeleteShownSpace() {
 
 void BrowserWindow::MoveShownTab(const std::string& space) {
   Tab* tab = ShownTab();
-  if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
+  if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url) || incognito_) return;
   if (BrowserWindow* holder = HolderOf(space, true)) {
     // That window has the space's tabs: the page opens there, and leaves here.
     holder->OpenTab(tab->url);
@@ -3043,6 +3101,7 @@ void BrowserWindow::RebuildTabRows() {
 }
 
 void BrowserWindow::MoveToSection(int id, const std::string& section, const std::string& folder) {
+  if (incognito_) return;  // its tabs stay in Today, kept nowhere
   // A pane leaves its split first, as the Mac's pinTab takes it out.
   if (const Tab* pane = FindTab(id); pane && pane->split && section != "today") SeparateFromSplit(id, false);
   auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
@@ -3136,7 +3195,7 @@ void BrowserWindow::RefreshFolderRow(const Folder& folder) {
 }
 
 void BrowserWindow::NewFolder() {
-  if (!core::ArgoCoreLoaded()) return;
+  if (!core::ArgoCoreLoaded() || incognito_) return;
   const std::string id = AddFolder(std::string(), "Untitled", "pinned", std::string());
   SetFolderOpen(*FindFolder(id), true);
   RebuildTabRows();
@@ -3430,6 +3489,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
 }
 
 void BrowserWindow::SaveTabs() {
+  if (incognito_) return;  // an incognito window's tabs are kept nowhere
   // Closing the window closes every tab; the file keeps them for next time.
   if (window_closing_ || !core::ArgoCoreLoaded()) {
     CHECK_TRACE("not saving: " << (window_closing_ ? "window closing" : "no ArgoCore"));
@@ -3509,7 +3569,7 @@ void BrowserWindow::SaveTabs() {
 }
 
 void BrowserWindow::ArchiveUnusedTabs(bool at_launch) {
-  if (!core::ArgoCoreLoaded() || window_closing_) return;
+  if (!core::ArgoCoreLoaded() || window_closing_ || incognito_) return;
   // The file first has what the window knows (at launch it is all there is).
   if (!at_launch) SaveTabs();
   std::vector<std::string> selected;
@@ -3625,7 +3685,7 @@ void BrowserWindow::PlaceTabAfter(int id, int after) {
 
 void BrowserWindow::AddSplitView() {
   const Tab* shown = ShownTab();
-  if (!shown || !shown->view) return;
+  if (!shown || !shown->view || incognito_) return;
   int anchor = shown->id;
   if (shown->split) {
     if (static_cast<int>(PanesOf(shown->split).size()) >= core::SplitPaneLimit()) {
@@ -3841,7 +3901,7 @@ void BrowserWindow::CloseTab(int id, const char* archive) {
     CHECK_TRACE("unloading the " << (tab ? tab->section : std::string()) << " tab");
     return;
   }
-  if (archive && !tab->url.empty() && !core::IsBuiltInPage(tab->url)) {
+  if (archive && !incognito_ && !tab->url.empty() && !core::IsBuiltInPage(tab->url)) {
     core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, archive);
     CHECK_TRACE("archived " << tab->url.substr(0, 80));
   }
@@ -3919,7 +3979,7 @@ void BrowserWindow::Navigate(const std::string& typed) {
   const std::string url = core::NavigationForTyped(typed);
   if (url.empty()) return;
   HideBar();
-  if (core::LooksLikeUrl(core::Trim(typed))) core::RecordTyped(url);
+  if (core::LooksLikeUrl(core::Trim(typed)) && !incognito_) core::RecordTyped(url);
   OpenInShownTab(url);
 }
 
@@ -3987,7 +4047,8 @@ void BrowserWindow::RefreshWindowTitle() {
   if (!tab || !window_) return;
   // The page's whole title, or just "Argo" for a new tab.
   const std::string title = core::Trim(tab->title);
-  window_->SetTitle(title.empty() || core::IsStartPage(tab->url) ? std::string("Argo") : title);
+  const std::string blank = incognito_ ? core::IncognitoWindowLook().title : std::string("Argo");
+  window_->SetTitle(title.empty() || core::IsStartPage(tab->url) ? blank : incognito_ ? title + " \xC2\xB7 " + blank : title);
 }
 
 // ---- Browsers --------------------------------------------------------------
@@ -4087,7 +4148,7 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
   if (!tab) return;
   if (tab->title == title.ToString()) return;
   tab->title = title.ToString();
-  core::RecordTitle(tab->url, tab->title);
+  if (!incognito_) core::RecordTitle(tab->url, tab->title);
   RefreshTabRow(*tab);
   if (tab->id == shown_) RefreshWindowTitle();
   SaveTabs();
@@ -4175,10 +4236,11 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   if (!frame->IsMain()) return;
   const std::string url = frame->GetURL().ToString();
   // history.json: what the command bar suggests (http and https pages only).
-  if (http_status_code < 400) {
+  if (http_status_code < 400 && !incognito_) {
     const Tab* tab = FindTab(browser);
     core::RecordVisit(url, tab ? tab->title : std::string());
   }
+  if (incognito_) CHECK_TRACE("incognito page " << http_status_code << " " << url.substr(0, 80) << ", kept nowhere");
   // Logged in a check after its result too (FinishCheck clears check_file_).
   if (core::IsHistoryPage(url)) CHECK_TRACE("history page lists " << core::VisitedPages(1000).size() << " pages");
   if (core::IsArchivePage(url)) CHECK_TRACE("archive page lists " << core::ArchivedTabs(1000).size() << " tabs");

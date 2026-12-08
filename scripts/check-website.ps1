@@ -82,6 +82,9 @@
 #               check's folder (ARGO_TEST_SAVE_FOLDER), in place of the dialog
 #   collapsed - Argo again on foldered's data: Collapse All Folders from the bar
 #               closes Recipes, and the next launch (folders-closed) keeps it closed
+#   incognito - example.com, then New Incognito Window from the bar and example.org typed
+#               in it: it loads there, and history.json, sidebar.json and windows.json
+#               keep nothing of it
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -245,6 +248,18 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $savedFile = Join-Path $saveFolder "Example Domain.mhtml"
   if (-not ((Test-Path $savedFile) -and (Select-String -Path $savedFile -Pattern "Example Domain" -SimpleMatch -Quiet))) {
     $checks += "saved: no Example Domain.mhtml with the page in it"
+  }
+  # New Incognito Window from the bar, example.org typed in it: it loads, and nothing of it is kept.
+  $checks += Test-Argo "incognito" "https://example.com/" "{F6}||new incognito window{ENTER}||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: incognito page 200 https://example.org/, kept nowhere" '{"searchSuggestions": false}' $null 20
+  $incognitoData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-incognito"
+  foreach ($kept in @("history.json", "sidebar.json", "windows.json", "archive.json")) {
+    $keptFile = Join-Path $incognitoData $kept
+    if ((Test-Path $keptFile) -and (Select-String -Path $keptFile -Pattern "example.org" -SimpleMatch -Quiet)) {
+      $checks += "incognito: $kept keeps example.org"
+    }
+  }
+  if (Select-String -Path (Join-Path $incognitoData "argo.log") -Pattern "check: kept 2 windows" -SimpleMatch -Quiet) {
+    $checks += "incognito: windows.json kept the incognito window"
   }
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"

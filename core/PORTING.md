@@ -388,3 +388,18 @@ Collapse All Folders and Expand All Folders are the Mac's bar commands with its 
 `SidebarStore.setAllFoldersExpanded` walks the pinned and Today containers (Windows has no folders in Today, and
 favorites' folders stay as they are), and windows.json's `expandedFolders` keeps it once. The website check's `collapsed`
 run closes the `foldered` run's Recipes folder and `folders-closed` expects it closed at the next launch.
+
+New Incognito Window is the Mac's ⇧⌘N (`newIncognitoWindow`, triggers "incognito" and "private"), Ctrl+Shift+N on
+Windows (ABI 41). As the Mac's `WindowSession.isIncognito`, the window shows a space of its own and saves nothing:
+`SaveTabs`, the archive, history.json's visits, titles and typed counts and downloads.json are skipped for it, and
+windows.json never has it (`WindowPrefs.withoutIncognito`), not even as the last window. Its pages load in one
+CefRequestContext without a cache path, which Chromium keeps in memory; every incognito window shares it, as the Mac's
+off-the-record profile, and it's let go when the last one closes. HTTPS-Only Mode is set on it as on the profiles'.
+`IncognitoWindow.allows` (`argo_core_incognito_allows`) leaves out the bar's commands that edit or switch spaces, keep a
+tab in the sidebar (pins, favorites, folders, splits), bring a closed tab back or import into a new space, and the shell
+lists no closed tabs in its bar; the Mac's `isStandalone` likewise has no space switching. Its look is the Mac's
+`SpaceTheme.incognito` (near-black, violet) in the light tint every space gets on Windows (`Spaces.style`), with
+"Incognito" where a space's name goes and in the window's title. Not yet: the Mac's dark incognito sidebar, extensions'
+incognito switch, and its start page's own words. The bar's history rows still list the person's history there, which
+stays on this PC. The website check's `incognito` run opens example.org in an incognito window and expects history.json,
+sidebar.json, windows.json and archive.json to have nothing of it.

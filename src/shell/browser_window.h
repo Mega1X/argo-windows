@@ -58,6 +58,11 @@ class BrowserWindow : public CefWindowDelegate,
   // it was (windows.json, as the Mac reopens them), the one in front last so it
   // stays in front with `first` and `check_file`.
   static void OpenAtLaunch(const std::string& first, const std::string& check_file);
+  // New Incognito Window (Ctrl+Shift+N, the Mac's ⇧⌘N): a window of its own space,
+  // whose pages load in a profile kept in memory, and which keeps nothing: no
+  // tabs, history, archive, downloads list or window to reopen. `checking`: the
+  // website check's steps go to the log from it too.
+  static void OpenIncognito(bool checking);
   // Quit Argo (the bar's command, the check's end): every window closes, and each
   // is kept to open again at the next launch.
   static void Quit();
@@ -576,6 +581,7 @@ class BrowserWindow : public CefWindowDelegate,
   int next_id_ = 1;
   bool window_closing_ = false;
   bool sidebar_shown_ = true;  // Hide Sidebar's switch, as windows.json keeps it
+  bool incognito_ = false;     // New Incognito Window's: keeps nothing, shows no other space
 
   IMPLEMENT_REFCOUNTING(BrowserWindow);
 };

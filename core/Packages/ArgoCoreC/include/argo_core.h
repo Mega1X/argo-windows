@@ -311,6 +311,13 @@ char *argo_core_pause_media_toast(const char *answers);
 char *argo_core_save_page_name(const char *title);
 int argo_core_save_page_single_file(const char *path);
 
+/* New Incognito Window (ABI 41), the Mac's ⇧⌘N. incognito_allows: 1 when such a window runs the command `id` (the bar's
+ * ids), 0 for what edits or switches spaces, keeps a tab in the sidebar, brings back a closed tab or imports into a new
+ * space. incognito_look: "title\tsidebar\tshown", the window's name and its colours (the Mac's incognito theme in the
+ * light tint every space gets on Windows). */
+int argo_core_incognito_allows(const char *id);
+char *argo_core_incognito_look(void);
+
 #ifdef __cplusplus
 }
 #endif
