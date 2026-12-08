@@ -305,6 +305,12 @@ char *argo_core_picture_in_picture_note(const char *answer);
 char *argo_core_pause_media_script(void);
 char *argo_core_pause_media_toast(const char *answers);
 
+/* Save Page As (ABI 40), the Mac's ⇧⌘S. save_page_name: the file name the dialog suggests for a page titled `title`
+ * ("Page.mhtml" for none), without characters Windows' names can't hold. save_page_single_file: 1 when `path` saves the
+ * whole page as MHTML (Page.captureSnapshot), 0 for a .html or .htm name, which saves the page's HTML only. */
+char *argo_core_save_page_name(const char *title);
+int argo_core_save_page_single_file(const char *path);
+
 #ifdef __cplusplus
 }
 #endif

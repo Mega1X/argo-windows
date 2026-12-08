@@ -99,7 +99,7 @@ struct ArgoCoreCTests {
     }
 
     @Test func theLibrarySaysWhatItIs() {
-        #expect(argo_core_abi() == 39)
+        #expect(argo_core_abi() == 40)
         #expect(take(argo_core_upstream()) == "7780b48")
     }
 }

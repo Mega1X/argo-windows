@@ -266,6 +266,10 @@ class BrowserWindow : public CefWindowDelegate,
   // promise it gives; `answered` gets the value (nullptr for none) on the UI thread.
   void EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
                       std::function<void(CefRefPtr<CefValue>)> answered);
+  // Sends a DevTools method to `browser`; `answered` gets its result (nullptr when
+  // it failed) on the UI thread.
+  void SendDevTools(CefRefPtr<CefBrowser> browser, const std::string& method, CefRefPtr<CefDictionaryValue> params,
+                    std::function<void(CefRefPtr<CefDictionaryValue>)> answered);
   std::map<int, CefRefPtr<CefRegistration>> evaluating_;  // by ask, until the page answers
   int next_evaluation_ = 1;
   // Picture in Picture: the shown page's video pops out, as the Mac's View menu does.
@@ -273,6 +277,12 @@ class BrowserWindow : public CefWindowDelegate,
   // Pause All Media: what plays in every loaded page of every window pauses, and
   // nothing plays again; the toast says how many paused.
   void PauseAllMedia();
+ public:
+  // Save Page As (Ctrl+Shift+S, the Mac's ⇧⌘S): a dialog for where, then the page
+  // as one MHTML file, or its HTML for a .html name, as on the Mac.
+  void SavePageAs();
+  void SavePageTo(CefRefPtr<CefBrowser> browser, const std::string& path);
+ private:
   void ShowTab(int id);
   // Close Tab ("manual") and Clear Today ("clear") put a page in the archive
   // first; nullptr archives nothing (Move Tab to). A favorite or pinned tab

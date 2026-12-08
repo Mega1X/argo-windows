@@ -78,6 +78,8 @@
 #               Picture in Picture from the bar: the page's video pops out
 #   paused    - the same page, then Pause All Media from the bar: its video pauses,
 #               and the toast says "Paused 1 Tab"
+#   saved     - example.com, then Ctrl+Shift+S: Save Page As saves it as MHTML into the
+#               check's folder (ARGO_TEST_SAVE_FOLDER), in place of the dialog
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -231,6 +233,17 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText($video, '<!doctype html><title>Video</title><canvas id="c" width="320" height="240"></canvas><video id="v" autoplay muted playsinline width="320" height="240"></video><script>const c=document.getElementById("c"),x=c.getContext("2d");let n=0;const draw=()=>{x.fillStyle="hsl("+(n++*7%360)+",60%,50%)";x.fillRect(0,0,320,240)};draw();setInterval(draw,50);const v=document.getElementById("v");v.onplaying=()=>{document.title="Video playing"};v.onpause=()=>{document.title="Video paused"};v.srcObject=c.captureStream(20);v.play().catch(e=>{document.title="Video "+e.name})</script>')
   $checks += Test-Argo "pip" ([System.Uri]$video).AbsoluteUri "{F6}||picture in picture{ENTER}" $null $null "loaded * file:*" "check: picture in picture: entered" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "paused" ([System.Uri]$video).AbsoluteUri "{F6}||pause all media{ENTER}" $null $null "loaded * file:*" "check: pause all media: Paused 1 Tab" '{"searchSuggestions": false}' $null 20
+  # Save Page As (Ctrl+Shift+S) without the dialog: the page goes to the check's own folder as MHTML.
+  $saveFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-saved"
+  Remove-Item $saveFolder -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $saveFolder | Out-Null
+  $env:ARGO_TEST_SAVE_FOLDER = $saveFolder
+  $checks += Test-Argo "saved" "https://example.com/" "chord:11+10+53" $null $null "loaded 200 https://example.com/" "check: saved page mhtml " '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_TEST_SAVE_FOLDER
+  $savedFile = Join-Path $saveFolder "Example Domain.mhtml"
+  if (-not ((Test-Path $savedFile) -and (Select-String -Path $savedFile -Pattern "Example Domain" -SimpleMatch -Quiet))) {
+    $checks += "saved: no Example Domain.mhtml with the page in it"
+  }
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')

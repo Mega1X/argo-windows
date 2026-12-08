@@ -53,6 +53,9 @@ builds behave the same.
   Mac's View menu does: the one playing, else the largest. **Pause All Media** pauses what plays in
   every page Argo has loaded, in every window and space, and never starts anything again; the
   sidebar's foot says how many tabs it paused.
+- **Save Page As**: Ctrl+Shift+S (the Mac's ⇧⌘S) or the bar's Save Page As asks where, with
+  the page's title as the name, and saves the whole page in one `.mhtml` file; a `.html` name
+  saves its HTML only. The sidebar's foot says when it's saved.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
   in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
   pastes instead, so a stray press never leaves what you write.

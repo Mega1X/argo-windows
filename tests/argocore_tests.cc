@@ -119,6 +119,11 @@ int main(int argc, char* argv[]) {
   Check(PauseMediaToast("2\t0\n0\t0\n3\t0") == "Paused 2 Tabs", "a pause toast");
   Check(PauseMediaToast("1\t0\n1\t1") == "Paused 1 Tab, 1 Kept Playing", "a pause toast with one kept playing");
 
+  // Save Page As: the same names and formats either way.
+  Check(SavePageName("What? a/b") == "What- a-b.mhtml", "a saved page's name");
+  Check(SavePageName("") == "Page.mhtml", "an untitled saved page's name");
+  Check(SavePageSingleFile("a.mhtml") && !SavePageSingleFile("a.HTM"), "a saved page's format");
+
   // Paste and Go: the same with ArgoCore or the C++ rules.
   {
     using Kind = PasteAndGoOutcome::Kind;
