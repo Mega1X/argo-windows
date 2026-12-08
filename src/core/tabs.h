@@ -44,4 +44,21 @@ std::optional<size_t> NumberedSpace(int number, size_t count);
 // `index`, wrapping round; nothing with one space.
 std::optional<size_t> SteppedSpace(int step, size_t index, size_t count);
 
+// More than one window. Each space is shown in one window at a time, so its tabs
+// have one owner (a window keeps the spaces it left open, out of sight, until
+// another window wants one).
+//
+// The space New Window (Ctrl+N) opens on: the first of `spaces`, in the
+// sidebar's order, that no window shows. Nothing when every one is shown; the
+// window then gets a new space.
+std::optional<std::string> FreeSpace(const std::vector<std::string>& spaces, const std::vector<std::string>& shown);
+
+// Where a new window goes: `step` pixels right and down from the window it
+// came from, back to the top left corner of `area` when it wouldn't fit.
+struct WindowSpot {
+  int x = 0, y = 0;
+};
+WindowSpot CascadedSpot(WindowSpot from, int width, int height, WindowSpot area_origin, int area_width,
+                        int area_height, int step = 32);
+
 }  // namespace argo::core

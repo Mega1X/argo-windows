@@ -22,6 +22,11 @@ builds behave the same.
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
   previous space, round to the first or last. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
+- **More than one window**: Ctrl+N (or the bar's New Window) opens another window, and Ctrl+Shift+W
+  (Close Window) closes one; Argo ends with its last window. A space shows in one window at a time,
+  so its tabs have one home: the new window opens on a space no window shows, or on a new space
+  when every one is shown. Switching to a space another window shows brings that window to the
+  front, and moving a tab to it opens the tab there.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, sharing favorites across spaces, and clearing browsing data.

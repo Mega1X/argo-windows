@@ -272,6 +272,8 @@ enum Command {
   kCommandPasteAndGo,
   kCommandCopyURLMarkdown,
   kCommandSettings,
+  kCommandNewWindow,
+  kCommandCloseWindow,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -306,6 +308,9 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandNewTab, 'T', false, true, false},
     {kCommandReopenClosedTab, 'T', true, true, false},
     {kCommandCloseTab, 'W', false, true, false},
+    // New Window and Close Window, the Mac's ⌘N and ⇧⌘W.
+    {kCommandNewWindow, 'N', false, true, false},
+    {kCommandCloseWindow, 'W', true, true, false},
     {kCommandFocusAddress, 'L', false, true, false},
     {kCommandFocusAddress, 'K', false, true, false},
     {kCommandFocusAddress, kKeyF6, false, false, false},  // as Windows browsers have it
@@ -444,9 +449,87 @@ std::string BrowserWindow::NewSettingsToken() {
 }
 
 // static
-void BrowserWindow::Open(const std::string& first, const std::string& check_file) {
+void BrowserWindow::Open(const std::string& first, const std::string& check_file, const std::string& space) {
   CEF_REQUIRE_UI_THREAD();
-  CefWindow::CreateTopLevelWindow(new BrowserWindow(first, check_file));
+  CefRefPtr<BrowserWindow> window = new BrowserWindow(first, check_file);
+  window->wanted_space_ = space;
+  CefWindow::CreateTopLevelWindow(window);
+}
+
+BrowserWindow* BrowserWindow::HolderOf(const std::string& space, bool shown_only) {
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window == this || !window->window_ || window->window_closing_) continue;
+    if (window->space_ == space || (!shown_only && window->parked_.count(space))) return window;
+  }
+  return nullptr;
+}
+
+void BrowserWindow::ReleaseParked(const std::string& space) {
+  auto it = parked_.find(space);
+  if (it == parked_.end()) return;
+  // Its tabs are in sidebar.json as the window left the space; another window
+  // shows them now, so the pages kept here close.
+  for (const Tab& tab : it->second.tabs) {
+    if (!tab.view) continue;
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) browser->GetHost()->CloseBrowser(true);
+  }
+  std::erase_if(it->second.tabs, [](const Tab& tab) { return !tab.view; });
+  if (it->second.tabs.empty()) parked_.erase(it);
+  // Pages still closing stay parked under a name no space has, until they've gone.
+  if (auto left = parked_.find(space); left != parked_.end()) {
+    Parked& closing = parked_["released:" + space];
+    for (Tab& tab : left->second.tabs) closing.tabs.push_back(tab);
+    parked_.erase(left);
+  }
+  CHECK_TRACE("space " << space << " goes to another window");
+}
+
+void BrowserWindow::OpenNewWindow() {
+  // The first space no window shows, else a new one: a space shows in one window at a time.
+  SaveTabs();
+  std::vector<std::string> ids, shown;
+  for (const core::SpaceInfo& space : core::LoadSpaces()) ids.push_back(space.id);
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->window_ && !window->window_closing_) shown.push_back(window->space_);
+  }
+  std::string space = core::FreeSpace(ids, shown).value_or(std::string());
+  const bool made = space.empty();
+  if (made) {
+    space = core::AddSpace();
+    if (space.empty()) {
+      AlertSound();
+      return;
+    }
+    SpacesChanged();
+  } else if (BrowserWindow* holder = HolderOf(space, false)) {
+    holder->ReleaseParked(space);
+  }
+  CHECK_TRACE("new window on space " << space << (made ? " (a new space)" : ""));
+  Open(std::string(), std::string(), space);
+}
+
+void BrowserWindow::SpacesChanged() {
+  // Every window's list and name; this window's last, so the bar searches with its space's engine.
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window == this || !window->window_) continue;
+    window->spaces_ = core::LoadSpaces();
+    window->RefreshSpaceLabel();
+  }
+  spaces_ = core::LoadSpaces();
+  RefreshSpaceLabel();
+}
+
+void BrowserWindow::FavoritesReshaped() {
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window != this && window->window_ && !window->window_closing_) window->ReloadFavorites(false);
+  }
+  ReloadFavorites();
+}
+
+void BrowserWindow::Activate() {
+  if (!window_) return;
+  window_->Show();
+  window_->Activate();
 }
 
 // ---- Window ----------------------------------------------------------------
@@ -484,12 +567,16 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   expanded_ = core::LoadExpandedFolders();
   spaces_ = core::LoadSpaces();
   if (!spaces_.empty()) space_ = spaces_.front().id;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == wanted_space_) space_ = space.id;  // New Window's space
+  }
+  const bool first_window = OpenWindows().size() == 1;
   RefreshSpaceLabel();
   // Hidden last time (Ctrl+S): it stays hidden, and shows only while it's in use.
   sidebar_shown_ = core::SidebarShown();
   sidebar_->SetVisible(sidebar_shown_);
   CHECK_TRACE("sidebar " << (sidebar_shown_ ? "shown" : "hidden") << " at launch");
-  ArchiveUnusedTabs(true);
+  ArchiveUnusedTabs(first_window);
   const std::optional<int> restored = RestoreTabs();
   CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
   if (restored && first_.empty()) {
@@ -498,6 +585,17 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     NewTab(first_);
   }
   window->CenterWindow(CefSize(1280, 820));
+  // A window after the first goes down and right of the one in front.
+  for (BrowserWindow* other : OpenWindows()) {
+    if (other == this || !other->window_ || !other->window_->IsActive()) continue;
+    const CefRect from = other->window_->GetBounds();
+    CefRefPtr<CefDisplay> display = other->window_->GetDisplay();
+    if (!display) break;
+    const CefRect area = display->GetWorkArea();
+    const core::WindowSpot spot = core::CascadedSpot({from.x, from.y}, from.width, from.height, {area.x, area.y},
+                                                     area.width, area.height);
+    window->SetBounds(CefRect(spot.x, spot.y, from.width, from.height));
+  }
   window->Show();
   ArchiveUnusedTabsLater();
   if (const Tab* tab = ShownTab(); tab && core::IsStartPage(tab->url)) {
@@ -539,8 +637,9 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   asking_.clear();
   swatch_buttons_.clear();
   tabs_.clear();
-  // GUESS: one window for now, so the app ends with it.
-  CefQuitMessageLoop();
+  parked_.clear();
+  // Argo ends with its last window.
+  if (OpenWindows().empty()) CefQuitMessageLoop();
 }
 
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
@@ -651,6 +750,12 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandSettings:
       RunCommand("settings");
+      return true;
+    case kCommandNewWindow:
+      RunCommand("newWindow");
+      return true;
+    case kCommandCloseWindow:
+      RunCommand("closeWindow");
       return true;
     case kCommandCopyURLMarkdown:
       RunCommand("copyURLMarkdown");
@@ -914,7 +1019,11 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
 
 void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
   CHECK_TRACE("window " << (active ? "active" : "inactive"));
-  if (active) ShowArchiveNotice();
+  if (active) {
+    // The bar searches with the engine of the space this window shows.
+    RefreshSpaceLabel();
+    ShowArchiveNotice();
+  }
 }
 
 void BrowserWindow::ShowArchiveNotice() {
@@ -1667,10 +1776,14 @@ void BrowserWindow::RunCommand(const std::string& id) {
     NewTab(std::string());
   } else if (id == "settings") {
     OpenSettings();
+  } else if (id == "newWindow") {
+    OpenNewWindow();
+  } else if (id == "closeWindow") {
+    if (window_) window_->Close();
   } else if (id == "newSpace") {
     const std::string space = core::AddSpace();
     if (space.empty()) return;
-    spaces_ = core::LoadSpaces();
+    SpacesChanged();
     SwitchSpace(space);
     OpenSpaceEditor();
   } else if (id == "editSpace") {
@@ -1691,10 +1804,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (page) MoveToSection(tab->id, tab->section == "pinned" ? "today" : "pinned");
   } else if (id.rfind("spaceEngine:", 0) == 0) {
     // The shown space searches with its own engine ("" for the settings' one).
-    if (core::SetSpaceEngine(space_, id.substr(12))) {
-      spaces_ = core::LoadSpaces();
-      RefreshSpaceLabel();
-    }
+    if (core::SetSpaceEngine(space_, id.substr(12))) SpacesChanged();
   } else if (id == "newFolder") {
     NewFolder();
   } else if (id == "renameFolder") {
@@ -1739,7 +1849,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const bool on = !core::SharedFavoritesOn();
     if (core::SetSharedFavorites(on)) {
       CHECK_TRACE("favorites " << (on ? "shared" : "per space"));
-      ReloadFavorites();
+      FavoritesReshaped();
     }
   } else if (id == "viewArchive") {
     // View History (the Mac's id for it): Argo's own page of history.json, in a new tab.
@@ -1841,7 +1951,7 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
   if (key == "httpsOnly") {
     ApplyHttpsOnlyEverywhere();
   } else if (key == "sharedFavorites") {
-    ReloadFavorites();
+    FavoritesReshaped();
   } else if (key == "blockAdsAndTrackers") {
     // Loading the lists takes seconds: off this thread, then the pages get the new rules.
     CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce([]() {
@@ -1935,6 +2045,13 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
 
 void BrowserWindow::SwitchSpace(const std::string& space) {
   if (space == space_ || !core::ArgoCoreLoaded()) return;
+  // A space shows in one window at a time: the window showing it comes to the front.
+  if (BrowserWindow* holder = HolderOf(space, true)) {
+    CHECK_TRACE("space " << space << " is in another window");
+    holder->Activate();
+    return;
+  }
+  if (BrowserWindow* holder = HolderOf(space, false)) holder->ReleaseParked(space);
   SaveTabs();  // this space's tabs, as they are
   // This space's pages stay open, out of sight, for coming back to.
   Parked& leaving = parked_[space_];
@@ -2326,8 +2443,7 @@ void BrowserWindow::SaveSpaceName() {
   } else if (!core::Trim(space_profile_name_->GetText().ToString()).empty()) {
     core::SetSpaceProfile(space_, std::string(), space_profile_name_->GetText().ToString());
   }
-  spaces_ = core::LoadSpaces();
-  RefreshSpaceLabel();
+  SpacesChanged();
   // The pages open again in the new profile before the panel closes, so the field it
   // leaves selected for typing stays that way.
   for (const core::SpaceInfo& space : spaces_) {
@@ -2347,7 +2463,13 @@ void BrowserWindow::DeleteShownSpace() {
   const std::vector<core::SavedTab> held = core::SpaceTabs(leaving);
   std::string next;
   for (const core::SpaceInfo& space : spaces_) {
-    if (space.id != leaving && next.empty()) next = space.id;
+    if (space.id != leaving && next.empty() && !HolderOf(space.id, true)) next = space.id;
+  }
+  if (next.empty()) {
+    // Every other space is in another window, and this window needs one to show.
+    CHECK_TRACE("not deleting space " << leaving << ": the others are in other windows");
+    AlertSound();
+    return;
   }
   SwitchSpace(next);
   if (space_ == leaving || !core::DeleteSpace(leaving)) return;
@@ -2362,15 +2484,21 @@ void BrowserWindow::DeleteShownSpace() {
     std::erase_if(it->second.tabs, [](const Tab& tab) { return !tab.view; });
     if (it->second.tabs.empty()) parked_.erase(it);
   }
-  spaces_ = core::LoadSpaces();
-  RefreshSpaceLabel();
+  SpacesChanged();
   CHECK_TRACE("deleted space " << leaving << ", " << held.size() << " tabs archived");
 }
 
 void BrowserWindow::MoveShownTab(const std::string& space) {
   Tab* tab = ShownTab();
   if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
-  if (!core::AddTodayTab(space, tab->url, tab->title)) return;
+  if (BrowserWindow* holder = HolderOf(space, true)) {
+    // That window has the space's tabs: the page opens there, and leaves here.
+    holder->OpenTab(tab->url);
+    holder->Activate();
+  } else {
+    if (BrowserWindow* parked = HolderOf(space, false)) parked->ReleaseParked(space);
+    if (!core::AddTodayTab(space, tab->url, tab->title)) return;
+  }
   const int id = tab->id;
   CHECK_TRACE("moved a tab to " << space);
   // The window keeps a tab: the last one moving leaves a start page.
@@ -2842,6 +2970,16 @@ void BrowserWindow::SaveTabs() {
   for (size_t i = 0; i < kept.size(); ++i) {
     if (kept[i]) kept[i]->saved_id = saved[i].id;
   }
+  // Shared favorites: the other windows show the list as this one saved it, so
+  // none of them saves an older one over it.
+  static bool reloading = false;
+  if (!reloading && OpenWindows().size() > 1 && core::SharedFavoritesOn()) {
+    reloading = true;
+    for (BrowserWindow* window : OpenWindows()) {
+      if (window != this && window->window_ && !window->window_closing_) window->ReloadFavorites(false);
+    }
+    reloading = false;
+  }
 }
 
 void BrowserWindow::ArchiveUnusedTabs(bool at_launch) {
@@ -2853,6 +2991,7 @@ void BrowserWindow::ArchiveUnusedTabs(bool at_launch) {
   std::vector<std::string> gone;  // tabs no window holds: out of the file here
   int archived = 0;
   for (const core::DueTab& due : core::AutoArchiveDue(selected)) {
+    if (due.space != space_ && HolderOf(due.space, false)) continue;  // another window's to archive
     if (due.space == space_) {
       auto it = std::find_if(tabs_.begin(), tabs_.end(),
                              [&](const Tab& t) { return t.saved_id == due.id && t.section == "today"; });
@@ -3381,7 +3520,11 @@ void BrowserWindow::CloseAfterCheck(int waited_ms) {
   const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 3000;
   static const int linger_ms = CheckLingerMs();
   if (waited_ms >= 5000 && waited_ms >= linger_ms && (lists_in || waited_ms >= 25000)) {
-    if (window_) window_->Close();
+    // Every window the check opened, so Argo ends.
+    const std::vector<BrowserWindow*> windows = OpenWindows();
+    for (BrowserWindow* window : windows) {
+      if (window->window_) window->window_->Close();
+    }
     return;
   }
   CefPostDelayedTask(TID_UI, base::BindOnce(&BrowserWindow::CloseAfterCheck,

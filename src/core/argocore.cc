@@ -96,7 +96,7 @@ struct Api {
   char* (*settings_set)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 34;
+constexpr int kAbi = 35;
 
 struct State {
   std::once_flag once;

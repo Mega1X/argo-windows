@@ -49,7 +49,8 @@ class BrowserWindow : public CefWindowDelegate,
   // Opens a window with one tab: `first` (an address or a search) or the start page.
   // With `check_file` set (the build's website check), the first page's result is
   // written there once it loads or fails, and the window closes.
-  static void Open(const std::string& first, const std::string& check_file);
+  // `space`: the space it shows (New Window), else the first one.
+  static void Open(const std::string& first, const std::string& check_file, const std::string& space = std::string());
   // The blocker was loaded again (a list fetched): every open page gets the
   // lists' hiding rules now, not at its next load. UI thread.
   static void BlockerReloaded();
@@ -295,6 +296,21 @@ class BrowserWindow : public CefWindowDelegate,
   std::map<int, CefRefPtr<CefRegistration>> clearing_;  // by browser id, until the engine answers
   // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
   void Zoom(core::ZoomStep step);
+  // More than one window: each space shows in one window at a time, which holds
+  // its tabs. New Window (Ctrl+N) opens on a space no window shows, else a new one.
+  void OpenNewWindow();
+  // The other open window that shows `space`, or with `shown_only` false also
+  // one that keeps it parked; null for none.
+  BrowserWindow* HolderOf(const std::string& space, bool shown_only);
+  // Lets go of a parked space another window will show: its pages here close.
+  void ReleaseParked(const std::string& space);
+  // The spaces changed (added, renamed, deleted): every window's list again.
+  void SpacesChanged();
+  void Activate();
+  // Share Favorites changed: every window shows its space's list again.
+  void FavoritesReshaped();
+  std::string wanted_space_;  // the space Open was given
+
   // Settings… (Ctrl+,): Argo's own page in a tab, or the tab that has it. A change
   // on it comes back through its address (OnAddressChange) with this window's token.
   void OpenSettings();
