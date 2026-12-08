@@ -3101,7 +3101,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
   for (const auto& [saved_id, split] : splits) {
     const std::vector<int> panes = PanesOf(split.first);
     if (SplitView* view = FindSplit(split.first); view && !panes.empty()) {
-      view->focus = panes[std::min<size_t>(std::max(0, split.second), panes.size() - 1)];
+      view->focus = panes[(std::min<size_t>)((std::max)(0, split.second), panes.size() - 1)];
       CHECK_TRACE("restored a split of " << panes.size() << " panes" << (view->vertical ? ", stacked" : ""));
     }
   }

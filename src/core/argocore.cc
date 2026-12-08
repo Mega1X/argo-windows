@@ -204,7 +204,7 @@ void ReadSettings(State& state) {
     if (line == "httpsOnly=0") state.https_only = false;
     if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
     if (line == "searchSuggestions=0") state.search_suggestions = false;
-    if (line.rfind("splitPanes=", 0) == 0) state.split_panes = std::max(2, std::atoi(line.c_str() + 11));
+    if (line.rfind("splitPanes=", 0) == 0) state.split_panes = (std::max)(2, std::atoi(line.c_str() + 11));
   }
   state.cookie_banner_script = Take(api, api.cookie_banner_script(text));
 }
