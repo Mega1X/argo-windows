@@ -59,6 +59,15 @@ std::optional<size_t> SteppedSpaceIndex(int step, size_t index, size_t count);
 // The address without tracking parameters, for copying a link.
 std::string CleanUrl(std::string_view url);
 
+// Settings… (Ctrl+,): the settings page's rows, as settings.json has them now.
+// Empty without ArgoCore, which alone writes settings.json.
+std::vector<SettingRow> SettingsRows();
+// Sets one of the page's settings in settings.json, every other key kept, and
+// reads again what Argo keeps from it (the search engine, Settings > Privacy's
+// switches). False for a key or value the page doesn't have, or without ArgoCore.
+// The shell applies the change to the engine: HTTPS-Only Mode, the blocker.
+bool ChangeSetting(const std::string& key, const std::string& value);
+
 // Paste and Go (the Mac's ⌥⌘V, Ctrl+Alt+V here): what to do with the clipboard's
 // text (nullopt: none on it), `typing` when a text field has the keys. In a field
 // it pastes; else a link opens in a new tab and other text is searched there.

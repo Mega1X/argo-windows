@@ -302,3 +302,13 @@ command with the Mac's "markdown" trigger: `[displayTitle](CleanURL.withoutTrack
 tab's own name, else its page's title, else the host (`argo_core_markdown_link`, ABI 33). The Mac's "Copied URL as
 Markdown" toast has no Windows counterpart yet. The website check's `markdown` run presses the keys on example.com and
 expects the link in the log.
+
+Settings… is the Mac's ⌘, (Ctrl+, on Windows, and the bar's command with its triggers). Windows has no settings window:
+it is a page of Argo's own in a tab, like the history page, with the settings Windows applies in the Mac's sections and
+words (`SettingsPage`, `argo_core_settings_page` and `argo_core_settings_set`, ABI 34): the search engine, search
+suggestions, Block ads and trackers (the Mac's `blocksAdsAndTrackers`, which also switches the default lists), Block cookie
+banners, Always use secure connections, Share Favorites across Spaces and Clear browsing data. A change writes only the
+keys it changed, so keys from a newer Argo stay. The page tells Argo of a change through its own fragment
+(`#argo:<token>:<n>:<key>=<value>`), with a token made for each window, so no other address can change a setting. Cookie
+banners apply to pages opened after the change (the Mac reloads its pages). The website check's `settings` and
+`settings-switch` runs change the engine and a switch with the keyboard and expect them saved.

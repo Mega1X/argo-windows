@@ -92,9 +92,11 @@ struct Api {
   std::ptrdiff_t (*shortcut_target)(int, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t) = nullptr;
   char* (*paste_and_go)(int, const char*) = nullptr;
   char* (*markdown_link)(const char*, const char*, const char*) = nullptr;
+  char* (*settings_page)(const char*) = nullptr;
+  char* (*settings_set)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 33;
+constexpr int kAbi = 34;
 
 struct State {
   std::once_flag once;
@@ -182,6 +184,25 @@ std::optional<std::string> ReadFile(const std::filesystem::path& path) {
 
 std::vector<std::string> Split(const std::string& line, char separator);
 
+// What the app keeps from settings.json: the search engine, the privacy switches
+// and the cookie banner script. Again after the settings page changes one.
+void ReadSettings(State& state) {
+  const Api& api = state.api;
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const char* text = settings ? settings->c_str() : nullptr;
+  state.engine_name = Take(api, api.settings_search_engine(text));
+  state.engine = EngineNamed(state.engine_name);
+  state.https_only = true;
+  state.block_cookie_banners = false;
+  state.search_suggestions = true;
+  for (const std::string& line : Split(Take(api, api.settings_privacy(text)), '\n')) {
+    if (line == "httpsOnly=0") state.https_only = false;
+    if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
+    if (line == "searchSuggestions=0") state.search_suggestions = false;
+  }
+  state.cookie_banner_script = Take(api, api.cookie_banner_script(text));
+}
+
 void Load(State& state, const std::filesystem::path& folder,
           const std::optional<std::string>& override_path, const std::filesystem::path& data_dir) {
   const std::filesystem::path path = override_path && !override_path->empty()
@@ -260,6 +281,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_set_sidebar_shown", &api.windows_set_sidebar_shown) &&
                      Bind(library, "argo_core_paste_and_go", &api.paste_and_go) &&
                      Bind(library, "argo_core_markdown_link", &api.markdown_link) &&
+                     Bind(library, "argo_core_settings_page", &api.settings_page) &&
+                     Bind(library, "argo_core_settings_set", &api.settings_set) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -274,15 +297,7 @@ void Load(State& state, const std::filesystem::path& folder,
   state.api = api;
   state.loaded = true;
   state.data_dir = data_dir;
-  const std::optional<std::string> settings = ReadFile(data_dir / "settings.json");
-  state.engine_name = Take(api, api.settings_search_engine(settings ? settings->c_str() : nullptr));
-  state.engine = EngineNamed(state.engine_name);
-  for (const std::string& line : Split(Take(api, api.settings_privacy(settings ? settings->c_str() : nullptr)), '\n')) {
-    if (line == "httpsOnly=0") state.https_only = false;
-    if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
-    if (line == "searchSuggestions=0") state.search_suggestions = false;
-  }
-  state.cookie_banner_script = Take(api, api.cookie_banner_script(settings ? settings->c_str() : nullptr));
+  ReadSettings(state);
   const std::optional<std::string> history = ReadFile(data_dir / "history.json");
   api.history_load(history ? history->c_str() : nullptr);
   const std::optional<std::string> archive = ReadFile(data_dir / "archive.json");
@@ -1186,6 +1201,42 @@ std::string MarkdownLink(const std::string& name, const std::string& title, cons
   const State& state = Shared();
   if (!state.loaded) return MarkdownLinkFor(name, title, url);
   return Take(state.api, state.api.markdown_link(name.c_str(), title.c_str(), url.c_str()));
+}
+
+std::vector<SettingRow> SettingsRows() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  std::vector<SettingRow> rows;
+  for (const std::string& line : Split(Take(state.api, state.api.settings_page(settings ? settings->c_str() : nullptr)), '\n')) {
+    const std::vector<std::string> f = Split(line, '\t');
+    if (f.size() < 7 || f[1].empty()) continue;
+    SettingRow row{f[0], f[1], f[2], f[3], f[4], f[5], {}};
+    for (const std::string& option : Split(f[6], '|')) {
+      const size_t equals = option.find('=');
+      if (equals != std::string::npos) row.options.emplace_back(option.substr(0, equals), option.substr(equals + 1));
+    }
+    rows.push_back(std::move(row));
+  }
+  return rows;
+}
+
+bool ChangeSetting(const std::string& key, const std::string& value) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  // Sharing favorites reshapes sidebar.json as well, as the bar's command does.
+  if (key == "sharedFavorites") {
+    if (value != "0" && value != "1") return false;
+    return SetSharedFavorites(value == "1");
+  }
+  const std::filesystem::path path = state.data_dir / "settings.json";
+  const std::optional<std::string> settings = ReadFile(path);
+  const std::string written =
+      Take(state.api, state.api.settings_set(settings ? settings->c_str() : nullptr, key.c_str(), value.c_str()));
+  std::string note;
+  if (written.empty() || !WriteAtomically(path, written, &note)) return false;
+  ReadSettings(state);
+  return true;
 }
 
 }  // namespace argo::core

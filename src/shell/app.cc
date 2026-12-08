@@ -49,11 +49,28 @@ class ProfileContextHandler : public CefRequestContextHandler {
 
 }  // namespace
 
+namespace {
+
+// The space profiles' contexts made so far, by folder.
+std::map<std::string, CefRefPtr<CefRequestContext>>& Contexts() {
+  static std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
+  return contexts;
+}
+
+}  // namespace
+
+void ApplyHttpsOnlyEverywhere() {
+  CEF_REQUIRE_UI_THREAD();
+  ApplyHttpsOnly(CefRequestContext::GetGlobalContext());
+  for (const auto& [folder, context] : Contexts()) {
+    if (context) ApplyHttpsOnly(context);
+  }
+}
+
 CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder) {
   CEF_REQUIRE_UI_THREAD();
   if (folder.empty() || folder.find_first_of("/\\.:") != std::string::npos) return nullptr;
-  static std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
-  CefRefPtr<CefRequestContext>& context = contexts[folder];
+  CefRefPtr<CefRequestContext>& context = Contexts()[folder];
   if (!context) {
     // Under the engine's own folder, beside the Default profile's data.
     const std::filesystem::path root = core::PathFromUtf8(CefRequestContext::GetGlobalContext()->GetCachePath().ToString());

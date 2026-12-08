@@ -295,6 +295,12 @@ class BrowserWindow : public CefWindowDelegate,
   std::map<int, CefRefPtr<CefRegistration>> clearing_;  // by browser id, until the engine answers
   // Zoom In, Zoom Out and Zoom to Actual Size on the shown page.
   void Zoom(core::ZoomStep step);
+  // Settings… (Ctrl+,): Argo's own page in a tab, or the tab that has it. A change
+  // on it comes back through its address (OnAddressChange) with this window's token.
+  void OpenSettings();
+  void ApplySetting(const std::string& key, const std::string& value);
+  std::string settings_token_ = NewSettingsToken();
+  static std::string NewSettingsToken();
   // Paste and Go (Ctrl+Alt+V, the bar's command): the clipboard's link opens in a
   // new tab, other text is searched there; with a field's keys (`paste` set), it
   // pastes there instead. From a page, the page first says whether it's typing.

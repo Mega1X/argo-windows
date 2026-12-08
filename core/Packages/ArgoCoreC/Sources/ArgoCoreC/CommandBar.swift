@@ -27,6 +27,7 @@ public enum CommandBar {
 
     public static let commands: [Command] = [
         Command(id: "newTab", name: "New Tab", triggers: ["new tab"]),
+        Command(id: "settings", name: "Settings…", triggers: ["preferences", "settings", "options"]),
         Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),

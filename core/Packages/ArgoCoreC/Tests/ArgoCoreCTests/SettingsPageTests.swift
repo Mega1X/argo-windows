@@ -1,0 +1,85 @@
+import ArgoCore
+import Foundation
+import Testing
+
+@testable import ArgoCoreC
+
+struct SettingsPageTests {
+    func take(_ p: UnsafeMutablePointer<CChar>) -> String {
+        defer { argo_core_free(p) }
+        return String(cString: p)
+    }
+
+    func object(_ json: String?) -> [String: Any] {
+        (json.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }) ?? [:]
+    }
+
+    @Test func theMacsDefaultsWithoutAFile() {
+        let rows = Dictionary(uniqueKeysWithValues: SettingsPage.rows(nil).map { ($0.key, $0) })
+        #expect(rows["searchEngine"]?.value == "google")
+        #expect(rows["searchEngine"]?.options.map(\.1) == ["Google", "DuckDuckGo", "Bing", "Kagi"])
+        #expect(rows["searchSuggestions"]?.value == "1")
+        #expect(rows["blockAdsAndTrackers"]?.value == "1")
+        #expect(rows["blockCookieBanners"]?.value == "0")
+        #expect(rows["httpsOnly"]?.value == "1")
+        #expect(rows["sharedFavorites"]?.value == "0")
+        #expect(rows["clearHistory"]?.kind == .button)
+    }
+
+    @Test func theFileSaysOtherwise() {
+        let json = #"{"searchEngine": "kagi", "httpsOnly": false, "blockCookieBanners": true}"#
+        let rows = Dictionary(uniqueKeysWithValues: SettingsPage.rows(json).map { ($0.key, $0.value) })
+        #expect(rows["searchEngine"] == "kagi" && rows["httpsOnly"] == "0" && rows["blockCookieBanners"] == "1")
+    }
+
+    @Test func aChangeKeepsTheRestOfTheFile() throws {
+        let json = #"{"searchEngine": "bing", "aKeyFromANewerArgo": [1, 2], "httpsOnly": true}"#
+        let changed = try #require(SettingsPage.setting("httpsOnly", to: "0", in: json))
+        let o = object(changed)
+        #expect(o["httpsOnly"] as? Bool == false)
+        #expect(o["searchEngine"] as? String == "bing")
+        #expect(o["aKeyFromANewerArgo"] as? [Int] == [1, 2])
+        #expect(settingsLoaded(changed).settings.httpsOnly == false)
+        // Only what changed is written: nothing else of AppSettings joins the file.
+        #expect(Set(o.keys) == ["searchEngine", "aKeyFromANewerArgo", "httpsOnly"])
+    }
+
+    @Test func eachSettingReadsBackAsSet() throws {
+        for (key, value) in [("searchEngine", "duckduckgo"), ("searchSuggestions", "0"), ("blockAdsAndTrackers", "0"),
+                             ("blockCookieBanners", "1"), ("httpsOnly", "0"), ("sharedFavorites", "1")] {
+            let changed = try #require(SettingsPage.setting(key, to: value, in: nil), "\(key)")
+            #expect(SettingsPage.rows(changed).first { $0.key == key }?.value == value, "\(key)")
+        }
+    }
+
+    @Test func blockingOffTurnsTheListsOffAsTheMacsSwitchDoes() throws {
+        let off = try #require(SettingsPage.setting("blockAdsAndTrackers", to: "0", in: nil))
+        let s = settingsLoaded(off).settings
+        #expect(!s.blockAdsAndTrackers && !s.blocksAdsAndTrackers)
+        #expect(privacySwitches(off).contains("blockAdsAndTrackers=0"))
+        let on = try #require(SettingsPage.setting("blockAdsAndTrackers", to: "1", in: off))
+        #expect(settingsLoaded(on).settings.blocksAdsAndTrackers)
+    }
+
+    @Test func unknownKeysAndValuesAreRefused() {
+        #expect(SettingsPage.setting("httpsOnly", to: "maybe", in: nil) == nil)
+        #expect(SettingsPage.setting("searchEngine", to: "altavista", in: nil) == nil)
+        #expect(SettingsPage.setting("aiEnabled", to: "1", in: nil) == nil)
+        #expect(SettingsPage.setting("clearHistory", to: "", in: nil) == nil)
+    }
+
+    @Test func throughTheLibrary() {
+        let lines = take(argo_core_settings_page(nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+        #expect(lines.first?.count == 7)
+        #expect(lines.first?[1] == "searchEngine" && lines.first?[6] == "google=Google|duckduckgo=DuckDuckGo|bing=Bing|kagi=Kagi")
+        #expect(take(argo_core_settings_set(nil, "nothing", "1")) == "")
+        #expect(object(take(argo_core_settings_set("{}", "searchEngine", "kagi")))["searchEngine"] as? String == "kagi")
+    }
+
+    @Test func theBarOpensIt() {
+        for typed in ["settings", "preferences", "options"] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "settings", "\(typed)")
+        }
+    }
+}

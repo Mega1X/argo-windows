@@ -271,6 +271,7 @@ enum Command {
   kCommandClearHistory,
   kCommandPasteAndGo,
   kCommandCopyURLMarkdown,
+  kCommandSettings,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -292,6 +293,7 @@ constexpr int kKeyNumpadAdd = 0x6B;
 constexpr int kKeyNumpadSubtract = 0x6D;
 constexpr int kKeyPlus = 0xBB;   // VK_OEM_PLUS, the = and + key
 constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
+constexpr int kKeyComma = 0xBC;  // VK_OEM_COMMA
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -342,6 +344,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandViewHistory, 'H', false, true, false},
     // Clear History…, the Mac's ⇧⌘⌫ for Clear Browsing Data, as Windows browsers have it too.
     {kCommandClearHistory, kKeyDelete, true, true, false},
+    // Settings…, the Mac's ⌘,.
+    {kCommandSettings, kKeyComma, false, true, false},
     // Paste and Go, the Mac's ⌥⌘V.
     {kCommandPasteAndGo, 'V', false, true, true},
     // Hide Sidebar, the Mac's ⌘S.
@@ -428,6 +432,16 @@ std::string ShownAddress(const std::string& url) {
   do {                     \
     if (checking_) LOG(WARNING) << "check: " << msg; \
   } while (false)
+
+// static
+std::string BrowserWindow::NewSettingsToken() {
+  // Random for each window, so no address made elsewhere can change a setting.
+  static std::mt19937_64 random{std::random_device{}()};
+  char text[33];
+  std::snprintf(text, sizeof(text), "%016llx%016llx", static_cast<unsigned long long>(random()),
+                static_cast<unsigned long long>(random()));
+  return text;
+}
 
 // static
 void BrowserWindow::Open(const std::string& first, const std::string& check_file) {
@@ -634,6 +648,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandCopyURL:
       RunCommand("copyURL");
+      return true;
+    case kCommandSettings:
+      RunCommand("settings");
       return true;
     case kCommandCopyURLMarkdown:
       RunCommand("copyURLMarkdown");
@@ -1648,6 +1665,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
   const bool page = tab && !tab->url.empty() && !core::IsBuiltInPage(tab->url);
   if (id == "newTab") {
     NewTab(std::string());
+  } else if (id == "settings") {
+    OpenSettings();
   } else if (id == "newSpace") {
     const std::string space = core::AddSpace();
     if (space.empty()) return;
@@ -1793,6 +1812,43 @@ void BrowserWindow::ClearSiteDataAndReload(bool cookies) {
     browser->Reload();
   }
   CHECK_TRACE("clearing " << (cookies ? "cookies" : "cache") << (sent ? "" : ": the engine refused"));
+}
+
+void BrowserWindow::OpenSettings() {
+  // One settings page: a tab already showing it comes to the front with today's values.
+  const std::string url = core::SettingsPageUrl(core::SettingsRows(), settings_token_);
+  for (const Tab& tab : tabs_) {
+    if (!core::IsSettingsPage(tab.url)) continue;
+    ShowTab(tab.id);
+    if (CefRefPtr<CefBrowser> browser = ShownBrowser()) browser->GetMainFrame()->LoadURL(url);
+    return;
+  }
+  OpenTab(url);
+}
+
+void BrowserWindow::ApplySetting(const std::string& key, const std::string& value) {
+  if (key == "clearHistory") {
+    AskClearHistory();
+    return;
+  }
+  if (key == "sharedFavorites") SaveTabs();
+  if (!core::ChangeSetting(key, value)) {
+    LOG(WARNING) << "settings: " << key << "=" << value << " not saved";
+    return;
+  }
+  LOG(WARNING) << "settings: " << key << "=" << value << " saved";
+  CHECK_TRACE("setting " << key << "=" << value << " saved");
+  if (key == "httpsOnly") {
+    ApplyHttpsOnlyEverywhere();
+  } else if (key == "sharedFavorites") {
+    ReloadFavorites();
+  } else if (key == "blockAdsAndTrackers") {
+    // Loading the lists takes seconds: off this thread, then the pages get the new rules.
+    CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce([]() {
+      LOG(WARNING) << "blocker: settings changed; " << core::ReloadBlockerWithLists();
+      CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
+    }));
+  }
 }
 
 CefRefPtr<CefTextfield> BrowserWindow::FocusedField() {
@@ -3150,6 +3206,12 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   // A new page brings its own title, if it has one; until then the tab shows
   // the host rather than the previous page's title.
   if (tab->url != url.ToString()) tab->title.clear();
+  // A change on the settings page, which it gives as its own fragment.
+  if (core::IsSettingsPage(url.ToString())) {
+    if (auto change = core::SettingsPageChange(url.ToString(), settings_token_)) {
+      ApplySetting(change->first, change->second);
+    }
+  }
   // A tab picked on the archive page comes back out of the archive, as the
   // Mac's Library restores it.
   if (core::IsArchivePage(tab->url) && core::OriginOf(url.ToString()).size() &&
@@ -3263,6 +3325,11 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   // Logged in a check after its result too (FinishCheck clears check_file_).
   if (core::IsHistoryPage(url)) CHECK_TRACE("history page lists " << core::VisitedPages(1000).size() << " pages");
   if (core::IsArchivePage(url)) CHECK_TRACE("archive page lists " << core::ArchivedTabs(1000).size() << " tabs");
+  if (core::IsSettingsPage(url)) {
+    CHECK_TRACE("settings page lists " << core::SettingsRows().size() << " settings");
+    // Its first control has the keys, as a settings window's would.
+    if (const Tab* tab = FindTab(browser); tab && tab->id == shown_ && tab->view) tab->view->RequestFocus();
+  }
   if (check_file_.empty()) return;
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
                           << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
