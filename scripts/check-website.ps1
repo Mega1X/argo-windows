@@ -206,7 +206,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Add Split View from the bar opens a pane beside example.com with the cursor in the address
   # field; example.org typed there loads in it, and the next launch has the split again.
   $checks += Test-Argo "split" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: split view: 2 panes" '{"searchSuggestions": false}' $null 20
-  $checks += Test-Argo "split-kept" "https://example.net/" $null "split" $null "loaded * https://example.net/" "check: restored a split of 2 panes"
+  # The split's panes load beside the new page, so whichever page finishes first ends the check.
+  $checks += Test-Argo "split-kept" "https://example.net/" $null "split" $null "loaded 200 https://example.*" "check: restored a split of 2 panes"
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
