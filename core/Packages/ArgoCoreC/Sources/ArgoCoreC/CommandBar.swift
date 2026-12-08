@@ -62,6 +62,9 @@ public enum CommandBar {
         Command(id: "spaceEngine:bing", name: "Search This Space With Bing", triggers: ["search engine", "bing"]),
         Command(id: "spaceEngine:kagi", name: "Search This Space With Kagi", triggers: ["search engine", "kagi"]),
         Command(id: "renameFolder", name: "Rename Folder…", triggers: ["rename folder"]),
+        // The shown space's pinned folders, every level, as the Mac's SidebarStore.setAllFoldersExpanded.
+        Command(id: "collapseAllFolders", name: "Collapse All Folders", triggers: ["collapse folders", "close folders"]),
+        Command(id: "expandAllFolders", name: "Expand All Folders", triggers: ["expand folders", "open folders"]),
         Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
         Command(id: "find", name: "Find…", triggers: ["find", "search page"]),
