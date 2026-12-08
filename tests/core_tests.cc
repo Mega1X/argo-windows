@@ -111,6 +111,21 @@ void PasteLines() {
   CHECK_EQ(PasteLine(accents).size(), size_t{4096});
 }
 
+void Windows() {
+  // New Window opens on the first space no window shows; none left, a new one.
+  CHECK(FreeSpace({"a", "b", "c"}, {"a"}) == std::optional<std::string>("b"));
+  CHECK(FreeSpace({"a", "b", "c"}, {"b", "a"}) == std::optional<std::string>("c"));
+  CHECK(!FreeSpace({"a"}, {"a"}));
+  CHECK(!FreeSpace({}, {}));
+  // It goes down and right of the window it came from, back to the corner when it wouldn't fit.
+  const WindowSpot next = CascadedSpot({100, 50}, 1280, 820, {0, 0}, 1920, 1040);
+  CHECK(next.x == 132 && next.y == 82);
+  const WindowSpot wrapped = CascadedSpot({620, 100}, 1280, 820, {0, 0}, 1920, 1040);
+  CHECK(wrapped.x == 0 && wrapped.y == 132);
+  const WindowSpot other = CascadedSpot({1950, 30}, 1280, 820, {1920, 0}, 2560, 1400);
+  CHECK(other.x == 1982 && other.y == 62);
+}
+
 void MarkdownLinks() {
   // Copy URL as Markdown without ArgoCore: the name, the title, the host, as the sidebar names the tab.
   CHECK_EQ(MarkdownLinkFor("", "Example Domain", "https://example.com/"), std::string("[Example Domain](https://example.com/)"));
@@ -340,6 +355,7 @@ int main() {
       {"hosts", Hosts},
       {"paste lines", PasteLines},
       {"markdown links", MarkdownLinks},
+      {"windows", Windows},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},

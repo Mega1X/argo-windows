@@ -312,3 +312,13 @@ keys it changed, so keys from a newer Argo stay. The page tells Argo of a change
 (`#argo:<token>:<n>:<key>=<value>`), with a token made for each window, so no other address can change a setting. Cookie
 banners apply to pages opened after the change (the Mac reloads its pages). The website check's `settings` and
 `settings-switch` runs change the engine and a switch with the keyboard and expect them saved.
+
+More than one window: New Window (⌘N, Ctrl+N) and Close Window (⇧⌘W, Ctrl+Shift+W), which Windows also lists in the bar as
+it has no menu bar (ABI 35). The Mac lets two windows show one space and its tabs; Windows' tabs are pages each window
+holds, so a space shows in one window at a time (`FreeSpace`): New Window opens on the first space no window shows, or on
+a new space when every one is shown, where the Mac opens the last window's space. Switching to a space another window
+shows brings that window forward; a space another window only keeps parked moves over, its pages there closing. Moving
+a tab to a space another window shows opens it there. With shared favorites, each save has the other windows show the
+list again, so none writes an older one over it. New windows go down and right of the one in front (`CascadedSpot`).
+Argo still opens one window at launch: windows.json's list of windows isn't restored yet. The website check's `windows`
+run presses Ctrl+N and expects the new window's space in the log.

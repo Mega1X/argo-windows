@@ -63,6 +63,8 @@
 #   settings  - example.com, then Settings… from the bar and Down on its first control:
 #               the search engine becomes DuckDuckGo in settings.json
 #   settings-switch - the same, then Tab and Space: search suggestions turn on
+#   windows   - example.com, then Ctrl+N: a second window opens, on a new space since
+#               the only one is shown
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
@@ -188,6 +190,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # DuckDuckGo; then Tab and Space turn on search suggestions, which settings.json had off.
   $checks += Test-Argo "settings" "https://example.com/" "{F6}||settings{ENTER}||{DOWN}" $null $null "loaded 200 https://example.com/" "check: setting searchEngine=duckduckgo saved" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "settings-switch" "https://example.com/" "{F6}||settings{ENTER}||{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: setting searchSuggestions=1 saved" '{"searchSuggestions": false}' $null 20
+  # New Window (Ctrl+N) with the one space shown: the second window gets a new space.
+  $checks += Test-Argo "windows" "https://example.com/" "chord:11+4E" $null $null "loaded 200 https://example.com/" "check: new window on space" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')

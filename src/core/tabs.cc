@@ -56,4 +56,19 @@ std::optional<size_t> SteppedSpace(int step, size_t index, size_t count) {
   return static_cast<size_t>(((static_cast<long long>(index) + step) % n + n) % n);
 }
 
+std::optional<std::string> FreeSpace(const std::vector<std::string>& spaces, const std::vector<std::string>& shown) {
+  for (const std::string& space : spaces) {
+    if (std::find(shown.begin(), shown.end(), space) == shown.end()) return space;
+  }
+  return std::nullopt;
+}
+
+WindowSpot CascadedSpot(WindowSpot from, int width, int height, WindowSpot area_origin, int area_width,
+                        int area_height, int step) {
+  WindowSpot spot{from.x + step, from.y + step};
+  if (spot.x + width > area_origin.x + area_width) spot.x = area_origin.x;
+  if (spot.y + height > area_origin.y + area_height) spot.y = area_origin.y;
+  return spot;
+}
+
 }  // namespace argo::core

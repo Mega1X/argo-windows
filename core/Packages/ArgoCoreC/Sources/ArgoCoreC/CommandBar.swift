@@ -28,6 +28,9 @@ public enum CommandBar {
     public static let commands: [Command] = [
         Command(id: "newTab", name: "New Tab", triggers: ["new tab"]),
         Command(id: "settings", name: "Settings…", triggers: ["preferences", "settings", "options"]),
+        // The Mac keeps these in its File menu; Windows has no menu bar, so the bar lists them.
+        Command(id: "newWindow", name: "New Window", triggers: ["window"]),
+        Command(id: "closeWindow", name: "Close Window"),
         Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),
