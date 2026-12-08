@@ -270,6 +270,7 @@ enum Command {
   kCommandViewHistory,
   kCommandClearHistory,
   kCommandPasteAndGo,
+  kCommandCopyURLMarkdown,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -334,6 +335,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandPreviousSpace, kKeyLeft, false, true, true},
     // Copy URL, the Mac's ⇧⌘C.
     {kCommandCopyURL, 'C', true, true, false},
+    // Copy URL as Markdown, the Mac's ⌥⇧⌘C.
+    {kCommandCopyURLMarkdown, 'C', true, true, true},
     // View History, the Mac's ⌘Y, and Ctrl+H as Windows browsers have it.
     {kCommandViewHistory, 'Y', false, true, false},
     {kCommandViewHistory, 'H', false, true, false},
@@ -631,6 +634,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandCopyURL:
       RunCommand("copyURL");
+      return true;
+    case kCommandCopyURLMarkdown:
+      RunCommand("copyURLMarkdown");
       return true;
     case kCommandToggleSidebar:
       ToggleSidebar();
@@ -1735,6 +1741,12 @@ void BrowserWindow::RunCommand(const std::string& id) {
     ToggleSidebar();
   } else if (id == "copyURL") {
     if (page) CopyToClipboard(core::CleanUrl(tab->url));
+  } else if (id == "copyURLMarkdown") {
+    if (page) {
+      const std::string link = core::MarkdownLink(tab->name, tab->title, tab->url);
+      const bool copied = CopyToClipboard(link);
+      CHECK_TRACE("copied " << (copied ? "" : "nothing, the clipboard refused: ") << link);
+    }
   } else if (id == "pasteAndGo") {
     PasteAndGo(nullptr);  // the bar has closed: nothing is being typed
   } else if (id == "print") {

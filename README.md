@@ -22,6 +22,9 @@ builds behave the same.
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
   previous space, round to the first or last. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
+- **Copy URL as Markdown**: Ctrl+Alt+Shift+C (the Mac's ⌥⇧⌘C) or the bar's command copies the
+  page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
+  address without tracking parameters.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
   in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
   pastes instead, so a stray press never leaves what you write.

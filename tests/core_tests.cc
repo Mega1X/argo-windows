@@ -111,6 +111,14 @@ void PasteLines() {
   CHECK_EQ(PasteLine(accents).size(), size_t{4096});
 }
 
+void MarkdownLinks() {
+  // Copy URL as Markdown without ArgoCore: the name, the title, the host, as the sidebar names the tab.
+  CHECK_EQ(MarkdownLinkFor("", "Example Domain", "https://example.com/"), std::string("[Example Domain](https://example.com/)"));
+  CHECK_EQ(MarkdownLinkFor("Docs", "Example Domain", "https://example.com/"), std::string("[Docs](https://example.com/)"));
+  CHECK_EQ(MarkdownLinkFor("", "", "https://www.example.com/a"), std::string("[www.example.com](https://www.example.com/a)"));
+  CHECK_EQ(MarkdownLinkFor("", "", "file:///C:/a.txt"), std::string("[file:///C:/a.txt](file:///C:/a.txt)"));
+}
+
 void TabLabels() {
   CHECK_EQ(TabLabel("Example Domain", "https://example.com/"), std::string("Example Domain"));
   CHECK_EQ(TabLabel("", "https://www.example.com/a"), std::string("example.com"));
@@ -298,6 +306,7 @@ int main() {
       {"page arguments", PageArguments},
       {"hosts", Hosts},
       {"paste lines", PasteLines},
+      {"markdown links", MarkdownLinks},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},

@@ -38,6 +38,11 @@ std::string HostOf(std::string_view url);
 // Cookies and Refresh clears, as the Mac builds it (SiteData.swift).
 std::string OriginOf(std::string_view url);
 
+// Copy URL as Markdown's link without ArgoCore: the tab's name, else its title,
+// else the address's host, else the address, as the Mac's SidebarItem.displayTitle
+// names a tab ("New Tab" for an empty one), then the address as it is.
+std::string MarkdownLinkFor(std::string_view name, std::string_view title, std::string_view url);
+
 // Paste and Go's text: the clipboard's on one line, its runs of spaces, tabs and
 // line breaks as one space, as ArgoCore's PasteAndGo.line reads it. Empty when
 // there is none, or more than an address bar takes (2,048 characters).

@@ -178,4 +178,19 @@ std::string PasteLine(std::string_view clipboard) {
   return characters > 2048 ? std::string() : line;
 }
 
+std::string MarkdownLinkFor(std::string_view name, std::string_view title, std::string_view url) {
+  std::string shown(name);
+  if (shown.empty()) {
+    if (url.empty() || url == "about:blank") {
+      shown = "New Tab";
+    } else if (!title.empty()) {
+      shown = title;
+    } else {
+      shown = HostOf(url);
+      if (shown.empty()) shown = url;
+    }
+  }
+  return "[" + shown + "](" + std::string(url) + ")";
+}
+
 }  // namespace argo::core

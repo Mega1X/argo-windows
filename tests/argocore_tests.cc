@@ -86,6 +86,12 @@ int main(int argc, char* argv[]) {
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";
   Check(CleanUrl(link) == (require ? "https://example.com/a?id=4#top" : link), "copied links");
 
+  // Copy URL as Markdown: the same link, without trackers only with ArgoCore.
+  Check(MarkdownLink("", "Example Domain", "https://example.com/") == "[Example Domain](https://example.com/)",
+        "a markdown link");
+  Check(MarkdownLink("Docs", "Example Domain", link) == (require ? "[Docs](https://example.com/a?id=4#top)" : "[Docs](" + link + ")"),
+        "a renamed tab's markdown link");
+
   // Paste and Go: the same with ArgoCore or the C++ rules.
   {
     using Kind = PasteAndGoOutcome::Kind;
