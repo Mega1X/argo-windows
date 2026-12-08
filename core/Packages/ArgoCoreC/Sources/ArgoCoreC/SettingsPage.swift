@@ -52,6 +52,9 @@ public enum SettingsPage {
             Row(section: "Data", key: "clearHistory", kind: .button, value: "", label: "Clear browsing data",
                 detail: "Delete the pages you visited and the tabs you closed in a time you choose.",
                 options: [("", "Clear…")]),
+            Row(section: "Advanced", key: "restoreWindows", kind: .toggle, value: bit(s.restoreWindows),
+                label: "When opening Argo, restore windows from previous session",
+                detail: "Every window open when Argo closed opens again, each on its space, where it was."),
         ]
     }
 
@@ -71,6 +74,7 @@ public enum SettingsPage {
         case "blockCookieBanners": guard let v = on() else { return nil }; s.blockCookieBanners = v
         case "httpsOnly": guard let v = on() else { return nil }; s.httpsOnly = v
         case "sharedFavorites": guard let v = on() else { return nil }; s.sharedFavorites = v
+        case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         default: return nil
         }
         // Only what the change changed goes into the file as it is.

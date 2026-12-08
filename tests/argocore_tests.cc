@@ -270,6 +270,30 @@ int main(int argc, char* argv[]) {
     Check(SaveSidebarShown(true) && SidebarShown(), "shown again");
   }
 
+  // The open windows, kept in windows.json and opened again at launch; without ArgoCore one window.
+  {
+    const std::vector<WindowPlace> none = WindowsToRestore({"A0000000-0000-0000-0000-000000000001"}, 1080);
+    Check(none.size() == 1 && none[0].space == "A0000000-0000-0000-0000-000000000001" && !none[0].frame,
+          "one window on the first space at first");
+    WindowPlace front{"F0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002",
+                      std::array<int, 4>{100, 60, 1280, 820}, false, true};
+    WindowPlace behind{"F0000000-0000-0000-0000-000000000002", "A0000000-0000-0000-0000-000000000001",
+                       std::nullopt, true, false};
+    Check(SaveOpenWindows({front, behind}, 1080) == require, "the windows are kept only with ArgoCore");
+    const std::vector<WindowPlace> back =
+        WindowsToRestore({"A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"}, 1080);
+    if (require) {
+      Check(back.size() == 2 && back[0].id == front.id && back[1].id == behind.id, "both come back, in order");
+      Check(back[0].space == front.space && back[0].frame == front.frame && !back[0].sidebar && back[0].maximized,
+            "the first where it was, without its sidebar, maximized");
+      Check(back[1].space == behind.space && !back[1].frame && back[1].sidebar, "the second on its space");
+      Check(LoadExpandedFolders() == std::set<std::string>{"0F000000-0000-0000-0000-0000000000F1"},
+            "the open folders stay beside them");
+    } else {
+      Check(back.size() == 1, "one window without ArgoCore");
+    }
+  }
+
   // A first launch: the first space keeps its id once sidebar.json is written, so
   // the editor can change it.
   if (require) {

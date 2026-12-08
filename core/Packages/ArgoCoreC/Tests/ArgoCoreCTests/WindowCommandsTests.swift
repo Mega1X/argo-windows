@@ -17,3 +17,12 @@ struct WindowCommandsTests {
         #expect(r.rows.first?.url == "newTab")
     }
 }
+
+struct QuitCommandTests {
+    @Test func theBarQuits() {
+        for typed in ["quit", "exit", "quit argo"] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "quit", "\(typed)")
+        }
+    }
+}

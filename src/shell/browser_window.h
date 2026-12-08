@@ -50,7 +50,19 @@ class BrowserWindow : public CefWindowDelegate,
   // With `check_file` set (the build's website check), the first page's result is
   // written there once it loads or fails, and the window closes.
   // `space`: the space it shows (New Window), else the first one.
-  static void Open(const std::string& first, const std::string& check_file, const std::string& space = std::string());
+  // `restored`: a window windows.json kept, which opens on its space, where it was.
+  static void Open(const std::string& first, const std::string& check_file, const std::string& space = std::string(),
+                   const core::WindowPlace* restored = nullptr);
+  // At launch: every window open when Argo last closed, each on its space and where
+  // it was (windows.json, as the Mac reopens them), the one in front last so it
+  // stays in front with `first` and `check_file`.
+  static void OpenAtLaunch(const std::string& first, const std::string& check_file);
+  // Quit Argo (the bar's command, the check's end): every window closes, and each
+  // is kept to open again at the next launch.
+  static void Quit();
+  // Keeps the open windows in windows.json, the one used last first; `leaving`, a
+  // window closing on its own, only when it is the last.
+  static void SaveWindows(const BrowserWindow* leaving = nullptr);
   // The blocker was loaded again (a list fetched): every open page gets the
   // lists' hiding rules now, not at its next load. UI thread.
   static void BlockerReloaded();
@@ -61,6 +73,7 @@ class BrowserWindow : public CefWindowDelegate,
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
+  void OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect& new_bounds) override;
   bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
 
   // CefBrowserViewDelegate
@@ -310,6 +323,10 @@ class BrowserWindow : public CefWindowDelegate,
   // Share Favorites changed: every window shows its space's list again.
   void FavoritesReshaped();
   std::string wanted_space_;  // the space Open was given
+  std::string window_id_;     // its WindowSession's id in windows.json
+  std::optional<core::WindowPlace> restored_;  // as windows.json kept it, for a window opened at launch
+  CefRect last_bounds_;       // where it was last, neither maximized nor minimized
+  unsigned long long activated_ = 0;  // when it was last in front, counted across windows
 
   // Settings… (Ctrl+,): Argo's own page in a tab, or the tab that has it. A change
   // on it comes back through its address (OnAddressChange) with this window's token.

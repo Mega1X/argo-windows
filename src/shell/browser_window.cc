@@ -449,11 +449,83 @@ std::string BrowserWindow::NewSettingsToken() {
 }
 
 // static
-void BrowserWindow::Open(const std::string& first, const std::string& check_file, const std::string& space) {
+void BrowserWindow::Open(const std::string& first, const std::string& check_file, const std::string& space,
+                         const core::WindowPlace* restored) {
   CEF_REQUIRE_UI_THREAD();
   CefRefPtr<BrowserWindow> window = new BrowserWindow(first, check_file);
-  window->wanted_space_ = space;
+  window->wanted_space_ = restored ? restored->space : space;
+  window->window_id_ = restored && !restored->id.empty() ? restored->id : NewItemId();
+  if (restored) window->restored_ = *restored;
   CefWindow::CreateTopLevelWindow(window);
+}
+
+namespace {
+int PrimaryHeight() {
+  CefRefPtr<CefDisplay> primary = CefDisplay::GetPrimaryDisplay();
+  return primary ? primary->GetBounds().height : 0;
+}
+bool g_quitting = false;
+unsigned long long g_activations = 0;
+}  // namespace
+
+// static
+void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& check_file) {
+  CEF_REQUIRE_UI_THREAD();
+  core::EnsureSidebar();  // the first space keeps its id from here
+  std::vector<std::string> spaces;
+  for (const core::SpaceInfo& space : core::LoadSpaces()) spaces.push_back(space.id);
+  const std::vector<core::WindowPlace> windows = core::WindowsToRestore(spaces, PrimaryHeight());
+  if (!check_file.empty()) LOG(WARNING) << "check: restoring " << windows.size() << " windows";
+  // The ones behind first; the first one last, so it comes up in front.
+  for (size_t i = windows.size(); i-- > 1;) Open(std::string(), std::string(), std::string(), &windows[i]);
+  Open(first, check_file, std::string(), &windows.front());
+}
+
+// static
+void BrowserWindow::Quit() {
+  CEF_REQUIRE_UI_THREAD();
+  if (!g_quitting) SaveWindows();
+  g_quitting = true;
+  const std::vector<BrowserWindow*> windows = OpenWindows();
+  for (BrowserWindow* window : windows) {
+    if (window->window_) window->window_->Close();
+  }
+}
+
+// static
+void BrowserWindow::SaveWindows(const BrowserWindow* leaving) {
+  if (g_quitting) return;  // kept as they were when Quit began
+  std::vector<BrowserWindow*> open;
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->window_ && !window->window_closing_ && window != leaving && !window->window_id_.empty()) open.push_back(window);
+  }
+  // The last window closing on its own is kept, so Argo opens with it again.
+  if (open.empty() && leaving && leaving->window_) open.push_back(const_cast<BrowserWindow*>(leaving));
+  if (open.empty()) return;
+  std::stable_sort(open.begin(), open.end(), [](const BrowserWindow* a, const BrowserWindow* b) { return a->activated_ > b->activated_; });
+  std::vector<core::WindowPlace> places;
+  for (BrowserWindow* window : open) {
+    core::WindowPlace place;
+    place.id = window->window_id_;
+    place.space = window->space_;
+    CefRect bounds = window->last_bounds_;
+    if (bounds.width <= 0 || bounds.height <= 0) bounds = window->window_->GetBounds();
+    if (bounds.width > 0 && bounds.height > 0) place.frame = std::array<int, 4>{bounds.x, bounds.y, bounds.width, bounds.height};
+    place.sidebar = window->sidebar_shown_;
+    place.maximized = window->window_->IsMaximized();
+    places.push_back(std::move(place));
+  }
+  const bool saved = core::SaveOpenWindows(places, PrimaryHeight());
+  if (std::any_of(open.begin(), open.end(), [](const BrowserWindow* w) { return w->checking_; })) {
+    LOG(WARNING) << "check: " << (saved ? "kept " : "couldn't keep ") << places.size() << " windows";
+  }
+}
+
+void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect& new_bounds) {
+  // Where it goes back to, and opens at next time: never the maximized or minimized frame.
+  if (!window->IsMaximized() && !window->IsMinimized() && !window->IsFullscreen() && new_bounds.width > 0) {
+    last_bounds_ = new_bounds;
+  }
 }
 
 BrowserWindow* BrowserWindow::HolderOf(const std::string& space, bool shown_only) {
@@ -573,7 +645,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   const bool first_window = OpenWindows().size() == 1;
   RefreshSpaceLabel();
   // Hidden last time (Ctrl+S): it stays hidden, and shows only while it's in use.
-  sidebar_shown_ = core::SidebarShown();
+  // A window reopened at launch has the sidebar as that window had it.
+  sidebar_shown_ = restored_ ? restored_->sidebar : core::SidebarShown();
   sidebar_->SetVisible(sidebar_shown_);
   CHECK_TRACE("sidebar " << (sidebar_shown_ ? "shown" : "hidden") << " at launch");
   ArchiveUnusedTabs(first_window);
@@ -585,8 +658,25 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     NewTab(first_);
   }
   window->CenterWindow(CefSize(1280, 820));
+  // A window reopened at launch goes where it was, while enough of it is on a screen.
+  bool placed = false;
+  if (restored_ && restored_->frame) {
+    const auto [x, y, width, height] = *restored_->frame;
+    const CefRect frame(x, y, width, height);
+    CefRefPtr<CefDisplay> display = CefDisplay::GetDisplayMatchingBounds(frame, false);
+    if (display) {
+      const CefRect area = display->GetWorkArea();
+      if (core::FrameShows({x, y}, width, height, {area.x, area.y}, area.width, area.height)) {
+        window->SetBounds(frame);
+        last_bounds_ = frame;
+        placed = true;
+      }
+    }
+    CHECK_TRACE("window placed " << (placed ? "where it was" : "in the middle, its place is off screen"));
+  }
   // A window after the first goes down and right of the one in front.
   for (BrowserWindow* other : OpenWindows()) {
+    if (placed || restored_) break;
     if (other == this || !other->window_ || !other->window_->IsActive()) continue;
     const CefRect from = other->window_->GetBounds();
     CefRefPtr<CefDisplay> display = other->window_->GetDisplay();
@@ -597,6 +687,9 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->SetBounds(CefRect(spot.x, spot.y, from.width, from.height));
   }
   window->Show();
+  if (restored_ && restored_->maximized) window->Maximize();
+  activated_ = ++g_activations;
+  SaveWindows();
   ArchiveUnusedTabsLater();
   if (const Tab* tab = ShownTab(); tab && core::IsStartPage(tab->url)) {
     address_->RequestFocus();
@@ -646,7 +739,11 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   // Each page gets its chance to ask "leave this page?". The window closes once
   // every browser has gone: OnBeforeClose closes it again then.
   CHECK_TRACE("window closes, " << tabs_.size() << " tabs");
-  if (!window_closing_) SaveTabs();  // when each tab was last shown
+  if (!window_closing_) {
+    SaveTabs();  // when each tab was last shown
+    // Closed on its own, it isn't reopened, unless it's the last; Quit keeps them all.
+    SaveWindows(this);
+  }
   window_closing_ = true;
   core::SaveHistory();  // titles that came after their visits
   bool all_closed = true;
@@ -1019,7 +1116,9 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
 
 void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
   CHECK_TRACE("window " << (active ? "active" : "inactive"));
-  if (active) {
+  if (active && !window_closing_) {
+    activated_ = ++g_activations;
+    if (OpenWindows().size() > 1) SaveWindows();  // the one in front comes up in front next time
     // The bar searches with the engine of the space this window shows.
     RefreshSpaceLabel();
     ShowArchiveNotice();
@@ -1461,6 +1560,7 @@ void BrowserWindow::ToggleSidebar() {
   if (!sidebar_) return;
   sidebar_shown_ = !sidebar_shown_;
   core::SaveSidebarShown(sidebar_shown_);
+  SaveWindows();
   CHECK_TRACE("sidebar " << (sidebar_shown_ ? "shown" : "hidden"));
   if (!sidebar_shown_) {
     // What it held goes away with it; typing goes to the page.
@@ -1780,6 +1880,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenNewWindow();
   } else if (id == "closeWindow") {
     if (window_) window_->Close();
+  } else if (id == "quit") {
+    CHECK_TRACE("quit with " << OpenWindows().size() << " windows");
+    Quit();
   } else if (id == "newSpace") {
     const std::string space = core::AddSpace();
     if (space.empty()) return;
@@ -2084,6 +2187,7 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   RebuildTabRows();
   CHECK_TRACE("space " << space << ", " << tabs_.size() << " tabs");
   RefreshSpaceLabel();
+  SaveWindows();
   if (first && FindTab(*first)) {
     ShowTab(*first);
   } else if (!tabs_.empty()) {
@@ -3520,11 +3624,8 @@ void BrowserWindow::CloseAfterCheck(int waited_ms) {
   const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 3000;
   static const int linger_ms = CheckLingerMs();
   if (waited_ms >= 5000 && waited_ms >= linger_ms && (lists_in || waited_ms >= 25000)) {
-    // Every window the check opened, so Argo ends.
-    const std::vector<BrowserWindow*> windows = OpenWindows();
-    for (BrowserWindow* window : windows) {
-      if (window->window_) window->window_->Close();
-    }
+    // Every window the check opened, so Argo ends, as Quit Argo does: they open again next time.
+    Quit();
     return;
   }
   CefPostDelayedTask(TID_UI, base::BindOnce(&BrowserWindow::CloseAfterCheck,

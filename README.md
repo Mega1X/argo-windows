@@ -26,7 +26,10 @@ builds behave the same.
   (Close Window) closes one; Argo ends with its last window. A space shows in one window at a time,
   so its tabs have one home: the new window opens on a space no window shows, or on a new space
   when every one is shown. Switching to a space another window shows brings that window to the
-  front, and moving a tab to it opens the tab there.
+  front, and moving a tab to it opens the tab there. Every window open when Argo closed opens
+  again at launch, each on its space, where it was and as big, as on the Mac (Settings has the
+  switch). The bar's Quit closes them all and keeps them for next time; a window closed on
+  its own doesn't come back, unless it was the last.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, sharing favorites across spaces, and clearing browsing data.

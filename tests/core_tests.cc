@@ -126,6 +126,19 @@ void Windows() {
   CHECK(other.x == 1982 && other.y == 62);
 }
 
+void RestoredFrames() {
+  // A window comes back where it was while enough of its title bar is on a screen.
+  CHECK(FrameShows({100, 100}, 1400, 880, {0, 0}, 1920, 1040));
+  CHECK(FrameShows({1800, 100}, 1400, 880, {0, 0}, 1920, 1040));
+  CHECK(FrameShows({-8, -8}, 1936, 1056, {0, 0}, 1920, 1040));  // as Windows keeps a maximized one
+  CHECK(FrameShows({2000, 100}, 1280, 820, {1920, 0}, 2560, 1400));
+  // A screen that's gone, a title bar above the top, a window off to the side: centred instead.
+  CHECK(!FrameShows({3000, 100}, 1280, 820, {0, 0}, 1920, 1040));
+  CHECK(!FrameShows({100, -200}, 1280, 820, {0, 0}, 1920, 1040));
+  CHECK(!FrameShows({1880, 100}, 1280, 820, {0, 0}, 1920, 1040));
+  CHECK(!FrameShows({100, 100}, 0, 0, {0, 0}, 1920, 1040));
+}
+
 void MarkdownLinks() {
   // Copy URL as Markdown without ArgoCore: the name, the title, the host, as the sidebar names the tab.
   CHECK_EQ(MarkdownLinkFor("", "Example Domain", "https://example.com/"), std::string("[Example Domain](https://example.com/)"));
@@ -356,6 +369,7 @@ int main() {
       {"paste lines", PasteLines},
       {"markdown links", MarkdownLinks},
       {"windows", Windows},
+      {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},

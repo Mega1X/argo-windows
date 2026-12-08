@@ -94,9 +94,11 @@ struct Api {
   char* (*markdown_link)(const char*, const char*, const char*) = nullptr;
   char* (*settings_page)(const char*) = nullptr;
   char* (*settings_set)(const char*, const char*, const char*) = nullptr;
+  char* (*windows_restore)(const char*, const char*, const char*, double) = nullptr;
+  char* (*windows_set_open)(const char*, const char*, double) = nullptr;
 };
 
-constexpr int kAbi = 35;
+constexpr int kAbi = 36;
 
 struct State {
   std::once_flag once;
@@ -283,6 +285,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_markdown_link", &api.markdown_link) &&
                      Bind(library, "argo_core_settings_page", &api.settings_page) &&
                      Bind(library, "argo_core_settings_set", &api.settings_set) &&
+                     Bind(library, "argo_core_windows_restore", &api.windows_restore) &&
+                     Bind(library, "argo_core_windows_set_open", &api.windows_set_open) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -797,6 +801,62 @@ bool SaveSidebarShown(bool shown) {
   const std::optional<std::string> json = ReadFile(path);
   const std::string written =
       Take(state.api, state.api.windows_set_sidebar_shown(json ? json->c_str() : nullptr, shown ? 1 : 0));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::vector<WindowPlace> WindowsToRestore(const std::vector<std::string>& spaces, int primary_height) {
+  const State& state = Shared();
+  std::vector<WindowPlace> windows;
+  if (state.loaded) {
+    const std::optional<std::string> json = ReadFile(state.data_dir / "windows.json");
+    const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+    std::string ids;
+    for (const std::string& id : spaces) ids += id + '\n';
+    for (const std::string& line : Split(Take(state.api, state.api.windows_restore(
+             json ? json->c_str() : nullptr, settings ? settings->c_str() : nullptr, ids.c_str(),
+             static_cast<double>(primary_height))), '\n')) {
+      const std::vector<std::string> parts = Split(line, '\t');
+      if (parts.size() < 8 || parts[0].empty()) continue;
+      WindowPlace window;
+      window.id = parts[0];
+      window.space = parts[1];
+      if (!parts[2].empty() && !parts[4].empty()) {
+        window.frame = std::array<int, 4>{std::atoi(parts[2].c_str()), std::atoi(parts[3].c_str()),
+                                          std::atoi(parts[4].c_str()), std::atoi(parts[5].c_str())};
+      }
+      window.sidebar = parts[6] != "0";
+      window.maximized = parts[7] == "1";
+      windows.push_back(std::move(window));
+    }
+  }
+  if (windows.empty()) {
+    WindowPlace window;
+    if (!spaces.empty()) window.space = spaces.front();
+    window.sidebar = SidebarShown();
+    windows.push_back(std::move(window));
+  }
+  return windows;
+}
+
+bool SaveOpenWindows(const std::vector<WindowPlace>& windows, int primary_height) {
+  const State& state = Shared();
+  if (!state.loaded || windows.empty()) return false;
+  std::string lines;
+  for (const WindowPlace& w : windows) {
+    lines += w.id + '\t' + w.space + '\t';
+    if (w.frame) {
+      lines += std::to_string((*w.frame)[0]) + '\t' + std::to_string((*w.frame)[1]) + '\t' +
+               std::to_string((*w.frame)[2]) + '\t' + std::to_string((*w.frame)[3]) + '\t';
+    } else {
+      lines += "\t\t\t\t";
+    }
+    lines += std::string(w.sidebar ? "1" : "0") + '\t' + (w.maximized ? "1" : "0") + '\n';
+  }
+  const std::filesystem::path path = state.data_dir / "windows.json";
+  const std::optional<std::string> json = ReadFile(path);
+  const std::string written = Take(state.api, state.api.windows_set_open(json ? json->c_str() : nullptr, lines.c_str(),
+                                                                         static_cast<double>(primary_height)));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
 }

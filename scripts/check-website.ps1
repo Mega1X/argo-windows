@@ -65,6 +65,8 @@
 #   settings-switch - the same, then Tab and Space: search suggestions turn on
 #   windows   - example.com, then Ctrl+N: a second window opens, on a new space since
 #               the only one is shown
+#   windows-kept - Argo again on windows' data, with example.org: both windows open
+#               again (windows.json), example.org in the one in front
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
@@ -167,6 +169,12 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   return "$name`: $text"
 }
 
+# The checks on spaces' data start on the first space: Argo reopens its window on the
+# space it showed last (windows.json), so that's forgotten before each.
+function Reset-Windows($name) {
+  Remove-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$name\windows.json") -Force -ErrorAction SilentlyContinue
+}
+
 $checks = @(
   (Test-Argo "typed" $null "example.com{ENTER}"),
   (Test-Argo "argument" "https://example.com/" $null)
@@ -192,6 +200,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "settings-switch" "https://example.com/" "{F6}||settings{ENTER}||{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: setting searchSuggestions=1 saved" '{"searchSuggestions": false}' $null 20
   # New Window (Ctrl+N) with the one space shown: the second window gets a new space.
   $checks += Test-Argo "windows" "https://example.com/" "chord:11+4E" $null $null "loaded 200 https://example.com/" "check: new window on space" '{"searchSuggestions": false}' $null 20
+  # Argo again on windows' data: both windows open again, the new one in front with the page given.
+  $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')
@@ -200,7 +210,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText($banner, '<!doctype html><title>Banner</title><div id="onetrust-banner-sdk">We use cookies</div><script>document.title="banner "+getComputedStyle(document.getElementById("onetrust-banner-sdk")).display</script>')
   $checks += Test-Argo "banners" ([System.Uri]$banner).AbsoluteUri $null $null $null "loaded * file:*" "check: title banner none" '{"blockCookieBanners": true}'
   $checks += Test-Argo "spaces" $null "new spa{ENTER}||Work{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space renamed to Work"
+  Reset-Windows "spaces"
   $checks += Test-Argo "switched" $null "work{DOWN}{ENTER}" "spaces" $null "loaded 200 https://example.com/" "check: bar opens space"
+  Reset-Windows "spaces"
   $checks += Test-Argo "shared" $null "example.org{ENTER}||{F6}||add to fav{ENTER}||{F6}||share fav{ENTER}||{F6}||work{DOWN}{ENTER}" "spaces" $null "loaded * https://example.org/" "check: restored the favorite tab https://example.org/" '{"searchSuggestions": false}' $null 30
   $listed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-listed.html"
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
@@ -217,6 +229,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Go to Tab 1 (Ctrl+1, pressed key by key) after F6, so the keys reach the window, not a page.
   $checks += Test-Argo "numbered" "https://example.org/" "{F6}||chord:11+31" "pinned" $null "loaded * https://example.org/" "check: go to tab 1, https://example.com/" $null $null 20
   # Next Space (Ctrl+Alt+Right) from the first space to Work.
+  Reset-Windows "spaces"
   $checks += Test-Argo "stepped" $null "{F6}||chord:11+12+27" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
   # Hide Sidebar from the bar; the next launch keeps it hidden.
   $checks += Test-Argo "sidebar" "https://example.com/" "{F6}||hide side{ENTER}" $null $null "loaded 200 https://example.com/" "check: sidebar hidden" '{"searchSuggestions": false}' $null 20
