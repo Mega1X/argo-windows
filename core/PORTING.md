@@ -414,3 +414,18 @@ a press is the Mac's single tap: Next goes to the tab shown before this one (a s
 the one shown longest ago. Next Tab and Previous Tab move to the Mac's ⌥⌘↓ and ⌥⌘↑ (Ctrl+Alt+Down and Up) and to
 Ctrl+Page Down and Up. The C++ stand-in `RecentTabFor` decides the same; the website check's `recent` run opens
 example.org in a new tab and expects Ctrl+Tab to go back to example.com. Not yet: the Mac's ⌃⌥Tab over every space.
+
+Lookout, loading a page before the click (ArgoCore's `Lookout`), is ArgoCoreC's `LookoutLinks` (ABI 44). Windows sees
+the link under the pointer through Chromium's status text (`CefDisplayHandler::OnStatusMessage`), so a rest is the only
+trigger so far; the Mac's press and the command bar's typed addresses aren't on Windows yet. A rest on a same-site link
+(`Lookout.kind`, trigger `.rest`, `untilScript`) waits `untilScriptRestDelay` and adds the page to the page's plan
+(`Lookout.Plan`, at most two, one under memory pressure), whose speculation rules the shell puts in the page with the
+Mac's script (`Lookout.script`, a random attribute per launch); a link the pointer left goes after `leaveGrace`. Each
+prerender_until_script has a prefetch of the same address in an element of its own, so an engine without that kind
+still loads the page's HTML ahead and runs none of its code. The conditions are Windows': incognito windows (the Mac's
+private space), battery saver (Low Power Mode), a metered connection (`INetworkCostManager`, Low Data Mode), and memory in
+use, 90 % as the warning and 97 % as critical (`LookoutLinks.PC.memory`). Settings ▸ Speed ▸ "Load pages before you
+click" (`lookout`) turns it off, and the bar's Load Pages Early on This Site (`lookoutSite`, the Mac's site menu row)
+turns `lookoutOffHosts` on or off for the shown site. Without ArgoCoreC.dll nothing loads early. The website check's
+`lookout` run rests the pointer on a link served by a small server on this PC and expects that server to be asked for
+the linked page with `Sec-Purpose: prefetch`; `lookout-off` expects nothing ahead with the switch off.

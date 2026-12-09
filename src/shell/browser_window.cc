@@ -36,6 +36,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/block_lists.h"
 #include "shell/clipboard.h"
+#include "shell/pc_state.h"
 #include "shell/files.h"
 
 namespace argo {
@@ -2218,6 +2219,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     PauseAllMedia();
   } else if (id == "savePageAs") {
     SavePageAs();
+  } else if (id == "lookoutSite") {
+    ToggleLookoutSite();
   }
 }
 
@@ -4002,6 +4005,111 @@ void BrowserWindow::ShowRecentTab(int step) {
   }
   CHECK_TRACE((step < 0 ? "previous" : "next") << " recent tab, " << tabs_[*target].url.substr(0, 80));
   ShowTab(tabs_[*target].id);
+}
+
+// ---- Lookout ---------------------------------------------------------------
+
+namespace {
+
+// The attribute Argo's rules elements carry in a page, random per launch so nothing
+// names Argo (the Mac's LookoutService.attribute).
+const std::string& LookoutAttribute() {
+  static const std::string attribute = [] {
+    std::random_device random;
+    std::string a = "l";
+    for (int i = 0; i < 10; ++i) a += "0123456789abcdef"[random() % 16];
+    return a;
+  }();
+  return attribute;
+}
+
+constexpr int kLookoutRestMs = 30;     // Lookout.untilScriptRestDelay
+constexpr int kLookoutLeaveMs = 1000;  // Lookout.leaveGrace
+
+}  // namespace
+
+void BrowserWindow::OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) {
+  // Chromium's status text is the link under the pointer, empty when it leaves.
+  const Tab* tab = FindTab(browser);
+  if (!tab || !tab->view || !tab->view->IsVisible()) return;
+  LookoutHover(browser, value.ToString());
+}
+
+void BrowserWindow::LookoutHover(CefRefPtr<CefBrowser> browser, const std::string& link) {
+  // As the Mac's LookoutLinks.hover: a rest starts its page after a moment; a link
+  // the pointer left keeps its speculation a second, in case it comes back.
+  CefRefPtr<CefFrame> frame = browser->GetMainFrame();
+  if (!frame) return;
+  const std::string page = frame->GetURL().ToString();
+  if (browser->GetIdentifier() != lookout_browser_ || page != lookout_page_) {
+    // Another page: its document has none of the old one's rules elements.
+    lookout_browser_ = browser->GetIdentifier();
+    lookout_page_ = page;
+    lookout_plan_.clear();
+    lookout_hovered_.clear();
+    lookout_leaves_.clear();
+  }
+  const int rest = ++lookout_rest_;
+  const std::string left = lookout_hovered_;
+  lookout_hovered_ = link;
+  if (!left.empty() && left != link && lookout_plan_.find("\t" + left) != std::string::npos) {
+    const int leave = ++lookout_leave_count_;
+    lookout_leaves_[left] = leave;
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string link, std::string page, int leave) {
+      auto it = self->lookout_leaves_.find(link);
+      if (it == self->lookout_leaves_.end() || it->second != leave || self->lookout_page_ != page) return;
+      self->lookout_leaves_.erase(it);
+      if (self->lookout_hovered_ == link) return;
+      const std::string plan = core::LookoutPlanWith(self->lookout_plan_, std::string(), link, 2);
+      if (plan == self->lookout_plan_) return;
+      self->lookout_plan_ = plan;
+      CHECK_TRACE_OF(self, "lookout: left " << link.substr(0, 80));
+      self->ApplyLookout();
+    }, CefRefPtr<BrowserWindow>(this), left, page, leave), kLookoutLeaveMs);
+  }
+  if (link.empty()) return;
+  lookout_leaves_.erase(link);
+  const PCState pc = CurrentPCState();
+  const std::optional<core::LookoutStart> start =
+      core::LookoutRest(page, link, core::LookoutPC{incognito_, pc.battery_saver, pc.metered, pc.memory_load});
+  if (!start) return;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int rest, std::string link, std::string page,
+                                               core::LookoutStart start) {
+    if (self->lookout_rest_ != rest || self->lookout_hovered_ != link || self->lookout_page_ != page) return;
+    const std::string plan = core::LookoutPlanWith(self->lookout_plan_, start.kind, link, start.limit);
+    if (plan == self->lookout_plan_) return;
+    self->lookout_plan_ = plan;
+    CHECK_TRACE_OF(self, "lookout: " << start.kind << " " << link.substr(0, 80));
+    self->ApplyLookout();
+  }, CefRefPtr<BrowserWindow>(this), rest, link, page, *start), kLookoutRestMs);
+}
+
+void BrowserWindow::ApplyLookout() {
+  for (const Tab& tab : tabs_) {
+    if (tab.browser_id != lookout_browser_ || !tab.view) continue;
+    CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
+    CefRefPtr<CefFrame> frame = browser ? browser->GetMainFrame() : nullptr;
+    // Only into the page the plan was made for.
+    if (!frame || frame->GetURL().ToString() != lookout_page_) return;
+    frame->ExecuteJavaScript(core::LookoutScript(lookout_plan_, LookoutAttribute()), lookout_page_, 0);
+    return;
+  }
+}
+
+void BrowserWindow::ToggleLookoutSite() {
+  const Tab* tab = ShownTab();
+  if (!tab || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
+  if (!core::ChangeSetting("lookoutSite", tab->url)) {
+    CHECK_TRACE("lookout site: no site");
+    return;
+  }
+  const bool on = core::LookoutOn(tab->url);
+  CHECK_TRACE("lookout site: " << (on ? "on" : "off"));
+  ShowNotice(on ? "Loading pages early on this site" : "Not loading pages early on this site");
+  if (!on && lookout_page_ == tab->url) {
+    lookout_plan_.clear();
+    ApplyLookout();
+  }
 }
 
 void BrowserWindow::CloseTab(int id, const char* archive) {

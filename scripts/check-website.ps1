@@ -86,6 +86,9 @@
 #               Ctrl+.: Stop Loading stops it
 #   recent    - example.com, then example.org in a new tab and Ctrl+Tab: Next Recent Tab
 #               goes back to example.com
+#   lookout   - a page from a server on this PC whose link fills it, and the pointer resting on
+#               it: Lookout loads the linked page ahead (the server sees Sec-Purpose: prefetch)
+#   lookout-off - the same page and rest with "lookout": false: nothing is loaded ahead
 #   incognito - example.com, then New Incognito Window from the bar and example.org typed
 #               in it: it loads there in a dark sidebar, and history.json, sidebar.json
 #               and windows.json keep nothing of it
@@ -100,7 +103,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # A chord pressed key by key ("chord:11+31" is Ctrl+1), each key down before the
 # next and up in reverse: SendKeys can let Ctrl up before the key it holds.
-Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);'
+Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);'
 function Send-Chord($keys) {
   $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
   foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
@@ -154,7 +157,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
     Start-Sleep 1
     # "||" between keystrokes waits two seconds there.
     foreach ($part in ($typed -split '\|\|')) {
-      if ($part.StartsWith("chord:")) { Send-Chord $part.Substring(6) } else { $shell.SendKeys($part) }
+      if ($part.StartsWith("chord:")) { Send-Chord $part.Substring(6) }
+      elseif ($part.StartsWith("mouse:")) {
+        # "mouse:-80" puts the pointer 80 pixels left of the screen's middle, where the page is.
+        $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $null = [Argo.Keys]::SetCursorPos([int]($screen.Width / 2) + [int]$part.Substring(6), [int]($screen.Height / 2))
+      }
+      else { $shell.SendKeys($part) }
       Start-Sleep 2
     }
   }
@@ -285,6 +294,54 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $hang.Stop()
   # Next Recent Tab (Ctrl+Tab): example.com, then example.org in a new tab; Ctrl+Tab goes back to example.com.
   $checks += Test-Argo "recent" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+09" $null $null "loaded 200 https://example.com/" "check: next recent tab, https://example.com/" '{"searchSuggestions": false}' $null 25
+  # Lookout: a page from a small server on this PC whose link fills it; the pointer rests on it and
+  # nothing is pressed. The server must be asked for the linked page ahead (Sec-Purpose: prefetch),
+  # and Argo must log the speculation.
+  $lookoutLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-lookout-requests.txt"
+  $lookoutPort = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-lookout-port.txt"
+  Remove-Item $lookoutLog, $lookoutPort -Force -ErrorAction SilentlyContinue
+  $server = Start-Job -ArgumentList $lookoutLog, $lookoutPort -ScriptBlock {
+    param($log, $portFile)
+    $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
+    $listener.Start()
+    [System.IO.File]::WriteAllText($portFile, "$($listener.LocalEndpoint.Port)")
+    $until = (Get-Date).AddMinutes(3)
+    while ((Get-Date) -lt $until) {
+      if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
+      $client = $listener.AcceptTcpClient()
+      try {
+        $stream = $client.GetStream()
+        $reader = New-Object System.IO.StreamReader $stream
+        $request = $reader.ReadLine()
+        $purpose = ""
+        while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
+        Add-Content -Path $log -Value "$request | $purpose"
+        $body = if ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+        $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+        $stream.Write($head, 0, $head.Length)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush()
+      } catch {} finally { $client.Close() }
+    }
+    $listener.Stop()
+  }
+  $waited = 0
+  while (-not (Test-Path $lookoutPort) -and $waited -lt 30) { Start-Sleep 1; $waited++ }
+  $lookoutPage = "http://127.0.0.1:$((Get-Content $lookoutPort -Raw).Trim())/"
+  # Lookout off in settings.json first: the same rest loads nothing ahead.
+  $checks += Test-Argo "lookout-off" $lookoutPage "mouse:-200||mouse:-80" $null $null "loaded 200 $lookoutPage" $null '{"searchSuggestions": false, "lookout": false}' $null 15
+  if ((Test-Path $lookoutLog) -and (Select-String -Path $lookoutLog -Pattern "Sec-Purpose: prefetch" -SimpleMatch -Quiet)) {
+    $checks += "lookout-off: a page was loaded ahead with Lookout off"
+  }
+  Remove-Item $lookoutLog -Force -ErrorAction SilentlyContinue
+  $checks += Test-Argo "lookout" $lookoutPage "mouse:-200||mouse:-80||mouse:-60" $null $null "loaded 200 $lookoutPage" "check: lookout: prerender_until_script $($lookoutPage)next" '{"searchSuggestions": false}' $null 20
+  Stop-Job $server -ErrorAction SilentlyContinue
+  if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
+  if (-not ((Test-Path $lookoutLog) -and (Select-String -Path $lookoutLog -Pattern "GET /next .*Sec-Purpose: prefetch" -Quiet))) {
+    $checks += "lookout: the linked page wasn't loaded ahead"
+  }
+  Remove-Job $server -Force -ErrorAction SilentlyContinue
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')

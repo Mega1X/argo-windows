@@ -112,9 +112,13 @@ struct Api {
   int (*incognito_allows)(const char*) = nullptr;
   char* (*incognito_look)() = nullptr;
   std::ptrdiff_t (*recent_tab)(const char*, std::ptrdiff_t, int) = nullptr;
+  char* (*lookout_rest)(const char*, const char*, const char*, int, int) = nullptr;
+  char* (*lookout_plan)(const char*, const char*, const char*, int) = nullptr;
+  char* (*lookout_script)(const char*, const char*) = nullptr;
+  int (*lookout_site_on)(const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 43;
+constexpr int kAbi = 44;
 
 struct State {
   std::once_flag once;
@@ -133,6 +137,7 @@ struct State {
   std::filesystem::path blocklist_folder;
   std::atomic<bool> blocking{false};
   bool https_only = true;
+  std::optional<std::string> settings_text;  // settings.json as last read, for Lookout
   bool block_cookie_banners = false;
   bool search_suggestions = true;
   int split_panes = 4;
@@ -209,6 +214,7 @@ void ReadSettings(State& state) {
   const Api& api = state.api;
   const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
   const char* text = settings ? settings->c_str() : nullptr;
+  state.settings_text = settings;
   state.engine_name = Take(api, api.settings_search_engine(text));
   state.engine = EngineNamed(state.engine_name);
   state.https_only = true;
@@ -318,6 +324,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_incognito_allows", &api.incognito_allows) &&
                      Bind(library, "argo_core_incognito_look", &api.incognito_look) &&
                      Bind(library, "argo_core_recent_tab", &api.recent_tab) &&
+                     Bind(library, "argo_core_lookout_rest", &api.lookout_rest) &&
+                     Bind(library, "argo_core_lookout_plan", &api.lookout_plan) &&
+                     Bind(library, "argo_core_lookout_script", &api.lookout_script) &&
+                     Bind(library, "argo_core_lookout_site_on", &api.lookout_site_on) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -581,6 +591,36 @@ std::optional<size_t> RecentTabIndex(const std::vector<RecentTab>& tabs, size_t 
   const std::ptrdiff_t target = state.api.recent_tab(rows.c_str(), static_cast<std::ptrdiff_t>(current), step);
   if (target < 0 || static_cast<size_t>(target) >= tabs.size()) return std::nullopt;
   return static_cast<size_t>(target);
+}
+
+std::optional<LookoutStart> LookoutRest(const std::string& page, const std::string& link, const LookoutPC& pc) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;  // Lookout decides only in ArgoCore
+  const int flags = (pc.incognito ? 1 : 0) | (pc.battery_saver ? 2 : 0) | (pc.metered ? 4 : 0);
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  const std::vector<std::string> parts =
+      Split(Take(state.api, state.api.lookout_rest(settings, page.c_str(), link.c_str(), flags, pc.memory_load)), '\t');
+  if (parts.size() != 2 || parts[0].empty()) return std::nullopt;
+  return LookoutStart{parts[0], std::atoi(parts[1].c_str())};
+}
+
+std::string LookoutPlanWith(const std::string& plan, const std::string& kind, const std::string& url, int limit) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.lookout_plan(plan.c_str(), kind.c_str(), url.c_str(), limit));
+}
+
+std::string LookoutScript(const std::string& plan, const std::string& attribute) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.lookout_script(plan.c_str(), attribute.c_str()));
+}
+
+bool LookoutOn(const std::string& page) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  return state.api.lookout_site_on(settings, page.c_str()) == 1;
 }
 
 std::vector<SavedTab> LoadTodayTabs(const std::string& space) {

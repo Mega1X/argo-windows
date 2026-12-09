@@ -45,6 +45,11 @@ public enum SettingsPage {
                 label: "Always use secure connections",
                 detail: "Pages load over HTTPS. Before opening a public site that doesn’t support it, Argo warns you first. "
                     + "Addresses on your own network, such as 192.168… or a .local name, load as they are."),
+            Row(section: "Speed", key: "lookout", kind: .toggle, value: bit(s.lookout),
+                label: "Load pages before you click",
+                detail: "When you rest on a link, its page starts loading early. Argo decides on this PC and sends nothing "
+                    + "anywhere. It never runs in incognito windows, on links that sign out, delete or pay, or while your PC "
+                    + "saves battery or data. Turn it off for one site with Load Pages Early on This Site in the address bar."),
             Row(section: "Tabs and Favorites", key: "sharedFavorites", kind: .toggle, value: bit(s.sharedFavorites),
                 label: "Share Favorites across Spaces",
                 detail: "Spaces on the same profile show the same Favorites. Turning it on combines their Favorites; "
@@ -75,6 +80,11 @@ public enum SettingsPage {
         case "httpsOnly": guard let v = on() else { return nil }; s.httpsOnly = v
         case "sharedFavorites": guard let v = on() else { return nil }; s.sharedFavorites = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
+        case "lookout": guard let v = on() else { return nil }; s.lookout = v
+        // The bar's Load Pages Early on This Site: `value` is the page, whose host goes into or out of lookoutOffHosts.
+        case "lookoutSite":
+            guard let host = AppSettings.filterHost(value) else { return nil }
+            s.toggleLookout(on: host)
         default: return nil
         }
         // Only what the change changed goes into the file as it is.

@@ -324,6 +324,18 @@ char *argo_core_incognito_look(void);
  * from 0, or -1 for none (RecentTabOrder). */
 ptrdiff_t argo_core_recent_tab(const char *tabs, ptrdiff_t current, int step);
 
+/* Lookout (ABI 44), loading a page before the click, decided on this PC. lookout_rest: what a rest on `link` in `page`
+ * starts, "kind\tlimit" (prerender_until_script, and the speculations the page may hold), or "" for nothing; `settings`
+ * is settings.json's text, `flags` 1 incognito, 2 battery saver, 4 metered connection, `memory_load` the percentage of
+ * memory in use. lookout_plan: a page's plan ("kind\turl" lines, oldest first) with `url` added as `kind` within `limit`,
+ * or taken out when `kind` is empty. lookout_script: the script that makes the page's speculation rules match a plan,
+ * its elements marked with `attribute`. lookout_site_on: 1 when Lookout runs on `page`. Settings' "lookout" switch and
+ * "lookoutSite" (a page, whose site it turns off or on again) go through settings_set. */
+char *argo_core_lookout_rest(const char *settings, const char *page, const char *link, int flags, int memory_load);
+char *argo_core_lookout_plan(const char *plan, const char *kind, const char *url, int limit);
+char *argo_core_lookout_script(const char *plan, const char *attribute);
+int argo_core_lookout_site_on(const char *settings, const char *page);
+
 #ifdef __cplusplus
 }
 #endif
