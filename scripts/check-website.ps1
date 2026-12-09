@@ -83,8 +83,8 @@
 #   collapsed - Argo again on foldered's data: Collapse All Folders from the bar
 #               closes Recipes, and the next launch (folders-closed) keeps it closed
 #   incognito - example.com, then New Incognito Window from the bar and example.org typed
-#               in it: it loads there, and history.json, sidebar.json and windows.json
-#               keep nothing of it
+#               in it: it loads there in a dark sidebar, and history.json, sidebar.json
+#               and windows.json keep nothing of it
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -260,6 +260,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   if (Select-String -Path (Join-Path $incognitoData "argo.log") -Pattern "check: kept 2 windows" -SimpleMatch -Quiet) {
     $checks += "incognito: windows.json kept the incognito window"
+  }
+  # Its sidebar is dark, as the Mac's incognito window: light text over near-black.
+  if (-not (Select-String -Path (Join-Path $incognitoData "argo.log") -Pattern "check: incognito window opened, look #1B1922, text #F2F2F3" -SimpleMatch -Quiet)) {
+    $checks += "incognito: the window's sidebar isn't dark"
   }
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"

@@ -51,6 +51,14 @@ constexpr cef_color_t kShownRow = CefColorSetARGB(255, 0xFF, 0xFF, 0xFF);
 constexpr cef_color_t kInk = CefColorSetARGB(255, 0x11, 0x18, 0x27);
 constexpr cef_color_t kSecondary = CefColorSetARGB(255, 0x4B, 0x55, 0x63);
 constexpr cef_color_t kAegean = CefColorSetARGB(255, 0x1F, 0x4E, 0x79);
+constexpr cef_color_t kDivider = CefColorSetARGB(255, 0xDD, 0xDA, 0xD3);
+
+// "#RRGGBB" as a colour, 0 for anything else.
+cef_color_t ColorOf(const std::string& hex) {
+  if (hex.size() != 7 || hex[0] != '#') return 0;
+  const unsigned long rgb = std::strtoul(hex.c_str() + 1, nullptr, 16);
+  return CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
 // Windows' icon font, for a space's symbol: Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
 constexpr char kSymbolFonts[] = "Segoe Fluent Icons, Segoe MDL2 Assets, 14px";
 
@@ -645,6 +653,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_ = window;
   OpenWindows().push_back(this);
   window->SetTitle("Argo");
+  TakeIncognitoLook();
+  DarkenFields(window);
 
   CefBoxLayoutSettings row;
   row.horizontal = true;
@@ -678,7 +688,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->Show();
     activated_ = ++g_activations;
     address_->RequestFocus();
-    CHECK_TRACE("incognito window opened, look " << look.sidebar);
+    CHECK_TRACE("incognito window opened, look " << look.sidebar << ", text " << look.ink);
     return;
   }
   // The tabs from last time (the first space's), then the page Argo was asked to
@@ -962,15 +972,39 @@ CefRefPtr<CefLabelButton> BrowserWindow::MakeButton(const std::string& text,
   button->SetInkDropEnabled(true);
   button->SetAccessibleName(name);
   button->SetTooltipText(name);
-  button->SetEnabledTextColors(kInk);
-  button->SetTextColor(CEF_BUTTON_STATE_DISABLED, kSecondary);
+  button->SetEnabledTextColors(Ink());
+  button->SetTextColor(CEF_BUTTON_STATE_DISABLED, Secondary());
   if (icon) button->SetFontList("Segoe UI, Segoe UI Symbol, 14px");
   return button;
 }
 
+void BrowserWindow::TakeIncognitoLook() {
+  if (!incognito_) return;
+  // Dark, as the Mac's incognito window: light text over a near-black sidebar.
+  const core::IncognitoLook look = core::IncognitoWindowLook();
+  sidebar_color_ = ColorOf(look.sidebar);
+  shown_color_ = ColorOf(look.shown);
+  ink_color_ = ColorOf(look.ink);
+  secondary_color_ = ColorOf(look.secondary);
+  divider_color_ = ColorOf(look.divider);
+}
+
+void BrowserWindow::DarkenFields(CefRefPtr<CefWindow> window) {
+  if (!incognito_) return;
+  // Text fields take their colours from the window's theme: the incognito window's
+  // own, before any is made.
+  window->SetThemeColor(CEF_ColorTextfieldBackground, ShownColor());
+  window->SetThemeColor(CEF_ColorTextfieldForeground, Ink());
+  window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, Secondary());
+  window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, Secondary());
+  window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, SidebarColor());
+  window->SetThemeColor(CEF_ColorTextfieldOutline, DividerColor());
+  window->ThemeChanged();
+}
+
 void BrowserWindow::BuildSidebar() {
   sidebar_ = CefPanel::CreatePanel(this);
-  sidebar_->SetBackgroundColor(kSidebar);
+  sidebar_->SetBackgroundColor(SidebarColor());
   CefBoxLayoutSettings column;
   column.horizontal = false;
   column.inside_border_insets = {kPadding, kPadding, kPadding, kPadding};
@@ -1019,7 +1053,7 @@ void BrowserWindow::BuildSidebar() {
     return line;
   };
   space_heading_ = text_line("Space");
-  space_heading_->SetTextColor(CEF_BUTTON_STATE_DISABLED, kInk);
+  space_heading_->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
   space_panel_->AddChildView(space_heading_);
   // The space editor's icon (an emoji) beside its name, and its colours below.
   CefRefPtr<CefPanel> naming = CefPanel::CreatePanel(nullptr);
@@ -1093,7 +1127,7 @@ void BrowserWindow::BuildSidebar() {
   answers->SetToBoxLayout(answers_row);
   space_confirm_ = MakeButton("Save", "Save", false);
   space_cancel_ = MakeButton("Cancel", "Cancel", false);
-  space_cancel_->SetEnabledTextColors(kSecondary);
+  space_cancel_->SetEnabledTextColors(Secondary());
   answers->AddChildView(space_confirm_);
   answers->AddChildView(space_cancel_);
   space_panel_->AddChildView(answers);
@@ -1107,7 +1141,7 @@ void BrowserWindow::BuildSidebar() {
 
   new_tab_ = MakeButton("New tab", "New tab", false);
   new_tab_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  new_tab_->SetEnabledTextColors(kSecondary);
+  new_tab_->SetEnabledTextColors(Secondary());
   sidebar_->AddChildView(new_tab_);
 
   tab_list_ = CefPanel::CreatePanel(nullptr);
@@ -1116,7 +1150,7 @@ void BrowserWindow::BuildSidebar() {
   list.between_child_spacing = 2;
   tab_list_->SetToBoxLayout(list);
   tab_divider_ = CefPanel::CreatePanel(this);
-  tab_divider_->SetBackgroundColor(CefColorSetARGB(255, 0xDD, 0xDA, 0xD3));
+  tab_divider_->SetBackgroundColor(DividerColor());
   // The scroll view reports its size changes to OnLayoutChanged.
   tab_scroll_ = CefScrollView::CreateScrollView(static_cast<CefPanelDelegate*>(this));
   tab_scroll_->SetContentView(tab_list_);
@@ -1139,11 +1173,11 @@ void BrowserWindow::BuildSidebar() {
   downloads_title->SetFontList("Segoe UI, Bold 12px");
   downloads_title->SetInkDropEnabled(false);
   downloads_title->SetEnabled(false);
-  downloads_title->SetTextColor(CEF_BUTTON_STATE_DISABLED, kInk);
+  downloads_title->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
   downloads_head->AddChildView(downloads_title);
   head_layout->SetFlexForView(downloads_title, 1);
   downloads_close_ = MakeButton(CloseIcon(), "Close Downloads", true);
-  downloads_close_->SetEnabledTextColors(kSecondary);
+  downloads_close_->SetEnabledTextColors(Secondary());
   downloads_head->AddChildView(downloads_close_);
   downloads_panel_->AddChildView(downloads_head);
   download_list_ = CefPanel::CreatePanel(nullptr);
@@ -1157,7 +1191,7 @@ void BrowserWindow::BuildSidebar() {
   // "Auto archived 3 tabs", once someone is at the window; a press hides it.
   notice_ = MakeButton(std::string(), "Archived tabs", false);
   notice_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  notice_->SetEnabledTextColors(kSecondary);
+  notice_->SetEnabledTextColors(Secondary());
   notice_->SetVisible(false);
   sidebar_->AddChildView(notice_);
 }
@@ -1456,7 +1490,7 @@ void BrowserWindow::BuildFindBar() {
   // Over the page's top right corner, in from both edges, as the Mac's find bar
   // (FindBarView): field, "2/7", previous, next, close.
   find_panel_ = CefPanel::CreatePanel(this);
-  find_panel_->SetBackgroundColor(kSidebar);
+  find_panel_->SetBackgroundColor(SidebarColor());
   CefBoxLayoutSettings row;
   row.horizontal = true;
   row.between_child_spacing = 4;
@@ -1474,7 +1508,7 @@ void BrowserWindow::BuildFindBar() {
   find_panel_->AddChildView(find_count_);
   auto action = [this](const std::string& glyph_text, const std::string& name) {
     CefRefPtr<CefLabelButton> button = MakeButton(glyph_text, name, true);
-    button->SetEnabledTextColors(kSecondary);
+    button->SetEnabledTextColors(Secondary());
     find_panel_->AddChildView(button);
     return button;
   };
@@ -1724,7 +1758,7 @@ void BrowserWindow::RefreshDownloads() {
       line->AddChildView(words);
       line_layout->SetFlexForView(words, 1);
       row.action = MakeButton(std::string(), "Download", false);
-      row.action->SetEnabledTextColors(kSecondary);
+      row.action->SetEnabledTextColors(Secondary());
       line->AddChildView(row.action);
       download_list_->AddChildView(line);
     }
@@ -1882,7 +1916,7 @@ void BrowserWindow::SelectBarRow(size_t index) {
   bar_selected_ = index;
   for (size_t i = 0; i < bar_buttons_.size(); ++i) {
     bar_buttons_[i]->SetBackgroundColor(i == index ? ShownColor() : SidebarColor());
-    bar_buttons_[i]->SetEnabledTextColors(i == index ? kInk : kSecondary);
+    bar_buttons_[i]->SetEnabledTextColors(i == index ? Ink() : Secondary());
   }
 }
 
@@ -2536,14 +2570,12 @@ void BrowserWindow::RefreshSpaceLabel() {
   }
   if (shown && shown->picture) CHECK_TRACE("space picture " << (picture ? "shown" : "not shown"));
   space_label_->SetVisible(!title.empty());
-  // The space's light tint over the sidebar, as its theme colours the Mac's.
-  auto parse = [](const std::string& hex) -> cef_color_t {
-    if (hex.size() != 7 || hex[0] != '#') return 0;
-    const unsigned long rgb = std::strtoul(hex.c_str() + 1, nullptr, 16);
-    return CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
-  };
-  sidebar_color_ = shown ? parse(shown->sidebar) : incognito_ ? parse(incognito.sidebar) : 0;
-  shown_color_ = shown ? parse(shown->shown) : incognito_ ? parse(incognito.shown) : 0;
+  // The space's light tint over the sidebar, as its theme colours the Mac's; an
+  // incognito window keeps its dark look.
+  if (!incognito_) {
+    sidebar_color_ = shown ? ColorOf(shown->sidebar) : 0;
+    shown_color_ = shown ? ColorOf(shown->shown) : 0;
+  }
   if (sidebar_) sidebar_->SetBackgroundColor(SidebarColor());
   for (const Tab& tab : tabs_) RefreshTabRow(tab);
   for (const Folder& folder : folders_) RefreshFolderRow(folder);
@@ -2552,6 +2584,9 @@ void BrowserWindow::RefreshSpaceLabel() {
 
 cef_color_t BrowserWindow::SidebarColor() const { return sidebar_color_ ? sidebar_color_ : kSidebar; }
 cef_color_t BrowserWindow::ShownColor() const { return shown_color_ ? shown_color_ : kShownRow; }
+cef_color_t BrowserWindow::Ink() const { return ink_color_ ? ink_color_ : kInk; }
+cef_color_t BrowserWindow::Secondary() const { return secondary_color_ ? secondary_color_ : kSecondary; }
+cef_color_t BrowserWindow::DividerColor() const { return divider_color_ ? divider_color_ : kDivider; }
 
 void BrowserWindow::RefreshSwatches() {
   // ● for each colour, ◉ for the chosen one (U+25CF, U+25C9).
@@ -2616,7 +2651,7 @@ void BrowserWindow::OpenSpaceEditor() {
 
 void BrowserWindow::RefreshSymbols() {
   for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
-    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? kAegean : kSecondary);
+    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? kAegean : Secondary());
   }
 }
 
@@ -3021,7 +3056,7 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   tab.mute = MakeButton(MutedGlyph(), "Unmute tab", true);
   tab.mute->SetFontList(kSymbolFonts);
-  tab.mute->SetEnabledTextColors(kSecondary);
+  tab.mute->SetEnabledTextColors(Secondary());
   tab.mute->SetVisible(false);
   tab.close = MakeButton(CloseIcon(), "Close tab", true);
   tab.row->AddChildView(tab.label);
@@ -3190,7 +3225,7 @@ void BrowserWindow::RefreshFolderRow(const Folder& folder) {
   // ▾ open, ▸ closed (U+25BE, U+25B8), then the name.
   folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
                         (folder.name.empty() ? std::string("Untitled") : folder.name));
-  folder.label->SetEnabledTextColors(kSecondary);
+  folder.label->SetEnabledTextColors(Secondary());
   folder.row->SetBackgroundColor(SidebarColor());
 }
 
@@ -3804,7 +3839,7 @@ void BrowserWindow::RefreshSplitRow(const SplitView& split) {
   // ◫ side by side, ⊟ stacked (U+25EB, U+229F), then its name.
   split.label->SetText(std::string(split.vertical ? "\xE2\x8A\x9F  " : "\xE2\x97\xAB  ") +
                        (split.name.empty() ? std::string("Split View") : split.name));
-  split.label->SetEnabledTextColors(in_front ? kInk : kSecondary);
+  split.label->SetEnabledTextColors(in_front ? Ink() : Secondary());
   split.row->SetBackgroundColor(SidebarColor());
 }
 
@@ -4028,7 +4063,7 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
     tab.mute->SetVisible(tab.muted);
     tab.row->Layout();
   }
-  tab.label->SetEnabledTextColors(shown ? kInk : kSecondary);
+  tab.label->SetEnabledTextColors(shown ? Ink() : Secondary());
 }
 
 void BrowserWindow::RefreshToolbar() {

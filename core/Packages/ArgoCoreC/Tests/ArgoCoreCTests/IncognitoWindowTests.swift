@@ -32,16 +32,41 @@ struct IncognitoWindowTests {
         for id in IncognitoWindow.leftOut { #expect(ids.contains(id), "\(id)") }
     }
 
-    @Test func looksLikeTheMacsIncognitoThemeInItsLightTint() {
+    /// WCAG's contrast ratio of two "#RRGGBB" colours.
+    func contrast(_ a: String, _ b: String) -> Double {
+        func luminance(_ hex: String) -> Double {
+            let c = HexColor.components(hex) ?? (0, 0, 0)
+            func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+        }
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    @Test func isDarkAsTheMacsIncognitoTheme() {
         let look = take(argo_core_incognito_look()).split(separator: "\t").map(String.init)
-        #expect(look.count == 3)
+        #expect(look.count == 6)
         #expect(look[0] == "Incognito")
-        let style = Spaces.style(SpaceTheme.incognito)
-        #expect(look[1] == style.sidebar && look[2] == style.shown)
-        #expect(look[1].hasPrefix("#") && look[1].count == 7)
+        let own = IncognitoWindow.look
+        #expect(look[1...] == [own.sidebar, own.shown, own.ink, own.secondary, own.divider][...])
+        for hex in look[1...] { #expect(hex.hasPrefix("#") && hex.count == 7, "\(hex)") }
+        // Dark: the sidebar and the shown row are near the theme's own colours (#141318, #2B2638), far from white.
+        #expect(contrast(own.sidebar, "#FFFFFF") > 15)
+        #expect(contrast(own.shown, "#FFFFFF") > 10)
+        #expect(own.sidebar == "#1B1922" && own.shown == "#3C3748")
+        // The C++ stand-ins (src/core/incognito.h) say the same.
+        #expect(own.ink == "#F2F2F3" && own.secondary == "#A8A7AB" && own.divider == "#36343C")
+        // Text reads over both, the secondary text too (WCAG AA, 4.5:1).
+        for back in [own.sidebar, own.shown] {
+            #expect(contrast(own.ink, back) >= 7, "\(back)")
+            #expect(contrast(own.secondary, back) >= 4.5, "\(back)")
+        }
+        // The shown row and the hairline stand out from the sidebar.
+        #expect(contrast(own.shown, own.sidebar) > 1.3)
+        #expect(contrast(own.divider, own.sidebar) > 1.15)
         // Not the look of any colour the space editor offers, so it never passes for a space.
         let swatches = take(argo_core_space_swatches()).split(separator: "\n").map(String.init)
-        for swatch in swatches { #expect(!swatch.contains(look[1]), "\(swatch)") }
+        for swatch in swatches { #expect(!swatch.contains(own.sidebar), "\(swatch)") }
     }
 
     @Test func theBarHasIt() {

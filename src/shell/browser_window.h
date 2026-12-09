@@ -18,6 +18,7 @@
 #include "include/cef_download_handler.h"
 #include "include/cef_urlrequest.h"
 #include "include/cef_devtools_message_observer.h"
+#include "include/cef_color_ids.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_overlay_controller.h"
@@ -339,6 +340,15 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshSpaceLabel();
   void RefreshSwatches();
   cef_color_t SidebarColor() const;
+  // Text over the sidebar, and the hairline in it: dark on a space's light tint,
+  // light in an incognito window's dark look.
+  cef_color_t Ink() const;
+  cef_color_t Secondary() const;
+  cef_color_t DividerColor() const;
+  // An incognito window's dark look, before anything in the sidebar is drawn.
+  void TakeIncognitoLook();
+  // Its text fields in that look, through the window's theme colours.
+  void DarkenFields(CefRefPtr<CefWindow> window);
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
   // Go to Tab 1 to 8 (9: the last), counted as the sidebar lists them; Go to
@@ -479,6 +489,9 @@ class BrowserWindow : public CefWindowDelegate,
   int chosen_swatch_ = -1;
   cef_color_t sidebar_color_ = 0;  // the shown space's light tint; 0 until a space has one
   cef_color_t shown_color_ = 0;    // the shown tab's row
+  cef_color_t ink_color_ = 0;      // text, 0 for Argo's ink; an incognito window's is light
+  cef_color_t secondary_color_ = 0;
+  cef_color_t divider_color_ = 0;
   CefRefPtr<CefLabelButton> space_note_;      // Delete Space's message, two lines
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK

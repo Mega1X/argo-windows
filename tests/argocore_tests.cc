@@ -14,6 +14,7 @@
 
 #include "core/address.h"
 #include "core/argocore.h"
+#include "core/incognito.h"
 
 using namespace argo::core;
 
@@ -128,7 +129,9 @@ int main(int argc, char* argv[]) {
   Check(!IncognitoAllows("newSpace") && !IncognitoAllows("spaceEngine:bing") && IncognitoAllows("newTab"),
         "the commands of an incognito window");
   const IncognitoLook look = IncognitoWindowLook();
-  Check(look.title == "Incognito" && look.sidebar == "#EEEEF1" && look.shown == "#F7F6F8", "an incognito window's look");
+  Check(look.title == "Incognito" && look.sidebar == kIncognitoSidebar && look.shown == kIncognitoShown &&
+            look.ink == kIncognitoInk && look.secondary == kIncognitoSecondary && look.divider == kIncognitoDivider,
+        "an incognito window's dark look");
 
   // Paste and Go: the same with ArgoCore or the C++ rules.
   {

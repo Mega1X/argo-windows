@@ -397,9 +397,11 @@ CefRequestContext without a cache path, which Chromium keeps in memory; every in
 off-the-record profile, and it's let go when the last one closes. HTTPS-Only Mode is set on it as on the profiles'.
 `IncognitoWindow.allows` (`argo_core_incognito_allows`) leaves out the bar's commands that edit or switch spaces, keep a
 tab in the sidebar (pins, favorites, folders, splits), bring a closed tab back or import into a new space, and the shell
-lists no closed tabs in its bar; the Mac's `isStandalone` likewise has no space switching. Its look is the Mac's
-`SpaceTheme.incognito` (near-black, violet) in the light tint every space gets on Windows (`Spaces.style`), with
-"Incognito" where a space's name goes and in the window's title. Not yet: the Mac's dark incognito sidebar, extensions'
-incognito switch, and its start page's own words. The bar's history rows still list the person's history there, which
+lists no closed tabs in its bar; the Mac's `isStandalone` likewise has no space switching. Its look is dark, as the
+Mac's `SpaceTheme.incognito` (near-black, violet) is in its dark appearance, while every space is light on Windows
+(ABI 42, `IncognitoWindow.look`): the sidebar a third of the way between the theme's two colours (#1B1922), the shown
+tab's row its second colour lifted toward white, light text that keeps WCAG AA contrast over both, and a lighter
+hairline. The shell sets them on the incognito window's sidebar rows and, as its theme colours, on its text fields,
+with "Incognito" where a space's name goes and in the window's title. Not yet: extensions' incognito switch, and its start page's own words. The bar's history rows still list the person's history there, which
 stays on this PC. The website check's `incognito` run opens example.org in an incognito window and expects history.json,
 sidebar.json, windows.json and archive.json to have nothing of it.

@@ -181,6 +181,9 @@ void IncognitoCommands() {
   for (const char* id : {"newTab", "newWindow", "newIncognitoWindow", "closeTab", "find", "copyURL", "settings", "quit"}) {
     CHECK(IncognitoAllowsFor(id));
   }
+  // Its look is dark: a near-black sidebar under light text.
+  CHECK(std::string(kIncognitoSidebar) == "#1B1922");
+  CHECK(std::string(kIncognitoInk).starts_with("#F"));
 }
 
 void MarkdownLinks() {
