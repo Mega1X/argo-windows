@@ -348,6 +348,9 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t SidebarColor() const;
   // Stop Loading (Ctrl+., the Mac's ⌘.): the shown page stops loading.
   void StopLoading();
+  // Next Recent Tab (`step` 1, Ctrl+Tab) and Previous Recent Tab (-1, Ctrl+Shift+Tab),
+  // the Mac's ⌃Tab and ⌃⇧Tab.
+  void ShowRecentTab(int step);
   // Text over the sidebar, and the hairline in it: dark on a space's light tint,
   // light in an incognito window's dark look.
   cef_color_t Ink() const;

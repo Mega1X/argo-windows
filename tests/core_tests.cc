@@ -310,6 +310,22 @@ void Shortcuts() {
   CHECK(!SteppedSpace(1, 0, 1));
 }
 
+void RecentTabs() {
+  // Next Recent Tab without ArgoCore: the same order as ArgoCore's RecentTabOrder.
+  using Place = std::optional<size_t>;
+  CHECK(RecentTabFor({{0}, {5}, {60}}, 0, 1) == Place(1));
+  CHECK(RecentTabFor({{0.01}, {0}, {60}}, 1, 1) == Place(0));  // a second press comes back
+  CHECK(RecentTabFor({{0}, {5}, {60}, {30}}, 0, -1) == Place(2));
+  CHECK(RecentTabFor({{3, 0, true, false}, {0}, {-1}, {9}}, 1, 1) == Place(3));
+  CHECK(RecentTabFor({{3, 0, true, true}, {0}, {9}}, 1, 1) == Place(0));
+  CHECK(!RecentTabFor({{0}}, 0, 1));
+  CHECK(!RecentTabFor({{0}, {-1}}, 0, 1));
+  CHECK(!RecentTabFor({}, 0, 1));
+  CHECK(RecentTabFor({{0}, {20, 7}, {2, 7}, {10}}, 0, 1) == Place(2));
+  CHECK(RecentTabFor({{0}, {20, 7}, {2, 7}, {10}}, 0, -1) == Place(3));
+  CHECK(RecentTabFor({{30}, {0, 7}, {1, 7}}, 1, 1) == Place(0));
+}
+
 void ProfileFolder() {
   namespace fs = std::filesystem;
   const auto test = ResolveProfile(std::string("/tmp/argo-test"), std::string("C:/Users/h/AppData/Local"),
@@ -423,6 +439,7 @@ int main() {
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},
+      {"recent tabs", RecentTabs},
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
       {"profile folder", ProfileFolder},

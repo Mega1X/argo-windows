@@ -111,9 +111,10 @@ struct Api {
   int (*save_page_single_file)(const char*) = nullptr;
   int (*incognito_allows)(const char*) = nullptr;
   char* (*incognito_look)() = nullptr;
+  std::ptrdiff_t (*recent_tab)(const char*, std::ptrdiff_t, int) = nullptr;
 };
 
-constexpr int kAbi = 42;
+constexpr int kAbi = 43;
 
 struct State {
   std::once_flag once;
@@ -316,6 +317,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_save_page_single_file", &api.save_page_single_file) &&
                      Bind(library, "argo_core_incognito_allows", &api.incognito_allows) &&
                      Bind(library, "argo_core_incognito_look", &api.incognito_look) &&
+                     Bind(library, "argo_core_recent_tab", &api.recent_tab) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -564,6 +566,21 @@ std::optional<size_t> NumberedSpaceIndex(int number, size_t count) {
 
 std::optional<size_t> SteppedSpaceIndex(int step, size_t index, size_t count) {
   return ShortcutTarget(2, step, index, count, SteppedSpace(step, index, count));
+}
+
+std::optional<size_t> RecentTabIndex(const std::vector<RecentTab>& tabs, size_t current, int step) {
+  const State& state = Shared();
+  if (!state.loaded) return RecentTabFor(tabs, current, step);
+  std::string rows;
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    if (i) rows += '\n';
+    const long long age = tabs[i].age < 0 ? -1 : static_cast<long long>(tabs[i].age * 1000);
+    rows += std::to_string(age) + '\t' + std::to_string(tabs[i].split) + '\t' + (tabs[i].pinned ? "1" : "0") + '\t' +
+            (tabs[i].loaded ? "1" : "0");
+  }
+  const std::ptrdiff_t target = state.api.recent_tab(rows.c_str(), static_cast<std::ptrdiff_t>(current), step);
+  if (target < 0 || static_cast<size_t>(target) >= tabs.size()) return std::nullopt;
+  return static_cast<size_t>(target);
 }
 
 std::vector<SavedTab> LoadTodayTabs(const std::string& space) {

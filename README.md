@@ -12,8 +12,11 @@ builds behave the same.
 ## What it does
 
 - **Tabs** in a sidebar on the left. New tab with the button or Ctrl+T; close with the tab's
-  close button or Ctrl+W; Ctrl+Tab and Ctrl+Shift+Tab move between them. Closing the shown tab
-  goes back to the tab shown before it, else its neighbour. Closing the last tab closes Argo.
+  close button or Ctrl+W. Ctrl+Tab goes to the tab you were on before, as the Mac's ⌃Tab, so a
+  second press comes back, and Ctrl+Shift+Tab to the one you used longest ago; Ctrl+Page Down
+  and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous
+  tab in the sidebar. Closing the shown tab goes back to the tab shown before it, else its
+  neighbour. Closing the last tab closes Argo.
 - **Address bar**: type an address or a search and press Enter. Ctrl+L or Ctrl+K puts the cursor
   there, Esc puts the page's address back. "3.14" is a search; "example.com" and
   "localhost:3000" are addresses.

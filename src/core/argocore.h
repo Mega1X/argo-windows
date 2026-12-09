@@ -20,6 +20,7 @@
 #include "core/address.h"
 #include "core/downloads.h"
 #include "core/start_page.h"
+#include "core/tabs.h"
 
 namespace argo::core {
 
@@ -56,6 +57,8 @@ std::optional<size_t> NumberedTabIndex(int number, size_t count);
 std::optional<size_t> NumberedSpaceIndex(int number, size_t count);
 // Next Space (`step` 1) or Previous Space (-1) from the one at `index`, wrapping.
 std::optional<size_t> SteppedSpaceIndex(int step, size_t index, size_t count);
+// Next Recent Tab (`step` 1) or Previous Recent Tab (-1) from the tab at `current`.
+std::optional<size_t> RecentTabIndex(const std::vector<RecentTab>& tabs, size_t current, int step);
 
 // The address without tracking parameters, for copying a link.
 std::string CleanUrl(std::string_view url);

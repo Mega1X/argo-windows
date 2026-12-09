@@ -82,4 +82,49 @@ bool FrameShows(WindowSpot at, int width, int height, WindowSpot area_origin, in
   return right - left >= 100 && bottom - top >= 24;
 }
 
+std::optional<size_t> RecentTabFor(const std::vector<RecentTab>& tabs, size_t current, int step) {
+  if (current >= tabs.size()) return std::nullopt;
+  // One card per tab or split, in sidebar order: its newest age, and the pane it opens.
+  struct Card {
+    int split = 0;
+    double age = -1;
+    size_t opens = 0;
+    bool holds_current = false;
+    size_t order = 0;
+  };
+  std::vector<Card> cards;
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    const RecentTab& tab = tabs[i];
+    const bool selected = i == current;
+    if (!selected && tab.pinned && !tab.loaded) continue;
+    const double age = selected ? 0 : tab.age;
+    Card* card = nullptr;
+    if (tab.split) {
+      for (Card& c : cards) {
+        if (c.split == tab.split) card = &c;
+      }
+    }
+    if (!card) {
+      cards.push_back(Card{tab.split, -1, i, false, cards.size()});
+      card = &cards.back();
+    }
+    if (age >= 0 && (card->age < 0 || age < card->age)) {
+      card->age = age;
+      if (!card->holds_current) card->opens = i;
+    }
+    if (selected) {
+      card->holds_current = true;
+      card->opens = i;
+    }
+  }
+  std::erase_if(cards, [](const Card& c) { return c.age < 0; });
+  std::stable_sort(cards.begin(), cards.end(), [](const Card& a, const Card& b) {
+    if (a.holds_current != b.holds_current) return a.holds_current;
+    if (a.age != b.age) return a.age < b.age;
+    return a.order < b.order;
+  });
+  if (cards.size() < 2) return std::nullopt;
+  return step < 0 ? cards.back().opens : cards[1].opens;
+}
+
 }  // namespace argo::core

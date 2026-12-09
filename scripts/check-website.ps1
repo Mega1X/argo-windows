@@ -84,6 +84,8 @@
 #               closes Recipes, and the next launch (folders-closed) keeps it closed
 #   stopped   - a page on this PC that goes on to an address that never answers, then
 #               Ctrl+.: Stop Loading stops it
+#   recent    - example.com, then example.org in a new tab and Ctrl+Tab: Next Recent Tab
+#               goes back to example.com
 #   incognito - example.com, then New Incognito Window from the bar and example.org typed
 #               in it: it loads there in a dark sidebar, and history.json, sidebar.json
 #               and windows.json keep nothing of it
@@ -281,6 +283,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText($stalled, '<!doctype html><title>Stalled</title><script>onload=()=>setTimeout(()=>{location="http://127.0.0.1:' + $hang.LocalEndpoint.Port + '/never"},500)</script>')
   $checks += Test-Argo "stopped" ([System.Uri]$stalled).AbsoluteUri "{F6}||chord:11+BE" $null $null "loaded * file:*" "check: stop loading: stopped " '{"searchSuggestions": false}' $null 20
   $hang.Stop()
+  # Next Recent Tab (Ctrl+Tab): example.com, then example.org in a new tab; Ctrl+Tab goes back to example.com.
+  $checks += Test-Argo "recent" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+09" $null $null "loaded 200 https://example.com/" "check: next recent tab, https://example.com/" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')
