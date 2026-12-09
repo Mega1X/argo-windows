@@ -993,7 +993,9 @@ void BrowserWindow::DarkenFields(CefRefPtr<CefWindow> window, bool changed) {
   if (!incognito_) return;
   // Text fields take their colours from the window's theme: the incognito window's
   // own, before any is made, and again whenever Windows' theme comes back.
-  window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());  window->SetThemeColor(CEF_ColorTextfieldBackground, ShownColor());
+  window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
+  // A scroll view's viewport (the tab list's) paints the dialog background.
+  window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());  window->SetThemeColor(CEF_ColorTextfieldBackground, ShownColor());
   window->SetThemeColor(CEF_ColorTextfieldForeground, Ink());
   window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, Secondary());
   window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, Secondary());
