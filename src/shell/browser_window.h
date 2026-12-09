@@ -231,6 +231,9 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshFolderRow(const Folder& folder);
   // Opens or closes it and saves which are open (windows.json, as on the Mac).
   void SetFolderOpen(Folder& folder, bool open);
+  // Collapse All Folders and Expand All Folders: the shown space's pinned folders,
+  // every level, as the Mac's (favorites' folders stay as they are).
+  void SetAllFoldersOpen(bool open);
   // order_: where an entry goes (the end of its folder, or of its place), and
   // whether it sits inside `folder`, however deep.
   void PlaceEntry(const std::string& key, const std::string& section, const std::string& parent);

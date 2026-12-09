@@ -382,3 +382,9 @@ either). The Mac's dialog has a format menu; CEF's save dialog can't say which f
 (Page.captureSnapshot), as the Mac sends them. The Mac's "Page Saved" and "Couldn’t Save the Page" toasts show at the
 sidebar's foot. The website check's `saved` run presses the keys on example.com with `ARGO_TEST_SAVE_FOLDER` (read only
 while checking) in place of the dialog, and expects the MHTML file there.
+
+Collapse All Folders and Expand All Folders are the Mac's bar commands with its triggers (`collapseAllFolders`,
+`expandAllFolders`): every folder of the shown space's pinned tabs, at every level, closes or opens, as
+`SidebarStore.setAllFoldersExpanded` walks the pinned and Today containers (Windows has no folders in Today, and
+favorites' folders stay as they are), and windows.json's `expandedFolders` keeps it once. The website check's `collapsed`
+run closes the `foldered` run's Recipes folder and `folders-closed` expects it closed at the next launch.

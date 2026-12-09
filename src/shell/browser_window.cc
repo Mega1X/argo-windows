@@ -1971,6 +1971,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     std::string folder = tab ? tab->parent : std::string();
     if (folder.empty() && !folders_.empty()) folder = folders_.back().id;
     OpenFolderEditor(folder);
+  } else if (id == "collapseAllFolders" || id == "expandAllFolders") {
+    SetAllFoldersOpen(id == "expandAllFolders");
   } else if (id == "favoriteTab") {
     if (page) MoveToSection(tab->id, tab->section == "favorite" ? "today" : "favorite");
   } else if (id == "reopenClosedTab") {
@@ -3104,6 +3106,25 @@ void BrowserWindow::SetFolderOpen(Folder& folder, bool open) {
     expanded_.erase(folder.id);
   }
   if (core::SaveExpandedFolders(expanded_)) CHECK_TRACE("folder " << folder.name << (open ? " open" : " closed"));
+}
+
+void BrowserWindow::SetAllFoldersOpen(bool open) {
+  int changed = 0;
+  for (Folder& folder : folders_) {
+    if (folder.section == "favorite" || folder.open == open) continue;
+    folder.open = open;
+    if (open) {
+      expanded_.insert(folder.id);
+    } else {
+      expanded_.erase(folder.id);
+    }
+    ++changed;
+  }
+  if (changed && !core::SaveExpandedFolders(expanded_)) LOG(WARNING) << "folders: windows.json not saved";
+  CHECK_TRACE("folders " << (open ? "expanded" : "collapsed") << ": " << changed);
+  if (!changed) return;
+  RebuildTabRows();
+  Relayout();
 }
 
 void BrowserWindow::RefreshFolderRow(const Folder& folder) {

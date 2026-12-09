@@ -80,6 +80,8 @@
 #               and the toast says "Paused 1 Tab"
 #   saved     - example.com, then Ctrl+Shift+S: Save Page As saves it as MHTML into the
 #               check's folder (ARGO_TEST_SAVE_FOLDER), in place of the dialog
+#   collapsed - Argo again on foldered's data: Collapse All Folders from the bar
+#               closes Recipes, and the next launch (folders-closed) keeps it closed
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -279,6 +281,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # New Folder… named Recipes, then Move Tab to Recipes from the bar; a new launch keeps the folder.
   $checks += Test-Argo "foldered" $null "new folder{ENTER}||Recipes{ENTER}||example.com{ENTER}||{F6}||move tab to recipes{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned in folder Recipes" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "folders" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes, open"
+  # Collapse All Folders from the bar closes Recipes; the next launch keeps it closed (windows.json).
+  $checks += Test-Argo "collapsed" "https://example.org/" "{F6}||collapse all folders{ENTER}" "foldered" $null "loaded * https://example.org/" "check: folders collapsed: 1" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "folders-closed" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes, closed"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
   # Search This Space With DuckDuckGo from the bar: words typed in the space search there, and still do at the next launch.

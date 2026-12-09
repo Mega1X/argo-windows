@@ -65,4 +65,13 @@ struct FolderStateTests {
             #expect(r.rows.first?.kind == .command && r.rows.first?.url == "toggleSidebar", "\(typed)")
         }
     }
+
+    @Test func collapseAndExpandAllFoldersAreCommands() {
+        for (typed, id) in [("collapse all", "collapseAllFolders"), ("collapse folders", "collapseAllFolders"),
+                            ("close folders", "collapseAllFolders"), ("expand all", "expandAllFolders"),
+                            ("open folders", "expandAllFolders")] {
+            let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == id, "\(typed)")
+        }
+    }
 }
