@@ -278,6 +278,7 @@ enum Command {
   kCommandCloseWindow,
   kCommandAddSplitView,
   kCommandCloseSplitPane,
+  kCommandSavePageAs,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -361,6 +362,8 @@ constexpr Shortcut kShortcuts[] = {
     // Control, as for Go to Space: Ctrl+Shift+= is Zoom In).
     {kCommandAddSplitView, kKeyPlus, true, false, true},
     {kCommandCloseSplitPane, kKeyMinus, true, false, true},
+    // Save Page As, the Mac's ⇧⌘S.
+    {kCommandSavePageAs, 'S', true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
     {kCommandToggleSidebar, 'S', false, true, false},
     // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
@@ -878,6 +881,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandToggleSidebar:
       ToggleSidebar();
+      return true;
+    case kCommandSavePageAs:
+      SavePageAs();
       return true;
     case kCommandViewHistory:
       RunCommand("viewArchive");
@@ -2049,41 +2055,120 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (page) PictureInPicture();
   } else if (id == "pauseAllMedia") {
     PauseAllMedia();
+  } else if (id == "savePageAs") {
+    SavePageAs();
   }
 }
 
-void BrowserWindow::EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
-                                   std::function<void(CefRefPtr<CefValue>)> answered) {
+void BrowserWindow::SendDevTools(CefRefPtr<CefBrowser> browser, const std::string& method,
+                                 CefRefPtr<CefDictionaryValue> params,
+                                 std::function<void(CefRefPtr<CefDictionaryValue>)> answered) {
   const int ask = next_evaluation_++;
   CefRefPtr<DevToolsReply> reply = new DevToolsReply(
       [self = CefRefPtr<BrowserWindow>(this), ask, answered](bool ok, std::string result) {
         self->evaluating_.erase(ask);
-        CefRefPtr<CefValue> value;
-        // {"result":{"type":"string","value":"ok"}}; a thrown error has no "value".
+        CefRefPtr<CefDictionaryValue> answer;
         if (ok) {
           if (CefRefPtr<CefValue> parsed = CefParseJSON(result, JSON_PARSER_RFC);
               parsed && parsed->GetType() == VTYPE_DICTIONARY) {
-            CefRefPtr<CefDictionaryValue> inner = parsed->GetDictionary()->GetDictionary("result");
-            // A copy: a list or dictionary taken from `parsed` is only a view of it,
-            // and goes invalid with it.
-            if (inner && inner->HasKey("value")) value = inner->GetValue("value")->Copy();
+            // A copy: what's taken from `parsed` is only a view of it, and goes invalid with it.
+            answer = parsed->GetDictionary()->Copy(false);
           }
         }
-        answered(value);
+        answered(answer);
       });
   evaluating_[ask] = browser->GetHost()->AddDevToolsMessageObserver(reply);
-  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-  params->SetString("expression", expression);
-  params->SetBool("returnByValue", true);
-  params->SetBool("awaitPromise", true);
-  params->SetBool("userGesture", true);
-  const int sent = browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+  const int sent = browser->GetHost()->ExecuteDevToolsMethod(0, method, params);
   if (sent) {
     reply->Await(sent);
   } else {
     evaluating_.erase(ask);
     answered(nullptr);
   }
+}
+
+void BrowserWindow::EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
+                                   std::function<void(CefRefPtr<CefValue>)> answered) {
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", expression);
+  params->SetBool("returnByValue", true);
+  params->SetBool("awaitPromise", true);
+  params->SetBool("userGesture", true);
+  SendDevTools(browser, "Runtime.evaluate", params, [answered](CefRefPtr<CefDictionaryValue> answer) {
+    // {"result":{"type":"string","value":"ok"}}; a thrown error has no "value".
+    CefRefPtr<CefValue> value;
+    if (answer) {
+      CefRefPtr<CefDictionaryValue> inner = answer->GetDictionary("result");
+      if (inner && inner->HasKey("value")) value = inner->GetValue("value")->Copy();
+    }
+    answered(value);
+  });
+}
+
+namespace {
+
+// Hands the place picked for Save Page As back to the window, with the page it was for.
+class SavePageDialog : public CefRunFileDialogCallback {
+ public:
+  SavePageDialog(CefRefPtr<BrowserWindow> window, CefRefPtr<CefBrowser> browser) : window_(window), browser_(browser) {}
+  void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+    if (!paths.empty()) window_->SavePageTo(browser_, paths.front().ToString());
+  }
+
+ private:
+  CefRefPtr<BrowserWindow> window_;
+  CefRefPtr<CefBrowser> browser_;
+  IMPLEMENT_REFCOUNTING(SavePageDialog);
+};
+
+}  // namespace
+
+void BrowserWindow::SavePageAs() {
+  Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!tab || !browser || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
+  const std::string name = core::SavePageName(tab->title);
+  // The website check saves without the dialog, into its own folder.
+  if (checking_) {
+    if (const char* folder = std::getenv("ARGO_TEST_SAVE_FOLDER")) {
+      SavePageTo(browser, core::PathToUtf8(core::PathFromUtf8(folder) / core::PathFromUtf8(name)));
+      return;
+    }
+  }
+  const std::string suggested = core::PathToUtf8(DownloadsFolder() / core::PathFromUtf8(name));
+  browser->GetHost()->RunFileDialog(FILE_DIALOG_SAVE, "Save Page As", suggested, {".mhtml", ".html"},
+                                    new SavePageDialog(this, browser));
+}
+
+void BrowserWindow::SavePageTo(CefRefPtr<CefBrowser> browser, const std::string& path) {
+  const bool single = core::SavePageSingleFile(path);
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  if (single) {
+    params->SetString("format", "mhtml");
+  } else {
+    params->SetString("expression", "'<!DOCTYPE html>\\n'+document.documentElement.outerHTML");
+    params->SetBool("returnByValue", true);
+  }
+  SendDevTools(browser, single ? "Page.captureSnapshot" : "Runtime.evaluate", params,
+               [self = CefRefPtr<BrowserWindow>(this), path, single](CefRefPtr<CefDictionaryValue> answer) {
+    std::string text;
+    if (answer && single) {
+      text = answer->GetString("data").ToString();
+    } else if (answer) {
+      if (CefRefPtr<CefDictionaryValue> inner = answer->GetDictionary("result")) text = inner->GetString("value").ToString();
+    }
+    bool saved = false;
+    if (!text.empty()) {
+      std::ofstream out(core::PathFromUtf8(path), std::ios::binary | std::ios::trunc);
+      out.write(text.data(), static_cast<std::streamsize>(text.size()));
+      saved = static_cast<bool>(out);
+    }
+    if (!saved) LOG(WARNING) << "save page failed: " << (text.empty() ? "no data" : "couldn't write the file");
+    CHECK_TRACE_OF(self, "saved page " << (saved ? "" : "failed ") << (single ? "mhtml " : "html ") << text.size()
+                   << " bytes to " << path);
+    // The Mac's toasts.
+    if (self->window_) self->ShowNotice(saved ? "Page Saved" : "Couldn\xE2\x80\x99t Save the Page");
+  });
 }
 
 void BrowserWindow::PictureInPicture() {

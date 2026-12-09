@@ -459,4 +459,10 @@ std::string PictureInPictureNote(const std::string* answer);
 std::string PauseMediaScript();
 std::string PauseMediaToast(const std::string& answers);
 
+// Save Page As (the Mac's ⇧⌘S, Ctrl+Shift+S here): the file name the dialog
+// suggests for a page titled `title`, and whether `path` saves the whole page as
+// MHTML (else its HTML only, for a .html or .htm name).
+std::string SavePageName(const std::string& title);
+bool SavePageSingleFile(const std::string& path);
+
 }  // namespace argo::core

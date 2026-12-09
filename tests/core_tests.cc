@@ -12,6 +12,7 @@
 #include "core/media.h"
 #include "core/downloads.h"
 #include "core/profile.h"
+#include "core/save_page.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
@@ -155,6 +156,19 @@ void MediaCommands() {
   CHECK_EQ(PauseMediaToastFor("1\t0\n1\t1"), std::string("Paused 1 Tab, 1 Kept Playing"));
   CHECK(std::string(kPauseMediaScript).find(".play(") == std::string::npos);
   CHECK(std::string(kPictureInPictureScript).find("requestPictureInPicture") != std::string::npos);
+}
+
+void SavePageNames() {
+  // Save Page As without ArgoCore: the same names and formats as ArgoCore's SavePage.
+  CHECK_EQ(SavePageNameFor("Example Domain"), std::string("Example Domain.mhtml"));
+  CHECK_EQ(SavePageNameFor(""), std::string("Page.mhtml"));
+  CHECK_EQ(SavePageNameFor("a/b:c"), std::string("a-b-c.mhtml"));
+  CHECK_EQ(SavePageNameFor("What? \"Yes\" <no> a|b *c\\d"), std::string("What- -Yes- -no- a-b -c-d.mhtml"));
+  CHECK_EQ(SavePageNameFor("Wait..."), std::string("Wait.mhtml"));
+  CHECK_EQ(SavePageNameFor(std::string(300, 'x')), std::string(120, 'x') + ".mhtml");
+  CHECK(SavePageSingleFileFor("C:\\a\\Example.mhtml"));
+  CHECK(!SavePageSingleFileFor("Example.HTML"));
+  CHECK(!SavePageSingleFileFor("Example.htm"));
 }
 
 void MarkdownLinks() {
@@ -387,6 +401,7 @@ int main() {
       {"paste lines", PasteLines},
       {"markdown links", MarkdownLinks},
       {"media commands", MediaCommands},
+      {"save page names", SavePageNames},
       {"windows", Windows},
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},

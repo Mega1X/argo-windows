@@ -14,6 +14,7 @@
 
 #include "core/media.h"
 #include "core/profile.h"
+#include "core/save_page.h"
 #include "core/tabs.h"
 
 #if defined(_WIN32)
@@ -105,9 +106,11 @@ struct Api {
   char* (*picture_in_picture_note)(const char*) = nullptr;
   char* (*pause_media_script)() = nullptr;
   char* (*pause_media_toast)(const char*) = nullptr;
+  char* (*save_page_name)(const char*) = nullptr;
+  int (*save_page_single_file)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 39;
+constexpr int kAbi = 40;
 
 struct State {
   std::once_flag once;
@@ -306,6 +309,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_picture_in_picture_note", &api.picture_in_picture_note) &&
                      Bind(library, "argo_core_pause_media_script", &api.pause_media_script) &&
                      Bind(library, "argo_core_pause_media_toast", &api.pause_media_toast) &&
+                     Bind(library, "argo_core_save_page_name", &api.save_page_name) &&
+                     Bind(library, "argo_core_save_page_single_file", &api.save_page_single_file) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -1415,6 +1420,18 @@ std::string PauseMediaToast(const std::string& answers) {
   const State& state = Shared();
   if (!state.loaded) return PauseMediaToastFor(answers);
   return Take(state.api, state.api.pause_media_toast(answers.c_str()));
+}
+
+std::string SavePageName(const std::string& title) {
+  const State& state = Shared();
+  if (!state.loaded) return SavePageNameFor(title);
+  return Take(state.api, state.api.save_page_name(title.c_str()));
+}
+
+bool SavePageSingleFile(const std::string& path) {
+  const State& state = Shared();
+  if (!state.loaded) return SavePageSingleFileFor(path);
+  return state.api.save_page_single_file(path.c_str()) != 0;
 }
 
 }  // namespace argo::core

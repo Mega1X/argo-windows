@@ -76,6 +76,7 @@ public enum CommandBar {
         Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
         Command(id: "copyURLMarkdown", name: "Copy URL as Markdown", triggers: ["markdown"]),
         Command(id: "pasteAndGo", name: "Paste and Go", triggers: ["paste and go", "paste clipboard", "open clipboard"]),
+        Command(id: "savePageAs", name: "Save Page As", triggers: ["save page", "download page"]),
         Command(id: "print", name: "Print"),
         Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),
         Command(id: "hardReload", name: "Force Refresh the Page"),

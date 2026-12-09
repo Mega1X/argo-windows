@@ -373,3 +373,12 @@ main world, reaching open shadow roots and same-origin frames, and answers [paus
 are `MediaPause.outcome` and `Report.toast` ("Paused 2 Tabs"), shown at the sidebar's foot where the auto-archive notice
 shows; the Mac's one-second check for sound afterwards and its Show button aren't on Windows yet. The website check's
 `pip` and `paused` runs play a canvas's stream in a muted video on a page on this PC and run each command from the bar.
+
+Save Page As is the Mac's ⇧⌘S (`PageCommands.savePageAs`), Ctrl+Shift+S on Windows and the bar's command with the Mac's
+triggers (ABI 40). The dialog suggests the page's title as an `.mhtml` name in the Downloads folder (`SavePage.fileName`:
+the Mac takes out "/" and ":", and Windows' names can't hold \ * ? " < > |, control characters or a trailing dot or space
+either). The Mac's dialog has a format menu; CEF's save dialog can't say which filter was picked, so the name decides
+(`SavePage.singleFile`): `.html` or `.htm` saves the page's HTML (Runtime.evaluate), anything else the whole page as MHTML
+(Page.captureSnapshot), as the Mac sends them. The Mac's "Page Saved" and "Couldn’t Save the Page" toasts show at the
+sidebar's foot. The website check's `saved` run presses the keys on example.com with `ARGO_TEST_SAVE_FOLDER` (read only
+while checking) in place of the dialog, and expects the MHTML file there.
