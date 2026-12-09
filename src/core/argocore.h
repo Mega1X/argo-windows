@@ -465,4 +465,15 @@ std::string PauseMediaToast(const std::string& answers);
 std::string SavePageName(const std::string& title);
 bool SavePageSingleFile(const std::string& path);
 
+// New Incognito Window (the Mac's ⇧⌘N, Ctrl+Shift+N here): whether such a window
+// runs the bar's command `command` (not what edits or switches spaces, keeps a tab
+// in the sidebar or brings a closed tab back), and its name and colours ("#RRGGBB").
+bool IncognitoAllows(const std::string& command);
+struct IncognitoLook {
+  std::string title;
+  std::string sidebar;
+  std::string shown;
+};
+IncognitoLook IncognitoWindowLook();
+
 }  // namespace argo::core

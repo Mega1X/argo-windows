@@ -20,6 +20,12 @@ void ApplyHttpsOnlyEverywhere();
 // folder `folder` ("Profile <id>"), made once and kept. Empty: the global context.
 CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder);
 
+// The incognito windows' profile: one for every incognito window open, kept in
+// memory only (no folder), so its cookies, storage and cache never reach the disk.
+CefRefPtr<CefRequestContext> IncognitoContext();
+// The last incognito window closed: the next one starts with an empty profile.
+void ReleaseIncognitoContext();
+
 class ArgoApp : public CefApp, public CefBrowserProcessHandler {
  public:
   // `network_sandbox_off`: Chromium's network service runs outside its sandbox,

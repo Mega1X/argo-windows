@@ -30,6 +30,7 @@ public enum CommandBar {
         Command(id: "settings", name: "Settings…", triggers: ["preferences", "settings", "options"]),
         // The Mac keeps these in its File menu; Windows has no menu bar, so the bar lists them.
         Command(id: "newWindow", name: "New Window", triggers: ["window"]),
+        Command(id: "newIncognitoWindow", name: "New Incognito Window", triggers: ["incognito", "private"]),
         Command(id: "closeWindow", name: "Close Window"),
         // The Mac's Argo ▸ Quit Argo (⌘Q), named without "Argo" so typing "argo" never offers it: every window
         // closes, and each opens again at the next launch.

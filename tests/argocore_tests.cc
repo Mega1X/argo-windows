@@ -124,6 +124,12 @@ int main(int argc, char* argv[]) {
   Check(SavePageName("") == "Page.mhtml", "an untitled saved page's name");
   Check(SavePageSingleFile("a.mhtml") && !SavePageSingleFile("a.HTM"), "a saved page's format");
 
+  // New Incognito Window: the same commands and look either way.
+  Check(!IncognitoAllows("newSpace") && !IncognitoAllows("spaceEngine:bing") && IncognitoAllows("newTab"),
+        "the commands of an incognito window");
+  const IncognitoLook look = IncognitoWindowLook();
+  Check(look.title == "Incognito" && look.sidebar == "#EEEEF1" && look.shown == "#F7F6F8", "an incognito window's look");
+
   // Paste and Go: the same with ArgoCore or the C++ rules.
   {
     using Kind = PasteAndGoOutcome::Kind;

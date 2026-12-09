@@ -9,6 +9,7 @@
 
 #include "core/address.h"
 #include "core/find.h"
+#include "core/incognito.h"
 #include "core/media.h"
 #include "core/downloads.h"
 #include "core/profile.h"
@@ -169,6 +170,17 @@ void SavePageNames() {
   CHECK(SavePageSingleFileFor("C:\\a\\Example.mhtml"));
   CHECK(!SavePageSingleFileFor("Example.HTML"));
   CHECK(!SavePageSingleFileFor("Example.htm"));
+}
+
+void IncognitoCommands() {
+  // New Incognito Window without ArgoCore: the same commands left out as ArgoCore's IncognitoWindow.
+  for (const char* id : {"newSpace", "editSpace", "deleteSpace", "newProfile", "spaceEngine:google", "pinTab", "favoriteTab",
+                         "newFolder", "addSplitView", "reopenClosedTab", "importBookmarks", "shareFavorites"}) {
+    CHECK(!IncognitoAllowsFor(id));
+  }
+  for (const char* id : {"newTab", "newWindow", "newIncognitoWindow", "closeTab", "find", "copyURL", "settings", "quit"}) {
+    CHECK(IncognitoAllowsFor(id));
+  }
 }
 
 void MarkdownLinks() {
@@ -402,6 +414,7 @@ int main() {
       {"markdown links", MarkdownLinks},
       {"media commands", MediaCommands},
       {"save page names", SavePageNames},
+      {"incognito commands", IncognitoCommands},
       {"windows", Windows},
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
