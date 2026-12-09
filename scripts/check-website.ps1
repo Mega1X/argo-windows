@@ -82,6 +82,8 @@
 #               check's folder (ARGO_TEST_SAVE_FOLDER), in place of the dialog
 #   collapsed - Argo again on foldered's data: Collapse All Folders from the bar
 #               closes Recipes, and the next launch (folders-closed) keeps it closed
+#   stopped   - a page on this PC that goes on to an address that never answers, then
+#               Ctrl+.: Stop Loading stops it
 #   incognito - example.com, then New Incognito Window from the bar and example.org typed
 #               in it: it loads there in a dark sidebar, and history.json, sidebar.json
 #               and windows.json keep nothing of it
@@ -271,6 +273,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $shot.Dispose()
   Write-Host "incognito: sidebar pixel $($pixel.R),$($pixel.G),$($pixel.B)"
   if ($pixel.R + $pixel.G + $pixel.B -gt 240) { $checks += "incognito: the sidebar shows light ($($pixel.R),$($pixel.G),$($pixel.B))" }
+  # Stop Loading (Ctrl+.): a page on this PC goes on to an address on this PC that takes the
+  # connection and never answers, so it's still loading when Ctrl+. is pressed.
+  $hang = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
+  $hang.Start()
+  $stalled = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-stalled.html"
+  [System.IO.File]::WriteAllText($stalled, '<!doctype html><title>Stalled</title><script>onload=()=>setTimeout(()=>{location="http://127.0.0.1:' + $hang.LocalEndpoint.Port + '/never"},500)</script>')
+  $checks += Test-Argo "stopped" ([System.Uri]$stalled).AbsoluteUri "{F6}||chord:11+BE" $null $null "loaded * file:*" "check: stop loading: stopped " '{"searchSuggestions": false}' $null 20
+  $hang.Stop()
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')

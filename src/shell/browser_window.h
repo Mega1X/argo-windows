@@ -346,6 +346,8 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshSpaceLabel();
   void RefreshSwatches();
   cef_color_t SidebarColor() const;
+  // Stop Loading (Ctrl+., the Mac's ⌘.): the shown page stops loading.
+  void StopLoading();
   // Text over the sidebar, and the hairline in it: dark on a space's light tint,
   // light in an incognito window's dark look.
   cef_color_t Ink() const;

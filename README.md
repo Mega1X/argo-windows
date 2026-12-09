@@ -89,7 +89,7 @@ builds behave the same.
   by day, with a field that narrows it; picking one opens it and takes it out of the archive, as
   the Mac's Library does. **Clear Archive** empties `archive.json`.
 - **Back, forward, reload** in the sidebar, and Alt+Left, Alt+Right, Ctrl+R or F5. Reload turns
-  into stop while a page loads.
+  into stop while a page loads, and Ctrl+. (the Mac's ⌘.) stops it too.
 - **Find in page**: Ctrl+F opens a bar over the page's top right corner, as on the Mac. It finds
   while you type and counts the matches ("2/7"); Enter or F3 goes to the next, Shift+Enter or
   Shift+F3 to the one before (Ctrl+G and Ctrl+Shift+G too), and Esc closes it. Switching tabs
