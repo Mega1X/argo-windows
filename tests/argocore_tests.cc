@@ -82,6 +82,11 @@ int main(int argc, char* argv[]) {
   Check(SteppedSpaceIndex(1, 1, 2) == std::optional<size_t>(0), "Next Space wraps to the first");
   Check(SteppedSpaceIndex(-1, 0, 3) == std::optional<size_t>(2), "Previous Space wraps to the last");
   Check(!SteppedSpaceIndex(1, 0, 1), "one space has nowhere to go");
+  Check(RecentTabIndex({{0}, {5}, {60}}, 0, 1) == std::optional<size_t>(1), "Ctrl+Tab shows the tab shown before");
+  Check(RecentTabIndex({{0}, {5}, {60}}, 0, -1) == std::optional<size_t>(2), "Ctrl+Shift+Tab, the one shown longest ago");
+  Check(RecentTabIndex({{0}, {20, 7}, {2, 7}, {10}}, 0, 1) == std::optional<size_t>(2), "a split's newest pane");
+  Check(RecentTabIndex({{3, 0, true, false}, {0}, {9}}, 1, 1) == std::optional<size_t>(2), "not a pinned tab not loaded");
+  Check(!RecentTabIndex({{0}, {-1}}, 0, 1), "no tab shown before");
 
   // Copying a link drops its trackers only when ArgoCore is there to say which.
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";

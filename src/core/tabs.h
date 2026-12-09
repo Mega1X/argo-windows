@@ -44,6 +44,19 @@ std::optional<size_t> NumberedSpace(int number, size_t count);
 // `index`, wrapping round; nothing with one space.
 std::optional<size_t> SteppedSpace(int step, size_t index, size_t count);
 
+// Next Recent Tab and Previous Recent Tab, the Mac's ⌃Tab and ⌃⇧Tab (ArgoCore's
+// RecentTabOrder): the tab on screen first, then the others by when each was last
+// shown (a split as one, as recent as its newest pane), a tab never shown left out,
+// and a pinned tab or favorite only while its page is loaded. Next (`step` 1) is the
+// tab shown before this one, Previous (-1) the one shown longest ago.
+struct RecentTab {
+  double age = -1;  // seconds since it was last shown, -1 for never
+  int split = 0;    // its split, 0 for none
+  bool pinned = false;
+  bool loaded = true;
+};
+std::optional<size_t> RecentTabFor(const std::vector<RecentTab>& tabs, size_t current, int step);
+
 // More than one window. Each space is shown in one window at a time, so its tabs
 // have one owner (a window keeps the spaces it left open, out of sight, until
 // another window wants one).

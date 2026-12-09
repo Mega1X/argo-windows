@@ -289,6 +289,8 @@ enum Command {
   kCommandCloseSplitPane,
   kCommandSavePageAs,
   kCommandStopLoading,
+  kCommandNextRecentTab,
+  kCommandPreviousRecentTab,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -297,6 +299,8 @@ enum Command {
 constexpr int kKeyTab = 0x09;
 constexpr int kKeyReturn = 0x0D;
 constexpr int kKeyEscape = 0x1B;
+constexpr int kKeyPageUp = 0x21;
+constexpr int kKeyPageDown = 0x22;
 constexpr int kKeyLeft = 0x25;
 constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
@@ -338,8 +342,15 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandStopLoading, kKeyPeriod, false, true, false},
     {kCommandBack, kKeyLeft, false, false, true},
     {kCommandForward, kKeyRight, false, false, true},
-    {kCommandNextTab, kKeyTab, false, true, false},
-    {kCommandPreviousTab, kKeyTab, true, true, false},
+    // Next Recent Tab and Previous Recent Tab, the Mac's ⌃Tab and ⌃⇧Tab.
+    {kCommandNextRecentTab, kKeyTab, false, true, false},
+    {kCommandPreviousRecentTab, kKeyTab, true, true, false},
+    // Next Tab and Previous Tab, the Mac's ⌥⌘↓ and ⌥⌘↑, and Ctrl+Page Down and
+    // Ctrl+Page Up as Windows browsers have them.
+    {kCommandNextTab, kKeyDown, false, true, true},
+    {kCommandPreviousTab, kKeyUp, false, true, true},
+    {kCommandNextTab, kKeyPageDown, false, true, false},
+    {kCommandPreviousTab, kKeyPageUp, false, true, false},
     // Find in page: the Mac's ⌘F, ⌘G and ⇧⌘G, and F3 as Windows apps have it.
     {kCommandFind, 'F', false, true, false},
     {kCommandFindNext, 'G', false, true, false},
@@ -883,6 +894,12 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandPreviousTab:
       ShowNeighbourTab(-1);
+      return true;
+    case kCommandNextRecentTab:
+      ShowRecentTab(1);
+      return true;
+    case kCommandPreviousRecentTab:
+      ShowRecentTab(-1);
       return true;
     case kCommandReopenClosedTab:
       RunCommand("reopenClosedTab");
@@ -3964,6 +3981,27 @@ void BrowserWindow::ShowNeighbourTab(int step) {
       return;
     }
   }
+}
+
+void BrowserWindow::ShowRecentTab(int step) {
+  // The Mac's switcher order (RecentTabOrder): the tab on screen, then the others
+  // by when each was last shown.
+  std::vector<core::RecentTab> tabs;
+  size_t current = tabs_.size();
+  const auto now = std::chrono::steady_clock::now();
+  for (size_t i = 0; i < tabs_.size(); ++i) {
+    const Tab& tab = tabs_[i];
+    if (tab.id == shown_) current = i;
+    const double age = tab.last_shown ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
+    tabs.push_back({age, tab.split, tab.section != "today", tab.view != nullptr && !tab.unloading});
+  }
+  const std::optional<size_t> target = core::RecentTabIndex(tabs, current, step);
+  if (!target) {
+    CHECK_TRACE("recent tab: none");
+    return;
+  }
+  CHECK_TRACE((step < 0 ? "previous" : "next") << " recent tab, " << tabs_[*target].url.substr(0, 80));
+  ShowTab(tabs_[*target].id);
 }
 
 void BrowserWindow::CloseTab(int id, const char* archive) {

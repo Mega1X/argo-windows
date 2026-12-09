@@ -318,6 +318,12 @@ int argo_core_save_page_single_file(const char *path);
 int argo_core_incognito_allows(const char *id);
 char *argo_core_incognito_look(void);
 
+/* Next Recent Tab and Previous Recent Tab (ABI 43), the Mac's ⌃Tab and ⌃⇧Tab: `tabs` has a line per tab in sidebar
+ * order, "age\tsplit\tpinned\tloaded" (milliseconds since it was last shown, -1 for never; its split, 0 for none; pinned
+ * and loaded 0 or 1), `current` is the tab on screen and `step` 1 for Next, -1 for Previous. Returns the tab to show,
+ * from 0, or -1 for none (RecentTabOrder). */
+ptrdiff_t argo_core_recent_tab(const char *tabs, ptrdiff_t current, int step);
+
 #ifdef __cplusplus
 }
 #endif
