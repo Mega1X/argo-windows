@@ -288,6 +288,7 @@ enum Command {
   kCommandAddSplitView,
   kCommandCloseSplitPane,
   kCommandSavePageAs,
+  kCommandStopLoading,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -310,6 +311,7 @@ constexpr int kKeyNumpadSubtract = 0x6D;
 constexpr int kKeyPlus = 0xBB;   // VK_OEM_PLUS, the = and + key
 constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
 constexpr int kKeyComma = 0xBC;  // VK_OEM_COMMA
+constexpr int kKeyPeriod = 0xBE;  // VK_OEM_PERIOD
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -332,6 +334,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandFocusAddress, kKeyF6, false, false, false},  // as Windows browsers have it
     {kCommandReload, 'R', false, true, false},
     {kCommandReload, kKeyF5, false, false, false},
+    // Stop Loading, the Mac's ⌘.
+    {kCommandStopLoading, kKeyPeriod, false, true, false},
     {kCommandBack, kKeyLeft, false, false, true},
     {kCommandForward, kKeyRight, false, false, true},
     {kCommandNextTab, kKeyTab, false, true, false},
@@ -865,6 +869,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
     case kCommandReload:
       if (browser) browser->Reload();
       return true;
+    case kCommandStopLoading:
+      StopLoading();
+      return true;
     case kCommandBack:
       if (browser) browser->GoBack();
       return true;
@@ -1302,6 +1309,19 @@ void BrowserWindow::Relayout() {
   if (tab_scroll_) OnLayoutChanged(tab_scroll_, tab_scroll_->GetBounds());
 }
 
+void BrowserWindow::StopLoading() {
+  // Stop Loading, the Mac's ⌘. and the reload button while a page loads: the shown
+  // page stops where it is; a page that isn't loading is left alone.
+  const Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!tab || !browser || !tab->loading) {
+    CHECK_TRACE("stop loading: nothing loading");
+    return;
+  }
+  CHECK_TRACE("stop loading: stopped " << tab->url.substr(0, 80));
+  browser->StopLoad();
+}
+
 void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   if (button->IsSame(back_)) {
@@ -1310,8 +1330,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     if (browser) browser->GoForward();
   } else if (button->IsSame(reload_)) {
     const Tab* tab = ShownTab();
-    if (browser && tab && tab->loading) {
-      browser->StopLoad();
+    if (tab && tab->loading) {
+      StopLoading();
     } else if (browser) {
       browser->Reload();
     }
