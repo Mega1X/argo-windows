@@ -469,10 +469,14 @@ bool SavePageSingleFile(const std::string& path);
 // runs the bar's command `command` (not what edits or switches spaces, keeps a tab
 // in the sidebar or brings a closed tab back), and its name and colours ("#RRGGBB").
 bool IncognitoAllows(const std::string& command);
+// The look is dark, as the Mac's incognito window: light text over a near-black sidebar.
 struct IncognitoLook {
   std::string title;
   std::string sidebar;
   std::string shown;
+  std::string ink;
+  std::string secondary;
+  std::string divider;
 };
 IncognitoLook IncognitoWindowLook();
 

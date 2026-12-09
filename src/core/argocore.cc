@@ -113,7 +113,7 @@ struct Api {
   char* (*incognito_look)() = nullptr;
 };
 
-constexpr int kAbi = 41;
+constexpr int kAbi = 42;
 
 struct State {
   std::once_flag once;
@@ -1447,10 +1447,11 @@ bool IncognitoAllows(const std::string& command) {
 
 IncognitoLook IncognitoWindowLook() {
   const State& state = Shared();
-  IncognitoLook look{kIncognitoTitle, kIncognitoSidebar, kIncognitoShown};
+  IncognitoLook look{kIncognitoTitle, kIncognitoSidebar, kIncognitoShown, kIncognitoInk, kIncognitoSecondary,
+                     kIncognitoDivider};
   if (!state.loaded) return look;
   const std::vector<std::string> parts = Split(Take(state.api, state.api.incognito_look()), '\t');
-  if (parts.size() == 3) look = IncognitoLook{parts[0], parts[1], parts[2]};
+  if (parts.size() == 6) look = IncognitoLook{parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]};
   return look;
 }
 

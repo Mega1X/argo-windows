@@ -18,6 +18,7 @@
 #include "include/cef_download_handler.h"
 #include "include/cef_urlrequest.h"
 #include "include/cef_devtools_message_observer.h"
+#include "include/cef_color_ids.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_overlay_controller.h"
@@ -81,6 +82,12 @@ class BrowserWindow : public CefWindowDelegate,
   bool CanClose(CefRefPtr<CefWindow> window) override;
   void OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect& new_bounds) override;
   bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
+  // Windows' own theme came back (at show, or a change in Windows' colours): an
+  // incognito window takes its dark theme colours again.
+  void OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) override;
+  // CefViewDelegate: a theme change resets every view's background, so the
+  // sidebar's colours go back on.
+  void OnThemeChanged(CefRefPtr<CefView> view) override;
 
   // CefBrowserViewDelegate
   void OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
@@ -339,6 +346,20 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshSpaceLabel();
   void RefreshSwatches();
   cef_color_t SidebarColor() const;
+  // Text over the sidebar, and the hairline in it: dark on a space's light tint,
+  // light in an incognito window's dark look.
+  cef_color_t Ink() const;
+  cef_color_t Secondary() const;
+  cef_color_t DividerColor() const;
+  // An incognito window's dark look, before anything in the sidebar is drawn.
+  void TakeIncognitoLook();
+  // Its text fields and plain views in that look, through the window's theme
+  // colours; `changed` tells the window's views.
+  void DarkenFields(CefRefPtr<CefWindow> window, bool changed);
+  // The sidebar's own colours set again, after a theme change reset them.
+  void Recolor();
+  // The sidebar's background, its tab list's included.
+  void PaintSidebar();
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
   // Go to Tab 1 to 8 (9: the last), counted as the sidebar lists them; Go to
@@ -479,6 +500,9 @@ class BrowserWindow : public CefWindowDelegate,
   int chosen_swatch_ = -1;
   cef_color_t sidebar_color_ = 0;  // the shown space's light tint; 0 until a space has one
   cef_color_t shown_color_ = 0;    // the shown tab's row
+  cef_color_t ink_color_ = 0;      // text, 0 for Argo's ink; an incognito window's is light
+  cef_color_t secondary_color_ = 0;
+  cef_color_t divider_color_ = 0;
   CefRefPtr<CefLabelButton> space_note_;      // Delete Space's message, two lines
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
