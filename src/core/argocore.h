@@ -447,4 +447,16 @@ bool SetSharedFavorites(bool on);
 // space's profile do this themselves.
 bool ShapeFavorites();
 
+// Picture in Picture (the Mac's View menu, the bar here): the expression the shown
+// page runs as the user's gesture, which answers "ok", "none" or the page's
+// refusal, and the log's line for that answer (nullptr: none came; empty: the
+// video went out).
+std::string PictureInPictureScript();
+std::string PictureInPictureNote(const std::string* answer);
+// Pause All Media (the bar's): what every loaded page runs, which answers
+// [paused, resisted], and the Mac's toast for the answers, "paused\tresisted" a
+// line a page ("Paused 2 Tabs", "Nothing Is Playing").
+std::string PauseMediaScript();
+std::string PauseMediaToast(const std::string& answers);
+
 }  // namespace argo::core

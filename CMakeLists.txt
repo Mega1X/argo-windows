@@ -28,6 +28,7 @@ add_library(argo_core STATIC
   src/core/address.cc
   src/core/find.cc
   src/core/zoom.cc
+  src/core/media.cc
   src/core/downloads.cc
   src/core/argocore.cc
   src/core/profile.cc

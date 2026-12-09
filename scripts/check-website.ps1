@@ -74,6 +74,10 @@
 #               check makes (ARGO_TEST_LOCALAPPDATA): its bookmark comes over as a space
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
+#   pip       - a page on this PC playing a canvas's stream in a muted video, then
+#               Picture in Picture from the bar: the page's video pops out
+#   paused    - the same page, then Pause All Media from the bar: its video pauses,
+#               and the toast says "Paused 1 Tab"
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -222,6 +226,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_TEST_LOCALAPPDATA
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"
+  # A muted video playing a canvas's stream (no codec needed), for Picture in Picture and Pause All Media.
+  $video = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-video.html"
+  [System.IO.File]::WriteAllText($video, '<!doctype html><title>Video</title><canvas id="c" width="320" height="240"></canvas><video id="v" autoplay muted playsinline width="320" height="240"></video><script>const c=document.getElementById("c"),x=c.getContext("2d");let n=0;const draw=()=>{x.fillStyle="hsl("+(n++*7%360)+",60%,50%)";x.fillRect(0,0,320,240)};draw();setInterval(draw,50);const v=document.getElementById("v");v.onplaying=()=>{document.title="Video playing"};v.onpause=()=>{document.title="Video paused"};v.srcObject=c.captureStream(20);v.play().catch(e=>{document.title="Video "+e.name})</script>')
+  $checks += Test-Argo "pip" ([System.Uri]$video).AbsoluteUri "{F6}||picture in picture{ENTER}" $null $null "loaded * file:*" "check: picture in picture: entered" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "paused" ([System.Uri]$video).AbsoluteUri "{F6}||pause all media{ENTER}" $null $null "loaded * file:*" "check: pause all media: Paused 1 Tab" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')

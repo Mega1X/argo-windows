@@ -260,6 +260,19 @@ class BrowserWindow : public CefWindowDelegate,
   void ArchiveUnusedTabsLater();
   // "Auto archived 3 tabs" at the foot of the sidebar, once the window is active.
   void ShowArchiveNotice();
+  // Says `text` at the foot of the sidebar for eight seconds (the Mac's toast).
+  void ShowNotice(const std::string& text);
+  // Runs `expression` in `browser`'s page as the user's gesture, waiting for a
+  // promise it gives; `answered` gets the value (nullptr for none) on the UI thread.
+  void EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
+                      std::function<void(CefRefPtr<CefValue>)> answered);
+  std::map<int, CefRefPtr<CefRegistration>> evaluating_;  // by ask, until the page answers
+  int next_evaluation_ = 1;
+  // Picture in Picture: the shown page's video pops out, as the Mac's View menu does.
+  void PictureInPicture();
+  // Pause All Media: what plays in every loaded page of every window pauses, and
+  // nothing plays again; the toast says how many paused.
+  void PauseAllMedia();
   void ShowTab(int id);
   // Close Tab ("manual") and Clear Today ("clear") put a page in the archive
   // first; nullptr archives nothing (Move Tab to). A favorite or pinned tab
