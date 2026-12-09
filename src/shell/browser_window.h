@@ -358,6 +358,8 @@ class BrowserWindow : public CefWindowDelegate,
   void DarkenFields(CefRefPtr<CefWindow> window, bool changed);
   // The sidebar's own colours set again, after a theme change reset them.
   void Recolor();
+  // The sidebar's background, its tab list's included.
+  void PaintSidebar();
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
   // Go to Tab 1 to 8 (9: the last), counted as the sidebar lists them; Go to

@@ -1013,9 +1013,17 @@ void BrowserWindow::OnThemeChanged(CefRefPtr<CefView> view) {
                                      CefRefPtr<BrowserWindow>(this)));
 }
 
+void BrowserWindow::PaintSidebar() {
+  // The tab list's scroll view and its rows' panel too: a view without a colour
+  // of its own shows the theme's, white.
+  if (sidebar_) sidebar_->SetBackgroundColor(SidebarColor());
+  if (tab_scroll_) tab_scroll_->SetBackgroundColor(SidebarColor());
+  if (tab_list_) tab_list_->SetBackgroundColor(SidebarColor());
+}
+
 void BrowserWindow::Recolor() {
   if (!sidebar_) return;
-  sidebar_->SetBackgroundColor(SidebarColor());
+  PaintSidebar();
   if (find_panel_) find_panel_->SetBackgroundColor(SidebarColor());
   if (tab_divider_) tab_divider_->SetBackgroundColor(DividerColor());
   if (content_) content_->SetBackgroundColor(SidebarColor());
@@ -2599,7 +2607,7 @@ void BrowserWindow::RefreshSpaceLabel() {
     sidebar_color_ = shown ? ColorOf(shown->sidebar) : 0;
     shown_color_ = shown ? ColorOf(shown->shown) : 0;
   }
-  if (sidebar_) sidebar_->SetBackgroundColor(SidebarColor());
+  PaintSidebar();
   for (const Tab& tab : tabs_) RefreshTabRow(tab);
   for (const Folder& folder : folders_) RefreshFolderRow(folder);
   if (shown) CHECK_TRACE("space look '" << shown->emoji << "' " << shown->sidebar);
