@@ -367,6 +367,31 @@ bool BlockCookieBanners();
 // Argo's own isolated world; empty when the switch is off or without ArgoCore.
 std::string CookieBannerScript();
 
+// ---- Lookout ----------------------------------------------------------------
+
+// Lookout (ArgoCore's Lookout): the page under a resting pointer starts loading
+// before the click, decided on this PC alone. Only with ArgoCore; without it
+// nothing loads early.
+struct LookoutPC {
+  bool incognito = false;
+  bool battery_saver = false;  // Windows' battery saver, the Mac's Low Power Mode
+  bool metered = false;        // a metered connection, the Mac's Low Data Mode
+  int memory_load = 0;         // percentage of memory in use
+};
+struct LookoutStart {
+  std::string kind;  // prerender_until_script
+  int limit = 0;     // speculations the page may hold now
+};
+// What a rest on `link` in `page` starts, as settings.json and the PC allow.
+std::optional<LookoutStart> LookoutRest(const std::string& page, const std::string& link, const LookoutPC& pc);
+// A page's plan ("kind\turl" lines) with `url` added as `kind` within `limit`, or
+// taken out when `kind` is empty.
+std::string LookoutPlanWith(const std::string& plan, const std::string& kind, const std::string& url, int limit);
+// The script that makes the page's speculation rules match `plan`.
+std::string LookoutScript(const std::string& plan, const std::string& attribute);
+// Whether Lookout runs on `page`: the switch is on and the site isn't turned off.
+bool LookoutOn(const std::string& page);
+
 // ---- Blocking ---------------------------------------------------------------
 
 // Settings > Privacy > "Block third-party ads and trackers" from Argo's lists in

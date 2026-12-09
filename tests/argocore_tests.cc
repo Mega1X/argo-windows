@@ -105,8 +105,29 @@ int main(int argc, char* argv[]) {
             "cookie banners are hidden");
       Check(ChangeSetting("blockCookieBanners", "0") && !BlockCookieBanners(), "and shown");
       Check(ChangeSetting("searchEngine", "duckduckgo"), "the engine goes back");
+      // Lookout: a rest on a same-site link, from the settings read again after each change.
+      const std::string page = "https://news.example.com/", link = "https://news.example.com/story";
+      const std::optional<LookoutStart> start = LookoutRest(page, link, LookoutPC{});
+      Check(start && start->kind == "prerender_until_script" && start->limit == 2, "Lookout loads a resting link ahead");
+      Check(!LookoutRest(page, link, LookoutPC{true}) && !LookoutRest(page, link, LookoutPC{false, true}) &&
+                !LookoutRest(page, link, LookoutPC{false, false, true}),
+            "never incognito, on battery saver or metered");
+      Check(LookoutRest(page, link, LookoutPC{false, false, false, 92})->limit == 1, "one while memory is short");
+      Check(!LookoutRest(page, "https://news.example.com/logout", LookoutPC{}), "never a link that signs out");
+      Check(ChangeSetting("lookoutSite", page) && !LookoutOn(page) && !LookoutRest(page, link, LookoutPC{}),
+            "Load Pages Early on This Site turns the site off");
+      Check(ChangeSetting("lookoutSite", page) && LookoutOn(page), "and on again");
+      Check(ChangeSetting("lookout", "0") && !LookoutRest(page, link, LookoutPC{}), "the switch turns Lookout off");
+      Check(ChangeSetting("lookout", "1") && LookoutOn(page), "and on");
+      const std::string plan = LookoutPlanWith(std::string(), start ? start->kind : std::string(), link, 2);
+      Check(plan == "prerender_until_script\t" + link, "a page's plan");
+      Check(LookoutPlanWith(plan, std::string(), link, 2).empty(), "a link left goes from it");
+      Check(LookoutScript(plan, "lab").find("speculationrules") != std::string::npos, "the page's rules");
     } else {
       Check(rows.empty() && !ChangeSetting("httpsOnly", "0"), "no settings without ArgoCore");
+      Check(!LookoutRest("https://news.example.com/", "https://news.example.com/story", LookoutPC{}) &&
+                LookoutScript("prerender_until_script\thttps://a.example/", "lab").empty(),
+            "Lookout only with ArgoCore");
     }
   }
 

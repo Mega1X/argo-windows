@@ -52,9 +52,16 @@ builds behave the same.
   bookmarks in an Other Bookmarks folder; Argo shows the first new space when it's done.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
-  always using secure connections, sharing favorites across spaces, and clearing browsing data.
+  always using secure connections, loading pages before you click, sharing favorites across
+  spaces, and clearing browsing data.
   A change is saved to `settings.json` at once, where the Mac keeps it, and Argo uses it straight
   away. The page is built into the app, like the history page.
+- **Lookout** (loading pages before the click), as on the Mac: when the pointer rests on a link
+  to the same site, its page starts loading, only up to its first script, so none of its code
+  runs before you click. Argo decides on this PC from what you do and sends nothing anywhere. It
+  never runs in incognito windows, on links that sign out, delete or pay, on battery saver, on a
+  metered connection or when memory is nearly full. Settings has the switch ("Load pages before
+  you click", on), and the bar's Load Pages Early on This Site turns it off for one site.
 - **Copy URL as Markdown**: Ctrl+Alt+Shift+C (the Mac's ⌥⇧⌘C) or the bar's command copies the
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.

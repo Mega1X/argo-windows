@@ -134,6 +134,8 @@ class BrowserWindow : public CefWindowDelegate,
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+  // The link under the pointer, for Lookout.
+  void OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) override;
 
   // CefFindHandler: how many matches the shown page has, and which one is selected.
   void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count, const CefRect& selection_rect,
@@ -351,6 +353,12 @@ class BrowserWindow : public CefWindowDelegate,
   // Next Recent Tab (`step` 1, Ctrl+Tab) and Previous Recent Tab (-1, Ctrl+Shift+Tab),
   // the Mac's ⌃Tab and ⌃⇧Tab.
   void ShowRecentTab(int step);
+  // Lookout: the pointer rests on `link` ("" when it left one) in `browser`'s page.
+  void LookoutHover(CefRefPtr<CefBrowser> browser, const std::string& link);
+  // The page's speculation rules made to match lookout_plan_.
+  void ApplyLookout();
+  // Load Pages Early on This Site, from the bar: Lookout off or on again for the shown page's site.
+  void ToggleLookoutSite();
   // Text over the sidebar, and the hairline in it: dark on a space's light tint,
   // light in an incognito window's dark look.
   cef_color_t Ink() const;
@@ -505,6 +513,17 @@ class BrowserWindow : public CefWindowDelegate,
   int chosen_swatch_ = -1;
   cef_color_t sidebar_color_ = 0;  // the shown space's light tint; 0 until a space has one
   cef_color_t shown_color_ = 0;    // the shown tab's row
+  // Lookout, in the page the pointer is over: its browser and address, its
+  // speculations ("kind\turl" lines), the link under the pointer, the rest
+  // waiting to start (a count, so a newer one cancels it) and the links left,
+  // each waiting out its grace.
+  int lookout_browser_ = 0;
+  std::string lookout_page_;
+  std::string lookout_plan_;
+  std::string lookout_hovered_;
+  int lookout_rest_ = 0;
+  int lookout_leave_count_ = 0;
+  std::map<std::string, int> lookout_leaves_;
   cef_color_t ink_color_ = 0;      // text, 0 for Argo's ink; an incognito window's is light
   cef_color_t secondary_color_ = 0;
   cef_color_t divider_color_ = 0;

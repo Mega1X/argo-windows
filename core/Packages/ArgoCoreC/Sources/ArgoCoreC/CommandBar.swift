@@ -81,6 +81,8 @@ public enum CommandBar {
         Command(id: "copyURLMarkdown", name: "Copy URL as Markdown", triggers: ["markdown"]),
         Command(id: "pasteAndGo", name: "Paste and Go", triggers: ["paste and go", "paste clipboard", "open clipboard"]),
         Command(id: "savePageAs", name: "Save Page As", triggers: ["save page", "download page"]),
+        // The Mac's site menu row "Load pages early" (Lookout's per-site switch); Windows has no site menu yet.
+        Command(id: "lookoutSite", name: "Load Pages Early on This Site", triggers: ["load early", "lookout", "preload"]),
         Command(id: "print", name: "Print"),
         Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),
         Command(id: "hardReload", name: "Force Refresh the Page"),
