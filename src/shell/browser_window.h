@@ -82,6 +82,12 @@ class BrowserWindow : public CefWindowDelegate,
   bool CanClose(CefRefPtr<CefWindow> window) override;
   void OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect& new_bounds) override;
   bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
+  // Windows' own theme came back (at show, or a change in Windows' colours): an
+  // incognito window takes its dark theme colours again.
+  void OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) override;
+  // CefViewDelegate: a theme change resets every view's background, so the
+  // sidebar's colours go back on.
+  void OnThemeChanged(CefRefPtr<CefView> view) override;
 
   // CefBrowserViewDelegate
   void OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
@@ -347,8 +353,11 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t DividerColor() const;
   // An incognito window's dark look, before anything in the sidebar is drawn.
   void TakeIncognitoLook();
-  // Its text fields in that look, through the window's theme colours.
-  void DarkenFields(CefRefPtr<CefWindow> window);
+  // Its text fields and plain views in that look, through the window's theme
+  // colours; `changed` tells the window's views.
+  void DarkenFields(CefRefPtr<CefWindow> window, bool changed);
+  // The sidebar's own colours set again, after a theme change reset them.
+  void Recolor();
   cef_color_t ShownColor() const;
   void ShowNeighbourTab(int step);
   // Go to Tab 1 to 8 (9: the last), counted as the sidebar lists them; Go to

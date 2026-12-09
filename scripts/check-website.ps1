@@ -265,6 +265,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path (Join-Path $incognitoData "argo.log") -Pattern "check: incognito window opened, look #1B1922, text #F2F2F3" -SimpleMatch -Quiet)) {
     $checks += "incognito: the window's sidebar isn't dark"
   }
+  # And it looks dark: the screenshot's sidebar, under the incognito window's tabs, left of the screen's middle.
+  $shot = [System.Drawing.Bitmap]::FromFile((Join-Path $out "incognito.png"))
+  $pixel = $shot.GetPixel(60, [int]($shot.Height * 0.6))
+  $shot.Dispose()
+  Write-Host "incognito: sidebar pixel $($pixel.R),$($pixel.G),$($pixel.B)"
+  if ($pixel.R + $pixel.G + $pixel.B -gt 240) { $checks += "incognito: the sidebar shows light ($($pixel.R),$($pixel.G),$($pixel.B))" }
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
   [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')

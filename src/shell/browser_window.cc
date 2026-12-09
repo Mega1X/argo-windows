@@ -654,7 +654,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   OpenWindows().push_back(this);
   window->SetTitle("Argo");
   TakeIncognitoLook();
-  DarkenFields(window);
+  DarkenFields(window, true);
 
   CefBoxLayoutSettings row;
   row.horizontal = true;
@@ -989,17 +989,40 @@ void BrowserWindow::TakeIncognitoLook() {
   divider_color_ = ColorOf(look.divider);
 }
 
-void BrowserWindow::DarkenFields(CefRefPtr<CefWindow> window) {
+void BrowserWindow::DarkenFields(CefRefPtr<CefWindow> window, bool changed) {
   if (!incognito_) return;
   // Text fields take their colours from the window's theme: the incognito window's
-  // own, before any is made.
-  window->SetThemeColor(CEF_ColorTextfieldBackground, ShownColor());
+  // own, before any is made, and again whenever Windows' theme comes back.
+  window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());  window->SetThemeColor(CEF_ColorTextfieldBackground, ShownColor());
   window->SetThemeColor(CEF_ColorTextfieldForeground, Ink());
   window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, Secondary());
   window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, Secondary());
   window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, SidebarColor());
   window->SetThemeColor(CEF_ColorTextfieldOutline, DividerColor());
-  window->ThemeChanged();
+  if (changed) window->ThemeChanged();
+}
+
+void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) {
+  DarkenFields(window, false);
+}
+
+void BrowserWindow::OnThemeChanged(CefRefPtr<CefView> view) {
+  if (!sidebar_ || !view->IsSame(sidebar_)) return;
+  // After the rest of the window has its theme too.
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) { self->Recolor(); },
+                                     CefRefPtr<BrowserWindow>(this)));
+}
+
+void BrowserWindow::Recolor() {
+  if (!sidebar_) return;
+  sidebar_->SetBackgroundColor(SidebarColor());
+  if (find_panel_) find_panel_->SetBackgroundColor(SidebarColor());
+  if (tab_divider_) tab_divider_->SetBackgroundColor(DividerColor());
+  if (content_) content_->SetBackgroundColor(SidebarColor());
+  for (const Tab& tab : tabs_) RefreshTabRow(tab);
+  for (const Folder& folder : folders_) RefreshFolderRow(folder);
+  for (const SplitView& split : splits_) RefreshSplitRow(split);
+  CHECK_TRACE("sidebar colours set again, " << (incognito_ ? "dark" : "light"));
 }
 
 void BrowserWindow::BuildSidebar() {
