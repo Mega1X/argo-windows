@@ -340,6 +340,13 @@ char *argo_core_lookout_rest(const char *settings, const char *page, const char 
 char *argo_core_lookout_plan(const char *plan, const char *kind, const char *url, int limit);
 char *argo_core_lookout_script(const char *plan, const char *attribute);
 int argo_core_lookout_site_on(const char *settings, const char *page);
+/* Lookout's other triggers (ABI 47). lookout_press: what a plain left press on `link` in `page` starts before the click
+ * lands, "kind\tlimit" (prerender for the same site, prefetch for another) or "". lookout_ahead: the page the address bar
+ * would open, to load ahead for a new tab, "url\tmilliseconds to wait", or "" (`row_kind` and `row_url` are the bar's
+ * top row, "history" or "navigate"; visits come from the history loaded). Arguments otherwise as lookout_rest. */
+char *argo_core_lookout_press(const char *settings, const char *page, const char *link, int flags, int memory_load);
+char *argo_core_lookout_ahead(const char *settings, const char *typed, const char *row_kind, const char *row_url, int flags,
+                              int memory_load);
 
 /* The shield for sites the person doesn't know yet (ABI 46, ArgoCore's SiteShield). shield_load: site-visits.json's
  * text (NULL: none); returns 1 when the log was seeded from the history loaded and should be written. shield_refresh:

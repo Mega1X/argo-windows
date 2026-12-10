@@ -368,6 +368,20 @@ class BrowserWindow : public CefWindowDelegate,
   void ApplyLookout();
   // Load Pages Early on This Site, from the bar: Lookout off or on again for the shown page's site.
   void ToggleLookoutSite();
+  // A plain left press, anywhere: the link under the pointer, if any, starts
+  // loading before the click lands (a same-site page fully, another site's prefetched).
+  void LookoutPress();
+  // The bar's top row changed: load what Enter would open ahead, for a new tab.
+  void LookoutTopRow();
+  // Load `url` (empty: nothing) ahead once `delay_ms` pass with no other want.
+  void LookoutAheadWant(const std::string& url, int delay_ms);
+  void LoadAhead(const std::string& url);
+  void DropAhead();
+  bool IsAhead(CefRefPtr<CefBrowser> browser) const {
+    return ahead_ && ahead_->browser_id && browser && browser->GetIdentifier() == ahead_->browser_id;
+  }
+  // Enter opens `url` in the shown new tab: the page loaded ahead becomes the tab's.
+  bool TakeAhead(const std::string& url);
   // Extra Protection on This Site, from the bar: the shield off or on again for the
   // shown page's site (the Mac's site menu row).
   void ToggleSiteShield(CefRefPtr<CefBrowser> browser, const std::string& url);
@@ -536,6 +550,21 @@ class BrowserWindow : public CefWindowDelegate,
   int lookout_rest_ = 0;
   int lookout_leave_count_ = 0;
   std::map<std::string, int> lookout_leaves_;
+  // Lookout in the address bar (the Mac's LookoutAhead): the page Enter would open
+  // in a new tab, loading in a hidden, muted page the tab takes on Enter. Gone when
+  // the bar no longer offers it, or after 30 seconds.
+  struct Ahead {
+    std::string url;     // as asked for
+    CefRefPtr<CefBrowserView> view;
+    int browser_id = 0;
+    std::string address, title;  // where its page is now, and its title
+    bool loading = true;
+    int status = 0;      // its page's HTTP status once loaded, 0 until then
+  };
+  std::optional<Ahead> ahead_;
+  int ahead_serial_ = 0;          // a count: a newer want cancels an older one's wait
+  std::string ahead_pending_;     // the address waiting for its pause
+  int ahead_made_ = 0, ahead_taken_ = 0;
   cef_color_t ink_color_ = 0;      // text, 0 for Argo's ink; an incognito window's is light
   cef_color_t secondary_color_ = 0;
   cef_color_t divider_color_ = 0;

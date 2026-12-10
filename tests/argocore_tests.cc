@@ -92,6 +92,9 @@ int main(int argc, char* argv[]) {
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";
   Check(CleanUrl(link) == (require ? "https://example.com/a?id=4#top" : link), "copied links");
 
+  if (!require) Check(!LookoutPress("https://a.example/", "https://a.example/b", LookoutPC{}) &&
+                          !LookoutAhead("example.org", "navigate", "https://example.org/", LookoutPC{}),
+                      "nothing loads early without ArgoCore");
   if (!require) Check(!ShieldOn() && !ShieldFor("https://example.com/").shielded, "nothing shielded without ArgoCore");
 
   // The settings page: rows from settings.json, and a change written there and read again.
@@ -119,7 +122,15 @@ int main(int argc, char* argv[]) {
       Check(ChangeSetting("lookoutSite", page) && !LookoutOn(page) && !LookoutRest(page, link, LookoutPC{}),
             "Load Pages Early on This Site turns the site off");
       Check(ChangeSetting("lookoutSite", page) && LookoutOn(page), "and on again");
-      Check(ChangeSetting("lookout", "0") && !LookoutRest(page, link, LookoutPC{}), "the switch turns Lookout off");
+      const std::optional<LookoutStart> pressed = LookoutPress(page, link, LookoutPC{});
+      Check(pressed && pressed->kind == "prerender", "a press prerenders a same-site link");
+      Check(LookoutPress(page, "https://other.org/", LookoutPC{})->kind == "prefetch", "and prefetches another site's");
+      const std::optional<LookoutAheadPage> typed = LookoutAhead("example.org", "navigate", "https://example.org/", LookoutPC{});
+      Check(typed && typed->url == "https://example.org/" && typed->delay_ms == 150, "a whole address typed loads ahead");
+      Check(!LookoutAhead("calm", "search", "https://duckduckgo.com/?q=calm", LookoutPC{}), "a search doesn't");
+      Check(ChangeSetting("lookout", "0") && !LookoutRest(page, link, LookoutPC{}) && !LookoutPress(page, link, LookoutPC{}) &&
+                !LookoutAhead("example.org", "navigate", "https://example.org/", LookoutPC{}),
+            "the switch turns Lookout off");
       Check(ChangeSetting("lookout", "1") && LookoutOn(page), "and on");
       // The shield for new sites: a site never visited is shielded until the bar turns it off.
       Check(ShieldOn() && ShieldFor(page).shielded && ShieldFor(page).site == "example.com", "a new site is shielded");

@@ -100,6 +100,10 @@
 #   lookout   - a page from a server on this PC whose link fills it, and the pointer resting on
 #               it: Lookout loads the linked page ahead (the server sees Sec-Purpose: prefetch)
 #   lookout-off - the same page and rest with "lookout": false: nothing is loaded ahead
+#   lookout-press - the same page, the pointer resting on the link and a click: the press
+#               prerenders the linked page before the click lands
+#   lookout-typed - example.org typed on the start page and a pause before Enter: Lookout
+#               loads it in a hidden page, and Enter's tab takes that page
 #   incognito - example.com, then New Incognito Window from the bar and example.org typed
 #               in it: it loads there in a dark sidebar, and history.json, sidebar.json
 #               and windows.json keep nothing of it
@@ -114,7 +118,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # A chord pressed key by key ("chord:11+31" is Ctrl+1), each key down before the
 # next and up in reverse: SendKeys can let Ctrl up before the key it holds.
-Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);'
+Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);'
 function Send-Chord($keys) {
   $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
   foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
@@ -173,6 +177,11 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         # "mouse:-80" puts the pointer 80 pixels left of the screen's middle, where the page is.
         $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
         $null = [Argo.Keys]::SetCursorPos([int]($screen.Width / 2) + [int]$part.Substring(6), [int]($screen.Height / 2))
+      }
+      elseif ($part -eq "click:") {
+        # A left press and release where the pointer is.
+        [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
       }
       else { $shell.SendKeys($part) }
       Start-Sleep 2
@@ -316,7 +325,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
     $listener.Start()
     [System.IO.File]::WriteAllText($portFile, "$($listener.LocalEndpoint.Port)")
-    $until = (Get-Date).AddMinutes(3)
+    $until = (Get-Date).AddMinutes(5)
     while ((Get-Date) -lt $until) {
       if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
       $client = $listener.AcceptTcpClient()
@@ -347,12 +356,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   Remove-Item $lookoutLog -Force -ErrorAction SilentlyContinue
   $checks += Test-Argo "lookout" $lookoutPage "mouse:-200||mouse:-80||mouse:-60" $null $null "loaded 200 $lookoutPage" "check: lookout: prerender_until_script $($lookoutPage)next" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "lookout-press" $lookoutPage "mouse:-200||mouse:-80||click:" $null $null "loaded 200 $lookoutPage" "check: lookout: press prerender $($lookoutPage)next" '{"searchSuggestions": false}' $null 15
   Stop-Job $server -ErrorAction SilentlyContinue
   if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
   if (-not ((Test-Path $lookoutLog) -and (Select-String -Path $lookoutLog -Pattern "GET /next .*Sec-Purpose: prefetch" -Quiet))) {
     $checks += "lookout: the linked page wasn't loaded ahead"
   }
   Remove-Job $server -Force -ErrorAction SilentlyContinue
+  $checks += Test-Argo "lookout-typed" $null "example.org||{ENTER}" $null $null "loaded 200 https://example.org/" "check: lookout ahead: taken https://example.org/" '{"searchSuggestions": false}'
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "shield" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: shield shielded example.com: jit block"
   $checks += Test-Argo "shield-familiar" "https://example.com/" $null $null $seen "loaded 200 https://example.com/" "check: shield open familiar example.com: jit allow"
