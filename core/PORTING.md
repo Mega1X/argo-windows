@@ -450,7 +450,7 @@ example.org in a new tab and expects Ctrl+Tab to go back to example.com. Not yet
 
 Lookout, loading a page before the click (ArgoCore's `Lookout`), is ArgoCoreC's `LookoutLinks` (ABI 44). Windows sees
 the link under the pointer through Chromium's status text (`CefDisplayHandler::OnStatusMessage`), so a rest is the only
-trigger so far; the Mac's press and the command bar's typed addresses aren't on Windows yet. A rest on a same-site link
+trigger for that part; the press and the bar come below. A rest on a same-site link
 (`Lookout.kind`, trigger `.rest`, `untilScript`) waits `untilScriptRestDelay` and adds the page to the page's plan
 (`Lookout.Plan`, at most two, one under memory pressure), whose speculation rules the shell puts in the page with the
 Mac's script (`Lookout.script`, a random attribute per launch); a link the pointer left goes after `leaveGrace`. Each
@@ -462,3 +462,16 @@ click" (`lookout`) turns it off, and the bar's Load Pages Early on This Site (`l
 turns `lookoutOffHosts` on or off for the shown site. Without ArgoCoreC.dll nothing loads early. The website check's
 `lookout` run rests the pointer on a link served by a small server on this PC and expects that server to be asked for
 the linked page with `Sec-Purpose: prefetch`; `lookout-off` expects nothing ahead with the switch off.
+
+Lookout's two other triggers are on Windows too (ABI 47). A press: a thread-local mouse hook (`WH_MOUSE` on the UI
+thread, where the pages' windows live) sees each plain left button press before the page does, and the link under the
+pointer (the status text again) gets `Lookout.kind` with trigger `.press` (`LookoutLinks.press`): a same-site page is
+prerendered fully, another site's prefetched, within the page's plan as the rest's are. A press with Ctrl, Shift or Alt
+opens elsewhere, so it starts nothing, as on the Mac. The address bar: on a new tab (the start page) with the field in
+use, the bar's top row decides as the Mac's `lookoutTopRow` (`LookoutLinks.ahead`): a page from history opened at least
+three times loads after 50 ms, a whole address typed (`Lookout.typedAddress`) after `typedPause`, each only where
+Lookout's switches and the PC allow. It loads in a hidden, muted page of the space's profile, kept 30 seconds and
+dropped a second after the bar closes or offers something else; Enter for the same page gives it to the new tab in
+place of the start page, and only then is it recorded in history. The website check's `lookout-press` run clicks the
+local server's link and expects the press's prerender in the log; `lookout-typed` types example.org on the start page,
+waits and presses Enter, and expects the tab to take the page loaded ahead.

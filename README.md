@@ -62,6 +62,9 @@ builds behave the same.
   never runs in incognito windows, on links that sign out, delete or pay, on battery saver, on a
   metered connection or when memory is nearly full. Settings has the switch ("Load pages before
   you click", on), and the bar's Load Pages Early on This Site turns it off for one site.
+  Pressing a link starts its page before the click lands (another site's only as a prefetch,
+  without its cookies), and on a new tab a whole address typed, or a page you've opened at least
+  three times, starts loading in a hidden page that Enter then shows.
 - **Copy URL as Markdown**: Ctrl+Alt+Shift+C (the Mac's ⌥⇧⌘C) or the bar's command copies the
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.

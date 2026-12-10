@@ -38,6 +38,7 @@
 #include "shell/clipboard.h"
 #include "shell/pc_state.h"
 #include "shell/files.h"
+#include "shell/pointer_press.h"
 #include "shell/site_shield.h"
 
 namespace argo {
@@ -514,6 +515,10 @@ unsigned long long g_activations = 0;
 // static
 void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& check_file) {
   CEF_REQUIRE_UI_THREAD();
+  // Lookout's press: the window whose page has a link under the pointer starts it.
+  WatchPointerPresses([] {
+    for (BrowserWindow* window : OpenWindows()) window->LookoutPress();
+  });
   core::EnsureSidebar();  // the first space keeps its id from here
   std::vector<std::string> spaces;
   for (const core::SpaceInfo& space : core::LoadSpaces()) spaces.push_back(space.id);
@@ -1939,6 +1944,7 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   CHECK_TRACE("bar '" << bar_typed_ << "': " << bar_rows_.size() << " rows, completion '"
                       << result.completion << "'");
   ShowBarRows();
+  LookoutTopRow();
   if (!chosen) return;
   for (size_t i = 0; i < bar_rows_.size() && i < bar_buttons_.size(); ++i) {
     if (bar_rows_[i].kind == chosen->kind && bar_rows_[i].url == chosen->url) SelectBarRow(i);
@@ -2048,6 +2054,7 @@ void BrowserWindow::OpenBarRow(size_t index) {
 }
 
 void BrowserWindow::HideBar() {
+  LookoutAheadWant(std::string(), 0);
   if (suggest_request_) suggest_request_->Cancel();
   suggest_request_ = nullptr;
   core::ResetSearchSuggestions();
@@ -4184,6 +4191,160 @@ void BrowserWindow::ApplyLookout() {
   }
 }
 
+void BrowserWindow::LookoutPress() {
+  // As the Mac's LookoutLinks.press: the link the pointer rests on, in the page under it.
+  if (lookout_hovered_.empty() || !lookout_browser_) return;
+  const Tab* tab = nullptr;
+  for (const Tab& t : tabs_) {
+    if (t.browser_id == lookout_browser_ && t.view && t.view->IsVisible()) tab = &t;
+  }
+  CefRefPtr<CefBrowser> browser = tab ? tab->view->GetBrowser() : nullptr;
+  CefRefPtr<CefFrame> frame = browser ? browser->GetMainFrame() : nullptr;
+  if (!frame || frame->GetURL().ToString() != lookout_page_) return;
+  const PCState pc = CurrentPCState();
+  const std::optional<core::LookoutStart> start = core::LookoutPress(
+      lookout_page_, lookout_hovered_, core::LookoutPC{incognito_, pc.battery_saver, pc.metered, pc.memory_load});
+  if (!start) return;
+  const std::string plan = core::LookoutPlanWith(lookout_plan_, start->kind, lookout_hovered_, start->limit);
+  if (plan == lookout_plan_) return;
+  lookout_plan_ = plan;
+  CHECK_TRACE("lookout: press " << start->kind << " " << lookout_hovered_.substr(0, 80));
+  ApplyLookout();
+}
+
+namespace {
+constexpr int kAheadLifetimeMs = 30000;  // LookoutAhead.lifetime
+constexpr int kAheadCloseGraceMs = 1000;  // LookoutAhead.closeGrace
+
+// Two addresses for the same page: only the fragment, or a missing path, differs.
+bool SamePage(std::string a, std::string b) {
+  for (std::string* s : {&a, &b}) {
+    *s = s->substr(0, s->find('#'));
+    const size_t host = s->find("://");
+    if (host != std::string::npos && s->find('/', host + 3) == std::string::npos) *s += '/';
+  }
+  return a == b;
+}
+}  // namespace
+
+void BrowserWindow::LookoutTopRow() {
+  // Only for a new tab, as on the Mac: an address for the page on screen loads there.
+  const Tab* tab = ShownTab();
+  const bool new_tab = tab && core::IsStartPage(tab->url) && !incognito_ && address_ && address_->HasFocus();
+  if (!new_tab || bar_rows_.empty()) {
+    LookoutAheadWant(std::string(), 0);
+    return;
+  }
+  const core::BarRow& top = bar_rows_[0];
+  const PCState pc = CurrentPCState();
+  const std::optional<core::LookoutAheadPage> page = core::LookoutAhead(
+      core::Trim(bar_typed_), top.kind, top.url, core::LookoutPC{incognito_, pc.battery_saver, pc.metered, pc.memory_load});
+  LookoutAheadWant(page ? page->url : std::string(), page ? page->delay_ms : 0);
+}
+
+void BrowserWindow::LookoutAheadWant(const std::string& url, int delay_ms) {
+  if (!url.empty() && ahead_ && SamePage(ahead_->url, url)) {
+    ++ahead_serial_;  // what waited is no longer wanted
+    ahead_pending_.clear();
+    return;
+  }
+  if (!url.empty() && SamePage(ahead_pending_, url)) return;
+  const int serial = ++ahead_serial_;
+  ahead_pending_ = url;
+  if (url.empty()) {
+    // The bar closed: Enter's tab asks for the page a moment later.
+    if (!ahead_) return;
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int serial) {
+      if (self->ahead_serial_ == serial) self->DropAhead();
+    }, CefRefPtr<BrowserWindow>(this), serial), kAheadCloseGraceMs);
+    return;
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int serial, std::string url) {
+    if (self->ahead_serial_ != serial) return;
+    self->ahead_pending_.clear();
+    self->LoadAhead(url);
+  }, CefRefPtr<BrowserWindow>(this), serial, url), delay_ms);
+}
+
+void BrowserWindow::LoadAhead(const std::string& url) {
+  DropAhead();
+  if (!content_) return;
+  CefBrowserSettings settings;
+  Ahead ahead;
+  ahead.url = url;
+  ahead.address = url;
+  ahead.view = CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this);
+  ahead.view->SetVisible(false);
+  ahead_ = ahead;
+  content_->AddChildView(ahead_->view);
+  if (CefRefPtr<CefBrowser> browser = ahead_->view->GetBrowser()) {
+    ahead_->browser_id = browser->GetIdentifier();
+    browser->GetHost()->SetAudioMuted(true);
+  }
+  ++ahead_made_;
+  CHECK_TRACE("lookout ahead: loading " << url.substr(0, 80));
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, CefRefPtr<CefBrowserView> view) {
+    if (self->ahead_ && self->ahead_->view && self->ahead_->view->IsSame(view)) {
+      CHECK_TRACE_OF(self, "lookout ahead: not taken in time");
+      self->DropAhead();
+    }
+  }, CefRefPtr<BrowserWindow>(this), ahead_->view), kAheadLifetimeMs);
+}
+
+void BrowserWindow::DropAhead() {
+  if (!ahead_) return;
+  Ahead gone = *ahead_;
+  ahead_.reset();
+  CefRefPtr<CefBrowser> browser = gone.view ? gone.view->GetBrowser() : nullptr;
+  if (browser) {
+    // Its view goes once the engine has closed the page (OnBeforeClose).
+    retiring_.emplace_back(browser->GetIdentifier(), gone.view);
+    browser->GetHost()->CloseBrowser(true);
+  } else if (content_ && gone.view) {
+    content_->RemoveChildView(gone.view);
+  }
+}
+
+bool BrowserWindow::TakeAhead(const std::string& url) {
+  Tab* tab = ShownTab();
+  if (!ahead_ || !ahead_->browser_id || !tab || !tab->view || !core::IsStartPage(tab->url) || tab->split ||
+      !SamePage(ahead_->url, url)) {
+    return false;
+  }
+  CefRefPtr<CefBrowser> page = ahead_->view->GetBrowser();
+  CefRefPtr<CefBrowser> start = tab->view->GetBrowser();
+  if (!page || !start) return false;
+  Ahead taken = *ahead_;
+  ahead_.reset();
+  ++ahead_serial_;
+  ahead_pending_.clear();
+  ++ahead_taken_;
+  // The start page goes as a page of a space left does; its tab keeps its place.
+  tab->view->SetVisible(false);
+  retiring_.emplace_back(start->GetIdentifier(), tab->view);
+  tab->view = taken.view;
+  tab->browser_id = taken.browser_id;
+  tab->url = taken.address;
+  tab->title = taken.title;
+  tab->loading = taken.loading;
+  page->GetHost()->SetAudioMuted(tab->muted);
+  start->GetHost()->CloseBrowser(true);
+  const int id = tab->id;
+  CHECK_TRACE("lookout ahead: taken " << taken.address.substr(0, 80) << (taken.loading ? ", loading" : ", loaded"));
+  ShowTab(id);
+  RefreshTabRow(*FindTab(id));
+  if (address_) address_->SetText(ShownAddress(taken.address));
+  SaveTabs();
+  // What its load would have done in a tab, now that it is one.
+  if (!taken.loading && taken.status) {
+    if (taken.status < 400) core::RecordVisit(taken.address, taken.title);
+    if (!check_file_.empty() && !core::IsBuiltInPage(taken.address)) {
+      FinishCheck("loaded " + std::to_string(taken.status) + " " + taken.address);
+    }
+  }
+  return true;
+}
+
 void BrowserWindow::ToggleLookoutSite() {
   const Tab* tab = ShownTab();
   if (!tab || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
@@ -4321,6 +4482,7 @@ void BrowserWindow::Navigate(const std::string& typed) {
 }
 
 void BrowserWindow::OpenInShownTab(const std::string& url) {
+  if (TakeAhead(url)) return;
   Tab* tab = ShownTab();
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   if (!tab || !browser) {
@@ -4423,6 +4585,10 @@ void BrowserWindow::OnBrowserCreated(CefRefPtr<CefBrowserView> browser_view,
       }
     }
   }
+  if (ahead_ && ahead_->view && ahead_->view->IsSame(browser_view)) {
+    ahead_->browser_id = browser->GetIdentifier();
+    browser->GetHost()->SetAudioMuted(true);
+  }
   for (Tab& tab : tabs_) {
     if (tab.view && tab.view->IsSame(browser_view)) {
       tab.browser_id = browser->GetIdentifier();
@@ -4453,6 +4619,10 @@ std::string BrowserWindow::FirstLoad(const std::string& url) {
 void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                     const CefString& url) {
   if (!frame->IsMain()) return;
+  if (IsAhead(browser)) {
+    if (url.ToString() != "about:blank") ahead_->address = url.ToString();
+    return;
+  }
   // The blank start of a page that loads after the banner script.
   if (url.ToString() == "about:blank" && !core::CookieBannerScript().empty()) return;
   CHECK_TRACE("address " << url.ToString().substr(0, 80));
@@ -4480,6 +4650,10 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
 }
 
 void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
+  if (IsAhead(browser)) {
+    ahead_->title = title.ToString();
+    return;
+  }
   CHECK_TRACE("title " << title.ToString().substr(0, 80));
   Tab* tab = FindTab(browser);
   if (!tab) return;
@@ -4493,6 +4667,10 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
 
 void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading,
                                          bool can_go_back, bool can_go_forward) {
+  if (IsAhead(browser)) {
+    ahead_->loading = is_loading;
+    return;
+  }
   CHECK_TRACE("loading " << is_loading);
   Tab* tab = FindTab(browser);
   if (!tab) return;
@@ -4572,6 +4750,12 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
                               int http_status_code) {
   if (!frame->IsMain()) return;
   const std::string url = frame->GetURL().ToString();
+  if (IsAhead(browser)) {
+    // Not a tab yet: nothing is recorded until Enter takes it.
+    if (url != "about:blank") ahead_->status = http_status_code;
+    CHECK_TRACE("lookout ahead: loaded " << http_status_code << " " << url.substr(0, 80));
+    return;
+  }
   // history.json: what the command bar suggests (http and https pages only).
   if (http_status_code < 400 && !incognito_) {
     const Tab* tab = FindTab(browser);
@@ -4654,6 +4838,7 @@ bool BrowserWindow::DoClose(CefRefPtr<CefBrowser> browser) {
 }
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  if (IsAhead(browser)) ahead_.reset();  // closed with the window
   script_observers_.erase(browser->GetIdentifier());
   page_filters_.erase(browser->GetIdentifier());
   if (find_browser_ && find_browser_->IsSame(browser)) find_browser_ = nullptr;

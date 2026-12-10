@@ -122,9 +122,11 @@ struct Api {
   char* (*lookout_plan)(const char*, const char*, const char*, int) = nullptr;
   char* (*lookout_script)(const char*, const char*) = nullptr;
   int (*lookout_site_on)(const char*, const char*) = nullptr;
+  char* (*lookout_press)(const char*, const char*, const char*, int, int) = nullptr;
+  char* (*lookout_ahead)(const char*, const char*, const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 46;
+constexpr int kAbi = 47;
 
 struct State {
   std::once_flag once;
@@ -349,6 +351,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_lookout_plan", &api.lookout_plan) &&
                      Bind(library, "argo_core_lookout_script", &api.lookout_script) &&
                      Bind(library, "argo_core_lookout_site_on", &api.lookout_site_on) &&
+                     Bind(library, "argo_core_lookout_press", &api.lookout_press) &&
+                     Bind(library, "argo_core_lookout_ahead", &api.lookout_ahead) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -627,6 +631,31 @@ std::optional<LookoutStart> LookoutRest(const std::string& page, const std::stri
       Split(Take(state.api, state.api.lookout_rest(settings, page.c_str(), link.c_str(), flags, pc.memory_load)), '\t');
   if (parts.size() != 2 || parts[0].empty()) return std::nullopt;
   return LookoutStart{parts[0], std::atoi(parts[1].c_str())};
+}
+
+std::optional<LookoutStart> LookoutPress(const std::string& page, const std::string& link, const LookoutPC& pc) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const int flags = (pc.incognito ? 1 : 0) | (pc.battery_saver ? 2 : 0) | (pc.metered ? 4 : 0);
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  const std::vector<std::string> parts =
+      Split(Take(state.api, state.api.lookout_press(settings, page.c_str(), link.c_str(), flags, pc.memory_load)), '\t');
+  if (parts.size() != 2 || parts[0].empty()) return std::nullopt;
+  return LookoutStart{parts[0], std::atoi(parts[1].c_str())};
+}
+
+std::optional<LookoutAheadPage> LookoutAhead(const std::string& typed, const std::string& row_kind,
+                                             const std::string& row_url, const LookoutPC& pc) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const int flags = (pc.incognito ? 1 : 0) | (pc.battery_saver ? 2 : 0) | (pc.metered ? 4 : 0);
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  const std::vector<std::string> parts = Split(
+      Take(state.api, state.api.lookout_ahead(settings, typed.c_str(), row_kind.c_str(), row_url.c_str(), flags,
+                                              pc.memory_load)),
+      '\t');
+  if (parts.size() != 2 || parts[0].empty()) return std::nullopt;
+  return LookoutAheadPage{parts[0], std::atoi(parts[1].c_str())};
 }
 
 std::string LookoutPlanWith(const std::string& plan, const std::string& kind, const std::string& url, int limit) {

@@ -388,6 +388,18 @@ struct LookoutStart {
 };
 // What a rest on `link` in `page` starts, as settings.json and the PC allow.
 std::optional<LookoutStart> LookoutRest(const std::string& page, const std::string& link, const LookoutPC& pc);
+// What a plain left press on `link` in `page` starts before the click lands:
+// prerender for the same site, prefetch for another (the Mac's press).
+std::optional<LookoutStart> LookoutPress(const std::string& page, const std::string& link, const LookoutPC& pc);
+// The page the address bar would open, to load ahead in a hidden page for a new
+// tab, and how many milliseconds to wait for the next keystroke first; `row_kind`
+// and `row_url` are the bar's top row. Nothing for a search or an address not whole yet.
+struct LookoutAheadPage {
+  std::string url;
+  int delay_ms = 0;
+};
+std::optional<LookoutAheadPage> LookoutAhead(const std::string& typed, const std::string& row_kind,
+                                             const std::string& row_url, const LookoutPC& pc);
 // A page's plan ("kind\turl" lines) with `url` added as `kind` within `limit`, or
 // taken out when `kind` is empty.
 std::string LookoutPlanWith(const std::string& plan, const std::string& kind, const std::string& url, int limit);

@@ -46,6 +46,36 @@ public enum LookoutLinks {
         return (kind, conditions.limit)
     }
 
+    /// What a plain left press on `link` in `page` starts before the click lands (the Mac's LookoutLinks.press): a
+    /// same-site page is prerendered fully, another site's prefetched, which Chromium does without its cookies.
+    public static func press(on link: String, in page: String, settings: AppSettings, pc: PC) -> (kind: Lookout.Kind, limit: Int)? {
+        let conditions = conditions(settings, page: page, pc: pc)
+        guard conditions.allows, let kind = Lookout.kind(for: link, on: page, trigger: .press) else { return nil }
+        return (kind, conditions.limit)
+    }
+
+    /// Lookout in the address bar (the Mac's lookoutTopRow, for a new tab): the page Enter would open, loaded ahead in
+    /// a hidden page, and how long to wait for the next keystroke first. A page from history opened at least three
+    /// times waits 50 ms; a whole address typed (`Lookout.typedAddress`) waits `Lookout.typedPause`. `rowKind` and
+    /// `rowURL` are the bar's top row ("history", or "navigate" for the address typed); nil for nothing.
+    public static func ahead(typed: String, rowKind: String, rowURL: String, settings: AppSettings, pc: PC,
+                             visits: (String) -> Int) -> (url: String, delay: TimeInterval)? {
+        func often(_ address: String) -> Bool { Lookout.historyQualifies(address: address, visits: visits(address)) }
+        var found: (url: String, delay: TimeInterval)?
+        if rowKind == "history", !rowURL.isEmpty, often(rowURL) {
+            found = (rowURL, 0.05)
+        } else if rowKind == "navigate" || rowKind.isEmpty, !typed.contains(" "), typed.contains(".") || typed.contains(":"),
+                  !rowURL.isEmpty {
+            if often(rowURL) {
+                found = (rowURL, 0.05)
+            } else if Lookout.typedAddress(typed) != nil, Lookout.isSafe(rowURL) {
+                found = (rowURL, Lookout.typedPause)
+            }
+        }
+        guard let found, conditions(settings, page: found.url, pc: pc).allows else { return nil }
+        return found
+    }
+
     /// A plan as the shell keeps it: one "kind\turl" line per speculation, oldest first.
     public static func plan(_ text: String) -> Lookout.Plan {
         var plan = Lookout.Plan()
@@ -120,4 +150,30 @@ public func argo_core_lookout_script(_ plan: UnsafePointer<CChar>?, _ attribute:
 public func argo_core_lookout_site_on(_ settings: UnsafePointer<CChar>?, _ page: UnsafePointer<CChar>?) -> Int32 {
     let s = settingsLoaded(settings.map { String(cString: $0) }).settings
     return s.lookout && s.lookoutAllowed(on: string(page)) ? 1 : 0
+}
+
+/// Lookout (ABI 47): what a plain left press on `link` in `page` starts, "kind\tlimit" (prerender for the same site,
+/// prefetch for another), or "" for nothing. Arguments as argo_core_lookout_rest.
+@_cdecl("argo_core_lookout_press")
+public func argo_core_lookout_press(_ settings: UnsafePointer<CChar>?, _ page: UnsafePointer<CChar>?, _ link: UnsafePointer<CChar>?,
+                                    _ flags: Int32, _ memoryLoad: Int32) -> UnsafeMutablePointer<CChar> {
+    let s = settingsLoaded(settings.map { String(cString: $0) }).settings
+    guard let r = LookoutLinks.press(on: string(link), in: string(page), settings: s, pc: pc(flags, memoryLoad)) else {
+        return returned("")
+    }
+    return returned("\(r.kind.rawValue)\t\(r.limit)")
+}
+
+/// Lookout (ABI 47): the page the address bar would open, to load ahead for a new tab, "url\tmilliseconds to wait", or
+/// "" for none. `typed` is what was typed, `row_kind` and `row_url` the bar's top row; visits come from the history held.
+@_cdecl("argo_core_lookout_ahead")
+public func argo_core_lookout_ahead(_ settings: UnsafePointer<CChar>?, _ typed: UnsafePointer<CChar>?, _ rowKind: UnsafePointer<CChar>?,
+                                    _ rowURL: UnsafePointer<CChar>?, _ flags: Int32, _ memoryLoad: Int32) -> UnsafeMutablePointer<CChar> {
+    let s = settingsLoaded(settings.map { String(cString: $0) }).settings
+    guard let r = LookoutLinks.ahead(typed: string(typed).trimmingCharacters(in: .whitespaces), rowKind: string(rowKind),
+                                     rowURL: string(rowURL), settings: s, pc: pc(flags, memoryLoad),
+                                     visits: { History.entries[$0]?.visitCount ?? 0 }) else {
+        return returned("")
+    }
+    return returned("\(r.url)\t\(Int((r.delay * 1000).rounded()))")
 }

@@ -149,6 +149,8 @@ set(ARGO_SHELL_SRCS
   src/shell/clipboard.h
   src/shell/files.cc
   src/shell/site_shield.cc
+  src/shell/pointer_press.cc
+  src/shell/pointer_press.h
   src/shell/site_shield.h
   src/shell/files.h
   src/shell/pc_state.cc
