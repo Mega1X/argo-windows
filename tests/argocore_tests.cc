@@ -92,6 +92,8 @@ int main(int argc, char* argv[]) {
   const std::string link = "https://example.com/a?utm_source=x&id=4#top";
   Check(CleanUrl(link) == (require ? "https://example.com/a?id=4#top" : link), "copied links");
 
+  if (!require) Check(!ShieldOn() && !ShieldFor("https://example.com/").shielded, "nothing shielded without ArgoCore");
+
   // The settings page: rows from settings.json, and a change written there and read again.
   {
     const std::vector<SettingRow> rows = SettingsRows();
@@ -119,6 +121,15 @@ int main(int argc, char* argv[]) {
       Check(ChangeSetting("lookoutSite", page) && LookoutOn(page), "and on again");
       Check(ChangeSetting("lookout", "0") && !LookoutRest(page, link, LookoutPC{}), "the switch turns Lookout off");
       Check(ChangeSetting("lookout", "1") && LookoutOn(page), "and on");
+      // The shield for new sites: a site never visited is shielded until the bar turns it off.
+      Check(ShieldOn() && ShieldFor(page).shielded && ShieldFor(page).site == "example.com", "a new site is shielded");
+      Check(ShieldFor("http://127.0.0.1:8080/").reason == "local" && !ShieldFor("http://127.0.0.1:8080/").shielded,
+            "a page on this PC isn't");
+      Check(ShieldFor("data:text/html,hi").site.empty(), "nor one of Argo's own");
+      const bool changed = ChangeSetting("siteShieldSite", page);
+      const ShieldDecision off = ShieldFor(link);
+      Check(changed && off.reason == "siteOff", "the bar turns it off for the site");
+      Check(ChangeSetting("siteShieldSite", page) && ShieldFor(link).shielded, "and on again");
       const std::string plan = LookoutPlanWith(std::string(), start ? start->kind : std::string(), link, 2);
       Check(plan == "prerender_until_script\t" + link, "a page's plan");
       Check(LookoutPlanWith(plan, std::string(), link, 2).empty(), "a link left goes from it");

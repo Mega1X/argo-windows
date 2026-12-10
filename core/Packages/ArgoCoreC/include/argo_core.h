@@ -341,6 +341,18 @@ char *argo_core_lookout_plan(const char *plan, const char *kind, const char *url
 char *argo_core_lookout_script(const char *plan, const char *attribute);
 int argo_core_lookout_site_on(const char *settings, const char *page);
 
+/* The shield for sites the person doesn't know yet (ABI 46, ArgoCore's SiteShield). shield_load: site-visits.json's
+ * text (NULL: none); returns 1 when the log was seeded from the history loaded and should be written. shield_refresh:
+ * sidebar.json's and settings.json's text (pinned tabs and favorites in every space, siteShieldOffSites).
+ * shield_visit: a normal window's page loaded at `time` (seconds since 1970); 1 when the log changed. shield_decide:
+ * "shielded\tsite" or "open\treason\tsite" (familiar, pinned, local, internal or siteOff). shield_json: the log's text.
+ * clear_history forgets visits as it forgets history. The bar's "siteShieldSite" (a page) goes through settings_set. */
+int argo_core_shield_load(const char *json);
+void argo_core_shield_refresh(const char *sidebar, const char *settings);
+int argo_core_shield_visit(const char *url, double time);
+char *argo_core_shield_decide(const char *url);
+char *argo_core_shield_json(void);
+
 #ifdef __cplusplus
 }
 #endif

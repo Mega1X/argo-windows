@@ -303,6 +303,21 @@ tab's own name, else its page's title, else the host (`argo_core_markdown_link`,
 Markdown" toast has no Windows counterpart yet. The website check's `markdown` run presses the keys on example.com and
 expects the link in the log.
 
+The shield for sites the person doesn't know yet is ArgoCore's `SiteShield` (ArgoCoreC's `SiteShieldLog`, ABI 46). The
+visit log is `site-visits.json`, the Mac's file and format, recorded with each history visit of a normal window,
+seeded from history.json on the first launch with it (`SiteShield.seeded`) and forgetting with Clear History (the
+range's `forgetting`). Pinned tabs and favorites of every space (sidebar.json) and `siteShieldOffSites` (settings.json)
+open their sites; there is no global switch, as on the Mac. The engine side follows the Mac's `cra::ApplyShield`:
+every profile Argo makes keeps Chromium's JavaScript JIT setting (`javascript-jit`, so no WebAssembly in a jitless
+process) and the USB, HID and serial guards blocked by default. CEF can't clear a setting type's exceptions, so the
+shell sets them navigation by navigation (`CefRequestHandler::OnBeforeBrowse`, every frame): an open site gets the
+JIT allowed for its site and the guards back to asking for its origin, and a site that no longer opens goes back to
+the default. Not on Windows: WebGPU off and the site's own process, which the Mac's engine patch does (Chromium's site
+isolation already gives each site its own process on Windows), and Stronghold. The bar's Extra Protection on This
+Site (`siteShieldSite`, the Mac's site menu row) turns the site off or on again; a page already open takes the change
+when it next loads. The website check's `shield`, `shield-familiar` and `shield-off` runs read the engine's JIT
+setting back for example.com.
+
 Duplicate Tab follows the Mac's `SidebarStore.duplicateTab` (Arc's Duplicate, #600): the copy goes right after the tab
 in the same list and folder, so a pinned tab's copy is pinned; a split pane's goes right after its split, not into it;
 a favorite's copy is a Today tab where new tabs go (`DuplicatePlaceFor` in the C++ core). It stays in the background

@@ -368,6 +368,9 @@ class BrowserWindow : public CefWindowDelegate,
   void ApplyLookout();
   // Load Pages Early on This Site, from the bar: Lookout off or on again for the shown page's site.
   void ToggleLookoutSite();
+  // Extra Protection on This Site, from the bar: the shield off or on again for the
+  // shown page's site (the Mac's site menu row).
+  void ToggleSiteShield(CefRefPtr<CefBrowser> browser, const std::string& url);
   // Text over the sidebar, and the hairline in it: dark on a space's light tint,
   // light in an incognito window's dark look.
   cef_color_t Ink() const;

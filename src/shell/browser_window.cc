@@ -38,6 +38,7 @@
 #include "shell/clipboard.h"
 #include "shell/pc_state.h"
 #include "shell/files.h"
+#include "shell/site_shield.h"
 
 namespace argo {
 namespace {
@@ -2220,6 +2221,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     SavePageAs();
   } else if (id == "lookoutSite") {
     ToggleLookoutSite();
+  } else if (id == "siteShieldSite") {
+    if (page && browser) ToggleSiteShield(browser, tab->url);
   }
 }
 
@@ -4195,6 +4198,21 @@ void BrowserWindow::ToggleLookoutSite() {
     lookout_plan_.clear();
     ApplyLookout();
   }
+}
+
+void BrowserWindow::ToggleSiteShield(CefRefPtr<CefBrowser> browser, const std::string& url) {
+  // The Mac's site menu row: the site goes into or out of siteShieldOffSites.
+  if (!core::ChangeSetting("siteShieldSite", url)) {
+    CHECK_TRACE("site shield: no site");
+    return;
+  }
+  const core::ShieldDecision decision = core::ShieldFor(url);
+  CHECK_TRACE("site shield " << (decision.shielded ? "on" : "off") << " for " << decision.site);
+  // Its settings change now; its pages take them when they next load.
+  ShieldNavigation(browser->GetHost()->GetRequestContext(), url, checking_);
+  ShowNotice(decision.shielded ? "Extra protection on for this site"
+             : decision.reason == "siteOff" ? "Extra protection off for this site"
+                                            : "This site doesn\xE2\x80\x99t need extra protection");
 }
 
 void BrowserWindow::CloseTab(int id, const char* archive) {

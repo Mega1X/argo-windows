@@ -65,6 +65,12 @@ builds behave the same.
 - **Copy URL as Markdown**: Ctrl+Alt+Shift+C (the Mac's ⌥⇧⌘C) or the bar's command copies the
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.
+- **Extra protection for new sites**, as on the Mac: a site you haven't been to before opens
+  without the JavaScript JIT (and so without WebAssembly) and can't reach USB, HID or serial
+  devices, until you've come back on three separate occasions or pinned it. Pages on this PC
+  never get it. The visit count stays on this PC in `site-visits.json` and goes when you clear
+  history; the first launch counts what history already has. The bar's Extra Protection on This
+  Site turns it off for the shown site, and on again.
 - **Duplicate Tab** in the bar puts a copy of the page right after its tab and leaves it in the
   background, as the Mac's Duplicate does: a pinned tab's copy is pinned, a split pane's goes
   below its split, and a favorite's is a Today tab. **Reveal Tab in Sidebar** brings the sidebar

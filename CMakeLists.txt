@@ -148,6 +148,8 @@ set(ARGO_SHELL_SRCS
   src/shell/clipboard.cc
   src/shell/clipboard.h
   src/shell/files.cc
+  src/shell/site_shield.cc
+  src/shell/site_shield.h
   src/shell/files.h
   src/shell/pc_state.cc
   src/shell/pc_state.h
