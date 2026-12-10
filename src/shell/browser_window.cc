@@ -2197,6 +2197,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
       const bool copied = CopyToClipboard(link);
       CHECK_TRACE("copied " << (copied ? "" : "nothing, the clipboard refused: ") << link);
     }
+  } else if (id == "copyURLQuote") {
+    if (page && browser) CopyURLAsQuote(browser, tab->url);
   } else if (id == "pasteAndGo") {
     PasteAndGo(nullptr);  // the bar has closed: nothing is being typed
   } else if (id == "print") {
@@ -2346,6 +2348,22 @@ void BrowserWindow::PictureInPicture() {
     if (self->checking_) {
       LOG(WARNING) << "check: picture in picture: " << (note.empty() ? std::string("entered") : note);
     }
+  });
+}
+
+void BrowserWindow::CopyURLAsQuote(CefRefPtr<CefBrowser> browser, const std::string& url) {
+  // The page's selection, as the Mac asks for it (PageCommands.copyURLAsQuote).
+  EvaluateInPage(browser, "getSelection().toString()", [self = CefRefPtr<BrowserWindow>(this), url](CefRefPtr<CefValue> value) {
+    const std::string selection = value && value->GetType() == VTYPE_STRING ? value->GetString().ToString() : std::string();
+    const std::string quote = core::QuoteLink(selection, url);
+    if (quote.empty()) {
+      CHECK_TRACE_OF(self, "quote: nothing selected");
+      self->ShowNotice("Select Text to Copy as a Quote");
+      return;
+    }
+    const bool copied = CopyToClipboard(quote);
+    CHECK_TRACE_OF(self, "quote " << (copied ? "copied: " : "not copied, the clipboard refused: ") << quote);
+    self->ShowNotice(copied ? "Copied URL as Quote" : "Couldn\xE2\x80\x99t Copy the Quote");
   });
 }
 

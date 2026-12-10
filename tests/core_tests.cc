@@ -186,6 +186,18 @@ void IncognitoCommands() {
   CHECK(std::string(kIncognitoInk).starts_with("#F"));
 }
 
+void QuoteLinks() {
+  // Copy URL as Quote without ArgoCore: the words in curly quotes, then a link that scrolls to them.
+  CHECK_EQ(QuoteLinkFor("Calm private browsing", "https://example.com/a#top"),
+           std::string("\xE2\x80\x9C" "Calm private browsing\xE2\x80\x9D\nhttps://example.com/a#:~:text=Calm%20private%20browsing"));
+  CHECK_EQ(QuoteLinkFor("  one,\n two -  three\t", "https://example.com/"),
+           std::string("\xE2\x80\x9C" "one, two - three\xE2\x80\x9D\nhttps://example.com/#:~:text=one%2C%20two%20%2D%20three"));
+  CHECK_EQ(QuoteLinkFor("w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12", "https://example.com/"),
+           std::string("\xE2\x80\x9C" "w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12\xE2\x80\x9D\n"
+                       "https://example.com/#:~:text=w1%20w2%20w3%20w4%20w5,w8%20w9%20w10%20w11%20w12"));
+  CHECK_EQ(QuoteLinkFor(" \n ", "https://example.com/"), std::string());
+}
+
 void MarkdownLinks() {
   // Copy URL as Markdown without ArgoCore: the name, the title, the host, as the sidebar names the tab.
   CHECK_EQ(MarkdownLinkFor("", "Example Domain", "https://example.com/"), std::string("[Example Domain](https://example.com/)"));
@@ -431,6 +443,7 @@ int main() {
       {"hosts", Hosts},
       {"paste lines", PasteLines},
       {"markdown links", MarkdownLinks},
+      {"quote links", QuoteLinks},
       {"media commands", MediaCommands},
       {"save page names", SavePageNames},
       {"incognito commands", IncognitoCommands},

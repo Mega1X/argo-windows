@@ -79,6 +79,10 @@ bool ChangeSetting(const std::string& key, const std::string& value);
 // for a tab named `name` (empty: none) showing `title` at `url`. With ArgoCore the
 // address loses its trackers, as Copy URL's does.
 std::string MarkdownLink(const std::string& name, const std::string& title, const std::string& url);
+// Copy URL as Quote (the Mac's ⌃⇧⌘C, the bar's here): the selection in curly quotes,
+// then the page's address with a text fragment that scrolls to it; empty when
+// nothing is selected. With ArgoCore the address loses its trackers too.
+std::string QuoteLink(const std::string& selection, const std::string& url);
 
 struct PasteAndGoOutcome {
   enum class Kind { kPaste, kAddress, kSearch, kNothing } kind = Kind::kNothing;

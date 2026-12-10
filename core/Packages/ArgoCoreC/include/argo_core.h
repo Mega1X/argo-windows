@@ -287,6 +287,11 @@ char *argo_core_paste_and_go(int typing, const char *clipboard);
  * showing `title` at `url`, the title as the sidebar names the tab and the address without trackers. */
 char *argo_core_markdown_link(const char *name, const char *title, const char *url);
 
+/* Copy URL as Quote (ABI 45), the Mac's ⌃⇧⌘C: the page's selection in curly quotes on one line, a line break, then
+ * `url` without trackers and with a text fragment (#:~:text=) that scrolls to the selection; "" when nothing is
+ * selected (CleanURL.quote). */
+char *argo_core_quote_link(const char *selection, const char *url);
+
 /* Reopening windows (ABI 36), kept as the Mac keeps them in windows.json's windows (WindowSessions). Each window is a
  * line "id\tspace\tx\ty\twidth\theight\tsidebar\tmaximized": the frame's top left and size on Windows' screen (four
  * empty fields for none), sidebar and maximized "1" or "0". windows_restore: the windows to open at launch, the one in

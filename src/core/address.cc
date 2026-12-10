@@ -178,6 +178,55 @@ std::string PasteLine(std::string_view clipboard) {
   return characters > 2048 ? std::string() : line;
 }
 
+namespace {
+
+// A text fragment's words: percent-encoded but for ASCII letters, digits and ._~,
+// so its own - , & never clash.
+std::string FragmentEscape(std::string_view s) {
+  static constexpr char kHex[] = "0123456789ABCDEF";
+  std::string out;
+  for (unsigned char c : s) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
+        c == '~') {
+      out += static_cast<char>(c);
+    } else {
+      out += '%';
+      out += kHex[c >> 4];
+      out += kHex[c & 15];
+    }
+  }
+  return out;
+}
+
+std::string JoinWords(const std::vector<std::string>& words, size_t from, size_t to) {
+  std::string out;
+  for (size_t i = from; i < to; ++i) out += (i > from ? " " : "") + words[i];
+  return out;
+}
+
+}  // namespace
+
+std::string QuoteLinkFor(std::string_view selection, std::string_view url) {
+  std::vector<std::string> words;
+  std::string word;
+  for (char c : selection) {
+    if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v') {
+      if (!word.empty()) words.push_back(std::move(word));
+      word.clear();
+    } else {
+      word += c;
+    }
+  }
+  if (!word.empty()) words.push_back(std::move(word));
+  if (words.empty()) return std::string();
+  const std::string text = JoinWords(words, 0, words.size());
+  const std::string base(url.substr(0, url.find('#')));
+  const std::string directive = words.size() > 10
+      ? FragmentEscape(JoinWords(words, 0, 5)) + "," + FragmentEscape(JoinWords(words, words.size() - 5, words.size()))
+      : FragmentEscape(text);
+  return "\xE2\x80\x9C" + text + "\xE2\x80\x9D\n" + base + "#:~:text=" + directive;
+}
+
 std::string MarkdownLinkFor(std::string_view name, std::string_view title, std::string_view url) {
   std::string shown(name);
   if (shown.empty()) {
