@@ -65,6 +65,10 @@ builds behave the same.
 - **Copy URL as Markdown**: Ctrl+Alt+Shift+C (the Mac's ⌥⇧⌘C) or the bar's command copies the
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.
+- **Duplicate Tab** in the bar puts a copy of the page right after its tab and leaves it in the
+  background, as the Mac's Duplicate does: a pinned tab's copy is pinned, a split pane's goes
+  below its split, and a favorite's is a Today tab. **Reveal Tab in Sidebar** brings the sidebar
+  back if it's hidden, opens the folders the shown tab sits in and scrolls to it.
 - **Copy URL as Quote** in the bar copies what you selected on the page in quotes, with a link
   under it that opens the page scrolled to those words, as the Mac's ⌃⇧⌘C does. With nothing
   selected, the sidebar's foot asks you to select some first.

@@ -57,6 +57,16 @@ struct RecentTab {
 };
 std::optional<size_t> RecentTabFor(const std::vector<RecentTab>& tabs, size_t current, int step);
 
+// Duplicate Tab, as the Mac's SidebarStore.duplicateTab (Arc's Duplicate): where
+// the copy of a tab in `section` ("favorite", "pinned" or "today") goes. It stays in
+// the background either way.
+enum class DuplicatePlace {
+  kAfter,       // right after the tab, in the same list and folder (a pinned tab's copy is pinned)
+  kAfterSplit,  // right after the split the tab is a pane of, not in it as one pane more
+  kTodayEnd,    // a favorite's copy is a Today tab, where new tabs go
+};
+DuplicatePlace DuplicatePlaceFor(std::string_view section, bool in_split);
+
 // More than one window. Each space is shown in one window at a time, so its tabs
 // have one owner (a window keeps the spaces it left open, out of sight, until
 // another window wants one).

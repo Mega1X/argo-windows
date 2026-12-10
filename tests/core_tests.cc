@@ -186,6 +186,15 @@ void IncognitoCommands() {
   CHECK(std::string(kIncognitoInk).starts_with("#F"));
 }
 
+void DuplicatePlaces() {
+  // As the Mac's duplicateTab: after the tab, after its split, a favorite's copy in Today.
+  CHECK(DuplicatePlaceFor("today", false) == DuplicatePlace::kAfter);
+  CHECK(DuplicatePlaceFor("pinned", false) == DuplicatePlace::kAfter);
+  CHECK(DuplicatePlaceFor("today", true) == DuplicatePlace::kAfterSplit);
+  CHECK(DuplicatePlaceFor("favorite", false) == DuplicatePlace::kTodayEnd);
+  CHECK(DuplicatePlaceFor("favorite", true) == DuplicatePlace::kTodayEnd);
+}
+
 void QuoteLinks() {
   // Copy URL as Quote without ArgoCore: the words in curly quotes, then a link that scrolls to them.
   CHECK_EQ(QuoteLinkFor("Calm private browsing", "https://example.com/a#top"),
@@ -444,6 +453,7 @@ int main() {
       {"paste lines", PasteLines},
       {"markdown links", MarkdownLinks},
       {"quote links", QuoteLinks},
+      {"duplicate places", DuplicatePlaces},
       {"media commands", MediaCommands},
       {"save page names", SavePageNames},
       {"incognito commands", IncognitoCommands},

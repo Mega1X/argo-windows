@@ -74,6 +74,10 @@
 #               check makes (ARGO_TEST_LOCALAPPDATA): its bookmark comes over as a space
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
+#   duplicated - example.com, then Duplicate Tab from the bar: a copy goes right after it,
+#               in the background
+#   revealed  - example.com, Ctrl+S to hide the sidebar, then Reveal Tab in Sidebar from the
+#               bar: the sidebar comes back
 #   quote     - a page on this PC whose text is selected, then Copy URL as Quote from the
 #               bar: it copies the words in quotes with a link that scrolls to them
 #   pip       - a page on this PC playing a canvas's stream in a muted video, then
@@ -345,6 +349,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   Remove-Job $server -Force -ErrorAction SilentlyContinue
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "duplicated" "https://example.com/" "{F6}||duplicate tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: duplicated the today tab https://example.com/ as a today tab, in the background" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "revealed" "https://example.com/" "chord:11+53||{F6}||reveal tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: revealed the shown tab, 0 folders opened, sidebar shown" '{"searchSuggestions": false}' $null 20
   $quotePage = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-quote.html"
   [System.IO.File]::WriteAllText($quotePage, '<!doctype html><title>Quote</title><p id="p">Calm private browsing</p><script>getSelection().selectAllChildren(document.getElementById("p"))</script>')
   $checks += Test-Argo "quote" ([System.Uri]$quotePage).AbsoluteUri "{F6}||copy url as quote{ENTER}" $null $null "loaded * file:*" "#:~:text=Calm%20private%20browsing" '{"searchSuggestions": false}' $null 20

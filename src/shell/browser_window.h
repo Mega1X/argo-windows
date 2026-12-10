@@ -257,6 +257,12 @@ class BrowserWindow : public CefWindowDelegate,
   // The tab shown in place of `id` when it goes, among the loaded tabs.
   std::optional<int> SuccessorOf(int id);
   void NewTab(const std::string& address);
+  // Duplicate Tab, as the Mac's: a copy of the tab's page after it (after its split
+  // for a pane; in Today for a favorite), left in the background.
+  void DuplicateTab(int id);
+  // Reveal Tab in Sidebar, the Mac's ⌃Space: the shown tab's folders open, the
+  // sidebar comes out and its list scrolls to the tab's row.
+  void RevealShownTab();
   // Opens `url` exactly as given (view-source:, a duplicate) in a new tab, shown.
   void OpenTab(const std::string& url);
   // What a new browser for `url` is created with: `url`, or about:blank while
