@@ -79,6 +79,8 @@ public enum CommandBar {
                 triggers: ["share favorites", "shared favorites"]),
         Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
         Command(id: "copyURLMarkdown", name: "Copy URL as Markdown", triggers: ["markdown"]),
+        // The Mac's Edit ▸ Copy URL as Quote (⌃⇧⌘C), from the bar only: Ctrl+Alt+Shift+C is Copy URL as Markdown's.
+        Command(id: "copyURLQuote", name: "Copy URL as Quote", triggers: ["quote", "highlight"]),
         Command(id: "pasteAndGo", name: "Paste and Go", triggers: ["paste and go", "paste clipboard", "open clipboard"]),
         Command(id: "savePageAs", name: "Save Page As", triggers: ["save page", "download page"]),
         // The Mac's site menu row "Load pages early" (Lookout's per-site switch); Windows has no site menu yet.

@@ -137,6 +137,16 @@ int main(int argc, char* argv[]) {
   Check(MarkdownLink("Docs", "Example Domain", link) == (require ? "[Docs](https://example.com/a?id=4#top)" : "[Docs](" + link + ")"),
         "a renamed tab's markdown link");
 
+  // Copy URL as Quote: the same quote, without trackers only with ArgoCore.
+  Check(QuoteLink("Example Domain", "https://example.com/") ==
+            "\xE2\x80\x9C" "Example Domain\xE2\x80\x9D\nhttps://example.com/#:~:text=Example%20Domain",
+        "a quote link");
+  Check(QuoteLink("Docs", link) == "\xE2\x80\x9C" "Docs\xE2\x80\x9D\n" +
+                                       std::string(require ? "https://example.com/a?id=4" : link.substr(0, link.find('#'))) +
+                                       "#:~:text=Docs",
+        "a quote link without trackers");
+  Check(QuoteLink(" ", "https://example.com/").empty(), "nothing selected, no quote");
+
   // Picture in Picture and Pause All Media: the same notes and toasts either way.
   const std::string refused = "NotAllowedError: no";
   Check(PictureInPictureNote(&refused) == "refuses Picture in Picture: NotAllowedError: no", "a refused picture in picture");

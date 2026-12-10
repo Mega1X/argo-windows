@@ -294,6 +294,9 @@ class BrowserWindow : public CefWindowDelegate,
   // Pause All Media: what plays in every loaded page of every window pauses, and
   // nothing plays again; the toast says how many paused.
   void PauseAllMedia();
+  // Copy URL as Quote (the Mac's ⌃⇧⌘C, the bar's here): the page's selection in
+  // quotes with a link that scrolls to it, or a note to select some first.
+  void CopyURLAsQuote(CefRefPtr<CefBrowser> browser, const std::string& url);
  public:
   // Save Page As (Ctrl+Shift+S, the Mac's ⇧⌘S): a dialog for where, then the page
   // as one MHTML file, or its HTML for a .html name, as on the Mac.

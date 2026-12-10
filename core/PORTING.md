@@ -303,6 +303,14 @@ tab's own name, else its page's title, else the host (`argo_core_markdown_link`,
 Markdown" toast has no Windows counterpart yet. The website check's `markdown` run presses the keys on example.com and
 expects the link in the log.
 
+Copy URL as Quote is the Mac's ⌃⇧⌘C (`copyURLQuote`, `PageCommands.copyURLAsQuote`), on Windows the bar's command
+with the Mac's "quote" and "highlight" triggers; its keys would be Ctrl+Alt+Shift+C, which Copy URL as Markdown already
+has. The shell asks the page for `getSelection().toString()` as the Mac does and ArgoCore's `CleanURL.quote` writes the
+text (`argo_core_quote_link`, ABI 45): the words on one line in curly quotes, then the address without trackers and
+with a text fragment, the first and last five words of a longer selection. The Mac's toasts ("Copied URL as Quote",
+"Select Text to Copy as a Quote") show at the sidebar's foot. The C++ stand-in `QuoteLinkFor` writes the same without
+removing trackers. The website check's `quote` run selects a local page's text and expects the fragment in the log.
+
 Settings… is the Mac's ⌘, (Ctrl+, on Windows, and the bar's command with its triggers). Windows has no settings window:
 it is a page of Argo's own in a tab, like the history page, with the settings Windows applies in the Mac's sections and
 words (`SettingsPage`, `argo_core_settings_page` and `argo_core_settings_set`, ABI 34): the search engine, search

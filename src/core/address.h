@@ -43,6 +43,13 @@ std::string OriginOf(std::string_view url);
 // names a tab ("New Tab" for an empty one), then the address as it is.
 std::string MarkdownLinkFor(std::string_view name, std::string_view title, std::string_view url);
 
+// Copy URL as Quote's text without ArgoCore, as CleanURL.quote: the selection's words
+// on one line in curly quotes, a line break, the address without its fragment and
+// with a text fragment that scrolls to the words (the first and last five of more
+// than ten). Every byte but ASCII letters, digits and ._~ is percent-encoded there.
+// Empty when nothing is selected.
+std::string QuoteLinkFor(std::string_view selection, std::string_view url);
+
 // Paste and Go's text: the clipboard's on one line, its runs of spaces, tabs and
 // line breaks as one space, as ArgoCore's PasteAndGo.line reads it. Empty when
 // there is none, or more than an address bar takes (2,048 characters).
