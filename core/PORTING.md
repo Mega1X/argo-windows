@@ -303,6 +303,16 @@ tab's own name, else its page's title, else the host (`argo_core_markdown_link`,
 Markdown" toast has no Windows counterpart yet. The website check's `markdown` run presses the keys on example.com and
 expects the link in the log.
 
+Duplicate Tab follows the Mac's `SidebarStore.duplicateTab` (Arc's Duplicate, #600): the copy goes right after the tab
+in the same list and folder, so a pinned tab's copy is pinned; a split pane's goes right after its split, not into it;
+a favorite's copy is a Today tab where new tabs go (`DuplicatePlaceFor` in the C++ core). It stays in the background
+and, never shown, isn't among Ctrl+Tab's recent tabs; a pinned copy loads when it's first shown, as pinned tabs do.
+Reveal Tab in Sidebar is the Mac's `revealTab` (⌃Space), on Windows the bar's command with the Mac's "reveal" and
+"find tab" triggers (Alt+Space is Windows' window menu): the shown tab's folders open and stay open (windows.json), a
+hidden sidebar comes back as Hide Sidebar would bring it, and the tab's row (a pane's split row) takes the focus, which
+scrolls the list to it. Windows has no collapsible pinned section yet. The website check's `duplicated` and `revealed`
+runs expect both in the log.
+
 Copy URL as Quote is the Mac's ⌃⇧⌘C (`copyURLQuote`, `PageCommands.copyURLAsQuote`), on Windows the bar's command
 with the Mac's "quote" and "highlight" triggers; its keys would be Ctrl+Alt+Shift+C, which Copy URL as Markdown already
 has. The shell asks the page for `getSelection().toString()` as the Mac does and ArgoCore's `CleanURL.quote` writes the

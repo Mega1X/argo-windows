@@ -49,6 +49,8 @@ public enum CommandBar {
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),
         Command(id: "closeTab", name: "Close Tab", triggers: ["close", "archive tab"]),
         Command(id: "duplicateTab", name: "Duplicate Tab", triggers: ["duplicate"]),
+        // The Mac's Tabs ▸ Reveal Tab in Sidebar (⌃Space), from the bar only: Alt+Space is Windows' window menu.
+        Command(id: "revealTab", name: "Reveal Tab in Sidebar", triggers: ["reveal", "find tab"]),
         Command(id: "renameTab", name: "Rename Tab…", triggers: ["rename"]),
         Command(id: "muteTab", name: "Mute / Unmute Tab", triggers: ["mute", "mute tab", "unmute tab", "unmute"]),
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),

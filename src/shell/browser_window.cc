@@ -2146,12 +2146,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "muteTab") {
     if (page) SetMuted(*tab, !tab->muted);
   } else if (id == "duplicateTab") {
-    if (page) {
-      const std::string url = tab->url;  // AddTab moves the tabs
-      OpenTab(url);
-    } else {
-      NewTab(std::string());
-    }
+    if (page) DuplicateTab(tab->id);
+  } else if (id == "revealTab") {
+    RevealShownTab();
   } else if (id == "clearToday") {
     // Today's tabs go to the archive, and a start page stays.
     std::vector<int> today;
@@ -3440,6 +3437,76 @@ bool BrowserWindow::Within(const std::string& key, const std::string& folder) {
     if (up == folder) return true;
   }
   return false;
+}
+
+void BrowserWindow::DuplicateTab(int id) {
+  const Tab* original = FindTab(id);
+  if (!original) return;
+  // Copied out: adding a tab moves the tabs.
+  const std::string url = original->url, title = original->title, section = original->section,
+                    parent = original->parent;
+  const int split = original->split;
+  const core::DuplicatePlace place = core::DuplicatePlaceFor(section, split != 0);
+  int copy = 0;
+  if (place == core::DuplicatePlace::kAfter && section == "pinned") {
+    // A pinned tab's copy is pinned, right below it, and loads when it's first shown.
+    copy = AddTab(nullptr, "pinned");
+    Tab* made = FindTab(copy);
+    made->url = url;
+    made->title = title;
+    made->parent = parent;
+    const std::string key = "t" + std::to_string(copy);
+    std::erase(order_, key);
+    const auto at = std::find(order_.begin(), order_.end(), "t" + std::to_string(id));
+    order_.insert(at == order_.end() ? order_.end() : at + 1, key);
+  } else {
+    CefBrowserSettings settings;
+    copy = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
+    Tab* made = FindTab(copy);
+    made->url = url;
+    made->title = title;
+    if (place != core::DuplicatePlace::kTodayEnd) {
+      // Right after the tab, or after the split's last pane.
+      Tab moved = std::move(*made);
+      tabs_.erase(tabs_.begin() + (made - tabs_.data()));
+      size_t after = 0;
+      for (size_t i = 0; i < tabs_.size(); ++i) {
+        if (tabs_[i].id == id || (split && tabs_[i].split == split)) after = i + 1;
+      }
+      tabs_.insert(tabs_.begin() + static_cast<std::ptrdiff_t>(after), std::move(moved));
+    }
+  }
+  CHECK_TRACE("duplicated the " << section << " tab " << url.substr(0, 80) << " as a "
+                                << FindTab(copy)->section << " tab, in the background");
+  RebuildTabRows();
+  RefreshTabRow(*FindTab(copy));
+  Relayout();
+  SaveTabs();
+}
+
+void BrowserWindow::RevealShownTab() {
+  Tab* tab = ShownTab();
+  if (!tab) return;
+  // The folders it sits in open, as the Mac's revealInSidebar.
+  int opened = 0;
+  for (std::string up = tab->parent; !up.empty();) {
+    Folder* folder = FindFolder(up);
+    if (!folder) break;
+    if (!folder->open) {
+      SetFolderOpen(*folder, true);
+      ++opened;
+    }
+    up = folder->parent;
+  }
+  // The sidebar comes out, as the Mac's toggleSidebar does for it.
+  if (sidebar_ && !sidebar_shown_) ToggleSidebar();
+  if (opened) RebuildTabRows();
+  Relayout();
+  // Focus scrolls the tab list to the row: the split's for a pane.
+  CefRefPtr<CefLabelButton> row = tab->label;
+  if (const SplitView* split = tab->split ? FindSplit(tab->split) : nullptr) row = split->label;
+  if (row) row->RequestFocus();
+  CHECK_TRACE("revealed the shown tab, " << opened << " folders opened, sidebar " << (sidebar_shown_ ? "shown" : "hidden"));
 }
 
 void BrowserWindow::NewTab(const std::string& address) {

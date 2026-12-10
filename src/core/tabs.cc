@@ -127,4 +127,9 @@ std::optional<size_t> RecentTabFor(const std::vector<RecentTab>& tabs, size_t cu
   return step < 0 ? cards.back().opens : cards[1].opens;
 }
 
+DuplicatePlace DuplicatePlaceFor(std::string_view section, bool in_split) {
+  if (section == "favorite") return DuplicatePlace::kTodayEnd;
+  return in_split ? DuplicatePlace::kAfterSplit : DuplicatePlace::kAfter;
+}
+
 }  // namespace argo::core
