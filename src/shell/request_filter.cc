@@ -2,6 +2,7 @@
 
 #include "core/argocore.h"
 #include "include/base/cef_logging.h"
+#include "shell/site_shield.h"
 
 namespace argo {
 namespace {
@@ -30,6 +31,12 @@ const char* TypeName(cef_resource_type_t type) {
 }
 
 }  // namespace
+
+bool RequestFilter::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request, bool user_gesture, bool is_redirect) {
+  ShieldNavigation(browser->GetHost()->GetRequestContext(), request->GetURL().ToString(), trace_);
+  return false;
+}
 
 CefRefPtr<CefResourceRequestHandler> RequestFilter::GetResourceRequestHandler(
     CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,

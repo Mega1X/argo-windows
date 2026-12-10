@@ -85,6 +85,11 @@ public enum SettingsPage {
         case "lookoutSite":
             guard let host = AppSettings.filterHost(value) else { return nil }
             s.toggleLookout(on: host)
+        // The bar's Extra Protection on This Site, the Mac's site menu row: `value` is the page, whose site goes into or
+        // out of siteShieldOffSites.
+        case "siteShieldSite":
+            guard SiteShield.site(of: value) != nil, value.hasPrefix("http") else { return nil }
+            s.toggleSiteShield(on: value)
         default: return nil
         }
         // Only what the change changed goes into the file as it is.

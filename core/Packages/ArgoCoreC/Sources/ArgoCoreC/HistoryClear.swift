@@ -48,5 +48,7 @@ public func argo_core_clear_history(_ period: Int32) -> Int {
     let removed = History.entries.count - cleared.history.count
     History.entries = cleared.history
     Archive.entries = cleared.archive
+    // The shield's visit log goes with history, as on the Mac (SiteShieldControl.historyCleared).
+    SiteShieldLog.historyCleared(range)
     return removed
 }

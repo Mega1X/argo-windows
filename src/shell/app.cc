@@ -11,6 +11,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/block_lists.h"
 #include "shell/browser_window.h"
+#include "shell/site_shield.h"
 
 namespace argo {
 
@@ -41,7 +42,10 @@ namespace {
 // Sets a profile's preferences once its context is ready.
 class ProfileContextHandler : public CefRequestContextHandler {
  public:
-  void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override { ApplyHttpsOnly(context); }
+  void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+    ApplyHttpsOnly(context);
+    ShieldContext(context);
+  }
 
  private:
   IMPLEMENT_REFCOUNTING(ProfileContextHandler);
@@ -113,6 +117,8 @@ void ArgoApp::OnContextInitialized() {
   // Settings > Privacy > "Always use secure connections": Chrome's HTTPS-Only Mode,
   // as the Mac sets it. Addresses on the local network load as they are.
   ApplyHttpsOnly(CefRequestContext::GetGlobalContext());
+  // The shield for new sites, as the Mac's engine keeps it.
+  ShieldContext(CefRequestContext::GetGlobalContext());
   // Settings > Privacy's downloaded lists: kept copies, then fetches, off this thread.
   StartBlockLists();
   // A page to open may be passed as an argument ("argo.exe example.com").

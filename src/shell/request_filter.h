@@ -20,6 +20,9 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
   explicit RequestFilter(bool trace) : trace_(trace) {}
 
   // CefRequestHandler
+  // Each frame's navigation: its site's shield settings first (site_shield.h).
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+                      bool user_gesture, bool is_redirect) override;
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
       CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
       bool is_navigation, bool is_download, const CefString& request_initiator,

@@ -97,6 +97,11 @@ struct Api {
   char* (*paste_and_go)(int, const char*) = nullptr;
   char* (*markdown_link)(const char*, const char*, const char*) = nullptr;
   char* (*quote_link)(const char*, const char*) = nullptr;
+  int (*shield_load)(const char*) = nullptr;
+  void (*shield_refresh)(const char*, const char*) = nullptr;
+  int (*shield_visit)(const char*, double) = nullptr;
+  char* (*shield_decide)(const char*) = nullptr;
+  char* (*shield_json)() = nullptr;
   char* (*settings_page)(const char*) = nullptr;
   char* (*settings_set)(const char*, const char*, const char*) = nullptr;
   char* (*windows_restore)(const char*, const char*, const char*, double) = nullptr;
@@ -119,7 +124,7 @@ struct Api {
   int (*lookout_site_on)(const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 45;
+constexpr int kAbi = 46;
 
 struct State {
   std::once_flag once;
@@ -143,12 +148,21 @@ struct State {
   bool search_suggestions = true;
   int split_panes = 4;
   std::string cookie_banner_script;
+  // sidebar.json and settings.json as the shield last read them (times are too coarse
+  // to tell two quick writes apart).
+  std::optional<std::string> shield_sidebar, shield_settings;
+  bool shield_read = false;
 };
 
 State& Shared() {
   static State state;
   return state;
 }
+
+}  // namespace
+// site-visits.json from the shield's log.
+void SaveSiteVisits(State& state);
+namespace {
 
 // The engine the command bar searches with: the shown space's, else the settings' one.
 const std::string& EngineName(const State& state) {
@@ -310,6 +324,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_paste_and_go", &api.paste_and_go) &&
                      Bind(library, "argo_core_markdown_link", &api.markdown_link) &&
                      Bind(library, "argo_core_quote_link", &api.quote_link) &&
+                     Bind(library, "argo_core_shield_load", &api.shield_load) &&
+                     Bind(library, "argo_core_shield_refresh", &api.shield_refresh) &&
+                     Bind(library, "argo_core_shield_visit", &api.shield_visit) &&
+                     Bind(library, "argo_core_shield_decide", &api.shield_decide) &&
+                     Bind(library, "argo_core_shield_json", &api.shield_json) &&
                      Bind(library, "argo_core_settings_page", &api.settings_page) &&
                      Bind(library, "argo_core_settings_set", &api.settings_set) &&
                      Bind(library, "argo_core_windows_restore", &api.windows_restore) &&
@@ -349,8 +368,12 @@ void Load(State& state, const std::filesystem::path& folder,
   api.history_load(history ? history->c_str() : nullptr);
   const std::optional<std::string> archive = ReadFile(data_dir / "archive.json");
   api.archive_load(archive ? archive->c_str() : nullptr);
+  // The shield's visit log; the first launch with it seeds it from history.
+  const std::optional<std::string> visits = ReadFile(data_dir / "site-visits.json");
+  const bool seeded = api.shield_load(visits ? visits->c_str() : nullptr) == 1;
   state.status = "ArgoCore " + Take(api, api.upstream()) + " (ABI " + std::to_string(kAbi) +
                  "), search engine " + state.engine_name;
+  if (seeded) SaveSiteVisits(state);
 }
 
 // "id\turl\ttitle" lines, as argo_core_sidebar_today_tabs returns them.
@@ -872,6 +895,7 @@ int ClearHistory(int period) {
   if (removed < 0) return -1;
   SaveHistory();
   SaveArchive(state);
+  SaveSiteVisits(state);  // the shield's log forgot as much
   return static_cast<int>(removed);
 }
 
@@ -1365,6 +1389,38 @@ bool RestoreArchived(const std::string& url) {
   return true;
 }
 
+void SaveSiteVisits(State& state) {
+  std::string note;
+  if (!WriteAtomically(state.data_dir / "site-visits.json", Take(state.api, state.api.shield_json()), &note)) {
+    state.last_save = "site-visits.json" + note;
+  }
+}
+
+bool ShieldOn() { return Shared().loaded; }
+
+ShieldDecision ShieldFor(const std::string& url) {
+  State& state = Shared();
+  if (!state.loaded) return {false, "internal", std::string()};
+  std::optional<std::string> sidebar = ReadFile(state.data_dir / "sidebar.json");
+  std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  if (!state.shield_read || sidebar != state.shield_sidebar || settings != state.shield_settings) {
+    state.api.shield_refresh(sidebar ? sidebar->c_str() : nullptr, settings ? settings->c_str() : nullptr);
+    state.shield_sidebar = std::move(sidebar);
+    state.shield_settings = std::move(settings);
+    state.shield_read = true;
+  }
+  const std::vector<std::string> f = Split(Take(state.api, state.api.shield_decide(url.c_str())), '\t');
+  ShieldDecision decision;
+  if (!f.empty() && f[0] == "shielded") {
+    decision.shielded = true;
+    if (f.size() > 1) decision.site = f[1];
+  } else {
+    if (f.size() > 1) decision.reason = f[1];
+    if (f.size() > 2) decision.site = f[2];
+  }
+  return decision;
+}
+
 void SaveHistory() {
   State& state = Shared();
   if (!state.loaded) return;
@@ -1379,6 +1435,9 @@ void RecordVisit(const std::string& url, const std::string& title) {
   if (!state.loaded) return;
   state.api.history_record(url.c_str(), title.c_str(), 0);
   SaveHistory();
+  // A visit counts towards the shield too, as on the Mac (SiteShieldControl.visited).
+  const double now = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+  if (Shared().api.shield_visit(url.c_str(), now) == 1) SaveSiteVisits(Shared());
 }
 
 void RecordTitle(const std::string& url, const std::string& title) {

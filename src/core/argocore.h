@@ -396,6 +396,22 @@ std::string LookoutScript(const std::string& plan, const std::string& attribute)
 // Whether Lookout runs on `page`: the switch is on and the site isn't turned off.
 bool LookoutOn(const std::string& page);
 
+// ---- The shield for new sites --------------------------------------------------
+
+// The Mac's shield for sites the person doesn't know yet (ArgoCore's SiteShield):
+// such a site opens without the JavaScript JIT (so without WebAssembly) and without
+// USB, HID or serial devices, until three visits on separate occasions, a pin, or the
+// bar's Extra Protection on This Site. The visit log is site-visits.json, kept on this
+// PC and cleared with history. Only with ArgoCore; without it nothing is shielded.
+bool ShieldOn();
+struct ShieldDecision {
+  bool shielded = false;
+  std::string reason;  // why it opens: familiar, pinned, local, internal or siteOff
+  std::string site;    // its registrable site, empty for none
+};
+// What `url` opens with; reads sidebar.json and settings.json again when they changed.
+ShieldDecision ShieldFor(const std::string& url);
+
 // ---- Blocking ---------------------------------------------------------------
 
 // Settings > Privacy > "Block third-party ads and trackers" from Argo's lists in
