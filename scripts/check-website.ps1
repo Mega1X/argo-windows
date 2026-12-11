@@ -465,6 +465,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-info\argo.log") -Pattern "check: copy info: copied Argo dev .*Chromium 156\.[0-9.]+ .*CEF 156\.[0-9.]+ / Windows (10|11) \(10\.0\.[0-9]+\)" -Quiet)) {
     $checks += "info: the copied info doesn't name the engine and Windows"
   }
+  # Use Selection to Find and Jump to Selection from the bar, with example.com's text selected (Ctrl+A in the page).
+  $checks += Test-Argo "find-selection" "https://example.com/" "chord:11+41||{F6}||use selection{ENTER}" $null $null "loaded 200 https://example.com/" "check: find bar shown" '{"searchSuggestions": false}' $null 25
+  # The bar opens only for a selection: the page's text, whatever example.com says today.
+  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-find-selection\argo.log") -Pattern "check: use selection to find: [A-Z]" -CaseSensitive -Quiet)) {
+    $checks += "find-selection: the selection wasn't taken"
+  }
+  $checks += Test-Argo "jump-selection" "https://example.com/" "chord:11+41||{F6}||jump to selection{ENTER}" $null $null "loaded 200 https://example.com/" "check: jump to selection" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20

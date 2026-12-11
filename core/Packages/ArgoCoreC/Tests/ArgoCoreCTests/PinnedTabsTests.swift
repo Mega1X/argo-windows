@@ -94,7 +94,10 @@ struct PageCommandsBarTests {
                             ("go forward", "goForward"), ("stay on top", "stayOnTop"), ("always on top", "stayOnTop"),
                             ("float", "stayOnTop"), ("pin window", "stayOnTop"), ("data folder", "revealData"),
                             ("reveal data", "revealData"), ("version", "copyAppInfo"), ("copy info", "copyAppInfo"),
-                            ("copy browser info", "copyAppInfo"), ("reveal browser data", "revealData")] {
+                            ("copy browser info", "copyAppInfo"), ("reveal browser data", "revealData"),
+                            ("use selection", "useSelectionForFind"), ("find selection", "useSelectionForFind"),
+                            ("jump to selection", "jumpToSelection"), ("scroll to selection", "jumpToSelection"),
+                            ("find", "find")] {
             #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
         }
     }

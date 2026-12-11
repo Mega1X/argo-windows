@@ -1663,6 +1663,31 @@ void BrowserWindow::FindNext(bool forward) {
   FindOnShownPage(forward);
 }
 
+void BrowserWindow::UseSelectionForFind() {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  CefRefPtr<BrowserWindow> self(this);
+  EvaluateInPage(browser, core::kSelectionScript, [self, browser](CefRefPtr<CefValue> value) {
+    const std::string text =
+        core::SelectionToFind(value && value->GetType() == VTYPE_STRING ? value->GetString().ToString() : std::string());
+    // Only for the page still in front, and only with something selected, as on the Mac.
+    CefRefPtr<CefBrowser> shown = self->ShownBrowser();
+    if (text.empty() || !shown || !shown->IsSame(browser) || !self->find_field_) {
+      if (self->checking_) LOG(WARNING) << "check: use selection to find: nothing selected";
+      return;
+    }
+    if (self->checking_) LOG(WARNING) << "check: use selection to find: " << text.substr(0, 40);
+    self->find_query_ = text;
+    self->find_field_->SetText(text);
+    if (self->find_visible_) {
+      self->FindOnShownPage(true);
+      self->find_field_->RequestFocus();
+    } else {
+      self->ShowFindBar();
+    }
+  });
+}
+
 void BrowserWindow::FindOnShownPage(bool forward) {
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   // The page it was found on before keeps no highlights.
@@ -2296,6 +2321,13 @@ void BrowserWindow::RunCommand(const std::string& id) {
     Zoom(id == "zoomIn" ? core::ZoomStep::kIn : id == "zoomOut" ? core::ZoomStep::kOut : core::ZoomStep::kReset);
   } else if (id == "viewSource") {
     if (page) OpenTab("view-source:" + tab->url);
+  } else if (id == "useSelectionForFind") {
+    if (page) UseSelectionForFind();
+  } else if (id == "jumpToSelection") {
+    if (page && browser) {
+      browser->GetMainFrame()->ExecuteJavaScript(core::kJumpToSelectionScript, browser->GetMainFrame()->GetURL(), 0);
+      CHECK_TRACE("jump to selection");
+    }
   } else if (id == "devTools") {
     if (host) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
   } else if (id == "pictureInPicture") {

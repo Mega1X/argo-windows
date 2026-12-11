@@ -548,3 +548,10 @@ Mac's two kinds of line: Argo's version line (`VersionLine` and `EngineLabel` in
 RtlGetVersion, with the Mac's notice "Copied Argo info". The version comes from the build (`ARGO_VERSION`,
 `ARGO_BUILD` in CMake; "dev" without one). Placed last in the bar's list, as the Help menu is last, so "reveal" still
 finds Reveal Tab in Sidebar first. Website checks: `on-top`, `reveal-data` (no Explorer window in a check), `info`.
+
+Use Selection to Find (`useSelectionForFind`) and Jump to Selection (`jumpToSelection`), the Mac's Edit ▸ Find items,
+are in the bar (Windows has no menu bar; the Mac keeps them out of its command bar). The first asks the page for
+`getSelection().toString()`, trims it (`SelectionToFind` in the C++ core) and finds it in the find bar, only for the
+page still in front and only with something selected; the second runs the Mac's `PageCommands.jumpToSelection` script.
+The Mac's ⌘J for Jump to Selection is Ctrl+J, View Downloads, on Windows, so it has no shortcut here. Website checks:
+`find-selection`, `jump-selection`.

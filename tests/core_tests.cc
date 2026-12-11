@@ -389,6 +389,11 @@ void StartPage() {
 }
 
 void FindCounts() {
+  // Use Selection to Find takes the selection without what is around it.
+  CHECK(SelectionToFind("  Example Domain\n") == "Example Domain");
+  CHECK(SelectionToFind("a\n b") == "a\n b");
+  CHECK(SelectionToFind(" \r\n\t").empty() && SelectionToFind("").empty());
+  CHECK(std::string(kJumpToSelectionScript).find("scrollIntoView({block:'center'})") != std::string::npos);
   CHECK_EQ(FindCountText("domain", 7, 2), std::string("2/7"));
   CHECK_EQ(FindCountText("domain", 0, 0), std::string("0/0"));
   CHECK_EQ(FindCountText("domain", 0, 1), std::string("0/0"));  // a stale ordinal shows no match
