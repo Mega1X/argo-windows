@@ -40,6 +40,9 @@ public enum CommandBar {
         Command(id: "addSplitView", name: "Add Split View", triggers: ["split", "split view", "add split"]),
         Command(id: "closeSplitPane", name: "Close this Split Pane", triggers: ["close split", "close pane"]),
         Command(id: "separateFromSplit", name: "Separate Page from Split View", triggers: ["separate", "unsplit"]),
+        // The Mac's View ▸ Switch to Next / Previous Split View (menu only there; Windows has the bar).
+        Command(id: "nextSplitPane", name: "Switch to Next Split View", triggers: ["next pane", "next split"]),
+        Command(id: "previousSplitPane", name: "Switch to Previous Split View", triggers: ["previous pane", "previous split"]),
         Command(id: "flipSplitOrientation", name: "Flip Split View Orientation",
                 triggers: ["vertical split", "horizontal split", "flip split"]),
         // The Mac's Import Browser Data… (importData), bookmarks only on Windows so far.
@@ -56,6 +59,7 @@ public enum CommandBar {
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         // The Mac's Tabs ▸ Reset Pinned Tab: a pinned tab or favorite goes back to the page it was pinned on.
         Command(id: "resetTab", name: "Reset Pinned Tab", triggers: ["reset", "home"]),
+        Command(id: "resetSpaceTabs", name: "Reset all tabs in this Space", triggers: ["reset all", "reset pinned"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
         // The space editor with New profile chosen (Space ▸ Profile on the Mac).
@@ -109,6 +113,11 @@ public enum CommandBar {
         Command(id: "pictureInPicture", name: "Picture in Picture", triggers: ["pip", "picture in picture", "pop out", "popout", "video"]),
         Command(id: "pauseAllMedia", name: "Pause All Media",
                 triggers: ["pause", "pause all", "stop music", "stop video", "media", "silence"]),
+        // The Mac's View ▸ Appearance for websites, with its names and triggers.
+        Command(id: "appearanceAutomatic", name: "Switch to Automatic Appearance",
+                triggers: ["switch automatic mode", "automatic mode", "system appearance", "website appearance"]),
+        Command(id: "appearanceLight", name: "Switch to Light Mode", triggers: ["switch light mode", "light mode", "light websites"]),
+        Command(id: "appearanceDark", name: "Switch to Dark Mode", triggers: ["switch dark mode", "dark mode", "night mode", "dark websites"]),
         Command(id: "toggleSidebar", name: "Hide Sidebar", triggers: ["sidebar", "hide sidebar", "show sidebar"]),
     ]
 

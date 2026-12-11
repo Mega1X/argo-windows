@@ -78,5 +78,11 @@ struct PinnedTabsTests {
         let ids = CommandBar.commands.map(\.id)
         #expect(ids.contains("resetTab"))
         #expect(ids.contains("collapsePinned"))
+        #expect(ids.contains("resetSpaceTabs"))
+        // The website check's phrases each pick their own command first.
+        for (typed, id) in [("reset pinned", "resetTab"), ("reset all", "resetSpaceTabs"), ("collapse pinned", "collapsePinned"),
+                            ("next split", "nextSplitPane"), ("previous split", "previousSplitPane")] {
+            #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
+        }
     }
 }

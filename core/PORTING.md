@@ -504,3 +504,13 @@ names, so it is "Collapse / Expand Pinned Tabs", as Mute / Unmute Tab. A ▸ aft
 turned chevron, and Reveal Tab in Sidebar expands the section for a pinned tab (`revealInSidebar`). The website check's
 `collapse` run collapses pinned's section with example.org shown and expects no pinned row; `collapse-kept` expects the
 next launch to keep it.
+
+Reset all tabs in this Space is the Mac's `resetSpaceTabs` (`resetAllPinnedTabs`, triggers "reset all" and "reset
+pinned"): the shown space's pinned tabs, in folders too, away from their home go back as Reset Pinned Tab takes one;
+favorites stay. Website appearance is the Mac's View ▸ Appearance for websites (`appearanceAutomatic`,
+`appearanceLight`, `appearanceDark`, settings.json's `websiteAppearance`): the bar's three commands and a choice on the
+settings page (Windows has no menu bar), applied as the Mac's engine applies it, Chromium's colour mode on every
+profile's context (`SetChromeColorScheme`, `WebsiteAppearance.chromiumMode` in the settings line `websiteAppearance=`,
+ABI 49). Switch to Next / Previous Split View are the Mac's `nextSplitPane` and `previousSplitPane` (`cycleSplitPane`),
+menu-only on the Mac and the bar's on Windows. Website checks: `reset-all`, `appearance` (the page's
+prefers-color-scheme reads dark), `split-pane`.

@@ -2152,6 +2152,12 @@ void BrowserWindow::RunCommand(const std::string& id) {
     std::string folder = tab ? tab->parent : std::string();
     if (folder.empty() && !folders_.empty()) folder = folders_.back().id;
     OpenFolderEditor(folder);
+  } else if (id == "appearanceAutomatic" || id == "appearanceLight" || id == "appearanceDark") {
+    ApplySetting("websiteAppearance", id == "appearanceLight" ? "light" : id == "appearanceDark" ? "dark" : "automatic");
+  } else if (id == "resetSpaceTabs") {
+    ResetSpaceTabs();
+  } else if (id == "nextSplitPane" || id == "previousSplitPane") {
+    CycleSplitPane(id == "nextSplitPane" ? 1 : -1);
   } else if (id == "resetTab") {
     ResetPinnedTab();
   } else if (id == "collapsePinned") {
@@ -2499,6 +2505,20 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
   CHECK_TRACE("setting " << key << "=" << value << " saved");
   if (key == "httpsOnly") {
     ApplyHttpsOnlyEverywhere();
+  } else if (key == "websiteAppearance") {
+    ApplyWebsiteAppearanceEverywhere();
+    // What the shown page now says it prefers, for the website check.
+    if (checking_) {
+      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string value) {
+        CefRefPtr<CefBrowser> browser = self->ShownBrowser();
+        if (!browser) return;
+        self->EvaluateInPage(browser, "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'",
+                             [value](CefRefPtr<CefValue> answer) {
+                               LOG(WARNING) << "check: website appearance " << value << ", page prefers "
+                                            << (answer && answer->GetType() == VTYPE_STRING ? answer->GetString().ToString() : "?");
+                             });
+      }, CefRefPtr<BrowserWindow>(this), value), 1500);
+    }
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
   } else if (key == "blockAdsAndTrackers") {
@@ -3621,6 +3641,18 @@ void BrowserWindow::TogglePinnedCollapsed() {
   CHECK_TRACE("pinned tabs " << (collapsing ? "collapsed" : "expanded") << ": " << listed << " of " << pinned << " listed");
 }
 
+bool BrowserWindow::ResetToHome(Tab& tab, const core::PinnedHomePage& home) {
+  // Back to its page, with the page's name (TabData.returnHome).
+  if (tab.url == home.url) return false;
+  tab.url = home.url;
+  if (!home.title.empty()) tab.title = home.title;
+  if (tab.view) {
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) browser->GetMainFrame()->LoadURL(home.url);
+  }
+  RefreshTabRow(tab);
+  return true;
+}
+
 void BrowserWindow::ResetPinnedTab() {
   Tab* tab = ShownTab();
   if (!tab || tab->section == "today" || incognito_) {
@@ -3634,19 +3666,47 @@ void BrowserWindow::ResetPinnedTab() {
     CHECK_TRACE("reset pinned tab: no home");
     return;
   }
-  // Back to its page, with the page's name (TabData.returnHome).
-  const bool away = tab->url != home->url;
+  const bool away = ResetToHome(*tab, *home);
   if (away) {
-    tab->url = home->url;
-    if (!home->title.empty()) tab->title = home->title;
-    if (tab->view) {
-      if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) browser->GetMainFrame()->LoadURL(home->url);
-    }
-    RefreshTabRow(*tab);
     RefreshToolbar();
     SaveTabs();
   }
   CHECK_TRACE("reset pinned tab " << (away ? "to " : "already at ") << home->url.substr(0, 80));
+}
+
+void BrowserWindow::ResetSpaceTabs() {
+  // The Mac's resetAllPinnedTabs: the space's pinned tabs away from their page, in
+  // folders too; favorites stay where they are.
+  if (incognito_) return;
+  SaveTabs();
+  int reset = 0;
+  for (Tab& tab : tabs_) {
+    if (tab.section != "pinned") continue;
+    if (const std::optional<core::PinnedHomePage> home = core::PinnedHome(tab.saved_id); home && ResetToHome(tab, *home)) {
+      ++reset;
+    }
+  }
+  if (reset) {
+    RefreshToolbar();
+    SaveTabs();
+  }
+  CHECK_TRACE("reset all tabs in this space: " << reset);
+}
+
+void BrowserWindow::CycleSplitPane(int step) {
+  // The Mac's cycleSplitPane: the next pane of the shown split, round to the first.
+  const Tab* shown = ShownTab();
+  const std::vector<int> panes = shown ? PanesOf(shown->split) : std::vector<int>();
+  const auto at = std::find(panes.begin(), panes.end(), shown ? shown->id : 0);
+  if (panes.size() < 2 || at == panes.end()) {
+    CHECK_TRACE("split pane: no other pane");
+    return;
+  }
+  const int n = static_cast<int>(panes.size());
+  const int i = static_cast<int>(at - panes.begin());
+  const int next = panes[((i + step) % n + n) % n];
+  CHECK_TRACE("split pane " << (((i + step) % n + n) % n + 1) << " of " << n);
+  ShowTab(next);
 }
 
 void BrowserWindow::NewTab(const std::string& address) {
