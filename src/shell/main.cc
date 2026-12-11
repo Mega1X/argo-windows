@@ -29,6 +29,7 @@
 #include "core/profile.h"
 #include "include/cef_app.h"
 #include "shell/app.h"
+#include "shell/helper_app.h"
 
 namespace {
 
@@ -139,7 +140,7 @@ std::vector<std::string> Arguments(int argc, char* argv[]) {
 
 int Run(const CefMainArgs& main_args, void* sandbox_info, std::vector<std::string> args) {
   // A helper process (renderer, GPU, network) does its work here and returns.
-  const int helper_exit = CefExecuteProcess(main_args, nullptr, sandbox_info);
+  const int helper_exit = CefExecuteProcess(main_args, new argo::HelperApp(), sandbox_info);
   if (helper_exit >= 0) return helper_exit;
 
   bool network_sandbox_off = false;

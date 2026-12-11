@@ -75,8 +75,9 @@
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
 #   shield    - example.com with no history: it opens shielded, the engine's JIT setting
-#               for it blocked
-#   shield-familiar - example.com with three visits in history.json: it opens as usual
+#               for it blocked, and the page has neither WebAssembly nor WebGPU
+#   shield-familiar - example.com with three visits in history.json: it opens as usual,
+#               with WebAssembly
 #   shield-off - example.com, then Extra Protection on This Site from the bar: the shield
 #               turns off for it
 #   duplicated - example.com, then Duplicate Tab from the bar: a copy goes right after it,
@@ -367,6 +368,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "shield" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: shield shielded example.com: jit block"
   $checks += Test-Argo "shield-familiar" "https://example.com/" $null $null $seen "loaded 200 https://example.com/" "check: shield open familiar example.com: jit allow"
+  # The shielded page's process runs without the JIT, so without WebAssembly, and gets no WebGPU.
+  $shieldLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-shield\argo.log"
+  if (-not (Select-String -Path $shieldLog -Pattern "check: page powers https://example.com: webassembly no, webgpu no" -SimpleMatch -Quiet)) {
+    $checks += "shield: the shielded page still has WebAssembly or WebGPU"
+  }
+  $familiarLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-shield-familiar\argo.log"
+  if (-not (Select-String -Path $familiarLog -Pattern "check: page powers https://example.com: webassembly yes" -SimpleMatch -Quiet)) {
+    $checks += "shield-familiar: the familiar page has no WebAssembly"
+  }
   $checks += Test-Argo "shield-off" "https://example.com/" "{F6}||extra protection{ENTER}" $null $null "loaded 200 https://example.com/" "check: site shield off for example.com" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "duplicated" "https://example.com/" "{F6}||duplicate tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: duplicated the today tab https://example.com/ as a today tab, in the background" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "revealed" "https://example.com/" "chord:11+53||{F6}||reveal tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: revealed the shown tab, 0 folders opened, sidebar shown" '{"searchSuggestions": false}' $null 20

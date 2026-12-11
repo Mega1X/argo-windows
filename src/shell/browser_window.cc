@@ -4774,6 +4774,20 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
                           << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
   if (core::IsBuiltInPage(url) || url == "about:blank") return;
+  // What the site's process has: a shielded one runs without the JIT, so without
+  // WebAssembly, and gets no WebGPU.
+  if (url.starts_with("https://")) {
+    EvaluateInPage(browser, "(typeof WebAssembly === 'object' ? 'yes' : 'no') + ',' + ('gpu' in navigator ? 'yes' : 'no')",
+                   [self = CefRefPtr<BrowserWindow>(this), url](CefRefPtr<CefValue> value) {
+                     const std::string has = value && value->GetType() == VTYPE_STRING ? value->GetString().ToString() : "?,?";
+                     const size_t comma = has.find(',');
+                     if (self->checking_) {
+                       LOG(WARNING) << "check: page powers " << core::OriginOf(url) << ": webassembly "
+                                    << has.substr(0, comma) << ", webgpu "
+                                    << (comma == std::string::npos ? "?" : has.substr(comma + 1));
+                     }
+                   });
+  }
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }
 

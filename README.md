@@ -69,8 +69,8 @@ builds behave the same.
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.
 - **Extra protection for new sites**, as on the Mac: a site you haven't been to before opens
-  without the JavaScript JIT (and so without WebAssembly) and can't reach USB, HID or serial
-  devices, until you've come back on three separate occasions or pinned it. Pages on this PC
+  without the JavaScript JIT (and so without WebAssembly) or WebGPU, and can't reach USB, HID or
+  serial devices, until you've come back on three separate occasions or pinned it. Pages on this PC
   never get it. The visit count stays on this PC in `site-visits.json` and goes when you clear
   history; the first launch counts what history already has. The bar's Extra Protection on This
   Site turns it off for the shown site, and on again.

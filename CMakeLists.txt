@@ -36,6 +36,7 @@ add_library(argo_core STATIC
   src/core/profile.cc
   src/core/start_page.cc
   src/core/tabs.cc
+  src/core/shield.cc
 )
 target_include_directories(argo_core PUBLIC src)
 target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})
@@ -149,6 +150,8 @@ set(ARGO_SHELL_SRCS
   src/shell/clipboard.h
   src/shell/files.cc
   src/shell/site_shield.cc
+  src/shell/helper_app.cc
+  src/shell/helper_app.h
   src/shell/pointer_press.cc
   src/shell/pointer_press.h
   src/shell/site_shield.h

@@ -312,11 +312,15 @@ every profile Argo makes keeps Chromium's JavaScript JIT setting (`javascript-ji
 process) and the USB, HID and serial guards blocked by default. CEF can't clear a setting type's exceptions, so the
 shell sets them navigation by navigation (`CefRequestHandler::OnBeforeBrowse`, every frame): an open site gets the
 JIT allowed for its site and the guards back to asking for its origin, and a site that no longer opens goes back to
-the default. Not on Windows: WebGPU off and the site's own process, which the Mac's engine patch does (Chromium's site
-isolation already gives each site its own process on Windows), and Stronghold. The bar's Extra Protection on This
+the default. WebGPU goes as the Mac's engine patch takes it (`cra-site-shield.patch`): a renderer Chromium starts with
+`--js-flags=--jitless` also gets `--disable-blink-features=WebGPU`, added by the helper process itself in
+`CefApp::OnBeforeCommandLineProcessing` (`HelperApp`, decided by `ShieldedBlinkFeatures` in the C++ core), since
+Chromium adds the JIT flag after CEF's `OnBeforeChildProcessLaunch` has run. Not on Windows: the site's own process,
+which the Mac's engine patch does (Chromium's site isolation already gives each site its own process on Windows), and
+Stronghold. The bar's Extra Protection on This
 Site (`siteShieldSite`, the Mac's site menu row) turns the site off or on again; a page already open takes the change
 when it next loads. The website check's `shield`, `shield-familiar` and `shield-off` runs read the engine's JIT
-setting back for example.com.
+setting back for example.com, and the page's own WebAssembly and WebGPU (`check: page powers`).
 
 Duplicate Tab follows the Mac's `SidebarStore.duplicateTab` (Arc's Duplicate, #600): the copy goes right after the tab
 in the same list and folder, so a pinned tab's copy is pinned; a split pane's goes right after its split, not into it;
