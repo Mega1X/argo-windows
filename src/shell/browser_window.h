@@ -369,6 +369,10 @@ class BrowserWindow : public CefWindowDelegate,
   // Reset Pinned Tab (the Mac's): the shown pinned tab or favorite goes back to the
   // page it was pinned on.
   void ResetPinnedTab();
+  // Capture Full Page and Capture in Portrait Mode (the Mac's File menu): the shown
+  // page as a PNG on the clipboard, the whole page, or laid out for a phone at 3x.
+  void CapturePage(bool portrait);
+  void FinishCapture(CefRefPtr<CefDictionaryValue> shot, const std::string& kind);
   // Reset all tabs in this Space (the Mac's): every pinned tab of the shown space
   // away from its page goes back; favorites stay.
   void ResetSpaceTabs();

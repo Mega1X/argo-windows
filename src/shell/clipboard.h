@@ -2,13 +2,20 @@
 #pragma once
 
 #include <optional>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace argo {
 
 // Puts `text` (UTF-8) on the clipboard as plain text. False where it couldn't, and
 // on systems other than Windows.
 bool CopyToClipboard(const std::string& text);
+
+// Puts an image on the clipboard: its PNG bytes (the "PNG" format, which keeps
+// transparency) and a CF_DIB for apps that take only bitmaps. False where it
+// couldn't, and on systems other than Windows.
+bool CopyImageToClipboard(const std::vector<unsigned char>& png, const std::vector<std::uint8_t>& dib);
 
 // The clipboard's plain text (UTF-8), or nullopt when it holds none, and on
 // systems other than Windows.

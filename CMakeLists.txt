@@ -37,6 +37,7 @@ add_library(argo_core STATIC
   src/core/start_page.cc
   src/core/tabs.cc
   src/core/shield.cc
+  src/core/capture.cc
 )
 target_include_directories(argo_core PUBLIC src)
 target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})

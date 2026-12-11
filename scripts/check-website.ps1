@@ -103,6 +103,9 @@
 #   reset-all - the same, with Reset all tabs in this Space from the bar
 #   appearance - example.com, then Switch to Dark Mode from the bar: the page prefers dark
 #   split-pane - example.com, a split with example.org, then Switch to Next Split View: pane 1
+#   capture   - example.com, then Capture Full Page (and capture-portrait: Capture in Portrait
+#               Mode) from the bar: the page is copied as a picture, the portrait one 1170x2532
+#   back      - example.com, example.org typed over it, then Go Back from the bar
 #   collapse  - Argo again on pinned's data with example.org, then Collapse / Expand Pinned Tabs
 #               from the bar: the pinned row goes; collapse-kept: the next launch keeps it collapsed
 #   recent-spaces - Argo again on spaces' data with example.org, Next Space to Work, then Ctrl+`:
@@ -432,6 +435,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "appearance" "https://example.com/" "{F6}||dark mode{ENTER}" $null $null "loaded 200 https://example.com/" "check: website appearance dark, page prefers dark" '{"searchSuggestions": false}' $null 20
   # Switch to Next Split View in a split of two, from the new pane: the first pane.
   $checks += Test-Argo "split-pane" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}||{F6}||next split{ENTER}" $null $null "loaded 200 https://example.com/" "check: split pane 1 of 2" '{"searchSuggestions": false}' $null 25
+  # Capture Full Page and Capture in Portrait Mode from the bar: example.com goes on the clipboard as a picture,
+  # the portrait one laid out 390 wide at 3x.
+  $checks += Test-Argo "capture" "https://example.com/" "{F6}||capture full{ENTER}" $null $null "loaded 200 https://example.com/" "check: capture full page " '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "capture-portrait" "https://example.com/" "{F6}||capture in portrait{ENTER}" $null $null "loaded 200 https://example.com/" "check: capture portrait 1170x2532, copied" '{"searchSuggestions": false}' $null 20
+  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-capture\argo.log") -Pattern "check: capture full page [0-9]{3,}x[0-9]{3,}, copied" -Quiet)) {
+    $checks += "capture: the full page wasn't copied"
+  }
+  # Go Back from the bar after example.org typed over example.com.
+  $checks += Test-Argo "back" "https://example.com/" "{F6}||example.org{ENTER}||{F6}||go back{ENTER}" $null $null "loaded 200 https://example.com/" "check: go back" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20

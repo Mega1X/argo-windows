@@ -514,3 +514,11 @@ profile's context (`SetChromeColorScheme`, `WebsiteAppearance.chromiumMode` in t
 ABI 49). Switch to Next / Previous Split View are the Mac's `nextSplitPane` and `previousSplitPane` (`cycleSplitPane`),
 menu-only on the Mac and the bar's on Windows. Website checks: `reset-all`, `appearance` (the page's
 prefers-color-scheme reads dark), `split-pane`.
+
+Capture Full Page and Capture in Portrait Mode are the Mac's `captureFullPage` and `capturePortrait`
+(`PageCommands`), from the bar: the same DevTools calls (Page.getLayoutMetrics, then Page.captureScreenshot beyond the
+viewport, clipped at 16,384 pixels; or Emulation.setDeviceMetricsOverride at 390 × 844, 3x and mobile, a 600 ms wait,
+the shot, and the override cleared), then the PNG on the clipboard as "PNG" and as a CF_DIB (`DibFromBgra` and
+`FullPageCaptureParams` in the C++ core, with tests). The Mac's notices show at the sidebar's foot; its Save button
+and capture sound aren't on Windows yet, nor the Capture… area picker. Go Back and Go Forward (`goBack`, `goForward`)
+join the bar. Website checks: `capture`, `capture-portrait` (1170x2532), `back`.

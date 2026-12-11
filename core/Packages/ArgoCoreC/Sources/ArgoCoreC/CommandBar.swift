@@ -93,6 +93,9 @@ public enum CommandBar {
         // The Mac's Edit ▸ Copy URL as Quote (⌃⇧⌘C), from the bar only: Ctrl+Alt+Shift+C is Copy URL as Markdown's.
         Command(id: "copyURLQuote", name: "Copy URL as Quote", triggers: ["quote", "highlight"]),
         Command(id: "pasteAndGo", name: "Paste and Go", triggers: ["paste and go", "paste clipboard", "open clipboard"]),
+        // The Mac's File ▸ Capture Full Page and Capture in Portrait Mode: the page as a picture on the clipboard.
+        Command(id: "captureFullPage", name: "Capture Full Page", triggers: ["full page", "screenshot"]),
+        Command(id: "capturePortrait", name: "Capture in Portrait Mode", triggers: ["portrait", "mobile screenshot"]),
         Command(id: "savePageAs", name: "Save Page As", triggers: ["save page", "download page"]),
         // The Mac's site menu row "Load pages early" (Lookout's per-site switch); Windows has no site menu yet.
         Command(id: "lookoutSite", name: "Load Pages Early on This Site", triggers: ["load early", "lookout", "preload"]),
@@ -100,6 +103,9 @@ public enum CommandBar {
         Command(id: "siteShieldSite", name: "Extra Protection on This Site", triggers: ["extra protection", "shield", "protection"]),
         Command(id: "print", name: "Print"),
         Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),
+        // The Mac's History ▸ Go Back and Go Forward (Alt+Left and Alt+Right here too).
+        Command(id: "goBack", name: "Go Back"),
+        Command(id: "goForward", name: "Go Forward"),
         Command(id: "hardReload", name: "Force Refresh the Page"),
         // Arc's command bar (1.171), as the Mac lists them: "clear" lists both, cache first.
         Command(id: "clearCache", name: "Clear Cache and Refresh"),
