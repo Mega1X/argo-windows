@@ -90,6 +90,9 @@ public enum CommandBar {
                 triggers: ["share favorites", "shared favorites"]),
         Command(id: "copyURL", name: "Copy URL", triggers: ["copy link"]),
         Command(id: "copyURLMarkdown", name: "Copy URL as Markdown", triggers: ["markdown"]),
+        // The Mac's Edit ▸ Copy Split as Markdown: the shown split's panes as a list of links.
+        Command(id: "copySplitReferences", name: "Copy Split as Markdown",
+                triggers: ["copy split links", "copy citations", "reference list", "copy pane links"]),
         // The Mac's Edit ▸ Copy URL as Quote (⌃⇧⌘C), from the bar only: Ctrl+Alt+Shift+C is Copy URL as Markdown's.
         Command(id: "copyURLQuote", name: "Copy URL as Quote", triggers: ["quote", "highlight"]),
         Command(id: "pasteAndGo", name: "Paste and Go", triggers: ["paste and go", "paste clipboard", "open clipboard"]),

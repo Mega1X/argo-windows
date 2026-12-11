@@ -79,6 +79,15 @@ bool ChangeSetting(const std::string& key, const std::string& value);
 // for a tab named `name` (empty: none) showing `title` at `url`. With ArgoCore the
 // address loses its trackers, as Copy URL's does.
 std::string MarkdownLink(const std::string& name, const std::string& title, const std::string& url);
+
+// Copy Split as Markdown (the Mac's): the shown split's panes, in order, as
+// {notice, text}; nothing when no pane may be shared, or without ArgoCore.
+struct SplitPane {
+  std::string name;
+  std::string title;
+  std::string url;
+};
+std::optional<std::pair<std::string, std::string>> SplitReferences(const std::vector<SplitPane>& panes);
 // Copy URL as Quote (the Mac's ⌃⇧⌘C, the bar's here): the selection in curly quotes,
 // then the page's address with a text fragment that scrolls to it; empty when
 // nothing is selected. With ArgoCore the address loses its trackers too.

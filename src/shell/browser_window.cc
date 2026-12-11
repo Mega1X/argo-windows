@@ -2165,6 +2165,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
       CHECK_TRACE((id == "goBack" ? "go back" : "go forward") << (can ? "" : ": nowhere to go"));
       if (id == "goBack") browser->GoBack(); else browser->GoForward();
     }
+  } else if (id == "copySplitReferences") {
+    CopySplitReferences();
   } else if (id == "captureFullPage" || id == "capturePortrait") {
     if (page) CapturePage(id == "capturePortrait");
   } else if (id == "resetTab") {
@@ -3660,6 +3662,27 @@ bool BrowserWindow::ResetToHome(Tab& tab, const core::PinnedHomePage& home) {
   }
   RefreshTabRow(tab);
   return true;
+}
+
+void BrowserWindow::CopySplitReferences() {
+  const Tab* shown = ShownTab();
+  if (!shown || !shown->split || incognito_) {
+    CHECK_TRACE("copy split: no split shown");
+    return;
+  }
+  std::vector<core::SplitPane> panes;
+  for (int id : PanesOf(shown->split)) {
+    if (const Tab* pane = FindTab(id)) panes.push_back({pane->name, pane->title, pane->url});
+  }
+  const auto refs = core::SplitReferences(panes);
+  if (!refs) {
+    CHECK_TRACE("copy split: nothing to copy of " << panes.size() << " panes");
+    return;
+  }
+  const bool copied = CopyToClipboard(refs->second);
+  CHECK_TRACE("copy split: " << refs->first << (copied ? "" : ", not copied") << ": "
+                             << refs->second.substr(0, 200));
+  ShowNotice(copied ? refs->first : "Couldn\xE2\x80\x99t Copy the Split");
 }
 
 void BrowserWindow::CapturePage(bool portrait) {

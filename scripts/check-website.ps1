@@ -106,6 +106,7 @@
 #   capture   - example.com, then Capture Full Page (and capture-portrait: Capture in Portrait
 #               Mode) from the bar: the page is copied as a picture, the portrait one 1170x2532
 #   back      - example.com, example.org typed over it, then Go Back from the bar
+#   split-copy - example.com, a split with example.org, then Copy Split as Markdown: both as links
 #   collapse  - Argo again on pinned's data with example.org, then Collapse / Expand Pinned Tabs
 #               from the bar: the pinned row goes; collapse-kept: the next launch keeps it collapsed
 #   recent-spaces - Argo again on spaces' data with example.org, Next Space to Work, then Ctrl+`:
@@ -444,6 +445,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Go Back from the bar after example.org typed over example.com.
   $checks += Test-Argo "back" "https://example.com/" "{F6}||example.org{ENTER}||{F6}||go back{ENTER}" $null $null "loaded 200 https://example.com/" "check: go back" '{"searchSuggestions": false}' $null 25
+  # Copy Split as Markdown in a split of example.com and example.org: both pages, as a list of links.
+  $checks += Test-Argo "split-copy" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}||{F6}||copy split{ENTER}" $null $null "loaded 200 https://example.com/" "check: copy split: Copied 2 split links: - [Example Domain](<https://example.com/>)" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20

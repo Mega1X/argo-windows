@@ -128,9 +128,10 @@ struct Api {
   char* (*windows_collapsed_pinned)(const char*) = nullptr;
   char* (*windows_set_collapsed_pinned)(const char*, const char*) = nullptr;
   char* (*pinned_listed)(const char*, const char*, const char*) = nullptr;
+  char* (*split_references)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 49;
+constexpr int kAbi = 50;
 
 struct State {
   std::once_flag once;
@@ -367,6 +368,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_collapsed_pinned", &api.windows_collapsed_pinned) &&
                      Bind(library, "argo_core_windows_set_collapsed_pinned", &api.windows_set_collapsed_pinned) &&
                      Bind(library, "argo_core_pinned_listed", &api.pinned_listed) &&
+                     Bind(library, "argo_core_split_references", &api.split_references) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -901,6 +903,17 @@ bool SaveExpandedFolders(const std::set<std::string>& open) {
       Take(state.api, state.api.windows_set_expanded_folders(json ? json->c_str() : nullptr, ids.c_str()));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::optional<std::pair<std::string, std::string>> SplitReferences(const std::vector<SplitPane>& panes) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  std::string lines;
+  for (const SplitPane& pane : panes) lines += OneLine(pane.name) + '\t' + OneLine(pane.title) + '\t' + OneLine(pane.url) + '\n';
+  const std::string answer = Take(state.api, state.api.split_references(lines.c_str()));
+  const size_t newline = answer.find('\n');
+  if (answer.empty() || newline == std::string::npos) return std::nullopt;
+  return std::make_pair(answer.substr(0, newline), answer.substr(newline + 1));
 }
 
 std::optional<PinnedHomePage> PinnedHome(const std::string& item) {

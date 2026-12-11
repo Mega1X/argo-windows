@@ -370,6 +370,11 @@ char *argo_core_windows_collapsed_pinned(const char *json);
 char *argo_core_windows_set_collapsed_pinned(const char *json, const char *ids);
 char *argo_core_pinned_listed(const char *open, const char *peek, const char *rows);
 
+/* Copy Split as Markdown (ABI 50): `panes` one "name\ttitle\turl" line per pane in the order shown. Returns
+ * "notice\ntext" (the Mac's "Copied 2 split links", then one "- [title](<address>)" line per pane that may be shared),
+ * or "" when nothing may be copied. */
+char *argo_core_split_references(const char *panes);
+
 #ifdef __cplusplus
 }
 #endif

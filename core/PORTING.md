@@ -522,3 +522,11 @@ the shot, and the override cleared), then the PNG on the clipboard as "PNG" and 
 `FullPageCaptureParams` in the C++ core, with tests). The Mac's notices show at the sidebar's foot; its Save button
 and capture sound aren't on Windows yet, nor the Capture… area picker. Go Back and Go Forward (`goBack`, `goForward`)
 join the bar. Website checks: `capture`, `capture-portrait` (1170x2532), `back`.
+
+Copy Split as Markdown is the Mac's `copySplitReferences` (Edit menu, triggers "copy split links", "copy citations",
+"reference list", "copy pane links"), from the bar on Windows. The Mac keeps its rules in the app
+(`Sources/Argo/Services/SplitReferences.swift`); Windows has them in ArgoCoreC's `SplitReferences` (ABI 50), with the
+Mac's StoreTests fixture: a "- [title](<address>)" line per pane in the order shown, escaped titles, trackers removed,
+and internal, local-network, credential, signed, fragment and sign-in or reset addresses left out; the notice says
+"Copied N split links" or "Copied N of M split links", and nothing is copied when no pane may be. Never from an
+incognito window. Website check: `split-copy`.
