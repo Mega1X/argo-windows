@@ -331,7 +331,8 @@ class BrowserWindow : public CefWindowDelegate,
   // A command row: the Mac's command id ("newTab", "duplicateTab", ...).
   void RunCommand(const std::string& id);
   // Shows `space`'s Today tabs in place of these, which stay saved in theirs.
-  void SwitchSpace(const std::string& space);
+  // `show`: the tab to show there (Next Recent Tab in All Spaces), else the one it showed last.
+  void SwitchSpace(const std::string& space, int show = 0);
   // Moves the shown tab to the end of `space`'s Today tabs.
   void MoveShownTab(const std::string& space);
   // The space editor (New Space…, Edit Space…, the space's name pressed): the
@@ -362,6 +363,20 @@ class BrowserWindow : public CefWindowDelegate,
   // Next Recent Tab (`step` 1, Ctrl+Tab) and Previous Recent Tab (-1, Ctrl+Shift+Tab),
   // the Mac's ⌃Tab and ⌃⇧Tab.
   void ShowRecentTab(int step);
+  // Next Recent Tab in All Spaces (`step` 1, Ctrl+`) and Previous (-1, Ctrl+Shift+`), the
+  // Mac's ⌃⌥Tab and ⌃⌥⇧Tab: the same order over the tabs of every space this window holds.
+  void ShowRecentTabAllSpaces(int step);
+  // Reset Pinned Tab (the Mac's): the shown pinned tab or favorite goes back to the
+  // page it was pinned on.
+  void ResetPinnedTab();
+  // Collapse / Expand Pinned Tabs (the Mac's View menu): collapsed, the shown space's
+  // pinned section lists only the open tab's row and the one last open, as the Mac.
+  // Kept for every window in windows.json's collapsedPinnedSpaces.
+  void TogglePinnedCollapsed();
+  static std::set<std::string>& CollapsedPinned();
+  // The top-level pinned row ("t<id>" or "f<id>") that holds the tab `id`, or "".
+  std::string PinnedRowOf(int id);
+  std::map<std::string, std::string> pinned_peek_;  // by space: the pinned row last open
   // Lookout: the pointer rests on `link` ("" when it left one) in `browser`'s page.
   void LookoutHover(CefRefPtr<CefBrowser> browser, const std::string& link);
   // The page's speculation rules made to match lookout_plan_.

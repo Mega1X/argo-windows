@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "core/downloads.h"
 #include "core/profile.h"
 #include "core/save_page.h"
+#include "core/shield.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
@@ -441,6 +443,17 @@ void DownloadSizes() {
   CHECK_EQ(DownloadBytes(999960), std::string("1 MB"));
 }
 
+void ShieldedRenderers() {
+  // A renderer Chromium starts without the JIT (a shielded site) loses WebGPU too.
+  CHECK(RendererIsJitless("--jitless"));
+  CHECK(RendererIsJitless("--expose-gc,--jitless"));
+  CHECK(!RendererIsJitless(""));
+  CHECK(!RendererIsJitless("--disable-optimizing-compilers"));
+  CHECK(!RendererIsJitless("--jitless,--no-jitless"));
+  // What it runs takes navigator.gpu away, and nothing else.
+  CHECK(std::string(NoWebGpuScript()).find("delete Navigator.prototype.gpu") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -458,6 +471,7 @@ int main() {
       {"save page names", SavePageNames},
       {"incognito commands", IncognitoCommands},
       {"windows", Windows},
+      {"shielded renderers", ShieldedRenderers},
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},

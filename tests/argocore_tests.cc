@@ -341,6 +341,20 @@ int main(int argc, char* argv[]) {
     const std::string text((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
     Check(text.find("sidebarWidth") != std::string::npos, "the rest of windows.json stays");
   }
+  // Collapsed pinned sections, kept in windows.json with ArgoCore; and what a collapsed one lists.
+  Check(LoadCollapsedPinned().empty(), "no pinned section is collapsed at first");
+  Check(SaveCollapsedPinned({"A0000000-0000-0000-0000-000000000001"}) == require, "collapsed sections are kept only with ArgoCore");
+  Check(LoadCollapsedPinned().size() == (require ? 1u : 0u), "and read back");
+  if (require) {
+    Check(SaveCollapsedPinned({}) && LoadCollapsedPinned().empty(), "expanded again");
+    Check(LoadExpandedFolders() == std::set<std::string>{"0F000000-0000-0000-0000-0000000000F1"},
+          "the open folders stay beside them");
+  }
+  Check(PinnedListed("t2", "t4", {"t1", "t2", "t3", "t4"}) == std::vector<std::string>{"t2", "t4"},
+        "a collapsed section lists the open row and the last one, in order");
+  Check(PinnedListed("", "", {"t1"}).empty() && PinnedListed("f9", "", {"t1"}).empty(), "and nothing else");
+  Check(!PinnedHome("A0000000-0000-0000-0000-0000000000FF"), "an unknown tab has no pinned home");
+
   // Hide Sidebar is kept in windows.json with ArgoCore; without it the sidebar always shows.
   Check(SidebarShown(), "the sidebar shows at first");
   Check(SaveSidebarShown(false) == require, "hiding it is kept only with ArgoCore");

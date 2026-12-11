@@ -13,7 +13,9 @@ builds behave the same.
 
 - **Tabs** in a sidebar on the left. New tab with the button or Ctrl+T; close with the tab's
   close button or Ctrl+W. Ctrl+Tab goes to the tab you were on before, as the Mac's ⌃Tab, so a
-  second press comes back, and Ctrl+Shift+Tab to the one you used longest ago; Ctrl+Page Down
+  second press comes back, and Ctrl+Shift+Tab to the one you used longest ago. Ctrl+` and
+  Ctrl+Shift+` do the same over every space's tabs (the Mac's ⌃⌥Tab, Next Recent Tab in All
+  Spaces), switching space when the tab is in another; Ctrl+Page Down
   and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous
   tab in the sidebar. Closing the shown tab goes back to the tab shown before it, else its
   neighbour. Closing the last tab closes Argo.
@@ -69,8 +71,8 @@ builds behave the same.
   page as a Markdown link, `[title](address)`, with the tab's own name when it has one and the
   address without tracking parameters.
 - **Extra protection for new sites**, as on the Mac: a site you haven't been to before opens
-  without the JavaScript JIT (and so without WebAssembly) and can't reach USB, HID or serial
-  devices, until you've come back on three separate occasions or pinned it. Pages on this PC
+  without the JavaScript JIT (and so without WebAssembly) or WebGPU, and can't reach USB, HID or
+  serial devices, until you've come back on three separate occasions or pinned it. Pages on this PC
   never get it. The visit count stays on this PC in `site-visits.json` and goes when you clear
   history; the first launch counts what history already has. The bar's Extra Protection on This
   Site turns it off for the shown site, and on again.
@@ -88,6 +90,11 @@ builds behave the same.
 - **Save Page As**: Ctrl+Shift+S (the Mac's ⇧⌘S) or the bar's Save Page As asks where, with
   the page's title as the name, and saves the whole page in one `.mhtml` file; a `.html` name
   saves its HTML only. The sidebar's foot says when it's saved.
+- **Reset Pinned Tab** in the bar takes the shown pinned tab or favorite back to the page it was
+  pinned on, with that page's name, as the Mac's does. **Collapse / Expand Pinned Tabs** folds the
+  space's pinned tabs away, leaving only the open one's row and the one you were last on, as the
+  Mac's View menu does; a ▸ after the space's name shows it's folded, Reveal Tab in Sidebar opens
+  it for a pinned tab, and every window and the next launch keep it (`windows.json`).
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

@@ -75,8 +75,9 @@
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
 #   shield    - example.com with no history: it opens shielded, the engine's JIT setting
-#               for it blocked
-#   shield-familiar - example.com with three visits in history.json: it opens as usual
+#               for it blocked, and the page has neither WebAssembly nor WebGPU
+#   shield-familiar - example.com with three visits in history.json: it opens as usual,
+#               with WebAssembly
 #   shield-off - example.com, then Extra Protection on This Site from the bar: the shield
 #               turns off for it
 #   duplicated - example.com, then Duplicate Tab from the bar: a copy goes right after it,
@@ -97,6 +98,12 @@
 #               Ctrl+.: Stop Loading stops it
 #   recent    - example.com, then example.org in a new tab and Ctrl+Tab: Next Recent Tab
 #               goes back to example.com
+#   reset     - example.com pinned, example.org typed in its tab, then Reset Pinned Tab from the
+#               bar: it goes back to example.com
+#   collapse  - Argo again on pinned's data with example.org, then Collapse / Expand Pinned Tabs
+#               from the bar: the pinned row goes; collapse-kept: the next launch keeps it collapsed
+#   recent-spaces - Argo again on spaces' data with example.org, Next Space to Work, then Ctrl+`:
+#               Next Recent Tab in All Spaces goes back to example.org in the first space
 #   lookout   - a page from a server on this PC whose link fills it, and the pointer resting on
 #               it: Lookout loads the linked page ahead (the server sees Sec-Purpose: prefetch)
 #   lookout-off - the same page and rest with "lookout": false: nothing is loaded ahead
@@ -367,6 +374,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "markdown" "https://example.com/" "chord:11+12+10+43" $null $null "loaded 200 https://example.com/" "check: copied [Example Domain](https://example.com/)" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "shield" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: shield shielded example.com: jit block"
   $checks += Test-Argo "shield-familiar" "https://example.com/" $null $null $seen "loaded 200 https://example.com/" "check: shield open familiar example.com: jit allow"
+  # The shielded page's process runs without the JIT, so without WebAssembly, and gets no WebGPU.
+  $shieldLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-shield\argo.log"
+  if (-not (Select-String -Path $shieldLog -Pattern "check: page powers https://example.com: webassembly no, webgpu no" -SimpleMatch -Quiet)) {
+    $checks += "shield: the shielded page still has WebAssembly or WebGPU"
+  }
+  $familiarLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-shield-familiar\argo.log"
+  if (-not (Select-String -Path $familiarLog -Pattern "check: page powers https://example.com: webassembly yes" -SimpleMatch -Quiet)) {
+    $checks += "shield-familiar: the familiar page has no WebAssembly"
+  }
   $checks += Test-Argo "shield-off" "https://example.com/" "{F6}||extra protection{ENTER}" $null $null "loaded 200 https://example.com/" "check: site shield off for example.com" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "duplicated" "https://example.com/" "{F6}||duplicate tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: duplicated the today tab https://example.com/ as a today tab, in the background" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "revealed" "https://example.com/" "chord:11+53||{F6}||reveal tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: revealed the shown tab, 0 folders opened, sidebar shown" '{"searchSuggestions": false}' $null 20
@@ -401,6 +417,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Next Space (Ctrl+Alt+Right) from the first space to Work.
   Reset-Windows "spaces"
   $checks += Test-Argo "stepped" $null "{F6}||chord:11+12+27" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
+  # Next Recent Tab in All Spaces (Ctrl+`): example.org in the first space, Next Space to Work, then
+  # Ctrl+` goes back to example.org in the first space.
+  Reset-Windows "spaces"
+  $checks += Test-Argo "recent-spaces" "https://example.org/" "{F6}||chord:11+12+27||{F6}||chord:11+C0" "spaces" $null "loaded *" "check: next recent tab in all spaces, https://example.org/ in space " '{"searchSuggestions": false}' $null 25
+  # Reset Pinned Tab: example.com pinned, example.org typed in it, then Reset Pinned Tab from the bar.
+  $checks += Test-Argo "reset" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||{F6}||example.org{ENTER}||{F6}||reset pinned{ENTER}" $null $null "loaded 200 https://example.com/" "check: reset pinned tab to https://example.com/" '{"searchSuggestions": false}' $null 30
+  # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
+  # goes, and the next launch (collapse-kept) keeps the section collapsed.
+  $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "collapse-kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed in this space"
   # Hide Sidebar from the bar; the next launch keeps it hidden.
   $checks += Test-Argo "sidebar" "https://example.com/" "{F6}||hide side{ENTER}" $null $null "loaded 200 https://example.com/" "check: sidebar hidden" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "sidebar-kept" "https://example.org/" $null "sidebar" $null "loaded *" "check: sidebar hidden at launch"

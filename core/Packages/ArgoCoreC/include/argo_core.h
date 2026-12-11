@@ -360,6 +360,16 @@ int argo_core_shield_visit(const char *url, double time);
 char *argo_core_shield_decide(const char *url);
 char *argo_core_shield_json(void);
 
+/* Pinned tabs (ABI 48). sidebar_pinned_home: "url\ttitle", the home of the pinned tab or favorite `item` (sidebar.json's
+ * savedURL, and homeTitle or empty), or "" for a Today tab or none (Reset Pinned Tab). windows_collapsed_pinned and
+ * windows_set_collapsed_pinned: windows.json's collapsedPinnedSpaces, one space id per line, every other key kept.
+ * pinned_listed: what a collapsed section lists of `rows` (top-level pinned rows, one per line): the open tab's row and
+ * the peeked one, in order (PinnedPeek.listed); empty `open` or `peek` for none. */
+char *argo_core_sidebar_pinned_home(const char *json, const char *item);
+char *argo_core_windows_collapsed_pinned(const char *json);
+char *argo_core_windows_set_collapsed_pinned(const char *json, const char *ids);
+char *argo_core_pinned_listed(const char *open, const char *peek, const char *rows);
+
 #ifdef __cplusplus
 }
 #endif

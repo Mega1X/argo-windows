@@ -312,11 +312,17 @@ every profile Argo makes keeps Chromium's JavaScript JIT setting (`javascript-ji
 process) and the USB, HID and serial guards blocked by default. CEF can't clear a setting type's exceptions, so the
 shell sets them navigation by navigation (`CefRequestHandler::OnBeforeBrowse`, every frame): an open site gets the
 JIT allowed for its site and the guards back to asking for its origin, and a site that no longer opens goes back to
-the default. Not on Windows: WebGPU off and the site's own process, which the Mac's engine patch does (Chromium's site
-isolation already gives each site its own process on Windows), and Stronghold. The bar's Extra Protection on This
+the default. WebGPU goes from a shielded site's process, as the Mac's engine patch means it to: the patch adds
+`--disable-blink-features=WebGPU` to a renderer started with `--jitless`, but Chromium 156 no longer has that Blink
+feature (WebGPU shipped, and `runtime_enabled_features.json5` lists only its sub-features), so on Windows the renderer
+itself takes `navigator.gpu` out of each world as it's made (`HelperApp::OnContextCreated` in a renderer whose
+`--js-flags` say `--jitless`; `RendererIsJitless` and `NoWebGpuScript` in the C++ core). A worker's own
+`navigator.gpu` stays, since CEF gives no hook into worker contexts. Not on Windows: the site's own process,
+which the Mac's engine patch does (Chromium's site isolation already gives each site its own process on Windows), and
+Stronghold. The bar's Extra Protection on This
 Site (`siteShieldSite`, the Mac's site menu row) turns the site off or on again; a page already open takes the change
 when it next loads. The website check's `shield`, `shield-familiar` and `shield-off` runs read the engine's JIT
-setting back for example.com.
+setting back for example.com, and the page's own WebAssembly and WebGPU (`check: page powers`).
 
 Duplicate Tab follows the Mac's `SidebarStore.duplicateTab` (Arc's Duplicate, #600): the copy goes right after the tab
 in the same list and folder, so a pinned tab's copy is pinned; a split pane's goes right after its split, not into it;
@@ -446,7 +452,14 @@ out, and a pinned tab or favorite only while its page is loaded (`listsPane`). W
 a press is the Mac's single tap: Next goes to the tab shown before this one (a second press comes back) and Previous to
 the one shown longest ago. Next Tab and Previous Tab move to the Mac's ⌥⌘↓ and ⌥⌘↑ (Ctrl+Alt+Down and Up) and to
 Ctrl+Page Down and Up. The C++ stand-in `RecentTabFor` decides the same; the website check's `recent` run opens
-example.org in a new tab and expects Ctrl+Tab to go back to example.com. Not yet: the Mac's ⌃⌥Tab over every space.
+example.org in a new tab and expects Ctrl+Tab to go back to example.com.
+
+Next Recent Tab in All Spaces and its Previous are the Mac's ⌃⌥Tab and ⌃⌥⇧Tab (#467), Ctrl+` and Ctrl+Shift+` on Windows:
+Ctrl+Alt+Tab is Windows' own window switcher. The same `RecentTabs.target` runs over every space this window holds, in
+the spaces' order, the shown space's tabs and the parked spaces' (a space another window shows isn't parked here, and
+one never shown this launch has no tab shown since it opened). A tab in another space switches to that space and shows
+it; leaving a space now stamps its shown tab as last shown, so a second press comes back. No ArgoCoreC change. The
+website check's `recent-spaces` run goes from example.org to the Work space and back with Ctrl+`.
 
 Lookout, loading a page before the click (ArgoCore's `Lookout`), is ArgoCoreC's `LookoutLinks` (ABI 44). Windows sees
 the link under the pointer through Chromium's status text (`CefDisplayHandler::OnStatusMessage`), so a rest is the only
@@ -475,3 +488,19 @@ dropped a second after the bar closes or offers something else; Enter for the sa
 place of the start page, and only then is it recorded in history. The website check's `lookout-press` run clicks the
 local server's link and expects the press's prerender in the log; `lookout-typed` types example.org on the start page,
 waits and presses Enter, and expects the tab to take the page loaded ahead.
+
+Reset Pinned Tab is the Mac's `resetTab` (Tabs ▸ Reset Pinned Tab, triggers "reset" and "home"), from the bar on
+Windows: a pinned tab or favorite (`SidebarStore.isPinned`, in a folder too) goes back to its `savedURL` with its
+`homeTitle` when it has one (`TabData.returnHome`; `PinnedHome`, `argo_core_sidebar_pinned_home`, ABI 48). A Today tab
+has no home and nothing happens. The website check's `reset` run pins example.com, types example.org in its tab and
+expects the reset to load example.com again.
+
+Collapse / Expand Pinned Tabs is the Mac's `collapsePinned` (View menu; a click on the space's name there, which on
+Windows opens the space editor, so the bar only), kept as the Mac keeps it in windows.json's `collapsedPinnedSpaces`
+(`PinnedSection`, ABI 48) for every window. Collapsed, the space lists only the top-level pinned row of the open tab
+and the one last open (`PinnedPeek.listed` through `argo_core_pinned_listed`; the peek is per window and space and not
+saved, as Arc's `peekedPinnedSidebarItemID`). The Mac names the command for what it will do; Windows' bar has static
+names, so it is "Collapse / Expand Pinned Tabs", as Mute / Unmute Tab. A ▸ after the space's name stands for the Mac's
+turned chevron, and Reveal Tab in Sidebar expands the section for a pinned tab (`revealInSidebar`). The website check's
+`collapse` run collapses pinned's section with example.org shown and expects no pinned row; `collapse-kept` expects the
+next launch to keep it.

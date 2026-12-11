@@ -294,6 +294,8 @@ enum Command {
   kCommandStopLoading,
   kCommandNextRecentTab,
   kCommandPreviousRecentTab,
+  kCommandNextRecentTabAllSpaces,
+  kCommandPreviousRecentTabAllSpaces,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -319,6 +321,7 @@ constexpr int kKeyPlus = 0xBB;   // VK_OEM_PLUS, the = and + key
 constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
 constexpr int kKeyComma = 0xBC;  // VK_OEM_COMMA
 constexpr int kKeyPeriod = 0xBE;  // VK_OEM_PERIOD
+constexpr int kKeyBacktick = 0xC0;  // VK_OEM_3, the ` and ~ key on US keyboards
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -348,6 +351,10 @@ constexpr Shortcut kShortcuts[] = {
     // Next Recent Tab and Previous Recent Tab, the Mac's ⌃Tab and ⌃⇧Tab.
     {kCommandNextRecentTab, kKeyTab, false, true, false},
     {kCommandPreviousRecentTab, kKeyTab, true, true, false},
+    // Next and Previous Recent Tab in All Spaces, the Mac's ⌃⌥Tab and ⌃⌥⇧Tab: Ctrl+Alt+Tab
+    // is Windows' own window switcher, so Ctrl+` here.
+    {kCommandNextRecentTabAllSpaces, kKeyBacktick, false, true, false},
+    {kCommandPreviousRecentTabAllSpaces, kKeyBacktick, true, true, false},
     // Next Tab and Previous Tab, the Mac's ⌥⌘↓ and ⌥⌘↑, and Ctrl+Page Down and
     // Ctrl+Page Up as Windows browsers have them.
     {kCommandNextTab, kKeyDown, false, true, true},
@@ -907,6 +914,12 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandPreviousRecentTab:
       ShowRecentTab(-1);
+      return true;
+    case kCommandNextRecentTabAllSpaces:
+      ShowRecentTabAllSpaces(1);
+      return true;
+    case kCommandPreviousRecentTabAllSpaces:
+      ShowRecentTabAllSpaces(-1);
       return true;
     case kCommandReopenClosedTab:
       RunCommand("reopenClosedTab");
@@ -2139,6 +2152,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     std::string folder = tab ? tab->parent : std::string();
     if (folder.empty() && !folders_.empty()) folder = folders_.back().id;
     OpenFolderEditor(folder);
+  } else if (id == "resetTab") {
+    ResetPinnedTab();
+  } else if (id == "collapsePinned") {
+    TogglePinnedCollapsed();
   } else if (id == "collapseAllFolders" || id == "expandAllFolders") {
     SetAllFoldersOpen(id == "expandAllFolders");
   } else if (id == "favoriteTab") {
@@ -2575,7 +2592,7 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
   CHECK_TRACE("zoom set to " << core::ZoomPercent(level));
 }
 
-void BrowserWindow::SwitchSpace(const std::string& space) {
+void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   if (space == space_ || !core::ArgoCoreLoaded() || incognito_) return;
   // A space shows in one window at a time: the window showing it comes to the front.
   if (BrowserWindow* holder = HolderOf(space, true)) {
@@ -2585,6 +2602,8 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   }
   if (BrowserWindow* holder = HolderOf(space, false)) holder->ReleaseParked(space);
   SaveTabs();  // this space's tabs, as they are
+  // The tab on screen was until now, for the recent tabs' order.
+  if (Tab* leaving_tab = FindTab(shown_)) leaving_tab->last_shown = std::chrono::steady_clock::now();
   // This space's pages stay open, out of sight, for coming back to.
   Parked& leaving = parked_[space_];
   leaving.shown = shown_;
@@ -2609,6 +2628,7 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
     folders_ = std::move(it->second.folders);
     order_ = std::move(it->second.order);
     first = it->second.shown;
+    if (show) first = show;
     parked_.erase(it);
     for (Tab& tab : tabs_) RefreshTabRow(tab);
     // Another space may have changed favorites this one shares (Share Favorites).
@@ -2645,6 +2665,11 @@ void BrowserWindow::RefreshSpaceLabel() {
   // Its icon: an emoji or a symbol's glyph before the name, or its picture.
   std::string mark = shown ? shown->emoji : std::string();
   if (mark.empty() && shown && !shown->glyph.empty()) mark = shown->glyph;
+  // ▸ after the name while its pinned tabs are collapsed, as the Mac turns its chevron.
+  if (!incognito_ && shown && CollapsedPinned().count(shown->id)) {
+    title += "  \xE2\x96\xB8";
+    CHECK_TRACE("pinned tabs collapsed in this space");
+  }
   space_label_->SetText(mark.empty() ? title : mark + "  " + title);
   space_label_->SetFontList(shown && shown->emoji.empty() && !shown->glyph.empty()
                                 ? "Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets, Bold 12px"
@@ -3193,7 +3218,24 @@ void BrowserWindow::RebuildTabRows() {
     if (std::find(order_.begin(), order_.end(), key) == order_.end()) PlaceEntry(key, tab.section, tab.parent);
   }
   const std::string shown_key = "t" + std::to_string(shown_);
+  // A collapsed pinned section keeps only the open tab's row and the one last open.
+  std::optional<std::set<std::string>> pinned_listed;
+  if (!incognito_ && CollapsedPinned().count(space_)) {
+    std::vector<std::string> rows;
+    for (const std::string& key : order_) {
+      if (EntryParent(key).empty() && EntrySection(key) == "pinned") rows.push_back(key);
+    }
+    auto peek = pinned_peek_.find(space_);
+    const std::vector<std::string> listed =
+        core::PinnedListed(PinnedRowOf(shown_), peek == pinned_peek_.end() ? std::string() : peek->second, rows);
+    pinned_listed.emplace(listed.begin(), listed.end());
+  }
   for (const std::string& key : order_) {
+    if (pinned_listed && EntrySection(key) == "pinned") {
+      std::string root = key;
+      for (std::string up = EntryParent(root); !up.empty(); up = EntryParent(root)) root = "f" + up;
+      if (!pinned_listed->count(root)) continue;
+    }
     // Inside a closed folder only the shown tab stays in sight.
     int depth = 0;
     bool hidden = false;
@@ -3508,6 +3550,12 @@ void BrowserWindow::RevealShownTab() {
     }
     up = folder->parent;
   }
+  // A collapsed pinned section opens for a pinned tab (the Mac's revealInSidebar).
+  if (tab->section == "pinned" && CollapsedPinned().count(space_)) {
+    TogglePinnedCollapsed();
+    tab = ShownTab();
+    if (!tab) return;
+  }
   // The sidebar comes out, as the Mac's toggleSidebar does for it.
   if (sidebar_ && !sidebar_shown_) ToggleSidebar();
   if (opened) RebuildTabRows();
@@ -3517,6 +3565,88 @@ void BrowserWindow::RevealShownTab() {
   if (const SplitView* split = tab->split ? FindSplit(tab->split) : nullptr) row = split->label;
   if (row) row->RequestFocus();
   CHECK_TRACE("revealed the shown tab, " << opened << " folders opened, sidebar " << (sidebar_shown_ ? "shown" : "hidden"));
+}
+
+std::set<std::string>& BrowserWindow::CollapsedPinned() {
+  static std::set<std::string> collapsed = core::LoadCollapsedPinned();
+  return collapsed;
+}
+
+std::string BrowserWindow::PinnedRowOf(int id) {
+  const Tab* tab = FindTab(id);
+  if (!tab || tab->section != "pinned") return std::string();
+  std::string root = "t" + std::to_string(id);
+  for (std::string up = tab->parent; !up.empty();) {
+    const Folder* folder = FindFolder(up);
+    if (!folder) break;
+    root = "f" + up;
+    up = folder->parent;
+  }
+  return root;
+}
+
+void BrowserWindow::TogglePinnedCollapsed() {
+  if (incognito_ || space_.empty()) return;
+  std::set<std::string>& collapsed = CollapsedPinned();
+  const bool collapsing = !collapsed.count(space_);
+  if (collapsing) {
+    collapsed.insert(space_);
+    // Collapsing keeps only the open tab's row in sight, as a closed folder does (PinnedPeek.collapsing).
+    pinned_peek_[space_] = PinnedRowOf(shown_);
+  } else {
+    collapsed.erase(space_);
+  }
+  if (!core::SaveCollapsedPinned(collapsed)) LOG(WARNING) << "pinned: windows.json not saved";
+  int listed = 0, pinned = 0;
+  for (BrowserWindow* window : OpenWindows()) {
+    window->RefreshSpaceLabel();
+    window->RebuildTabRows();
+    window->Relayout();
+  }
+  for (const std::string& key : order_) {
+    if (EntryParent(key).empty() && EntrySection(key) == "pinned") ++pinned;
+  }
+  if (tab_list_) {
+    for (const std::string& key : order_) {
+      if (!EntryParent(key).empty() || EntrySection(key) != "pinned") continue;
+      CefRefPtr<CefPanel> row;
+      if (key[0] == 't') {
+        if (const Tab* t = FindTab(std::stoi(key.substr(1)))) row = t->row;
+      } else if (const Folder* f = FindFolder(key.substr(1))) {
+        row = f->row;
+      }
+      if (row && row->GetParentView()) ++listed;
+    }
+  }
+  CHECK_TRACE("pinned tabs " << (collapsing ? "collapsed" : "expanded") << ": " << listed << " of " << pinned << " listed");
+}
+
+void BrowserWindow::ResetPinnedTab() {
+  Tab* tab = ShownTab();
+  if (!tab || tab->section == "today" || incognito_) {
+    CHECK_TRACE("reset pinned tab: not a pinned tab");
+    return;
+  }
+  SaveTabs();  // its item in sidebar.json, as it is now
+  tab = ShownTab();
+  const std::optional<core::PinnedHomePage> home = tab ? core::PinnedHome(tab->saved_id) : std::nullopt;
+  if (!home) {
+    CHECK_TRACE("reset pinned tab: no home");
+    return;
+  }
+  // Back to its page, with the page's name (TabData.returnHome).
+  const bool away = tab->url != home->url;
+  if (away) {
+    tab->url = home->url;
+    if (!home->title.empty()) tab->title = home->title;
+    if (tab->view) {
+      if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) browser->GetMainFrame()->LoadURL(home->url);
+    }
+    RefreshTabRow(*tab);
+    RefreshToolbar();
+    SaveTabs();
+  }
+  CHECK_TRACE("reset pinned tab " << (away ? "to " : "already at ") << home->url.substr(0, 80));
 }
 
 void BrowserWindow::NewTab(const std::string& address) {
@@ -3840,6 +3970,10 @@ void BrowserWindow::ShowTab(int id) {
   }
   tab->last_shown = now;
   tab->last_active = static_cast<long long>(std::time(nullptr));
+  // The pinned row last open, which a collapsed pinned section keeps in sight (PinnedPeek.showing).
+  const bool collapsed_pinned = !incognito_ && CollapsedPinned().count(space_);
+  const std::string pinned_row = PinnedRowOf(id);
+  if (!pinned_row.empty()) pinned_peek_[space_] = pinned_row;
   // A pane shows with the rest of its split, and has the keys.
   const int split = tab->split;
   if (SplitView* shown_split = FindSplit(split)) shown_split->focus = id;
@@ -3849,8 +3983,10 @@ void BrowserWindow::ShowTab(int id) {
   }
   for (const SplitView& s : splits_) RefreshSplitRow(s);
   LayoutContent();
-  // A closed folder keeps only the shown tab in sight.
-  if (std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; })) RebuildTabRows();
+  // A closed folder, or a collapsed pinned section, keeps only the shown tab in sight.
+  if (collapsed_pinned || std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; })) {
+    RebuildTabRows();
+  }
   RefreshToolbar();
   RefreshWindowTitle();
   Relayout();
@@ -4100,6 +4236,54 @@ void BrowserWindow::ShowRecentTab(int step) {
   }
   CHECK_TRACE((step < 0 ? "previous" : "next") << " recent tab, " << tabs_[*target].url.substr(0, 80));
   ShowTab(tabs_[*target].id);
+}
+
+void BrowserWindow::ShowRecentTabAllSpaces(int step) {
+  // Every space's tabs in the spaces' order, each in sidebar order: the shown space's
+  // here, the others' as this window keeps them parked. A space never shown this
+  // launch has no tab shown since it opened, which the order leaves out anyway.
+  struct Place {
+    std::string space;
+    const Tab* tab;
+  };
+  std::vector<Place> places;
+  auto add = [&](const std::string& space, const std::vector<Tab>& tabs) {
+    for (const Tab& tab : tabs) places.push_back({space, &tab});
+  };
+  for (const core::SpaceInfo& info : spaces_) {
+    if (info.id == space_) {
+      add(space_, tabs_);
+    } else if (auto it = parked_.find(info.id); it != parked_.end()) {
+      add(info.id, it->second.tabs);
+    }
+  }
+  if (std::none_of(places.begin(), places.end(), [&](const Place& p) { return p.space == space_; })) add(space_, tabs_);
+  std::vector<core::RecentTab> tabs;
+  size_t current = places.size();
+  const auto now = std::chrono::steady_clock::now();
+  std::map<std::pair<std::string, int>, int> splits;  // split ids are a window's, kept apart by space anyway
+  for (size_t i = 0; i < places.size(); ++i) {
+    const Tab& tab = *places[i].tab;
+    if (places[i].space == space_ && tab.id == shown_) current = i;
+    const double age = tab.last_shown ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
+    int split = 0;
+    if (tab.split) split = splits.try_emplace({places[i].space, tab.split}, static_cast<int>(splits.size()) + 1).first->second;
+    tabs.push_back({age, split, tab.section != "today", tab.view != nullptr && !tab.unloading});
+  }
+  const std::optional<size_t> target = core::RecentTabIndex(tabs, current, step);
+  if (!target) {
+    CHECK_TRACE("recent tab in all spaces: none");
+    return;
+  }
+  const Place& to = places[*target];
+  const int id = to.tab->id;
+  CHECK_TRACE((step < 0 ? "previous" : "next") << " recent tab in all spaces, " << to.tab->url.substr(0, 80)
+                                               << (to.space == space_ ? std::string(" here") : " in space " + to.space));
+  if (to.space == space_) {
+    ShowTab(id);
+  } else {
+    SwitchSpace(to.space, id);
+  }
 }
 
 // ---- Lookout ---------------------------------------------------------------
@@ -4774,6 +4958,20 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
                           << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
   if (core::IsBuiltInPage(url) || url == "about:blank") return;
+  // What the site's process has: a shielded one runs without the JIT, so without
+  // WebAssembly, and gets no WebGPU.
+  if (url.starts_with("https://")) {
+    EvaluateInPage(browser, "(typeof WebAssembly === 'object' ? 'yes' : 'no') + ',' + ('gpu' in navigator ? 'yes' : 'no')",
+                   [self = CefRefPtr<BrowserWindow>(this), url](CefRefPtr<CefValue> value) {
+                     const std::string has = value && value->GetType() == VTYPE_STRING ? value->GetString().ToString() : "?,?";
+                     const size_t comma = has.find(',');
+                     if (self->checking_) {
+                       LOG(WARNING) << "check: page powers " << core::OriginOf(url) << ": webassembly "
+                                    << has.substr(0, comma) << ", webgpu "
+                                    << (comma == std::string::npos ? "?" : has.substr(comma + 1));
+                     }
+                   });
+  }
   FinishCheck("loaded " + std::to_string(http_status_code) + " " + url);
 }
 
