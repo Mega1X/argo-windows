@@ -239,6 +239,24 @@ std::string SearchEngineName();
 std::set<std::string> LoadExpandedFolders();
 bool SaveExpandedFolders(const std::set<std::string>& open);
 
+// Reset Pinned Tab (the Mac's): the home of the pinned tab or favorite saved as
+// `item` in sidebar.json, the page it was pinned on and that page's title (empty
+// when never seen). Nothing for a Today tab, or without ArgoCore.
+struct PinnedHomePage {
+  std::string url;
+  std::string title;
+};
+std::optional<PinnedHomePage> PinnedHome(const std::string& item);
+
+// Collapse / Expand Pinned Tabs: the spaces whose pinned section is collapsed
+// (windows.json's collapsedPinnedSpaces, as on the Mac), and saving them.
+std::set<std::string> LoadCollapsedPinned();
+bool SaveCollapsedPinned(const std::set<std::string>& spaces);
+// What a collapsed pinned section lists of `rows` (its top-level rows, in order):
+// the open tab's row and the one last open (`peek`), as the Mac's PinnedPeek.
+std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,
+                                      const std::vector<std::string>& rows);
+
 // Hide Sidebar: whether the sidebar shows (windows.json's sidebarVisibleInNewWindows,
 // as the Mac keeps it for new windows), and keeping it. Shown without ArgoCore.
 bool SidebarShown();

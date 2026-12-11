@@ -98,6 +98,10 @@
 #               Ctrl+.: Stop Loading stops it
 #   recent    - example.com, then example.org in a new tab and Ctrl+Tab: Next Recent Tab
 #               goes back to example.com
+#   reset     - example.com pinned, example.org typed in its tab, then Reset Pinned Tab from the
+#               bar: it goes back to example.com
+#   collapse  - Argo again on pinned's data with example.org, then Collapse / Expand Pinned Tabs
+#               from the bar: the pinned row goes; collapse-kept: the next launch keeps it collapsed
 #   recent-spaces - Argo again on spaces' data with example.org, Next Space to Work, then Ctrl+`:
 #               Next Recent Tab in All Spaces goes back to example.org in the first space
 #   lookout   - a page from a server on this PC whose link fills it, and the pointer resting on
@@ -417,6 +421,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Ctrl+` goes back to example.org in the first space.
   Reset-Windows "spaces"
   $checks += Test-Argo "recent-spaces" "https://example.org/" "{F6}||chord:11+12+27||{F6}||chord:11+C0" "spaces" $null "loaded *" "check: next recent tab in all spaces, https://example.org/ in space " '{"searchSuggestions": false}' $null 25
+  # Reset Pinned Tab: example.com pinned, example.org typed in it, then Reset Pinned Tab from the bar.
+  $checks += Test-Argo "reset" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||{F6}||example.org{ENTER}||{F6}||reset pinned{ENTER}" $null $null "loaded 200 https://example.com/" "check: reset pinned tab to https://example.com/" '{"searchSuggestions": false}' $null 30
+  # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
+  # goes, and the next launch (collapse-kept) keeps the section collapsed.
+  $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "collapse-kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed in this space"
   # Hide Sidebar from the bar; the next launch keeps it hidden.
   $checks += Test-Argo "sidebar" "https://example.com/" "{F6}||hide side{ENTER}" $null $null "loaded 200 https://example.com/" "check: sidebar hidden" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "sidebar-kept" "https://example.org/" $null "sidebar" $null "loaded *" "check: sidebar hidden at launch"

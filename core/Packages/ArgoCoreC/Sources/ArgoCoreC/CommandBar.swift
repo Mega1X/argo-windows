@@ -54,6 +54,8 @@ public enum CommandBar {
         Command(id: "renameTab", name: "Rename Tab…", triggers: ["rename"]),
         Command(id: "muteTab", name: "Mute / Unmute Tab", triggers: ["mute", "mute tab", "unmute tab", "unmute"]),
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
+        // The Mac's Tabs ▸ Reset Pinned Tab: a pinned tab or favorite goes back to the page it was pinned on.
+        Command(id: "resetTab", name: "Reset Pinned Tab", triggers: ["reset", "home"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
         // The space editor with New profile chosen (Space ▸ Profile on the Mac).
@@ -68,6 +70,9 @@ public enum CommandBar {
         // The shown space's pinned folders, every level, as the Mac's SidebarStore.setAllFoldersExpanded.
         Command(id: "collapseAllFolders", name: "Collapse All Folders", triggers: ["collapse folders", "close folders"]),
         Command(id: "expandAllFolders", name: "Expand All Folders", triggers: ["expand folders", "open folders"]),
+        // The Mac's View ▸ Collapse Pinned Tabs / Expand Pinned Tabs, which it names for what it will do; Windows' bar
+        // names both, as Mute / Unmute Tab.
+        Command(id: "collapsePinned", name: "Collapse / Expand Pinned Tabs", triggers: ["collapse pinned", "expand pinned"]),
         Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
         Command(id: "find", name: "Find…", triggers: ["find", "search page"]),

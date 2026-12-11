@@ -90,6 +90,11 @@ builds behave the same.
 - **Save Page As**: Ctrl+Shift+S (the Mac's ⇧⌘S) or the bar's Save Page As asks where, with
   the page's title as the name, and saves the whole page in one `.mhtml` file; a `.html` name
   saves its HTML only. The sidebar's foot says when it's saved.
+- **Reset Pinned Tab** in the bar takes the shown pinned tab or favorite back to the page it was
+  pinned on, with that page's name, as the Mac's does. **Collapse / Expand Pinned Tabs** folds the
+  space's pinned tabs away, leaving only the open one's row and the one you were last on, as the
+  Mac's View menu does; a ▸ after the space's name shows it's folded, Reveal Tab in Sidebar opens
+  it for a pinned tab, and every window and the next launch keep it (`windows.json`).
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

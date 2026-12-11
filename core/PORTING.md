@@ -486,3 +486,19 @@ dropped a second after the bar closes or offers something else; Enter for the sa
 place of the start page, and only then is it recorded in history. The website check's `lookout-press` run clicks the
 local server's link and expects the press's prerender in the log; `lookout-typed` types example.org on the start page,
 waits and presses Enter, and expects the tab to take the page loaded ahead.
+
+Reset Pinned Tab is the Mac's `resetTab` (Tabs ▸ Reset Pinned Tab, triggers "reset" and "home"), from the bar on
+Windows: a pinned tab or favorite (`SidebarStore.isPinned`, in a folder too) goes back to its `savedURL` with its
+`homeTitle` when it has one (`TabData.returnHome`; `PinnedHome`, `argo_core_sidebar_pinned_home`, ABI 48). A Today tab
+has no home and nothing happens. The website check's `reset` run pins example.com, types example.org in its tab and
+expects the reset to load example.com again.
+
+Collapse / Expand Pinned Tabs is the Mac's `collapsePinned` (View menu; a click on the space's name there, which on
+Windows opens the space editor, so the bar only), kept as the Mac keeps it in windows.json's `collapsedPinnedSpaces`
+(`PinnedSection`, ABI 48) for every window. Collapsed, the space lists only the top-level pinned row of the open tab
+and the one last open (`PinnedPeek.listed` through `argo_core_pinned_listed`; the peek is per window and space and not
+saved, as Arc's `peekedPinnedSidebarItemID`). The Mac names the command for what it will do; Windows' bar has static
+names, so it is "Collapse / Expand Pinned Tabs", as Mute / Unmute Tab. A ▸ after the space's name stands for the Mac's
+turned chevron, and Reveal Tab in Sidebar expands the section for a pinned tab (`revealInSidebar`). The website check's
+`collapse` run collapses pinned's section with example.org shown and expects no pinned row; `collapse-kept` expects the
+next launch to keep it.

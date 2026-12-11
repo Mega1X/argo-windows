@@ -124,9 +124,13 @@ struct Api {
   int (*lookout_site_on)(const char*, const char*) = nullptr;
   char* (*lookout_press)(const char*, const char*, const char*, int, int) = nullptr;
   char* (*lookout_ahead)(const char*, const char*, const char*, const char*, int, int) = nullptr;
+  char* (*sidebar_pinned_home)(const char*, const char*) = nullptr;
+  char* (*windows_collapsed_pinned)(const char*) = nullptr;
+  char* (*windows_set_collapsed_pinned)(const char*, const char*) = nullptr;
+  char* (*pinned_listed)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 47;
+constexpr int kAbi = 48;
 
 struct State {
   std::once_flag once;
@@ -353,6 +357,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_lookout_site_on", &api.lookout_site_on) &&
                      Bind(library, "argo_core_lookout_press", &api.lookout_press) &&
                      Bind(library, "argo_core_lookout_ahead", &api.lookout_ahead) &&
+                     Bind(library, "argo_core_sidebar_pinned_home", &api.sidebar_pinned_home) &&
+                     Bind(library, "argo_core_windows_collapsed_pinned", &api.windows_collapsed_pinned) &&
+                     Bind(library, "argo_core_windows_set_collapsed_pinned", &api.windows_set_collapsed_pinned) &&
+                     Bind(library, "argo_core_pinned_listed", &api.pinned_listed) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -887,6 +895,61 @@ bool SaveExpandedFolders(const std::set<std::string>& open) {
       Take(state.api, state.api.windows_set_expanded_folders(json ? json->c_str() : nullptr, ids.c_str()));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::optional<PinnedHomePage> PinnedHome(const std::string& item) {
+  const State& state = Shared();
+  if (!state.loaded || item.empty()) return std::nullopt;
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  if (!json) return std::nullopt;
+  const std::string line = Take(state.api, state.api.sidebar_pinned_home(json->c_str(), item.c_str()));
+  const size_t tab = line.find('\t');
+  if (line.empty() || tab == std::string::npos || tab == 0) return std::nullopt;
+  return PinnedHomePage{line.substr(0, tab), line.substr(tab + 1)};
+}
+
+std::set<std::string> LoadCollapsedPinned() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "windows.json");
+  std::set<std::string> spaces;
+  for (const std::string& id : Split(Take(state.api, state.api.windows_collapsed_pinned(json ? json->c_str() : nullptr)), '\n')) {
+    if (!id.empty()) spaces.insert(id);
+  }
+  return spaces;
+}
+
+bool SaveCollapsedPinned(const std::set<std::string>& spaces) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "windows.json";
+  const std::optional<std::string> json = ReadFile(path);
+  std::string ids;
+  for (const std::string& id : spaces) ids += id + '\n';
+  const std::string written =
+      Take(state.api, state.api.windows_set_collapsed_pinned(json ? json->c_str() : nullptr, ids.c_str()));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,
+                                      const std::vector<std::string>& rows) {
+  const State& state = Shared();
+  if (!state.loaded) {
+    // The C++ stand-in: the same rows, in order.
+    std::vector<std::string> listed;
+    for (const std::string& row : rows) {
+      if ((!open.empty() && row == open) || (!peek.empty() && row == peek)) listed.push_back(row);
+    }
+    return listed;
+  }
+  std::string lines;
+  for (const std::string& row : rows) lines += row + '\n';
+  std::vector<std::string> listed;
+  for (const std::string& row : Split(Take(state.api, state.api.pinned_listed(open.c_str(), peek.c_str(), lines.c_str())), '\n')) {
+    if (!row.empty()) listed.push_back(row);
+  }
+  return listed;
 }
 
 std::vector<HistoryRow> VisitedPages(int limit) {

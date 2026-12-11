@@ -2152,6 +2152,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     std::string folder = tab ? tab->parent : std::string();
     if (folder.empty() && !folders_.empty()) folder = folders_.back().id;
     OpenFolderEditor(folder);
+  } else if (id == "resetTab") {
+    ResetPinnedTab();
+  } else if (id == "collapsePinned") {
+    TogglePinnedCollapsed();
   } else if (id == "collapseAllFolders" || id == "expandAllFolders") {
     SetAllFoldersOpen(id == "expandAllFolders");
   } else if (id == "favoriteTab") {
@@ -2661,6 +2665,11 @@ void BrowserWindow::RefreshSpaceLabel() {
   // Its icon: an emoji or a symbol's glyph before the name, or its picture.
   std::string mark = shown ? shown->emoji : std::string();
   if (mark.empty() && shown && !shown->glyph.empty()) mark = shown->glyph;
+  // ▸ after the name while its pinned tabs are collapsed, as the Mac turns its chevron.
+  if (!incognito_ && shown && CollapsedPinned().count(shown->id)) {
+    title += "  \xE2\x96\xB8";
+    CHECK_TRACE("pinned tabs collapsed in this space");
+  }
   space_label_->SetText(mark.empty() ? title : mark + "  " + title);
   space_label_->SetFontList(shown && shown->emoji.empty() && !shown->glyph.empty()
                                 ? "Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets, Bold 12px"
@@ -3209,7 +3218,24 @@ void BrowserWindow::RebuildTabRows() {
     if (std::find(order_.begin(), order_.end(), key) == order_.end()) PlaceEntry(key, tab.section, tab.parent);
   }
   const std::string shown_key = "t" + std::to_string(shown_);
+  // A collapsed pinned section keeps only the open tab's row and the one last open.
+  std::optional<std::set<std::string>> pinned_listed;
+  if (!incognito_ && CollapsedPinned().count(space_)) {
+    std::vector<std::string> rows;
+    for (const std::string& key : order_) {
+      if (EntryParent(key).empty() && EntrySection(key) == "pinned") rows.push_back(key);
+    }
+    auto peek = pinned_peek_.find(space_);
+    const std::vector<std::string> listed =
+        core::PinnedListed(PinnedRowOf(shown_), peek == pinned_peek_.end() ? std::string() : peek->second, rows);
+    pinned_listed.emplace(listed.begin(), listed.end());
+  }
   for (const std::string& key : order_) {
+    if (pinned_listed && EntrySection(key) == "pinned") {
+      std::string root = key;
+      for (std::string up = EntryParent(root); !up.empty(); up = EntryParent(root)) root = "f" + up;
+      if (!pinned_listed->count(root)) continue;
+    }
     // Inside a closed folder only the shown tab stays in sight.
     int depth = 0;
     bool hidden = false;
@@ -3524,6 +3550,12 @@ void BrowserWindow::RevealShownTab() {
     }
     up = folder->parent;
   }
+  // A collapsed pinned section opens for a pinned tab (the Mac's revealInSidebar).
+  if (tab->section == "pinned" && CollapsedPinned().count(space_)) {
+    TogglePinnedCollapsed();
+    tab = ShownTab();
+    if (!tab) return;
+  }
   // The sidebar comes out, as the Mac's toggleSidebar does for it.
   if (sidebar_ && !sidebar_shown_) ToggleSidebar();
   if (opened) RebuildTabRows();
@@ -3533,6 +3565,88 @@ void BrowserWindow::RevealShownTab() {
   if (const SplitView* split = tab->split ? FindSplit(tab->split) : nullptr) row = split->label;
   if (row) row->RequestFocus();
   CHECK_TRACE("revealed the shown tab, " << opened << " folders opened, sidebar " << (sidebar_shown_ ? "shown" : "hidden"));
+}
+
+std::set<std::string>& BrowserWindow::CollapsedPinned() {
+  static std::set<std::string> collapsed = core::LoadCollapsedPinned();
+  return collapsed;
+}
+
+std::string BrowserWindow::PinnedRowOf(int id) {
+  const Tab* tab = FindTab(id);
+  if (!tab || tab->section != "pinned") return std::string();
+  std::string root = "t" + std::to_string(id);
+  for (std::string up = tab->parent; !up.empty();) {
+    const Folder* folder = FindFolder(up);
+    if (!folder) break;
+    root = "f" + up;
+    up = folder->parent;
+  }
+  return root;
+}
+
+void BrowserWindow::TogglePinnedCollapsed() {
+  if (incognito_ || space_.empty()) return;
+  std::set<std::string>& collapsed = CollapsedPinned();
+  const bool collapsing = !collapsed.count(space_);
+  if (collapsing) {
+    collapsed.insert(space_);
+    // Collapsing keeps only the open tab's row in sight, as a closed folder does (PinnedPeek.collapsing).
+    pinned_peek_[space_] = PinnedRowOf(shown_);
+  } else {
+    collapsed.erase(space_);
+  }
+  if (!core::SaveCollapsedPinned(collapsed)) LOG(WARNING) << "pinned: windows.json not saved";
+  int listed = 0, pinned = 0;
+  for (BrowserWindow* window : OpenWindows()) {
+    window->RefreshSpaceLabel();
+    window->RebuildTabRows();
+    window->Relayout();
+  }
+  for (const std::string& key : order_) {
+    if (EntryParent(key).empty() && EntrySection(key) == "pinned") ++pinned;
+  }
+  if (tab_list_) {
+    for (const std::string& key : order_) {
+      if (!EntryParent(key).empty() || EntrySection(key) != "pinned") continue;
+      CefRefPtr<CefPanel> row;
+      if (key[0] == 't') {
+        if (const Tab* t = FindTab(std::stoi(key.substr(1)))) row = t->row;
+      } else if (const Folder* f = FindFolder(key.substr(1))) {
+        row = f->row;
+      }
+      if (row && row->GetParentView()) ++listed;
+    }
+  }
+  CHECK_TRACE("pinned tabs " << (collapsing ? "collapsed" : "expanded") << ": " << listed << " of " << pinned << " listed");
+}
+
+void BrowserWindow::ResetPinnedTab() {
+  Tab* tab = ShownTab();
+  if (!tab || tab->section == "today" || incognito_) {
+    CHECK_TRACE("reset pinned tab: not a pinned tab");
+    return;
+  }
+  SaveTabs();  // its item in sidebar.json, as it is now
+  tab = ShownTab();
+  const std::optional<core::PinnedHomePage> home = tab ? core::PinnedHome(tab->saved_id) : std::nullopt;
+  if (!home) {
+    CHECK_TRACE("reset pinned tab: no home");
+    return;
+  }
+  // Back to its page, with the page's name (TabData.returnHome).
+  const bool away = tab->url != home->url;
+  if (away) {
+    tab->url = home->url;
+    if (!home->title.empty()) tab->title = home->title;
+    if (tab->view) {
+      if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) browser->GetMainFrame()->LoadURL(home->url);
+    }
+    RefreshTabRow(*tab);
+    RefreshToolbar();
+    SaveTabs();
+  }
+  CHECK_TRACE("reset pinned tab " << (away ? "to " : "already at ") << home->url.substr(0, 80));
 }
 
 void BrowserWindow::NewTab(const std::string& address) {
@@ -3856,6 +3970,10 @@ void BrowserWindow::ShowTab(int id) {
   }
   tab->last_shown = now;
   tab->last_active = static_cast<long long>(std::time(nullptr));
+  // The pinned row last open, which a collapsed pinned section keeps in sight (PinnedPeek.showing).
+  const bool collapsed_pinned = !incognito_ && CollapsedPinned().count(space_);
+  const std::string pinned_row = PinnedRowOf(id);
+  if (!pinned_row.empty()) pinned_peek_[space_] = pinned_row;
   // A pane shows with the rest of its split, and has the keys.
   const int split = tab->split;
   if (SplitView* shown_split = FindSplit(split)) shown_split->focus = id;
@@ -3865,8 +3983,10 @@ void BrowserWindow::ShowTab(int id) {
   }
   for (const SplitView& s : splits_) RefreshSplitRow(s);
   LayoutContent();
-  // A closed folder keeps only the shown tab in sight.
-  if (std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; })) RebuildTabRows();
+  // A closed folder, or a collapsed pinned section, keeps only the shown tab in sight.
+  if (collapsed_pinned || std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; })) {
+    RebuildTabRows();
+  }
   RefreshToolbar();
   RefreshWindowTitle();
   Relayout();
