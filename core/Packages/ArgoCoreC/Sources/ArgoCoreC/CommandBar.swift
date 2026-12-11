@@ -82,6 +82,9 @@ public enum CommandBar {
         Command(id: "reopenClosedTab", name: "Restore Last Closed Tab", triggers: ["reopen", "undo close", "restore"]),
         Command(id: "clearToday", name: "Clear Today", triggers: ["clear", "tidy"]),
         Command(id: "find", name: "Find…", triggers: ["find", "search page"]),
+        // The Mac's Edit ▸ Find ▸ Use Selection to Find and Jump to Selection.
+        Command(id: "useSelectionForFind", name: "Use Selection to Find", triggers: ["find selection", "use selection"]),
+        Command(id: "jumpToSelection", name: "Jump to Selection", triggers: ["jump to selection", "scroll to selection"]),
         Command(id: "viewDownloads", name: "View Downloads…", triggers: ["downloads"]),
         Command(id: HistoryPage.action, name: "View History", triggers: HistoryPage.triggers),
         Command(id: "showArchive", name: "View Archive…", triggers: ["archive", "archived tabs", "closed tabs"]),

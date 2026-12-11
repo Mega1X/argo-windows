@@ -17,4 +17,15 @@ inline constexpr int kFindBarInset = 10;
 // answered yet (`matches` empty).
 std::string FindCountText(const std::string& query, std::optional<int> matches, int active);
 
+// Use Selection to Find (the Mac's Edit ▸ Find): the page's selected text, without the
+// spaces and line breaks around it, becomes what the bar finds. Nothing for none.
+std::string SelectionToFind(const std::string& selected);
+
+// What asks the page for its selection, and Jump to Selection's script (the Mac's
+// PageCommands.jumpToSelection): the selection's start scrolled to the middle.
+inline constexpr const char* kSelectionScript = "getSelection().toString()";
+inline constexpr const char* kJumpToSelectionScript =
+    "(()=>{const s=getSelection();if(!s.rangeCount)return;const n=s.getRangeAt(0).startContainer;"
+    "(n.nodeType===1?n:n.parentElement)?.scrollIntoView({block:'center'});})()";
+
 }  // namespace argo::core

@@ -507,6 +507,7 @@ class BrowserWindow : public CefWindowDelegate,
   void HideFindBar();
   // The next (or previous) match of the bar's text; opens the bar when it's hidden.
   void FindNext(bool forward);
+  void UseSelectionForFind();
   // Finds the bar's text on the shown page, where the bar now follows it.
   void FindOnShownPage(bool forward);
   void RefreshFindCount();
