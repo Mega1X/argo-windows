@@ -530,3 +530,12 @@ Mac's StoreTests fixture: a "- [title](<address>)" line per pane in the order sh
 and internal, local-network, credential, signed, fragment and sign-in or reset addresses left out; the notice says
 "Copied N split links" or "Copied N of M split links", and nothing is copied when no pane may be. Never from an
 incognito window. Website check: `split-copy`.
+
+Expand Current Split is the Mac's `expandSplitPane` (View menu, triggers "expand", "expand split view", "maximize"). As
+on the Mac (and Arc) it is not a mode: the split's width factors become 1 for the pane in front and 0 for the others,
+and the layout's 220 pt minimum does the rest (`SplitPaneLengths` in the C++ core, after the Mac's
+`SplitPaneLayout.compute` and `normalizedFactors`, with its tests, a stacked pane above a gap counting the gap). The
+factors are the Mac's `SplitData.widthFactors` in sidebar.json, read and written by the tab lines' twelfth field (per
+pane, comma separated, empty for a pane without one), so a split widened on the Mac lays out the same on Windows. The
+Mac brings the panes back with a divider drag or a double-click on one; Windows has no dividers yet, so Expand on the
+pane already expanded clears the factors (`ExpandedSplitWidths`). Website check: `split-expand`.

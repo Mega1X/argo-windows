@@ -43,6 +43,8 @@ public enum CommandBar {
         // The Mac's View ▸ Switch to Next / Previous Split View (menu only there; Windows has the bar).
         Command(id: "nextSplitPane", name: "Switch to Next Split View", triggers: ["next pane", "next split"]),
         Command(id: "previousSplitPane", name: "Switch to Previous Split View", triggers: ["previous pane", "previous split"]),
+        // The Mac's View ▸ Expand Current Split: the pane in front takes the split, the others keep the minimum.
+        Command(id: "expandSplitPane", name: "Expand Current Split", triggers: ["expand", "expand split view", "maximize"]),
         Command(id: "flipSplitOrientation", name: "Flip Split View Orientation",
                 triggers: ["vertical split", "horizontal split", "flip split"]),
         // The Mac's Import Browser Data… (importData), bookmarks only on Windows so far.

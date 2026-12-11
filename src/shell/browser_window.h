@@ -193,6 +193,7 @@ class BrowserWindow : public CefWindowDelegate,
     std::string name;      // its own name, from the Mac; empty for "Split View"
     bool vertical = false; // stacked top to bottom
     int focus = 0;         // the pane with the keys, a tab id
+    std::map<int, double> widths;  // a pane's (tab id's) share of its length, the Mac's width factors
     CefRefPtr<CefPanel> row;
     CefRefPtr<CefLabelButton> label;  // shows the split
   };
@@ -445,6 +446,7 @@ class BrowserWindow : public CefWindowDelegate,
   // Takes the pane out of its split, to just after it; `show` shows it alone.
   void SeparateFromSplit(int id, bool show);
   void FlipSplitOrientation();
+  void ExpandSplitPane();
   // A split left with one pane or none goes; its pane stays where it was.
   void DissolveLoneSplits();
   // The page side: the shown tab, or every pane of its split, side by side or stacked.
@@ -538,6 +540,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> tab_list_;
   CefRefPtr<CefPanel> tab_divider_;  // between favorites and pinned tabs, and Today
   CefRefPtr<CefPanel> content_;
+  int content_length_ = 0;  // what LayoutContent shared out last, to share again after a resize
   CefRefPtr<CefTextfield> address_;
   CefRefPtr<CefLabelButton> back_;
   CefRefPtr<CefLabelButton> forward_;

@@ -447,6 +447,17 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "back" "https://example.com/" "{F6}||example.org{ENTER}||{F6}||go back{ENTER}" $null $null "loaded 200 https://example.com/" "check: go back" '{"searchSuggestions": false}' $null 25
   # Copy Split as Markdown in a split of example.com and example.org: both pages, as a list of links.
   $checks += Test-Argo "split-copy" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}||{F6}||copy split{ENTER}" $null $null "loaded 200 https://example.com/" "check: copy split: Copied 2 split links: - [Example Domain](<https://example.com/>)" '{"searchSuggestions": false}' $null 25
+  # Expand Current Split from the bar in the new pane: example.com keeps the minimum, 220, and sidebar.json
+  # has the Mac's width factors.
+  $checks += Test-Argo "split-expand" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}||{F6}||expand split view{ENTER}" $null $null "loaded 200 https://example.com/" "check: split view: pane 2 expanded" '{"searchSuggestions": false}' $null 25
+  $expandData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-split-expand"
+  if (-not (Select-String -Path (Join-Path $expandData "argo.log") -Pattern "check: split view: pane lengths 220, [0-9]{3,} of " -Quiet)) {
+    $checks += "split-expand: the first pane didn't keep the minimum"
+  }
+  # Pretty-printed, so the factors' list starts on the next line: the whole file, not line by line.
+  if (-not ((Get-Content -Raw (Join-Path $expandData "sidebar.json")) -match '"widthFactors"\s*:\s*[\[{]\s*"')) {
+    $checks += "split-expand: sidebar.json has no width factors"
+  }
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20

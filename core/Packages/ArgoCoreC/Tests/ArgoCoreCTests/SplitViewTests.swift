@@ -68,6 +68,28 @@ struct SplitViewTests {
         #expect(again.items.filter(\.isTab).count == 4)
     }
 
+    @Test func expandCurrentSplitIsKeptAsTheMacsWidthFactors() throws {
+        let d = written()
+        var read = SidebarTabs.read(d)
+        #expect(read[1].widths == [nil, nil])
+        // Expand Current Split on the second pane: Arc's factors 0 and 1.
+        read[1].widths = [0, 1]
+        let expanded = SidebarTabs.write(SidebarTabs.parse(SidebarTabs.lines(read)), into: d)
+        let split = try #require(expanded.items.first { $0.id == splitID })
+        #expect(split.split?.widthFactors == [split.children[0]: 0, split.children[1]: 1])
+        let back = SidebarTabs.read(expanded)
+        #expect(back[1].widths == [0, 1])
+        #expect(SidebarTabs.lines(back).split(separator: "\n")[1].hasSuffix("\tvertical\t1\t0.0,1.0"))
+        // Equal shares again: none stored, as after a double-click on the Mac's divider.
+        var equal = back
+        equal[1].widths = [nil, nil]
+        let cleared = SidebarTabs.write(SidebarTabs.parse(SidebarTabs.lines(equal)), into: expanded)
+        #expect(cleared.items.first { $0.id == splitID }?.split?.widthFactors.isEmpty == true)
+        // A line without the field (an older shell) leaves the file's widths alone.
+        #expect(SidebarTabs.parse("today\t\(splitID.uuidString)\t\t\tsplit\t\t\t\t\tvertical\t1")[0].widths == nil)
+        #expect(SidebarTabs.widthList("0.25,,x") == [0.25, nil, nil])
+    }
+
     @Test func aSplitLeftWithOnePaneGoesAndThePaneTakesItsPlace() throws {
         let d = written()
         var read = SidebarTabs.read(d)
@@ -116,7 +138,9 @@ struct SplitViewTests {
     @Test func theBarFindsTheMacsSplitCommands() {
         for (typed, id) in [("split", "addSplitView"), ("add split", "addSplitView"), ("close pane", "closeSplitPane"),
                             ("separate", "separateFromSplit"), ("unsplit", "separateFromSplit"),
-                            ("flip split", "flipSplitOrientation"), ("vertical split", "flipSplitOrientation")] {
+                            ("flip split", "flipSplitOrientation"), ("vertical split", "flipSplitOrientation"),
+                            ("expand", "expandSplitPane"), ("expand split view", "expandSplitPane"), ("maximize", "expandSplitPane"),
+                            ("expand current split", "expandSplitPane")] {
             let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
             #expect(r.rows.first?.kind == .command && r.rows.first?.url == id, "\(typed)")
         }

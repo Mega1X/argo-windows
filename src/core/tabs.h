@@ -89,4 +89,18 @@ WindowSpot CascadedSpot(WindowSpot from, int width, int height, WindowSpot area_
 // to drag it, 100 pixels across and 24 of its top 40. One that can't opens centred.
 bool FrameShows(WindowSpot at, int width, int height, WindowSpot area_origin, int area_width, int area_height);
 
+// Split View's panes along its length, after the Mac's SplitPaneLayout: each pane gets its
+// stored share (`widths`, the split's width factors in pane order, negative for none: equal
+// shares, and a stored one keeps its share of what is left) of `length` less the 10 pt gaps,
+// and none drops below 220, the others giving up room. Stacked (`vertical`), a pane above a
+// gap counts the gap in its minimum. With no room for the minimum, equal shares.
+std::vector<double> SplitPaneLengths(const std::vector<double>& widths, size_t panes, double length,
+                                     bool vertical, double gap = 10, double minimum = 220);
+
+// Expand Current Split (the Mac's, Arc's): `pane` takes everything and the others the
+// minimum, kept as width factors 1 and 0. On the Mac a drag or a double-click on a divider
+// brings the panes back; Windows has no dividers, so Expand on the pane already expanded
+// gives back equal shares (no factors).
+std::vector<double> ExpandedSplitWidths(const std::vector<double>& widths, size_t panes, size_t pane);
+
 }  // namespace argo::core

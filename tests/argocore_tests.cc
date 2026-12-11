@@ -533,6 +533,17 @@ int main(int argc, char* argv[]) {
                   with_split[4].focus == 1 && with_split[5].parent == split.id && with_split[6].parent == split.id &&
                   with_split[6].url == "https://right.example/" && !split_tabs[6].id.empty(),
               "and comes back before its panes, which name it");
+        Check(with_split[4].widths == std::vector<double>({-1, -1}), "with no widths of its own");
+        std::vector<SavedTab> expanded = with_split;
+        expanded[4].widths = {0, 1};  // Expand Current Split on the second pane
+        Check(SaveSidebarTabs(expanded, added) && LoadSidebarTabs(added)[4].widths == std::vector<double>({0, 1}),
+              "Expand Current Split is kept as the Mac's width factors");
+        expanded[4].widths = {0.25, -1};
+        Check(SaveSidebarTabs(expanded, added) && LoadSidebarTabs(added)[4].widths == std::vector<double>({0.25, -1}),
+              "a pane without one stays without one");
+        expanded[4].widths.clear();
+        Check(SaveSidebarTabs(expanded, added) && LoadSidebarTabs(added)[4].widths == std::vector<double>({-1, -1}),
+              "and equal shares again keep none");
         Check(SaveSidebarTabs(rest, added) && LoadSidebarTabs(added).size() == 4, "a split closed takes its panes");
       }
       Check(AutoArchiveNotice(2) == "Auto archived 2 tabs" && AutoArchiveNotice(0).empty(), "the notice says how many");

@@ -38,6 +38,9 @@ public enum SidebarTabs {
         public var vertical: Bool = false
         /// A split's pane with the keys (SplitData.focusTabID), counted among its panes from 0.
         public var focus: Int = 0
+        /// A split's panes' shares of its length (SplitData.widthFactors), in pane order, nil for a pane without
+        /// one: [1, 0] after the Mac's Expand Current Split. Nil: leave what the file holds.
+        public var widths: [Double?]? = nil
 
         public init(section: Section, id: UUID?, url: String, title: String, kind: Kind = .tab, folder: UUID? = nil,
                     lastActive: Date? = nil, name: String? = nil, muted: Bool = false) {
@@ -64,10 +67,12 @@ public enum SidebarTabs {
 
         /// A Today split: its own name (empty for none, when the sidebar shows "Split View"), how its panes lie, and
         /// which has the keys. Its panes follow it, each naming it as `folder`.
-        public static func split(id: UUID?, name: String? = nil, vertical: Bool = false, focus: Int = 0) -> Tab {
+        public static func split(id: UUID?, name: String? = nil, vertical: Bool = false, focus: Int = 0,
+                                 widths: [Double?]? = nil) -> Tab {
             var tab = Tab(section: .today, id: id, url: "", title: "", kind: .split, name: named(name))
             tab.vertical = vertical
             tab.focus = focus
+            tab.widths = widths
             return tab
         }
     }
@@ -110,7 +115,8 @@ public enum SidebarTabs {
                 } else if let split = item.split, section == .today, folder == nil {
                     let panes = item.children.filter { byID[$0]?.isTab == true }
                     out.append(.split(id: item.id, name: item.title, vertical: split.orientation == .vertical,
-                                      focus: item.focusedPaneID.flatMap { panes.firstIndex(of: $0) } ?? 0))
+                                      focus: item.focusedPaneID.flatMap { panes.firstIndex(of: $0) } ?? 0,
+                                      widths: panes.map { split.widthFactors[$0] }))
                     walk(panes, section, item.id)
                 }
             }
@@ -156,7 +162,7 @@ public enum SidebarTabs {
 
         var kept = Set<UUID>()
         var folders: [UUID: Section] = [:]  // the folders and splits written so far, and their places
-        var splits: [(id: UUID, focus: Int)] = []  // the splits written, and the pane with the keys
+        var splits: [(id: UUID, focus: Int, widths: [Double?]?)] = []  // the splits written, the pane with the keys, widths
         var order: [UUID: [UUID]] = [:]  // parent → its window-managed children, in order
         for tab in tabs {
             // A folder named before this tab, in the same place, holds it; otherwise its place does.
@@ -191,7 +197,7 @@ public enum SidebarTabs {
                 item.parentID = parent
                 if let i = index(item.id) { document.items[i] = item }
                 folders[item.id] = .today
-                splits.append((item.id, tab.focus))
+                splits.append((item.id, tab.focus, tab.widths))
                 order[parent, default: []].append(item.id)
             case .folder where tab.section == .today:
                 continue
@@ -255,12 +261,17 @@ public enum SidebarTabs {
         }
         // Each split's pane with the keys and its panes' widths; a split left with one pane or none goes, and its
         // pane takes its place (SidebarStore.collapseSplitIfNeeded).
-        for (id, focus) in splits {
+        for (id, focus, widths) in splits {
             guard let i = index(id), case .split(var data) = document.items[i].data else { continue }
             let panes = document.items[i].children
             if panes.count >= 2 {
                 data.focusTabID = panes[min(max(0, focus), panes.count - 1)]
-                data.widthFactors = data.widthFactors.filter { panes.contains($0.key) }
+                if let widths {
+                    data.widthFactors = [:]
+                    for (pane, width) in zip(panes, widths) { if let width { data.widthFactors[pane] = width } }
+                } else {
+                    data.widthFactors = data.widthFactors.filter { panes.contains($0.key) }
+                }
                 document.items[i].data = .split(data)
                 continue
             }
@@ -280,14 +291,21 @@ public enum SidebarTabs {
     /// One line per tab, folder or split,
     /// "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder<TAB>lastActive<TAB>name<TAB>muted<TAB>orientation<TAB>focus"
     /// (lastActive in whole seconds since 1970, empty for never; name a tab's or split's own, empty for none; muted "1"
-    /// or empty; a split's orientation "horizontal" or "vertical" and its focused pane's place): the C interface's form.
+    /// or empty; a split's orientation "horizontal" or "vertical", its focused pane's place and its panes' widths, comma
+    /// separated in pane order with an empty entry for a pane without one): the C interface's form.
     public static func lines(_ tabs: [Tab]) -> String {
         func flat(_ s: String) -> String { String(s.map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 }) }
         return tabs.map { tab in
             let active = tab.lastActive.map { String(Int64($0.timeIntervalSince1970.rounded(.down))) } ?? ""
-            let split = tab.kind == .split ? "\t\(tab.vertical ? "vertical" : "horizontal")\t\(tab.focus)" : ""
+            let widths = (tab.widths ?? []).map { $0.map { String($0) } ?? "" }.joined(separator: ",")
+            let split = tab.kind == .split ? "\t\(tab.vertical ? "vertical" : "horizontal")\t\(tab.focus)\t\(widths)" : ""
             return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(flat(tab.title))\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)\t\(flat(tab.name ?? ""))\t\(tab.muted ? "1" : "")\(split)"
         }.joined(separator: "\n")
+    }
+
+    /// A split's widths field: "" for none stored, else one entry per pane, empty for a pane without one.
+    static func widthList(_ field: String) -> [Double?] {
+        field.isEmpty ? [] : field.split(separator: ",", omittingEmptySubsequences: false).map { Double($0).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } }
     }
 
     /// The tabs in `lines`' form (kind and folder may be left off); a tab without a URL, or a line without a
@@ -300,7 +318,8 @@ public enum SidebarTabs {
             guard kind != .tab || !parts[2].isEmpty else { return nil }
             if kind == .split {
                 return .split(id: UUID(uuidString: parts[1]), name: parts.count > 7 ? parts[7] : nil,
-                              vertical: parts.count > 9 && parts[9] == "vertical", focus: parts.count > 10 ? Int(parts[10]) ?? 0 : 0)
+                              vertical: parts.count > 9 && parts[9] == "vertical", focus: parts.count > 10 ? Int(parts[10]) ?? 0 : 0,
+                              widths: parts.count > 11 ? widthList(parts[11]) : nil)
             }
             return Tab(section: section, id: UUID(uuidString: parts[1]), url: kind == .folder ? "" : parts[2],
                        title: parts.count > 3 ? parts[3] : "", kind: kind,
