@@ -3679,8 +3679,12 @@ void BrowserWindow::CapturePage(bool portrait) {
         self->FinishCapture(nullptr, "full page");
         return;
       }
+      // DevTools sends whole sizes as JSON integers, and GetDouble reads an integer as 0.
+      auto number = [&size](const char* key) {
+        return size->GetType(key) == VTYPE_INT ? static_cast<double>(size->GetInt(key)) : size->GetDouble(key);
+      };
       self->SendDevTools(browser, "Page.captureScreenshot",
-                         parsed(core::FullPageCaptureParams(size->GetDouble("width"), size->GetDouble("height"))),
+                         parsed(core::FullPageCaptureParams(number("width"), number("height"))),
                          [self](CefRefPtr<CefDictionaryValue> shot) { self->FinishCapture(shot, "full page"); });
     });
     return;

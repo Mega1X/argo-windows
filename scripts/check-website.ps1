@@ -439,7 +439,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # the portrait one laid out 390 wide at 3x.
   $checks += Test-Argo "capture" "https://example.com/" "{F6}||capture full{ENTER}" $null $null "loaded 200 https://example.com/" "check: capture full page " '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "capture-portrait" "https://example.com/" "{F6}||capture in portrait{ENTER}" $null $null "loaded 200 https://example.com/" "check: capture portrait 1170x2532, copied" '{"searchSuggestions": false}' $null 20
-  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-capture\argo.log") -Pattern "check: capture full page [0-9]+x[0-9]+, copied" -Quiet)) {
+  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-capture\argo.log") -Pattern "check: capture full page [0-9]{3,}x[0-9]{3,}, copied" -Quiet)) {
     $checks += "capture: the full page wasn't copied"
   }
   # Go Back from the bar after example.org typed over example.com.
