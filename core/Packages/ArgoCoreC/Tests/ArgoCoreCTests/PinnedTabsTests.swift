@@ -91,7 +91,10 @@ struct PinnedTabsTests {
 struct PageCommandsBarTests {
     @Test func eachPhrasePicksItsCommand() {
         for (typed, id) in [("capture full", "captureFullPage"), ("portrait", "capturePortrait"), ("go back", "goBack"),
-                            ("go forward", "goForward")] {
+                            ("go forward", "goForward"), ("stay on top", "stayOnTop"), ("always on top", "stayOnTop"),
+                            ("float", "stayOnTop"), ("pin window", "stayOnTop"), ("data folder", "revealData"),
+                            ("reveal data", "revealData"), ("version", "copyAppInfo"), ("copy info", "copyAppInfo"),
+                            ("copy browser info", "copyAppInfo"), ("reveal browser data", "revealData")] {
             #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
         }
     }

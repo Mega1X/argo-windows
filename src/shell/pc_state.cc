@@ -58,4 +58,19 @@ PCState CurrentPCState() {
   return *kept;
 }
 
+WindowsVersion CurrentWindowsVersion() {
+  WindowsVersion version;
+#ifdef _WIN32
+  using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+  if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) {
+    if (auto get = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(ntdll, "RtlGetVersion"))) {
+      OSVERSIONINFOW info = {};
+      info.dwOSVersionInfoSize = sizeof(info);
+      if (get(&info) == 0) version = {info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber};
+    }
+  }
+#endif
+  return version;
+}
+
 }  // namespace argo

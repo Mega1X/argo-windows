@@ -110,6 +110,9 @@ builds behave the same.
 - **Expand Current Split** in the bar gives the pane in front the split, the other panes keeping
   220 points, as the Mac's View menu does; Windows has no dividers to drag, so Expand on the pane
   already expanded shares the split equally again. The widths are the Mac's, in sidebar.json.
+- **Stay On Top** in the bar keeps the window above other apps' windows until it is chosen again,
+  and **Reveal Browser Data** and **Copy Browser Info** are there as in the Mac's Help menu: the
+  data folder in File Explorer, and Argo's, the engine's and Windows' versions on the clipboard.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

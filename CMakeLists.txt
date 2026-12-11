@@ -22,6 +22,9 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 option(ARGO_CORE_ONLY "Build only src/core and its tests, without CEF" OFF)
 option(ARGO_SWIFT_CORE "Build ArgoCore with Swift and ship it beside Argo" OFF)
 
+set(ARGO_VERSION "dev" CACHE STRING "Argo's version, as Copy Browser Info names it")
+set(ARGO_BUILD "" CACHE STRING "The build's number, shown after the version")
+
 # ---- Core: decisions with no window and no engine, each with a test ----------
 
 add_library(argo_core STATIC
@@ -38,6 +41,7 @@ add_library(argo_core STATIC
   src/core/tabs.cc
   src/core/shield.cc
   src/core/capture.cc
+  src/core/about.cc
 )
 target_include_directories(argo_core PUBLIC src)
 target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})
@@ -179,6 +183,8 @@ if(OS_WINDOWS)
     ADD_WINDOWS_MANIFEST("${CMAKE_CURRENT_SOURCE_DIR}/resources/win" argo "exe")
   endif()
   add_dependencies(argo libcef_dll_wrapper)
+  # Argo's version, for Copy Browser Info; a build without one says "dev".
+  target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}")
   # shell32 and ole32: the Downloads folder, and opening a download (src/shell/files.cc).
   target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
@@ -202,6 +208,8 @@ elseif(OS_LINUX)
   add_executable(argo ${ARGO_SHELL_SRCS})
   SET_EXECUTABLE_TARGET_PROPERTIES(argo)
   add_dependencies(argo libcef_dll_wrapper)
+  # Argo's version, for Copy Browser Info; a build without one says "dev".
+  target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}")
   target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
   set_target_properties(argo PROPERTIES INSTALL_RPATH "$ORIGIN" BUILD_WITH_INSTALL_RPATH TRUE)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")

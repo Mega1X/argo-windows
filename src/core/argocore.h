@@ -481,6 +481,9 @@ std::string BlockerStatus();
 // folder's Blocklists folder in the Mac's format. Reading them takes seconds, so
 // LoadArgoCore loads Argo's own lists and the shell calls these off the UI thread.
 
+// The data folder (sidebar.json, settings.json and the rest), for Reveal Browser Data.
+std::filesystem::path DataFolder();
+
 // The data folder's Blocklists folder.
 std::filesystem::path BlockListFolder();
 

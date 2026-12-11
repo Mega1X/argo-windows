@@ -13,4 +13,11 @@ struct PCState {
 // The PC's state now. All false and 0 on systems other than Windows.
 PCState CurrentPCState();
 
+// The Windows version's numbers, as the system has them (RtlGetVersion: unlike
+// GetVersionEx it doesn't answer for an older Windows). Zeros elsewhere.
+struct WindowsVersion {
+  unsigned major = 0, minor = 0, build = 0;
+};
+WindowsVersion CurrentWindowsVersion();
+
 }  // namespace argo
