@@ -105,6 +105,8 @@ builds behave the same.
 - **Capture Full Page** and **Capture in Portrait Mode** in the bar copy the page as a picture,
   the whole page or as a phone shows it (390 wide, at 3x), as the Mac's File menu does.
 - **Go Back** and **Go Forward** are in the bar too, beside Alt+Left and Alt+Right.
+- **Copy Split as Markdown** in the bar copies the shown split's pages as a list of links, as the
+  Mac's Edit menu does, leaving out any page whose address would share a sign-in or a secret.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

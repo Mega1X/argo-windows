@@ -372,6 +372,8 @@ class BrowserWindow : public CefWindowDelegate,
   // Capture Full Page and Capture in Portrait Mode (the Mac's File menu): the shown
   // page as a PNG on the clipboard, the whole page, or laid out for a phone at 3x.
   void CapturePage(bool portrait);
+  // Copy Split as Markdown (the Mac's Edit menu): the shown split's panes as links.
+  void CopySplitReferences();
   void FinishCapture(CefRefPtr<CefDictionaryValue> shot, const std::string& kind);
   // Reset all tabs in this Space (the Mac's): every pinned tab of the shown space
   // away from its page goes back; favorites stay.

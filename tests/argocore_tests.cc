@@ -354,6 +354,14 @@ int main(int argc, char* argv[]) {
         "a collapsed section lists the open row and the last one, in order");
   Check(PinnedListed("", "", {"t1"}).empty() && PinnedListed("f9", "", {"t1"}).empty(), "and nothing else");
   Check(!PinnedHome("A0000000-0000-0000-0000-0000000000FF"), "an unknown tab has no pinned home");
+  {
+    const auto refs = SplitReferences({{"", "Example Domain", "https://example.com/"}, {"Docs", "Example", "https://example.org/"}});
+    Check(require ? refs && refs->first == "Copied 2 split links" &&
+                        refs->second == "- [Example Domain](<https://example.com/>)\n- [Docs](<https://example.org/>)"
+                  : !refs,
+          "a split copies as Markdown with ArgoCore");
+    Check(!SplitReferences({{"", "Blank", "about:blank"}, {"", "x", "chrome://settings"}}), "and nothing it may not share");
+  }
 
   // Hide Sidebar is kept in windows.json with ArgoCore; without it the sidebar always shows.
   Check(SidebarShown(), "the sidebar shows at first");
