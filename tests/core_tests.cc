@@ -18,6 +18,7 @@
 #include "core/save_page.h"
 #include "core/shield.h"
 #include "core/start_page.h"
+#include "core/about.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
 
@@ -506,6 +507,21 @@ void SplitPanes() {
   CHECK((ExpandedSplitWidths({0.3, 0.7}, 2, 5) == std::vector<double>{0.3, 0.7}));
 }
 
+void About() {
+  CHECK(EngineLabel("156.0.8078.129", "") == "Chromium 156.0.8078.129");
+  CHECK(EngineLabel("156.0.8078.129", "156.0.34") == "Chromium 156.0.8078.129 \xC2\xB7 CEF 156.0.34");
+  // The Mac's ArgoVersionTests.
+  CHECK(VersionLine("0.1.45", "202611161908", "Chromium 158.0.8127.37") ==
+        "Argo 0.1.45 (202611161908) \xC2\xB7 Chromium 158.0.8127.37");
+  CHECK(VersionLine("dev", "", "Chromium 156.0.8078.129") == "Argo dev \xC2\xB7 Chromium 156.0.8078.129");
+  CHECK(VersionLine("0.1.45", "7", "") == "Argo 0.1.45 (7)");
+  CHECK(WindowsLabel(10, 0, 26100) == "Windows 11 (10.0.26100)");
+  CHECK(WindowsLabel(10, 0, 19045) == "Windows 10 (10.0.19045)");
+  CHECK(WindowsLabel(6, 3, 9600) == "Windows 6.3.9600");
+  CHECK(BrowserInfo("Argo dev", "Windows 11 (10.0.26100)") == "Argo dev\nWindows 11 (10.0.26100)");
+  CHECK(BrowserInfoNotice() == "Copied Argo info");
+}
+
 int main() {
   const std::vector<std::pair<const char*, std::function<void()>>> tests = {
       {"typed addresses", TypedAddresses},
@@ -529,6 +545,7 @@ int main() {
       {"shortcuts", Shortcuts},
       {"recent tabs", RecentTabs},
       {"split panes", SplitPanes},
+      {"about", About},
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
       {"profile folder", ProfileFolder},

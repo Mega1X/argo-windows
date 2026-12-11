@@ -530,6 +530,8 @@ std::string PageFilterScript(const std::string& url) {
   return Take(state.api, state.api.page_filter(url.c_str()));
 }
 
+std::filesystem::path DataFolder() { return Shared().data_dir; }
+
 std::filesystem::path BlockListFolder() { return Shared().data_dir / "Blocklists"; }
 
 std::vector<std::string> BlockListsDue(bool at_launch) {

@@ -539,3 +539,12 @@ factors are the Mac's `SplitData.widthFactors` in sidebar.json, read and written
 pane, comma separated, empty for a pane without one), so a split widened on the Mac lays out the same on Windows. The
 Mac brings the panes back with a divider drag or a double-click on one; Windows has no dividers yet, so Expand on the
 pane already expanded clears the factors (`ExpandedSplitWidths`). Website check: `split-expand`.
+
+Stay On Top (`stayOnTop`, the Mac's Window menu, triggers "stay on top", "float", "always on top", "pin window") is
+CefWindow::SetAlwaysOnTop on the window, not kept, as the Mac's window level. Reveal Browser Data (`revealData`) shows
+the data folder selected in File Explorer (`explorer.exe /select,`), and Copy Browser Info (`copyAppInfo`) copies the
+Mac's two kinds of line: Argo's version line (`VersionLine` and `EngineLabel` in the C++ core, after the Mac's
+`ArgoVersion.line` and `EngineVersion.label`, with its tests) and the system, "Windows 11 (10.0.26100)" from
+RtlGetVersion, with the Mac's notice "Copied Argo info". The version comes from the build (`ARGO_VERSION`,
+`ARGO_BUILD` in CMake; "dev" without one). Placed last in the bar's list, as the Help menu is last, so "reveal" still
+finds Reveal Tab in Sidebar first. Website checks: `on-top`, `reveal-data` (no Explorer window in a check), `info`.

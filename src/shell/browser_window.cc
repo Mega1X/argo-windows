@@ -14,6 +14,7 @@
 #include <random>
 #include <utility>
 
+#include "core/about.h"
 #include "core/address.h"
 #include "core/capture.h"
 #include "core/downloads.h"
@@ -24,6 +25,7 @@
 #include "core/tabs.h"
 #include "core/zoom.h"
 #include "shell/app.h"
+#include "include/cef_version.h"
 #include "include/cef_app.h"
 #include "include/cef_image.h"
 #include "include/cef_parser.h"
@@ -41,6 +43,14 @@
 #include "shell/files.h"
 #include "shell/pointer_press.h"
 #include "shell/site_shield.h"
+
+// Argo's version, from the build (CMakeLists.txt): "dev" without one.
+#ifndef ARGO_VERSION
+#define ARGO_VERSION "dev"
+#endif
+#ifndef ARGO_BUILD
+#define ARGO_BUILD ""
+#endif
 
 namespace argo {
 namespace {
@@ -2127,6 +2137,31 @@ void BrowserWindow::RunCommand(const std::string& id) {
     ExpandSplitPane();
   } else if (id == "flipSplitOrientation") {
     FlipSplitOrientation();
+  } else if (id == "stayOnTop") {
+    // The Mac's Window ▸ Stay On Top: above other apps' windows until chosen again; not kept.
+    if (window_) {
+      window_->SetAlwaysOnTop(!window_->IsAlwaysOnTop());
+      CHECK_TRACE("stay on top " << (window_->IsAlwaysOnTop() ? "on" : "off"));
+    }
+  } else if (id == "revealData") {
+    // Help ▸ Reveal Browser Data: the data folder, selected in its own folder (File Explorer).
+    const std::filesystem::path data = core::DataFolder();
+    CHECK_TRACE("reveal data " << data.filename().string());
+    if (!checking_ && !data.empty()) ShowInFolder(data);
+  } else if (id == "copyAppInfo") {
+    // Help ▸ Copy Browser Info: Argo's version and the engine's, then Windows'.
+    const std::string chromium = std::to_string(CHROME_VERSION_MAJOR) + "." + std::to_string(CHROME_VERSION_MINOR) +
+                                 "." + std::to_string(CHROME_VERSION_BUILD) + "." + std::to_string(CHROME_VERSION_PATCH);
+    const std::string cef = std::to_string(CEF_VERSION_MAJOR) + "." + std::to_string(CEF_VERSION_MINOR) + "." +
+                            std::to_string(CEF_VERSION_PATCH);
+    const WindowsVersion windows = CurrentWindowsVersion();
+    const std::string info =
+        core::BrowserInfo(core::VersionLine(ARGO_VERSION, ARGO_BUILD, core::EngineLabel(chromium, cef)),
+                          core::WindowsLabel(windows.major, windows.minor, windows.build));
+    const bool copied = CopyToClipboard(info);
+    CHECK_TRACE("copy info: " << (copied ? "copied " : "not copied ") << info.substr(0, info.find('\n')) << " / "
+                              << info.substr(info.find('\n') + 1));
+    ShowNotice(copied ? core::BrowserInfoNotice() : "Couldn\xE2\x80\x99t Copy the Info");
   } else if (id == "quit") {
     CHECK_TRACE("quit with " << OpenWindows().size() << " windows");
     Quit();

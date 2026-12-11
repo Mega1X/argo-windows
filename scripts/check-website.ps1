@@ -458,6 +458,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not ((Get-Content -Raw (Join-Path $expandData "sidebar.json")) -match '"widthFactors"\s*:\s*[\[{]\s*"')) {
     $checks += "split-expand: sidebar.json has no width factors"
   }
+  # Stay On Top, Reveal Browser Data and Copy Browser Info from the bar (the data folder isn't opened in a check).
+  $checks += Test-Argo "on-top" "https://example.com/" "{F6}||stay on top{ENTER}" $null $null "loaded 200 https://example.com/" "check: stay on top on" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "reveal-data" "https://example.com/" "{F6}||reveal browser data{ENTER}" $null $null "loaded 200 https://example.com/" "check: reveal data argo-check-data-reveal-data" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "info" "https://example.com/" "{F6}||copy browser info{ENTER}" $null $null "loaded 200 https://example.com/" "check: copy info: copied Argo dev " '{"searchSuggestions": false}' $null 20
+  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-info\argo.log") -Pattern "check: copy info: copied Argo dev .*Chromium 156\.[0-9.]+ .*CEF 156\.[0-9.]+ / Windows (10|11) \(10\.0\.[0-9]+\)" -Quiet)) {
+    $checks += "info: the copied info doesn't name the engine and Windows"
+  }
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20
