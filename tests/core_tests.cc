@@ -450,12 +450,8 @@ void ShieldedRenderers() {
   CHECK(!RendererIsJitless(""));
   CHECK(!RendererIsJitless("--disable-optimizing-compilers"));
   CHECK(!RendererIsJitless("--jitless,--no-jitless"));
-  CHECK_EQ(ShieldedBlinkFeatures("--jitless", ""), std::optional<std::string>("WebGPU"));
-  CHECK_EQ(ShieldedBlinkFeatures("--jitless", "Foo,Bar"), std::optional<std::string>("Foo,Bar,WebGPU"));
-  // Already off, or a renderer with the JIT: nothing changes.
-  CHECK(!ShieldedBlinkFeatures("--jitless", "Foo, WebGPU"));
-  CHECK(!ShieldedBlinkFeatures("", "Foo"));
-  CHECK(!ShieldedBlinkFeatures("--disable-optimizing-compilers", ""));
+  // What it runs takes navigator.gpu away, and nothing else.
+  CHECK(std::string(NoWebGpuScript()).find("delete Navigator.prototype.gpu") != std::string::npos);
 }
 
 }  // namespace

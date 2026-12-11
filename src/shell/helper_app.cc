@@ -1,16 +1,22 @@
 #include "shell/helper_app.h"
 
 #include "core/shield.h"
+#include "include/cef_v8.h"
 
 namespace argo {
 
 void HelperApp::OnBeforeCommandLineProcessing(const CefString& process_type,
                                               CefRefPtr<CefCommandLine> command_line) {
   if (process_type != "renderer" || !command_line) return;
-  // Blink reads its features once the renderer starts, after this.
-  const std::optional<std::string> disabled = core::ShieldedBlinkFeatures(
-      command_line->GetSwitchValue("js-flags").ToString(), command_line->GetSwitchValue("disable-blink-features").ToString());
-  if (disabled) command_line->AppendSwitchWithValue("disable-blink-features", *disabled);
+  jitless_ = core::RendererIsJitless(command_line->GetSwitchValue("js-flags").ToString());
+}
+
+void HelperApp::OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                 CefRefPtr<CefV8Context> context) {
+  if (!jitless_ || !context) return;
+  CefRefPtr<CefV8Value> result;
+  CefRefPtr<CefV8Exception> exception;
+  context->Eval(core::NoWebGpuScript(), CefString(), 0, result, exception);
 }
 
 }  // namespace argo

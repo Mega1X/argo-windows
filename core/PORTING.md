@@ -312,10 +312,12 @@ every profile Argo makes keeps Chromium's JavaScript JIT setting (`javascript-ji
 process) and the USB, HID and serial guards blocked by default. CEF can't clear a setting type's exceptions, so the
 shell sets them navigation by navigation (`CefRequestHandler::OnBeforeBrowse`, every frame): an open site gets the
 JIT allowed for its site and the guards back to asking for its origin, and a site that no longer opens goes back to
-the default. WebGPU goes as the Mac's engine patch takes it (`cra-site-shield.patch`): a renderer Chromium starts with
-`--js-flags=--jitless` also gets `--disable-blink-features=WebGPU`, added by the helper process itself in
-`CefApp::OnBeforeCommandLineProcessing` (`HelperApp`, decided by `ShieldedBlinkFeatures` in the C++ core), since
-Chromium adds the JIT flag after CEF's `OnBeforeChildProcessLaunch` has run. Not on Windows: the site's own process,
+the default. WebGPU goes from a shielded site's process, as the Mac's engine patch means it to: the patch adds
+`--disable-blink-features=WebGPU` to a renderer started with `--jitless`, but Chromium 156 no longer has that Blink
+feature (WebGPU shipped, and `runtime_enabled_features.json5` lists only its sub-features), so on Windows the renderer
+itself takes `navigator.gpu` out of each world as it's made (`HelperApp::OnContextCreated` in a renderer whose
+`--js-flags` say `--jitless`; `RendererIsJitless` and `NoWebGpuScript` in the C++ core). A worker's own
+`navigator.gpu` stays, since CEF gives no hook into worker contexts. Not on Windows: the site's own process,
 which the Mac's engine patch does (Chromium's site isolation already gives each site its own process on Windows), and
 Stronghold. The bar's Extra Protection on This
 Site (`siteShieldSite`, the Mac's site menu row) turns the site off or on again; a page already open takes the change
