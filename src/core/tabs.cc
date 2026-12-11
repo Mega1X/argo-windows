@@ -132,4 +132,71 @@ DuplicatePlace DuplicatePlaceFor(std::string_view section, bool in_split) {
   return in_split ? DuplicatePlace::kAfterSplit : DuplicatePlace::kAfter;
 }
 
+std::vector<double> SplitPaneLengths(const std::vector<double>& widths, size_t panes, double length,
+                                     bool vertical, double gap, double minimum) {
+  const size_t n = panes;
+  if (n == 0) return {};
+  // The stored shares, made whole (SplitPaneLayout.normalizedFactors).
+  std::vector<double> factors(n, 0);
+  double known_sum = 0;
+  size_t known = 0;
+  for (size_t i = 0; i < n; ++i) {
+    if (i < widths.size() && widths[i] >= 0) {
+      known_sum += widths[i];
+      ++known;
+    }
+  }
+  if (known == n && known_sum > 0) {
+    for (size_t i = 0; i < n; ++i) factors[i] = widths[i] / known_sum;
+  } else {
+    const double remaining = (std::max)(0.0, 1 - (std::min)(known_sum, 1.0));
+    for (size_t i = 0; i < n; ++i) {
+      factors[i] = i < widths.size() && widths[i] >= 0 ? (std::min)(widths[i], 1.0)
+                                                        : remaining / static_cast<double>(n - known);
+    }
+  }
+  double sum = 0;
+  for (double f : factors) sum += f;
+  if (sum <= 0) factors.assign(n, 1.0 / static_cast<double>(n));
+  else
+    for (double& f : factors) f /= sum;
+  // Clamped to the minimum, the larger panes giving up the room (SplitPaneLayout.compute).
+  const double total = (std::max)(0.0, length - gap * static_cast<double>(n - 1));
+  std::vector<double> mins(n, minimum);
+  if (minimum > total / static_cast<double>(n)) {
+    mins.assign(n, total / static_cast<double>(n));
+  } else if (vertical) {
+    for (size_t i = 0; i + 1 < n; ++i) mins[i] = (std::max)(0.0, minimum - gap);
+  }
+  std::vector<double> lengths(n);
+  for (size_t i = 0; i < n; ++i) lengths[i] = factors[i] * total;
+  for (size_t round = 0; round < n; ++round) {
+    double deficit = 0;
+    std::vector<size_t> flexible;
+    for (size_t i = 0; i < n; ++i) {
+      if (lengths[i] < mins[i]) {
+        deficit += mins[i] - lengths[i];
+        lengths[i] = mins[i];
+      } else {
+        flexible.push_back(i);
+      }
+    }
+    if (deficit <= 0 || flexible.empty()) break;
+    double flex_sum = 0;
+    for (size_t i : flexible) flex_sum += lengths[i] - mins[i];
+    for (size_t i : flexible) {
+      const double share = flex_sum > 0 ? (lengths[i] - mins[i]) / flex_sum : 1.0 / static_cast<double>(flexible.size());
+      lengths[i] -= deficit * share;
+    }
+  }
+  return lengths;
+}
+
+std::vector<double> ExpandedSplitWidths(const std::vector<double>& widths, size_t panes, size_t pane) {
+  if (pane >= panes) return widths;
+  std::vector<double> expanded(panes, 0);
+  expanded[pane] = 1;
+  return widths == expanded ? std::vector<double>() : expanded;
+}
+
 }  // namespace argo::core

@@ -117,6 +117,9 @@ struct SavedTab {
   bool split = false;
   bool vertical = false;
   int focus = 0;
+  // Its panes' shares of its length (the Mac's width factors), in pane order, negative
+  // for a pane without one; none at all for equal shares. Expand Current Split: 0 and 1.
+  std::vector<double> widths;
 };
 
 // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only): a browser

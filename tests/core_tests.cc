@@ -476,6 +476,36 @@ void Captures() {
 
 }  // namespace
 
+void SplitPanes() {
+  auto near = [](const std::vector<double>& got, const std::vector<double>& want) {
+    if (got.size() != want.size()) return false;
+    for (size_t i = 0; i < got.size(); ++i) {
+      if (got[i] < want[i] - 0.01 || got[i] > want[i] + 0.01) return false;
+    }
+    return true;
+  };
+  // Equal shares of 1010 less one 10 pt gap.
+  CHECK(near(SplitPaneLengths({}, 2, 1010, false), {500, 500}));
+  CHECK(near(SplitPaneLengths({-1, -1, -1}, 3, 920, false), {300, 300, 300}));
+  // The Mac's widths from a drag, and one stored among none: it keeps its share.
+  CHECK(near(SplitPaneLengths({0.3, 0.7}, 2, 1010, false), {300, 700}));
+  CHECK(near(SplitPaneLengths({0.5, -1, -1}, 3, 1020, false), {500, 250, 250}));
+  // Expanded: the others keep the minimum, 220 (Arc's minimumPaneWidth).
+  CHECK(near(SplitPaneLengths({0, 1}, 2, 1210, false), {220, 980}));
+  CHECK(near(SplitPaneLengths({0, 1, 0}, 3, 1220, false), {220, 760, 220}));
+  // Stacked, a pane above a gap counts it: 210 above, 220 below (1064 pt column, measured on Arc).
+  CHECK(near(SplitPaneLengths({0, 1, 0}, 3, 1064, true), {210, 614, 220}));
+  // No room for the minimum: equal shares.
+  CHECK(near(SplitPaneLengths({0, 1}, 2, 410, false), {200, 200}));
+  CHECK(SplitPaneLengths({}, 0, 500, false).empty());
+  // Expand Current Split: the pane takes it all; again on the same pane, equal shares on Windows.
+  CHECK((ExpandedSplitWidths({}, 2, 1) == std::vector<double>{0, 1}));
+  CHECK((ExpandedSplitWidths({0, 1}, 2, 0) == std::vector<double>{1, 0}));
+  CHECK(ExpandedSplitWidths({0, 1}, 2, 1).empty());
+  CHECK((ExpandedSplitWidths({0.3, 0.7}, 2, 1) == std::vector<double>{0, 1}));
+  CHECK((ExpandedSplitWidths({0.3, 0.7}, 2, 5) == std::vector<double>{0.3, 0.7}));
+}
+
 int main() {
   const std::vector<std::pair<const char*, std::function<void()>>> tests = {
       {"typed addresses", TypedAddresses},
@@ -498,6 +528,7 @@ int main() {
       {"closing tabs", ClosingTabs},
       {"shortcuts", Shortcuts},
       {"recent tabs", RecentTabs},
+      {"split panes", SplitPanes},
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
       {"profile folder", ProfileFolder},

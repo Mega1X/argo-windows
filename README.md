@@ -107,6 +107,9 @@ builds behave the same.
 - **Go Back** and **Go Forward** are in the bar too, beside Alt+Left and Alt+Right.
 - **Copy Split as Markdown** in the bar copies the shown split's pages as a list of links, as the
   Mac's Edit menu does, leaving out any page whose address would share a sign-in or a secret.
+- **Expand Current Split** in the bar gives the pane in front the split, the other panes keeping
+  220 points, as the Mac's View menu does; Windows has no dividers to drag, so Expand on the pane
+  already expanded shares the split equally again. The widths are the Mac's, in sidebar.json.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

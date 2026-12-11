@@ -693,7 +693,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   BuildSidebar();
   window->AddChildView(sidebar_);
 
-  content_ = CefPanel::CreatePanel(nullptr);
+  content_ = CefPanel::CreatePanel(this);  // its size changes come to OnLayoutChanged
   LayoutContent();
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
@@ -1292,6 +1292,13 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
   if (tab_scroll_ && view->IsSame(tab_scroll_)) {
     const int width = new_bounds.width - tab_scroll_->GetVerticalScrollbarWidth();
     tab_list_->SetSize(CefSize(width, tab_list_->GetPreferredSize().height));
+  }
+  // A split's panes have their lengths, not shares, once one is at the minimum: again at the new size.
+  if (content_ && view->IsSame(content_)) {
+    const Tab* shown = ShownTab();
+    const SplitView* split = shown ? FindSplit(shown->split) : nullptr;
+    const int length = split && split->vertical ? new_bounds.height : new_bounds.width;
+    if (split && !split->widths.empty() && length != content_length_) LayoutContent();
   }
 }
 
@@ -2116,6 +2123,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     CloseSplitPane();
   } else if (id == "separateFromSplit") {
     SeparateFromSplit(shown_, true);
+  } else if (id == "expandSplitPane") {
+    ExpandSplitPane();
   } else if (id == "flipSplitOrientation") {
     FlipSplitOrientation();
   } else if (id == "quit") {
@@ -3922,6 +3931,7 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
 std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
   std::map<std::string, std::pair<int, int>> splits;  // saved id: the split here, its focused pane's place
+  std::map<int, std::vector<double>> split_widths;  // the split here: its panes' widths, in pane order
   for (const core::SavedTab& saved : core::LoadSidebarTabs(space_)) {
     if (saved.split) {
       SplitView split;
@@ -3934,6 +3944,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
       split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
       split.row->AddChildView(split.label);
       splits.emplace(saved.id, std::make_pair(split.id, saved.focus));
+      split_widths[split.id] = saved.widths;
       splits_.push_back(std::move(split));
       continue;
     }
@@ -3973,6 +3984,10 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     const std::vector<int> panes = PanesOf(split.first);
     if (SplitView* view = FindSplit(split.first); view && !panes.empty()) {
       view->focus = panes[(std::min<size_t>)((std::max)(0, split.second), panes.size() - 1)];
+      const std::vector<double>& widths = split_widths[split.first];
+      for (size_t i = 0; i < panes.size() && i < widths.size(); ++i) {
+        if (widths[i] >= 0) view->widths[panes[i]] = widths[i];
+      }
       CHECK_TRACE("restored a split of " << panes.size() << " panes" << (view->vertical ? ", stacked" : ""));
     }
   }
@@ -4033,6 +4048,12 @@ void BrowserWindow::SaveTabs() {
           line.split = true;
           line.name = split->name;
           line.vertical = split->vertical;
+          if (!split->widths.empty()) {
+            for (int pane : kept_panes) {
+              const auto width = split->widths.find(pane);
+              line.widths.push_back(width == split->widths.end() ? -1 : width->second);
+            }
+          }
           const auto focus = std::find(kept_panes.begin(), kept_panes.end(), split->focus);
           line.focus = focus == kept_panes.end() ? 0 : static_cast<int>(focus - kept_panes.begin());
           saved.push_back(line);
@@ -4288,6 +4309,30 @@ void BrowserWindow::FlipSplitOrientation() {
   SaveTabs();
 }
 
+void BrowserWindow::ExpandSplitPane() {
+  const Tab* shown = ShownTab();
+  SplitView* split = shown ? FindSplit(shown->split) : nullptr;
+  if (!split) {
+    AlertSound();
+    return;
+  }
+  const std::vector<int> panes = PanesOf(split->id);
+  std::vector<double> widths;
+  for (int pane : panes) {
+    const auto width = split->widths.find(pane);
+    widths.push_back(width == split->widths.end() ? -1 : width->second);
+  }
+  const size_t at = static_cast<size_t>(std::find(panes.begin(), panes.end(), shown->id) - panes.begin());
+  const std::vector<double> expanded = core::ExpandedSplitWidths(widths, panes.size(), at);
+  split->widths.clear();
+  for (size_t i = 0; i < panes.size() && i < expanded.size(); ++i) {
+    if (expanded[i] >= 0) split->widths[panes[i]] = expanded[i];
+  }
+  CHECK_TRACE("split view: " << (split->widths.empty() ? "equal shares" : "pane " + std::to_string(at + 1) + " expanded"));
+  LayoutContent();
+  SaveTabs();
+}
+
 void BrowserWindow::DissolveLoneSplits() {
   for (auto it = splits_.begin(); it != splits_.end();) {
     const std::vector<int> panes = PanesOf(it->id);
@@ -4319,8 +4364,34 @@ void BrowserWindow::LayoutContent() {
   settings.horizontal = !(split && split->vertical);
   settings.between_child_spacing = split ? 10 : 0;
   CefRefPtr<CefBoxLayout> layout = content_->SetToBoxLayout(settings);
+  // Shares the Mac's width factors give, with its minimum (Expand Current Split): each page's
+  // flex is its length, so the room left after their one-pixel preferred size goes by length.
+  std::vector<int> flex;
+  if (split && !split->widths.empty()) {
+    const CefRect bounds = content_->GetBounds();
+    content_length_ = split->vertical ? bounds.height : bounds.width;
+    std::vector<double> widths;
+    size_t panes = 0;
+    for (const Tab& tab : tabs_) {
+      if (tab.split != split->id || !tab.view || !tab.view->IsVisible()) continue;
+      const auto width = split->widths.find(tab.id);
+      widths.push_back(width == split->widths.end() ? -1 : width->second);
+      ++panes;
+    }
+    for (double length : core::SplitPaneLengths(widths, panes, content_length_, split->vertical)) {
+      flex.push_back((std::max)(1, static_cast<int>(length + 0.5)));
+    }
+  }
+  size_t pane = 0;
   for (const Tab& tab : tabs_) {
-    if (tab.view && tab.view->IsVisible()) layout->SetFlexForView(tab.view, 1);
+    if (!tab.view || !tab.view->IsVisible()) continue;
+    layout->SetFlexForView(tab.view, pane < flex.size() ? flex[pane] : 1);
+    ++pane;
+  }
+  if (checking_ && !flex.empty()) {
+    std::string lengths;
+    for (int f : flex) lengths += (lengths.empty() ? "" : ", ") + std::to_string(f);
+    CHECK_TRACE("split view: pane lengths " << lengths << " of " << content_length_);
   }
   content_->SetBackgroundColor(SidebarColor());
   content_->Layout();

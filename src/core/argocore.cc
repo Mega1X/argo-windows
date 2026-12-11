@@ -1253,6 +1253,13 @@ std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
     tab.split = parts.size() > 4 && parts[4] == "split";
     tab.vertical = tab.split && parts.size() > 9 && parts[9] == "vertical";
     if (tab.split && parts.size() > 10) tab.focus = std::atoi(parts[10].c_str());
+    if (tab.split && parts.size() > 11 && !parts[11].empty()) {
+      for (const std::string& width : Split(parts[11], ',')) {
+        char* end = nullptr;
+        const double value = std::strtod(width.c_str(), &end);
+        tab.widths.push_back(!width.empty() && end && *end == '\0' && value >= 0 ? value : -1);
+      }
+    }
     if (tab.folder || tab.split) tab.url.clear();
     if (!tab.folder && !tab.split && tab.url.empty()) continue;
     tabs.push_back(std::move(tab));
@@ -1281,7 +1288,17 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
              (tab.folder ? "\tfolder\t" : tab.split ? "\tsplit\t" : "\ttab\t") + OneLine(tab.parent) + '\t' +
              (tab.last_active > 0 ? std::to_string(tab.last_active) : std::string()) + '\t' + OneLine(tab.name) +
              (tab.muted ? "\t1" : "\t");
-    if (tab.split) lines += std::string(tab.vertical ? "\tvertical\t" : "\thorizontal\t") + std::to_string(tab.focus);
+    if (tab.split) {
+      lines += std::string(tab.vertical ? "\tvertical\t" : "\thorizontal\t") + std::to_string(tab.focus) + '\t';
+      for (size_t i = 0; i < tab.widths.size(); ++i) {
+        if (i) lines += ',';
+        if (tab.widths[i] >= 0) {
+          char number[32];
+          std::snprintf(number, sizeof(number), "%.17g", tab.widths[i]);
+          lines += number;
+        }
+      }
+    }
   }
   const std::filesystem::path path = state.data_dir / "sidebar.json";
   const std::optional<std::string> json = ReadFile(path);
