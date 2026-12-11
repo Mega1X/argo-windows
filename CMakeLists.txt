@@ -42,6 +42,7 @@ add_library(argo_core STATIC
   src/core/shield.cc
   src/core/capture.cc
   src/core/about.cc
+  src/core/little.cc
 )
 target_include_directories(argo_core PUBLIC src)
 target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})
@@ -166,6 +167,8 @@ set(ARGO_SHELL_SRCS
   src/shell/block_lists.h
   src/shell/request_filter.cc
   src/shell/request_filter.h
+  src/shell/little_window.cc
+  src/shell/little_window.h
 )
 
 if(OS_WINDOWS)

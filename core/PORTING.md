@@ -555,3 +555,16 @@ are in the bar (Windows has no menu bar; the Mac keeps them out of its command b
 page still in front and only with something selected; the second runs the Mac's `PageCommands.jumpToSelection` script.
 The Mac's ⌘J for Jump to Selection is Ctrl+J, View Downloads, on Windows, so it has no shortcut here. Website checks:
 `find-selection`, `jump-selection`.
+
+Little Window, first part: New Little Window (`newLittleWindow`, Ctrl+Alt+N for the Mac's ⌥⌘N, left to AltGr where AltGr+N
+types a letter) opens a window of one page (`LittleWindow` in the shell) at the Mac's 1400 × 900, made to fit the screen
+and never under 480 × 360 (`LittleFrameIn`), with a bar: the address, shown as the Mac's pill shows it (`LittleHost`,
+after `LittleAddress.host`, with its tests; `LittleInsecure` for plain http), and "Open in <space>" (Ctrl+O, the Mac's
+⌘O), the space of the browser window used last. Open in opens the page again there as a Today tab in front (the window
+showing the space, the one holding it, or a new one on it) and closes the Little Window; the Mac moves the live page,
+which Windows doesn't yet. A link asking for a new tab or a Shift-click loads in the window itself, a Ctrl-click opens
+another Little Window, and a sign-in window.open keeps a window of its own (`LoadsInLittleWindow`, after
+`LittleWindowLinks`, with its tests). Ctrl+W closes it, Ctrl+L goes to its address, and Close Little Windows
+(`closeLittleWindows`) closes them all, as Quit does. Argo goes on while a Little Window is open. Its pages use the
+space's profile and the blocker; not yet on Windows: the Mac's strip colours from the page, its command bar, links from
+other apps in a Little Window, the size it was left at, hiding rules and history from it. Website check: `little`.

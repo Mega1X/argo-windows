@@ -1,0 +1,108 @@
+// Little Window (the Mac's, after Arc's Little Arc): a small window of one page with a
+// bar above it, its address and "Open in <space>", which moves the page into the
+// browser window of that space as a Today tab. New Little Window (Ctrl+Alt+N, the
+// Mac's ⌥⌘N) opens one, Close Little Windows closes them all.
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "include/cef_client.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_label_button.h"
+#include "include/views/cef_panel.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_window.h"
+#include "shell/request_filter.h"
+
+namespace argo {
+
+class LittleWindow : public CefWindowDelegate,
+                     public CefBrowserViewDelegate,
+                     public CefButtonDelegate,
+                     public CefTextfieldDelegate,
+                     public CefClient,
+                     public CefDisplayHandler,
+                     public CefKeyboardHandler,
+                     public CefLifeSpanHandler,
+                     public CefLoadHandler {
+ public:
+  // A Little Window on `url` (empty: a blank page, with the cursor in its address),
+  // whose "Open in" names `space`, the space of the browser window used last.
+  // `checking`: the website check's steps go to the log from it too.
+  static void Open(const std::string& url, const std::string& space, bool checking);
+  // Close Little Windows, and Quit.
+  static void CloseAll();
+  // How many are open: Argo goes on while one is.
+  static size_t Count();
+
+  // CefWindowDelegate
+  void OnWindowCreated(CefRefPtr<CefWindow> window) override;
+  void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  bool CanClose(CefRefPtr<CefWindow> window) override;
+  CefSize GetMinimumSize(CefRefPtr<CefView> view) override;
+  CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
+
+  // CefBrowserViewDelegate
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+
+  // CefButtonDelegate
+  void OnButtonPressed(CefRefPtr<CefButton> button) override;
+
+  // CefTextfieldDelegate
+  bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override;
+
+  // CefClient
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
+
+  // CefDisplayHandler
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override;
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+
+  // CefKeyboardHandler
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event,
+                     bool* is_keyboard_shortcut) override;
+
+  // CefLifeSpanHandler
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
+                     const CefString& target_url, const CefString& target_frame_name,
+                     CefLifeSpanHandler::WindowOpenDisposition target_disposition, bool user_gesture,
+                     const CefPopupFeatures& popupFeatures, CefWindowInfo& windowInfo, CefRefPtr<CefClient>& client,
+                     CefBrowserSettings& settings, CefRefPtr<CefDictionaryValue>& extra_info,
+                     bool* no_javascript_access) override;
+  bool DoClose(CefRefPtr<CefBrowser> browser) override;
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+  // CefLoadHandler
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) override;
+
+ private:
+  LittleWindow(const std::string& url, const std::string& space, bool checking);
+
+  // Its keys, from the bar or the page: true when one was taken.
+  bool TakeKey(const CefKeyEvent& event);
+  // "Open in <space>": the page goes to that space's Today, and this window closes.
+  void OpenInSpace();
+  void ShowAddress();
+  CefRefPtr<CefBrowser> Browser() const;
+
+  std::string url_;
+  std::string space_;
+  bool checking_ = false;
+  bool closing_ = false;
+  bool moved_ = false;  // its page went to a browser window: it closes without asking
+  CefRefPtr<CefWindow> window_;
+  CefRefPtr<CefPanel> bar_;
+  CefRefPtr<CefTextfield> address_;
+  CefRefPtr<CefLabelButton> open_in_;
+  CefRefPtr<CefBrowserView> page_;
+  CefRefPtr<RequestFilter> request_filter_;
+
+  IMPLEMENT_REFCOUNTING(LittleWindow);
+};
+
+}  // namespace argo

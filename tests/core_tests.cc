@@ -19,6 +19,7 @@
 #include "core/shield.h"
 #include "core/start_page.h"
 #include "core/about.h"
+#include "core/little.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
 
@@ -527,6 +528,45 @@ void About() {
   CHECK(BrowserInfoNotice() == "Copied Argo info");
 }
 
+void LittleWindows() {
+  // The Mac's LittleAddressTests.
+  CHECK(LittleHost("http://argo-measure.lvh.me:47110/page?e=link1") == "argo-measure.lvh.me");
+  CHECK(LittleHost("https://example.com/a/b?c=d#e") == "example.com");
+  CHECK(LittleHost("https://example.com") == "example.com");
+  CHECK(LittleHost("https://www.example.com/x") == "example.com");
+  CHECK(LittleHost("https://wwwx.example.com/") == "wwwx.example.com");
+  CHECK(LittleHost("https://news.www.example.com/") == "news.www.example.com");
+  CHECK(LittleHost("http://[::1]:8080/index.html") == "[::1]");
+  CHECK(LittleHost("https://reader:secret@example.com/feed") == "example.com");
+  for (const char* url : {"about:blank", "chrome://version", "file:///Users/me/notes.html", "view-source:https://example.com/"}) {
+    CHECK(LittleHost(url).empty());
+  }
+  CHECK(LittleInsecure("http://argo-measure.lvh.me:47110/page?e=link1"));
+  CHECK(LittleInsecure("HTTP://EXAMPLE.COM/"));
+  CHECK(!LittleInsecure("https://example.com/"));
+  for (const char* url : {"about:blank", "chrome://version", "file:///Users/me/notes.html", "data:text/html,hello", "http:", ""}) {
+    CHECK(!LittleInsecure(url));
+  }
+  // The Mac's LittleWindowLinksTests.
+  CHECK(LoadsInLittleWindow("https://example.com/a", false, true));
+  CHECK(LoadsInLittleWindow("http://127.0.0.1:8080/page.html?n=2", false, true));
+  CHECK(LoadsInLittleWindow("file:///tmp/a.html", false, true));
+  CHECK(LoadsInLittleWindow("https://example.com/", true, false));
+  CHECK(LoadsInLittleWindow("about:blank", true, false));
+  CHECK(!LoadsInLittleWindow("about:blank", false, true));
+  CHECK(!LoadsInLittleWindow("javascript:void(0)", false, true));
+  CHECK(!LoadsInLittleWindow("not a url", false, true));
+  CHECK(!LoadsInLittleWindow("https://example.com/", false, false));
+  CHECK(OpenInLabel("Work") == "Open in Work" && OpenInLabel("") == "Open in Space");
+  // 1400 by 900, centred; made to fit a small screen, never under 480 by 360.
+  const LittleFrame wide = LittleFrameIn(0, 0, 1920, 1040);
+  CHECK(wide.width == 1400 && wide.height == 900 && wide.x == 260 && wide.y == 70);
+  const LittleFrame small = LittleFrameIn(10, 0, 1280, 680);
+  CHECK(small.width == 1280 && small.height == 680 && small.x == 10 && small.y == 0);
+  const LittleFrame tiny = LittleFrameIn(0, 0, 300, 200);
+  CHECK(tiny.width == 480 && tiny.height == 360);
+}
+
 int main() {
   const std::vector<std::pair<const char*, std::function<void()>>> tests = {
       {"typed addresses", TypedAddresses},
@@ -551,6 +591,7 @@ int main() {
       {"recent tabs", RecentTabs},
       {"split panes", SplitPanes},
       {"about", About},
+      {"little windows", LittleWindows},
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
       {"profile folder", ProfileFolder},
