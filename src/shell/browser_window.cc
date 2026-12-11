@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "core/address.h"
+#include "core/capture.h"
 #include "core/downloads.h"
 #include "core/argocore.h"
 #include "core/find.h"
@@ -2158,6 +2159,14 @@ void BrowserWindow::RunCommand(const std::string& id) {
     ResetSpaceTabs();
   } else if (id == "nextSplitPane" || id == "previousSplitPane") {
     CycleSplitPane(id == "nextSplitPane" ? 1 : -1);
+  } else if (id == "goBack" || id == "goForward") {
+    if (browser) {
+      const bool can = id == "goBack" ? browser->CanGoBack() : browser->CanGoForward();
+      CHECK_TRACE((id == "goBack" ? "go back" : "go forward") << (can ? "" : ": nowhere to go"));
+      if (id == "goBack") browser->GoBack(); else browser->GoForward();
+    }
+  } else if (id == "captureFullPage" || id == "capturePortrait") {
+    if (page) CapturePage(id == "capturePortrait");
   } else if (id == "resetTab") {
     ResetPinnedTab();
   } else if (id == "collapsePinned") {
@@ -3651,6 +3660,73 @@ bool BrowserWindow::ResetToHome(Tab& tab, const core::PinnedHomePage& home) {
   }
   RefreshTabRow(tab);
   return true;
+}
+
+void BrowserWindow::CapturePage(bool portrait) {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  ShowNotice(core::kCaptureInProgress);
+  CefRefPtr<BrowserWindow> self(this);
+  auto parsed = [](const std::string& json) {
+    CefRefPtr<CefValue> value = CefParseJSON(json, JSON_PARSER_RFC);
+    return value && value->GetType() == VTYPE_DICTIONARY ? value->GetDictionary()->Copy(false) : CefDictionaryValue::Create();
+  };
+  if (!portrait) {
+    SendDevTools(browser, "Page.getLayoutMetrics", nullptr, [self, browser, parsed](CefRefPtr<CefDictionaryValue> metrics) {
+      CefRefPtr<CefDictionaryValue> size = metrics ? metrics->GetDictionary("cssContentSize") : nullptr;
+      if (!size && metrics) size = metrics->GetDictionary("contentSize");
+      if (!size) {
+        self->FinishCapture(nullptr, "full page");
+        return;
+      }
+      self->SendDevTools(browser, "Page.captureScreenshot",
+                         parsed(core::FullPageCaptureParams(size->GetDouble("width"), size->GetDouble("height"))),
+                         [self](CefRefPtr<CefDictionaryValue> shot) { self->FinishCapture(shot, "full page"); });
+    });
+    return;
+  }
+  CefRefPtr<CefDictionaryValue> metrics = CefDictionaryValue::Create();
+  metrics->SetInt("width", core::kPortraitWidth);
+  metrics->SetInt("height", core::kPortraitHeight);
+  metrics->SetDouble("deviceScaleFactor", core::kPortraitScale);
+  metrics->SetBool("mobile", true);
+  SendDevTools(browser, "Emulation.setDeviceMetricsOverride", metrics, [self, browser, parsed](CefRefPtr<CefDictionaryValue> set) {
+    if (!set) {
+      self->FinishCapture(nullptr, "portrait");
+      return;
+    }
+    // A layout pass and a paint at the new width before the shot, as the Mac waits.
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, CefRefPtr<CefBrowser> browser,
+                                                 CefRefPtr<CefDictionaryValue> params) {
+      self->SendDevTools(browser, "Page.captureScreenshot", params, [self, browser](CefRefPtr<CefDictionaryValue> shot) {
+        self->SendDevTools(browser, "Emulation.clearDeviceMetricsOverride", nullptr, [](CefRefPtr<CefDictionaryValue>) {});
+        self->FinishCapture(shot, "portrait");
+      });
+    }, self, browser, parsed("{\"format\":\"png\"}")), 600);
+  });
+}
+
+void BrowserWindow::FinishCapture(CefRefPtr<CefDictionaryValue> shot, const std::string& kind) {
+  CefRefPtr<CefBinaryValue> png = shot && shot->HasKey("data") ? CefBase64Decode(shot->GetString("data")) : nullptr;
+  std::vector<unsigned char> bytes;
+  int width = 0, height = 0;
+  std::vector<std::uint8_t> dib;
+  if (png && png->GetSize() > 0) {
+    bytes.resize(png->GetSize());
+    png->GetData(bytes.data(), bytes.size(), 0);
+    CefRefPtr<CefImage> image = CefImage::CreateImage();
+    if (image->AddPNG(1.0f, bytes.data(), bytes.size())) {
+      if (CefRefPtr<CefBinaryValue> pixels =
+              image->GetAsBitmap(1.0f, CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_POSTMULTIPLIED, width, height)) {
+        std::vector<std::uint8_t> bgra(pixels->GetSize());
+        pixels->GetData(bgra.data(), bgra.size(), 0);
+        dib = core::DibFromBgra(width, height, bgra);
+      }
+    }
+  }
+  const bool copied = !dib.empty() && CopyImageToClipboard(bytes, dib);
+  CHECK_TRACE("capture " << kind << " " << width << "x" << height << (copied ? ", copied" : ", failed"));
+  ShowNotice(copied ? core::kCaptureCopied : core::kCaptureFailed);
 }
 
 void BrowserWindow::ResetPinnedTab() {

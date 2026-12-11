@@ -7,6 +7,7 @@
 #include <windows.h>
 #endif
 
+#include <cstring>
 #include <utility>
 
 namespace argo {
@@ -29,6 +30,34 @@ bool CopyToClipboard(const std::string& text) {
   return copied;
 #else
   (void)text;
+  return false;
+#endif
+}
+
+bool CopyImageToClipboard(const std::vector<unsigned char>& png, const std::vector<std::uint8_t>& dib) {
+#if defined(_WIN32)
+  if ((png.empty() && dib.empty()) || !OpenClipboard(nullptr)) return false;
+  EmptyClipboard();
+  auto put = [](UINT format, const void* bytes, size_t size) {
+    if (!format || !size) return false;
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (!memory) return false;
+    bool set = false;
+    if (void* to = GlobalLock(memory)) {
+      memcpy(to, bytes, size);
+      GlobalUnlock(memory);
+      set = SetClipboardData(format, memory) != nullptr;
+    }
+    if (!set) GlobalFree(memory);  // the clipboard owns it once set
+    return set;
+  };
+  const bool png_set = put(RegisterClipboardFormatW(L"PNG"), png.data(), png.size());
+  const bool dib_set = put(CF_DIB, dib.data(), dib.size());
+  CloseClipboard();
+  return png_set || dib_set;
+#else
+  (void)png;
+  (void)dib;
   return false;
 #endif
 }

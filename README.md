@@ -102,6 +102,9 @@ builds behave the same.
   offer both show; Automatic follows Windows.
 - **Switch to Next Split View** and **Switch to Previous Split View** in the bar move the keys to
   the split's next or previous pane, as the Mac's View menu does.
+- **Capture Full Page** and **Capture in Portrait Mode** in the bar copy the page as a picture,
+  the whole page or as a phone shows it (390 wide, at 3x), as the Mac's File menu does.
+- **Go Back** and **Go Forward** are in the bar too, beside Alt+Left and Alt+Right.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

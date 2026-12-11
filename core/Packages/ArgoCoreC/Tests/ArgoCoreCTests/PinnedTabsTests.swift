@@ -86,3 +86,13 @@ struct PinnedTabsTests {
         }
     }
 }
+
+/// Capture Full Page, Capture in Portrait Mode, Go Back and Go Forward in the bar, with the Mac's names and triggers.
+struct PageCommandsBarTests {
+    @Test func eachPhrasePicksItsCommand() {
+        for (typed, id) in [("capture full", "captureFullPage"), ("portrait", "capturePortrait"), ("go back", "goBack"),
+                            ("go forward", "goForward")] {
+            #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
+        }
+    }
+}

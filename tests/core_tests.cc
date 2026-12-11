@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/address.h"
+#include "core/capture.h"
 #include "core/find.h"
 #include "core/incognito.h"
 #include "core/media.h"
@@ -454,6 +455,25 @@ void ShieldedRenderers() {
   CHECK(std::string(NoWebGpuScript()).find("delete Navigator.prototype.gpu") != std::string::npos);
 }
 
+void Captures() {
+  CHECK_EQ(FullPageCaptureParams(1280, 900),
+           std::string("{\"format\":\"png\",\"captureBeyondViewport\":true,\"clip\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":900,\"scale\":1}}"));
+  // A very long page is clipped where the Mac clips it.
+  CHECK(FullPageCaptureParams(800, 50000).find("\"height\":16384,") != std::string::npos);
+  // Two pixels across, two down: the bottom row comes first.
+  const std::vector<std::uint8_t> bgra = {1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 4, 4, 4, 255};
+  const std::vector<std::uint8_t> dib = DibFromBgra(2, 2, bgra);
+  CHECK_EQ(dib.size(), size_t{40 + 16});
+  CHECK_EQ(dib[0], 40);
+  CHECK_EQ(dib[4], 2);
+  CHECK_EQ(dib[8], 2);
+  CHECK_EQ(dib[14], 32);
+  CHECK_EQ(dib[40], 3);
+  CHECK_EQ(dib[48], 1);
+  CHECK(DibFromBgra(2, 2, {1, 2, 3}).empty());
+  CHECK(DibFromBgra(0, 2, bgra).empty());
+}
+
 }  // namespace
 
 int main() {
@@ -472,6 +492,7 @@ int main() {
       {"incognito commands", IncognitoCommands},
       {"windows", Windows},
       {"shielded renderers", ShieldedRenderers},
+      {"captures", Captures},
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
