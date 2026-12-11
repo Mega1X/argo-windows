@@ -294,6 +294,8 @@ enum Command {
   kCommandStopLoading,
   kCommandNextRecentTab,
   kCommandPreviousRecentTab,
+  kCommandNextRecentTabAllSpaces,
+  kCommandPreviousRecentTabAllSpaces,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -319,6 +321,7 @@ constexpr int kKeyPlus = 0xBB;   // VK_OEM_PLUS, the = and + key
 constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
 constexpr int kKeyComma = 0xBC;  // VK_OEM_COMMA
 constexpr int kKeyPeriod = 0xBE;  // VK_OEM_PERIOD
+constexpr int kKeyBacktick = 0xC0;  // VK_OEM_3, the ` and ~ key on US keyboards
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -348,6 +351,10 @@ constexpr Shortcut kShortcuts[] = {
     // Next Recent Tab and Previous Recent Tab, the Mac's ⌃Tab and ⌃⇧Tab.
     {kCommandNextRecentTab, kKeyTab, false, true, false},
     {kCommandPreviousRecentTab, kKeyTab, true, true, false},
+    // Next and Previous Recent Tab in All Spaces, the Mac's ⌃⌥Tab and ⌃⌥⇧Tab: Ctrl+Alt+Tab
+    // is Windows' own window switcher, so Ctrl+` here.
+    {kCommandNextRecentTabAllSpaces, kKeyBacktick, false, true, false},
+    {kCommandPreviousRecentTabAllSpaces, kKeyBacktick, true, true, false},
     // Next Tab and Previous Tab, the Mac's ⌥⌘↓ and ⌥⌘↑, and Ctrl+Page Down and
     // Ctrl+Page Up as Windows browsers have them.
     {kCommandNextTab, kKeyDown, false, true, true},
@@ -907,6 +914,12 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandPreviousRecentTab:
       ShowRecentTab(-1);
+      return true;
+    case kCommandNextRecentTabAllSpaces:
+      ShowRecentTabAllSpaces(1);
+      return true;
+    case kCommandPreviousRecentTabAllSpaces:
+      ShowRecentTabAllSpaces(-1);
       return true;
     case kCommandReopenClosedTab:
       RunCommand("reopenClosedTab");
@@ -2575,7 +2588,7 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
   CHECK_TRACE("zoom set to " << core::ZoomPercent(level));
 }
 
-void BrowserWindow::SwitchSpace(const std::string& space) {
+void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   if (space == space_ || !core::ArgoCoreLoaded() || incognito_) return;
   // A space shows in one window at a time: the window showing it comes to the front.
   if (BrowserWindow* holder = HolderOf(space, true)) {
@@ -2585,6 +2598,8 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
   }
   if (BrowserWindow* holder = HolderOf(space, false)) holder->ReleaseParked(space);
   SaveTabs();  // this space's tabs, as they are
+  // The tab on screen was until now, for the recent tabs' order.
+  if (Tab* leaving_tab = FindTab(shown_)) leaving_tab->last_shown = std::chrono::steady_clock::now();
   // This space's pages stay open, out of sight, for coming back to.
   Parked& leaving = parked_[space_];
   leaving.shown = shown_;
@@ -2609,6 +2624,7 @@ void BrowserWindow::SwitchSpace(const std::string& space) {
     folders_ = std::move(it->second.folders);
     order_ = std::move(it->second.order);
     first = it->second.shown;
+    if (show) first = show;
     parked_.erase(it);
     for (Tab& tab : tabs_) RefreshTabRow(tab);
     // Another space may have changed favorites this one shares (Share Favorites).
@@ -4100,6 +4116,54 @@ void BrowserWindow::ShowRecentTab(int step) {
   }
   CHECK_TRACE((step < 0 ? "previous" : "next") << " recent tab, " << tabs_[*target].url.substr(0, 80));
   ShowTab(tabs_[*target].id);
+}
+
+void BrowserWindow::ShowRecentTabAllSpaces(int step) {
+  // Every space's tabs in the spaces' order, each in sidebar order: the shown space's
+  // here, the others' as this window keeps them parked. A space never shown this
+  // launch has no tab shown since it opened, which the order leaves out anyway.
+  struct Place {
+    std::string space;
+    const Tab* tab;
+  };
+  std::vector<Place> places;
+  auto add = [&](const std::string& space, const std::vector<Tab>& tabs) {
+    for (const Tab& tab : tabs) places.push_back({space, &tab});
+  };
+  for (const core::SpaceInfo& info : spaces_) {
+    if (info.id == space_) {
+      add(space_, tabs_);
+    } else if (auto it = parked_.find(info.id); it != parked_.end()) {
+      add(info.id, it->second.tabs);
+    }
+  }
+  if (std::none_of(places.begin(), places.end(), [&](const Place& p) { return p.space == space_; })) add(space_, tabs_);
+  std::vector<core::RecentTab> tabs;
+  size_t current = places.size();
+  const auto now = std::chrono::steady_clock::now();
+  std::map<std::pair<std::string, int>, int> splits;  // split ids are a window's, kept apart by space anyway
+  for (size_t i = 0; i < places.size(); ++i) {
+    const Tab& tab = *places[i].tab;
+    if (places[i].space == space_ && tab.id == shown_) current = i;
+    const double age = tab.last_shown ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
+    int split = 0;
+    if (tab.split) split = splits.try_emplace({places[i].space, tab.split}, static_cast<int>(splits.size()) + 1).first->second;
+    tabs.push_back({age, split, tab.section != "today", tab.view != nullptr && !tab.unloading});
+  }
+  const std::optional<size_t> target = core::RecentTabIndex(tabs, current, step);
+  if (!target) {
+    CHECK_TRACE("recent tab in all spaces: none");
+    return;
+  }
+  const Place& to = places[*target];
+  const int id = to.tab->id;
+  CHECK_TRACE((step < 0 ? "previous" : "next") << " recent tab in all spaces, " << to.tab->url.substr(0, 80)
+                                               << (to.space == space_ ? std::string(" here") : " in space " + to.space));
+  if (to.space == space_) {
+    ShowTab(id);
+  } else {
+    SwitchSpace(to.space, id);
+  }
 }
 
 // ---- Lookout ---------------------------------------------------------------

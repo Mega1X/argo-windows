@@ -98,6 +98,8 @@
 #               Ctrl+.: Stop Loading stops it
 #   recent    - example.com, then example.org in a new tab and Ctrl+Tab: Next Recent Tab
 #               goes back to example.com
+#   recent-spaces - Argo again on spaces' data with example.org, Next Space to Work, then Ctrl+`:
+#               Next Recent Tab in All Spaces goes back to example.org in the first space
 #   lookout   - a page from a server on this PC whose link fills it, and the pointer resting on
 #               it: Lookout loads the linked page ahead (the server sees Sec-Purpose: prefetch)
 #   lookout-off - the same page and rest with "lookout": false: nothing is loaded ahead
@@ -411,6 +413,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Next Space (Ctrl+Alt+Right) from the first space to Work.
   Reset-Windows "spaces"
   $checks += Test-Argo "stepped" $null "{F6}||chord:11+12+27" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
+  # Next Recent Tab in All Spaces (Ctrl+`): example.org in the first space, Next Space to Work, then
+  # Ctrl+` goes back to example.org in the first space.
+  Reset-Windows "spaces"
+  $checks += Test-Argo "recent-spaces" "https://example.org/" "{F6}||chord:11+12+27||{F6}||chord:11+C0" "spaces" $null "loaded *" "check: next recent tab in all spaces, https://example.org/ in space " '{"searchSuggestions": false}' $null 25
   # Hide Sidebar from the bar; the next launch keeps it hidden.
   $checks += Test-Argo "sidebar" "https://example.com/" "{F6}||hide side{ENTER}" $null $null "loaded 200 https://example.com/" "check: sidebar hidden" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "sidebar-kept" "https://example.org/" $null "sidebar" $null "loaded *" "check: sidebar hidden at launch"

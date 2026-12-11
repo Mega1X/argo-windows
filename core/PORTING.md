@@ -450,7 +450,14 @@ out, and a pinned tab or favorite only while its page is loaded (`listsPane`). W
 a press is the Mac's single tap: Next goes to the tab shown before this one (a second press comes back) and Previous to
 the one shown longest ago. Next Tab and Previous Tab move to the Mac's ⌥⌘↓ and ⌥⌘↑ (Ctrl+Alt+Down and Up) and to
 Ctrl+Page Down and Up. The C++ stand-in `RecentTabFor` decides the same; the website check's `recent` run opens
-example.org in a new tab and expects Ctrl+Tab to go back to example.com. Not yet: the Mac's ⌃⌥Tab over every space.
+example.org in a new tab and expects Ctrl+Tab to go back to example.com.
+
+Next Recent Tab in All Spaces and its Previous are the Mac's ⌃⌥Tab and ⌃⌥⇧Tab (#467), Ctrl+` and Ctrl+Shift+` on Windows:
+Ctrl+Alt+Tab is Windows' own window switcher. The same `RecentTabs.target` runs over every space this window holds, in
+the spaces' order, the shown space's tabs and the parked spaces' (a space another window shows isn't parked here, and
+one never shown this launch has no tab shown since it opened). A tab in another space switches to that space and shows
+it; leaving a space now stamps its shown tab as last shown, so a second press comes back. No ArgoCoreC change. The
+website check's `recent-spaces` run goes from example.org to the Work space and back with Ctrl+`.
 
 Lookout, loading a page before the click (ArgoCore's `Lookout`), is ArgoCoreC's `LookoutLinks` (ABI 44). Windows sees
 the link under the pointer through Chromium's status text (`CefDisplayHandler::OnStatusMessage`), so a rest is the only
