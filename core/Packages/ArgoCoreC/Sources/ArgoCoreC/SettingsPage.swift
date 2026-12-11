@@ -54,6 +54,11 @@ public enum SettingsPage {
                 label: "Share Favorites across Spaces",
                 detail: "Spaces on the same profile show the same Favorites. Turning it on combines their Favorites; "
                     + "turning it off gives each Space its own copy."),
+            // The Mac's View ▸ Appearance for websites (Arc's), which Windows has no menu bar for.
+            Row(section: "Appearance", key: "websiteAppearance", kind: .choice, value: s.websiteAppearance.rawValue,
+                label: "Website appearance",
+                detail: "Pages that offer light and dark looks show the one picked here; Automatic follows Windows.",
+                options: WebsiteAppearance.allCases.map { ($0.rawValue, $0.title) }),
             Row(section: "Data", key: "clearHistory", kind: .button, value: "", label: "Clear browsing data",
                 detail: "Delete the pages you visited and the tabs you closed in a time you choose.",
                 options: [("", "Clear…")]),
@@ -74,6 +79,9 @@ public enum SettingsPage {
         case "searchEngine":
             guard let engine = SearchEngine(rawValue: value) else { return nil }
             s.searchEngine = engine
+        case "websiteAppearance":
+            guard let appearance = WebsiteAppearance(rawValue: value) else { return nil }
+            s.websiteAppearance = appearance
         case "searchSuggestions": guard let v = on() else { return nil }; s.searchSuggestions = v
         case "blockAdsAndTrackers": guard let v = on() else { return nil }; s.blocksAdsAndTrackers = v
         case "blockCookieBanners": guard let v = on() else { return nil }; s.blockCookieBanners = v

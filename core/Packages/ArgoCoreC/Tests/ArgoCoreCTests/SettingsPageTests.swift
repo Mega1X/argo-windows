@@ -46,7 +46,8 @@ struct SettingsPageTests {
 
     @Test func eachSettingReadsBackAsSet() throws {
         for (key, value) in [("searchEngine", "duckduckgo"), ("searchSuggestions", "0"), ("blockAdsAndTrackers", "0"),
-                             ("blockCookieBanners", "1"), ("httpsOnly", "0"), ("sharedFavorites", "1")] {
+                             ("blockCookieBanners", "1"), ("httpsOnly", "0"), ("sharedFavorites", "1"),
+                             ("websiteAppearance", "dark")] {
             let changed = try #require(SettingsPage.setting(key, to: value, in: nil), "\(key)")
             #expect(SettingsPage.rows(changed).first { $0.key == key }?.value == value, "\(key)")
         }
@@ -59,6 +60,20 @@ struct SettingsPageTests {
         #expect(privacySwitches(off).contains("blockAdsAndTrackers=0"))
         let on = try #require(SettingsPage.setting("blockAdsAndTrackers", to: "1", in: off))
         #expect(settingsLoaded(on).settings.blocksAdsAndTrackers)
+    }
+
+    /// The Mac's View ▸ Appearance for websites: settings.json's websiteAppearance, and Chromium's mode for it.
+    @Test func websiteAppearanceIsTheMacs() throws {
+        #expect(SettingsPage.rows(nil).first { $0.key == "websiteAppearance" }?.options.map(\.1) == ["Automatic", "Light", "Dark"])
+        let dark = try #require(SettingsPage.setting("websiteAppearance", to: "dark", in: nil))
+        #expect(settingsLoaded(dark).settings.websiteAppearance == .dark)
+        #expect(privacySwitches(dark).contains("websiteAppearance=2"))
+        let light = try #require(SettingsPage.setting("websiteAppearance", to: "light", in: dark))
+        #expect(privacySwitches(light).contains("websiteAppearance=1"))
+        #expect(SettingsPage.setting("websiteAppearance", to: "sepia", in: nil) == nil)
+        for (typed, id) in [("dark mode", "appearanceDark"), ("light mode", "appearanceLight"), ("automatic mode", "appearanceAutomatic")] {
+            #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
+        }
     }
 
     @Test func unknownKeysAndValuesAreRefused() {

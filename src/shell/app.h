@@ -20,6 +20,12 @@ void ApplyHttpsOnlyEverywhere();
 // folder `folder` ("Profile <id>"), made once and kept. Empty: the global context.
 CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder);
 
+// The Mac's View > Appearance for websites on `context`: Chromium's colour mode,
+// which pages' prefers-color-scheme follows. Logs what the engine took.
+void ApplyWebsiteAppearance(CefRefPtr<CefRequestContext> context);
+// The same on every context made so far, after the setting changed.
+void ApplyWebsiteAppearanceEverywhere();
+
 // The incognito windows' profile: one for every incognito window open, kept in
 // memory only (no folder), so its cookies, storage and cache never reach the disk.
 CefRefPtr<CefRequestContext> IncognitoContext();

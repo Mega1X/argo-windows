@@ -100,6 +100,9 @@
 #               goes back to example.com
 #   reset     - example.com pinned, example.org typed in its tab, then Reset Pinned Tab from the
 #               bar: it goes back to example.com
+#   reset-all - the same, with Reset all tabs in this Space from the bar
+#   appearance - example.com, then Switch to Dark Mode from the bar: the page prefers dark
+#   split-pane - example.com, a split with example.org, then Switch to Next Split View: pane 1
 #   collapse  - Argo again on pinned's data with example.org, then Collapse / Expand Pinned Tabs
 #               from the bar: the pinned row goes; collapse-kept: the next launch keeps it collapsed
 #   recent-spaces - Argo again on spaces' data with example.org, Next Space to Work, then Ctrl+`:
@@ -423,6 +426,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "recent-spaces" "https://example.org/" "{F6}||chord:11+12+27||{F6}||chord:11+C0" "spaces" $null "loaded *" "check: next recent tab in all spaces, https://example.org/ in space " '{"searchSuggestions": false}' $null 25
   # Reset Pinned Tab: example.com pinned, example.org typed in it, then Reset Pinned Tab from the bar.
   $checks += Test-Argo "reset" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||{F6}||example.org{ENTER}||{F6}||reset pinned{ENTER}" $null $null "loaded 200 https://example.com/" "check: reset pinned tab to https://example.com/" '{"searchSuggestions": false}' $null 30
+  # Reset all tabs in this Space: the same, with Reset all tabs in this Space from the bar.
+  $checks += Test-Argo "reset-all" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||{F6}||example.org{ENTER}||{F6}||reset all{ENTER}" $null $null "loaded 200 https://example.com/" "check: reset all tabs in this space: 1" '{"searchSuggestions": false}' $null 30
+  # Switch to Dark Mode from the bar: the page now prefers dark.
+  $checks += Test-Argo "appearance" "https://example.com/" "{F6}||dark mode{ENTER}" $null $null "loaded 200 https://example.com/" "check: website appearance dark, page prefers dark" '{"searchSuggestions": false}' $null 20
+  # Switch to Next Split View in a split of two, from the new pane: the first pane.
+  $checks += Test-Argo "split-pane" "https://example.com/" "{F6}||add split{ENTER}||example.org{ENTER}||{F6}||next split{ENTER}" $null $null "loaded 200 https://example.com/" "check: split pane 1 of 2" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20

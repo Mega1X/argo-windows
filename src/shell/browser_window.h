@@ -369,6 +369,12 @@ class BrowserWindow : public CefWindowDelegate,
   // Reset Pinned Tab (the Mac's): the shown pinned tab or favorite goes back to the
   // page it was pinned on.
   void ResetPinnedTab();
+  // Reset all tabs in this Space (the Mac's): every pinned tab of the shown space
+  // away from its page goes back; favorites stay.
+  void ResetSpaceTabs();
+  bool ResetToHome(Tab& tab, const core::PinnedHomePage& home);  // false: already there
+  // Switch to Next / Previous Split View (the Mac's): the shown split's next pane.
+  void CycleSplitPane(int step);
   // Collapse / Expand Pinned Tabs (the Mac's View menu): collapsed, the shown space's
   // pinned section lists only the open tab's row and the one last open, as the Mac.
   // Kept for every window in windows.json's collapsedPinnedSpaces.

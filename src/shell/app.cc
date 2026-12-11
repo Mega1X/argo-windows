@@ -37,6 +37,15 @@ void ApplyHttpsOnly(CefRefPtr<CefRequestContext> context) {
                << (now && now->GetBool() ? " (engine: on)" : " (engine: off)");
 }
 
+void ApplyWebsiteAppearance(CefRefPtr<CefRequestContext> context) {
+  if (!context) return;
+  const int mode = core::WebsiteAppearance();
+  const cef_color_variant_t variant =
+      mode == 1 ? CEF_COLOR_VARIANT_LIGHT : mode == 2 ? CEF_COLOR_VARIANT_DARK : CEF_COLOR_VARIANT_SYSTEM;
+  if (context->GetChromeColorSchemeMode() != variant) context->SetChromeColorScheme(variant, 0);
+  LOG(WARNING) << "argocore: website appearance " << (mode == 1 ? "light" : mode == 2 ? "dark" : "automatic");
+}
+
 namespace {
 
 // Sets a profile's preferences once its context is ready.
@@ -44,6 +53,7 @@ class ProfileContextHandler : public CefRequestContextHandler {
  public:
   void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
     ApplyHttpsOnly(context);
+    ApplyWebsiteAppearance(context);
     ShieldContext(context);
   }
 
@@ -76,6 +86,15 @@ void ApplyHttpsOnlyEverywhere() {
     if (context) ApplyHttpsOnly(context);
   }
   if (Incognito()) ApplyHttpsOnly(Incognito());
+}
+
+void ApplyWebsiteAppearanceEverywhere() {
+  CEF_REQUIRE_UI_THREAD();
+  ApplyWebsiteAppearance(CefRequestContext::GetGlobalContext());
+  for (const auto& [folder, context] : Contexts()) {
+    if (context) ApplyWebsiteAppearance(context);
+  }
+  if (Incognito()) ApplyWebsiteAppearance(Incognito());
 }
 
 CefRefPtr<CefRequestContext> IncognitoContext() {
@@ -117,6 +136,8 @@ void ArgoApp::OnContextInitialized() {
   // Settings > Privacy > "Always use secure connections": Chrome's HTTPS-Only Mode,
   // as the Mac sets it. Addresses on the local network load as they are.
   ApplyHttpsOnly(CefRequestContext::GetGlobalContext());
+  // The websites' appearance, as the Mac's View menu sets it.
+  ApplyWebsiteAppearance(CefRequestContext::GetGlobalContext());
   // The shield for new sites, as the Mac's engine keeps it.
   ShieldContext(CefRequestContext::GetGlobalContext());
   // Settings > Privacy's downloaded lists: kept copies, then fetches, off this thread.

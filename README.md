@@ -95,6 +95,13 @@ builds behave the same.
   space's pinned tabs away, leaving only the open one's row and the one you were last on, as the
   Mac's View menu does; a ▸ after the space's name shows it's folded, Reveal Tab in Sidebar opens
   it for a pinned tab, and every window and the next launch keep it (`windows.json`).
+- **Reset all tabs in this Space** in the bar takes every pinned tab of the space back to its
+  page at once (favorites stay), as on the Mac.
+- **Website appearance**: Switch to Dark Mode, Switch to Light Mode and Switch to Automatic
+  Appearance in the bar (the Mac's View menu), or Settings ▸ Appearance, pick the look pages that
+  offer both show; Automatic follows Windows.
+- **Switch to Next Split View** and **Switch to Previous Split View** in the bar move the keys to
+  the split's next or previous pane, as the Mac's View menu does.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

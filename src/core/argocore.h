@@ -382,6 +382,10 @@ std::vector<HistoryRow> VisitedPages(int limit);
 // On by default, as on the Mac, also without ArgoCore.
 bool HttpsOnly();
 
+// The Mac's View > Appearance for websites (settings.json's websiteAppearance) as
+// Chromium's colour mode: 0 Windows' own (Automatic, the default), 1 light, 2 dark.
+int WebsiteAppearance();
+
 // Settings > Privacy > "Block cookie banners". Off by default.
 bool BlockCookieBanners();
 

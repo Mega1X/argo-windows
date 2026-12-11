@@ -130,7 +130,7 @@ struct Api {
   char* (*pinned_listed)(const char*, const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 48;
+constexpr int kAbi = 49;
 
 struct State {
   std::once_flag once;
@@ -153,6 +153,7 @@ struct State {
   bool block_cookie_banners = false;
   bool search_suggestions = true;
   int split_panes = 4;
+  int website_appearance = 0;
   std::string cookie_banner_script;
   // sidebar.json and settings.json as the shield last read them (times are too coarse
   // to tell two quick writes apart).
@@ -242,11 +243,16 @@ void ReadSettings(State& state) {
   state.block_cookie_banners = false;
   state.search_suggestions = true;
   state.split_panes = 4;
+  state.website_appearance = 0;
   for (const std::string& line : Split(Take(api, api.settings_privacy(text)), '\n')) {
     if (line == "httpsOnly=0") state.https_only = false;
     if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
     if (line == "searchSuggestions=0") state.search_suggestions = false;
     if (line.rfind("splitPanes=", 0) == 0) state.split_panes = (std::max)(2, std::atoi(line.c_str() + 11));
+    if (line.rfind("websiteAppearance=", 0) == 0) {
+      const int mode = std::atoi(line.c_str() + 18);
+      state.website_appearance = mode >= 0 && mode <= 2 ? mode : 0;
+    }
   }
   state.cookie_banner_script = Take(api, api.cookie_banner_script(text));
 }
@@ -1291,6 +1297,8 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
 std::string ArgoCoreLastSave() { return Shared().last_save; }
 
 int SplitPaneLimit() { return Shared().split_panes; }
+
+int WebsiteAppearance() { return Shared().website_appearance; }
 
 std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app_data,
                                           const std::filesystem::path& app_data) {
