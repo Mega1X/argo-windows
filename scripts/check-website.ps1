@@ -454,7 +454,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path (Join-Path $expandData "argo.log") -Pattern "check: split view: pane lengths 220, [0-9]{3,} of " -Quiet)) {
     $checks += "split-expand: the first pane didn't keep the minimum"
   }
-  if (-not (Select-String -Path (Join-Path $expandData "sidebar.json") -Pattern '"widthFactors"\s*:\s*[\[{]\s*"' -Quiet)) {
+  # Pretty-printed, so the factors' list starts on the next line: the whole file, not line by line.
+  if (-not ((Get-Content -Raw (Join-Path $expandData "sidebar.json")) -match '"widthFactors"\s*:\s*[\[{]\s*"')) {
     $checks += "split-expand: sidebar.json has no width factors"
   }
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
