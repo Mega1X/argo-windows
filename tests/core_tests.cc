@@ -542,6 +542,16 @@ void Essentials() {
 }
 
 void LittleWindows() {
+  {
+    // The "Open in" menu: every space in order, by emoji and name, the named one ticked.
+    const std::vector<OpenInRow> rows =
+        OpenInMenu({{"a", "\xF0\x9F\x8C\xB1", "Home"}, {"b", "", "Work"}, {"c", "", ""}}, "b");
+    CHECK(rows.size() == 3);
+    CHECK(rows[0].space == "a" && rows[0].label == "\xF0\x9F\x8C\xB1 Home" && !rows[0].ticked);
+    CHECK(rows[1].label == "Work" && rows[1].ticked);
+    CHECK(rows[2].label == "Space" && !rows[2].ticked);
+    CHECK(OpenInMenu({}, "a").empty());
+  }
   // The Mac's LittleAddressTests.
   CHECK(LittleHost("http://argo-measure.lvh.me:47110/page?e=link1") == "argo-measure.lvh.me");
   CHECK(LittleHost("https://example.com/a/b?c=d#e") == "example.com");

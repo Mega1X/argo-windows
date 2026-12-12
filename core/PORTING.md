@@ -596,3 +596,8 @@ the built-in ones. Website checks: `essentials`, `essentials-close`.
 
 Show App in File Explorer: the Mac's Help ▸ Troubleshooting ▸ Show App in Finder, in Windows' words, from the bar
 ("show app", "app folder"): Explorer opens Argo's folder with argo.exe selected. Website check: `show-app`.
+
+Little Window's "Open in" menu: the Mac's Show Little Window "Open In" Menu (⇧⌘O, here Ctrl+Shift+O) and the chevron
+by "Open in": a menu of every space in the sidebar's order (`core::OpenInMenu`), the one "Open in" names ticked;
+picking one opens the page there. The Mac's menu is a panel with a search field; Windows uses the system menu.
+Website checks: `little-menu`, `little-menu-pick`.
