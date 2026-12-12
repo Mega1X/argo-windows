@@ -298,6 +298,9 @@ class BrowserWindow : public CefWindowDelegate,
   void ShowNotice(const std::string& text);
   // Runs `expression` in `browser`'s page as the user's gesture, waiting for a
   // promise it gives; `answered` gets the value (nullptr for none) on the UI thread.
+  // The lookalike sign-in guard: on a page of a site that looks like one in the history or pins, a watch in Argo's
+  // own world of the page for a password field's focus, which brings the sheet.
+  void WatchSignIn(CefRefPtr<CefBrowser> browser, const std::string& url);
   void EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
                       std::function<void(CefRefPtr<CefValue>)> answered);
   // Sends a DevTools method to `browser`; `answered` gets its result (nullptr when

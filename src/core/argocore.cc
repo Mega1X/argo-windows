@@ -134,9 +134,11 @@ struct Api {
   char* (*windows_set_little_size)(const char*, int, int) = nullptr;
   char* (*link_destination)(const char*, const char*) = nullptr;
   char* (*privacy_snapshot)(const char*, const char*, int) = nullptr;
+  char* (*signin_lookalike)(const char*) = nullptr;
+  char* (*signin_watch)() = nullptr;
 };
 
-constexpr int kAbi = 53;
+constexpr int kAbi = 54;
 
 struct State {
   std::once_flag once;
@@ -378,6 +380,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_set_little_size", &api.windows_set_little_size) &&
                      Bind(library, "argo_core_link_destination", &api.link_destination) &&
                      Bind(library, "argo_core_privacy_snapshot", &api.privacy_snapshot) &&
+                     Bind(library, "argo_core_signin_lookalike", &api.signin_lookalike) &&
+                     Bind(library, "argo_core_signin_watch", &api.signin_watch) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -986,6 +990,20 @@ LinkDestination LinkDestinationFor(const std::string& url) {
   if (parts[0] == "space" && parts.size() > 1) destination.kind = LinkDestination::kSpace;
   if (parts.size() > 1) destination.space = parts[1];
   return destination;
+}
+
+std::optional<Lookalike> LookalikeFor(const std::string& host) {
+  const State& state = Shared();
+  if (!state.loaded || host.empty()) return std::nullopt;
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.signin_lookalike(host.c_str())), '\t');
+  if (parts.size() != 5) return std::nullopt;
+  return Lookalike{parts[0], parts[1], parts[2], parts[3], parts[4]};
+}
+
+std::string SignInWatchScript() {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.signin_watch());
 }
 
 PrivacySnapshotRows PrivacySnapshotFor(const std::string& address, bool is_private) {

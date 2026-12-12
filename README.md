@@ -123,6 +123,9 @@ builds behave the same.
 - **Show App in File Explorer** in the bar opens Argo's folder with argo.exe selected.
 - **Essential Keyboard Shortcuts** in the bar ("shortcuts") opens a small window at the top right with
   the five shortcuts that matter most and their keys.
+- **Lookalike sign-in guard**: on a site that isn't one you use but looks like one (letters that look
+  alike, a typo, a known name borrowed, as `paypal-login.com`), putting the cursor in a password field
+  brings a sheet that points to the real site. It's decided on this PC from your history and pinned tabs.
 - **Privacy Snapshot** in the bar shows what protects the page shown: its address scheme, engine and
   browsing mode, then filter lists (or paused on this host) and Prefer HTTPS.
 - **Links from other apps** (Argo started again with a page while it runs) open in a Little Window,

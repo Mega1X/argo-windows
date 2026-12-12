@@ -354,7 +354,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
         $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
         $stream.Write($head, 0, $head.Length)
@@ -375,6 +375,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item $lookoutLog -Force -ErrorAction SilentlyContinue
   $checks += Test-Argo "lookout" $lookoutPage "mouse:-200||mouse:-80||mouse:-60" $null $null "loaded 200 $lookoutPage" "check: lookout: prerender_until_script $($lookoutPage)next" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "lookout-press" $lookoutPage "mouse:-200||mouse:-80||click:" $null $null "loaded 200 $lookoutPage" "check: lookout: press prerender $($lookoutPage)next" '{"searchSuggestions": false}' $null 15
+  # The lookalike sign-in guard: paypal.com in history.json; paypal.lvh.me (this PC, by its public name) borrows its
+  # name. Tab puts the cursor in the page's password field, the sheet comes, and Return takes its way to paypal.com.
+  $guardPage = "http://paypal.lvh.me:$((Get-Content $lookoutPort -Raw).Trim())/signin"
+  $paypal = '[{"url":"https://www.paypal.com/","title":"PayPal","lastVisit":"2026-12-01T09:00:00Z","visitCount":3,"typedCount":1}]'
+  $checks += Test-Argo "sign-in-guard" $guardPage "chord:09||chord:0D" $null $paypal "loaded 200 $guardPage" "check: sign-in guard: went to the real site" '{"searchSuggestions": false, "httpsOnly": false}' $null 20
   Stop-Job $server -ErrorAction SilentlyContinue
   if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
   if (-not ((Test-Path $lookoutLog) -and (Select-String -Path $lookoutLog -Pattern "GET /next .*Sec-Purpose: prefetch" -Quiet))) {

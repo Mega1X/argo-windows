@@ -174,6 +174,8 @@ set(ARGO_SHELL_SRCS
   src/shell/privacy_snapshot.h
   src/shell/essentials_window.cc
   src/shell/essentials_window.h
+  src/shell/sign_in_warning.cc
+  src/shell/sign_in_warning.h
 )
 
 if(OS_WINDOWS)

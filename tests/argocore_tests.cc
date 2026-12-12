@@ -358,6 +358,13 @@ int main(int argc, char* argv[]) {
               "and its privacy preferences with ArgoCore (filter lists, prefer HTTPS)");
         Check(PrivacySnapshotFor("data:text/html,x", false).host == "Browser page", "a built-in page has no host");
       }
+      {
+        // The sign-in guard: a site that looks like nothing in the history and pins held is left alone (the
+        // verdicts themselves are ArgoCoreC's SignInGuardTests).
+        Check(!LookalikeFor("wikipedia.org") && !LookalikeFor(""), "a site that looks like none has no warning");
+        Check(ArgoCoreLoaded() == (SignInWatchScript().find("focusin") != std::string::npos),
+              "the focus watch comes from ArgoCore");
+      }
       if (ArgoCoreLoaded()) {
         Check(!LoadLittleSize() && SaveLittleSize(1100, 760) && LoadLittleSize() == std::make_pair(1100, 760),
               "Little Window's size is kept in windows.json");
