@@ -349,6 +349,15 @@ int main(int argc, char* argv[]) {
         Check(LinkDestinationFor("https://meet.google.com/x").kind == LinkDestination::kRecentSpace,
               "a call opens in the space in use (the Mac's seeded route)");
       }
+      {
+        const PrivacySnapshotRows rows = PrivacySnapshotFor("https://example.org/a", true);
+        Check(rows.host == "example.org" && rows.details.size() == 3 && rows.details[0].second == "HTTPS" &&
+                  rows.details[2].second == "Private",
+              "Privacy Snapshot names the host and the page's rows");
+        Check(rows.preferences.size() == (ArgoCoreLoaded() ? 2u : 0u),
+              "and its privacy preferences with ArgoCore (filter lists, prefer HTTPS)");
+        Check(PrivacySnapshotFor("data:text/html,x", false).host == "Browser page", "a built-in page has no host");
+      }
       if (ArgoCoreLoaded()) {
         Check(!LoadLittleSize() && SaveLittleSize(1100, 760) && LoadLittleSize() == std::make_pair(1100, 760),
               "Little Window's size is kept in windows.json");

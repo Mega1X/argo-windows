@@ -12,6 +12,7 @@
 #include <sstream>
 #include <vector>
 
+#include "core/address.h"
 #include "core/incognito.h"
 #include "core/media.h"
 #include "core/profile.h"
@@ -132,9 +133,10 @@ struct Api {
   char* (*windows_little_size)(const char*) = nullptr;
   char* (*windows_set_little_size)(const char*, int, int) = nullptr;
   char* (*link_destination)(const char*, const char*) = nullptr;
+  char* (*privacy_snapshot)(const char*, const char*, int) = nullptr;
 };
 
-constexpr int kAbi = 52;
+constexpr int kAbi = 53;
 
 struct State {
   std::once_flag once;
@@ -375,6 +377,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_little_size", &api.windows_little_size) &&
                      Bind(library, "argo_core_windows_set_little_size", &api.windows_set_little_size) &&
                      Bind(library, "argo_core_link_destination", &api.link_destination) &&
+                     Bind(library, "argo_core_privacy_snapshot", &api.privacy_snapshot) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -983,6 +986,35 @@ LinkDestination LinkDestinationFor(const std::string& url) {
   if (parts[0] == "space" && parts.size() > 1) destination.kind = LinkDestination::kSpace;
   if (parts.size() > 1) destination.space = parts[1];
   return destination;
+}
+
+PrivacySnapshotRows PrivacySnapshotFor(const std::string& address, bool is_private) {
+  PrivacySnapshotRows rows;
+  const State& state = Shared();
+  if (!state.loaded) {
+    const std::string host = HostOf(address);
+    const bool https = address.rfind("https://", 0) == 0, http = address.rfind("http://", 0) == 0;
+    const bool file = address.rfind("file:", 0) == 0;
+    rows.host = !host.empty() ? host : file ? "Local file" : "Browser page";
+    rows.details = {{"Address scheme", https ? "HTTPS" : http ? "HTTP" : file ? "Local file" : "No web transport"},
+                    {"Page engine", "Chromium"},
+                    {"Browsing mode", is_private ? "Private" : "Standard"}};
+    return rows;
+  }
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::vector<std::string> lines = Split(
+      Take(state.api, state.api.privacy_snapshot(settings ? settings->c_str() : nullptr, address.c_str(), is_private)),
+      '\n');
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (i == 0) {
+      rows.host = lines[i];
+      continue;
+    }
+    const std::vector<std::string> parts = Split(lines[i], '\t');
+    if (parts.size() != 3) continue;
+    (parts[0] == "p" ? rows.preferences : rows.details).emplace_back(parts[1], parts[2]);
+  }
+  return rows;
 }
 
 bool SaveLittleSize(int width, int height) {

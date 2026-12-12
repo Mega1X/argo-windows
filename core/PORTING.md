@@ -582,3 +582,8 @@ ArgoCoreC's `ExternalLinks`, ABI 52): the first Air Traffic Control route that m
 Little Window in the space in use; the Mac seeds a route that opens Google Meet in the space in use. A launch without a
 page brings the window used last forward. Windows has no settings for these yet; settings.json written by the Mac is
 read as it is. Website checks: `link`, `link-meet`.
+
+Privacy Snapshot: the Mac's View ▸ Privacy Snapshot, from the bar ("privacy snapshot"), as a sheet over the window
+(a window-modal CefWindow) with ArgoCore's `ArgoPrivacySnapshot` rows (ArgoCoreC `PrivacySnapshot`, ABI 53). Windows
+leaves out the rows it doesn't have yet: fingerprinting protection, and Global Privacy Control and the site-warning
+note, which come from the Mac's own extensions. Website checks: `privacy`, `privacy-close`.

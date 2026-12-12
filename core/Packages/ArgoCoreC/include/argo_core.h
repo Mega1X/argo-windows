@@ -384,6 +384,10 @@ char *argo_core_windows_set_little_size(const char *json, int width, int height)
  * empty>" (a Little Window, by default), "space\t<id>" or "recent" (the space in use), Air Traffic Control first. */
 char *argo_core_link_destination(const char *settings, const char *url);
 
+/* Privacy Snapshot (ABI 53): the host on the first line, then "d\t<label>\t<value>" for the page and
+ * "p\t<label>\t<value>" for its privacy preferences, by `settings` (settings.json, NULL for none). */
+char *argo_core_privacy_snapshot(const char *settings, const char *address, int is_private);
+
 #ifdef __cplusplus
 }
 #endif
