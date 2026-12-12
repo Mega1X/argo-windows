@@ -345,7 +345,7 @@ class BrowserWindow : public CefWindowDelegate,
   // `show`: the tab to show there (Next Recent Tab in All Spaces), else the one it showed last.
   void SwitchSpace(const std::string& space, int show = 0);
   // Moves the shown tab to the end of `space`'s Today tabs.
-  void MoveShownTab(const std::string& space);
+  bool MoveShownTab(const std::string& space);
   // The space editor (New Space…, Edit Space…, the space's name pressed): the
   // name only on Windows. Delete Space… asks first, in the same place.
   void OpenSpaceEditor();
@@ -443,6 +443,8 @@ class BrowserWindow : public CefWindowDelegate,
   // Space 1 to 9; Next (1) and Previous (-1) Space, wrapping. As on the Mac.
   void GoToTab(int number);
   void GoToSpace(int number);
+  // Move Tab to Space 1 to 9 (the Mac's ⌃⌘1–9, here Ctrl+Alt+1–9): the shown tab moves there, and the window follows.
+  void MoveTabToSpace(int number);
   void StepSpace(int step);
   // Split View: Add Split View (Alt+Shift+=, the Mac's ⌃⇧=) opens a new pane beside
   // the shown tab, which becomes a split; Close this Split Pane (Alt+Shift+-);

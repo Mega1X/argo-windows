@@ -313,6 +313,7 @@ enum Command {
   kCommandNewLittleWindow,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
+  kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
 };
 
 // Windows virtual-key codes, which CEF uses on every platform.
@@ -440,6 +441,16 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandSpace1 + 6, '7', false, false, true},
     {kCommandSpace1 + 7, '8', false, false, true},
     {kCommandSpace1 + 8, '9', false, false, true},
+    // Move Tab to Space 1 to 9: the Mac's ⌃⌘1–9 is Go to Space's keys with ⌘, here Go to Space's Alt with Ctrl.
+    {kCommandMoveTabToSpace1 + 0, '1', false, true, true},
+    {kCommandMoveTabToSpace1 + 1, '2', false, true, true},
+    {kCommandMoveTabToSpace1 + 2, '3', false, true, true},
+    {kCommandMoveTabToSpace1 + 3, '4', false, true, true},
+    {kCommandMoveTabToSpace1 + 4, '5', false, true, true},
+    {kCommandMoveTabToSpace1 + 5, '6', false, true, true},
+    {kCommandMoveTabToSpace1 + 6, '7', false, true, true},
+    {kCommandMoveTabToSpace1 + 7, '8', false, true, true},
+    {kCommandMoveTabToSpace1 + 8, '9', false, true, true},
 };
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
@@ -775,7 +786,9 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // Paste and Go waits for the field with the keys, which pastes with it.
   for (const Shortcut& shortcut : kShortcuts) {
     window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
-                           shortcut.command != kCommandPasteAndGo && shortcut.command != kCommandNewLittleWindow);
+                           shortcut.command != kCommandPasteAndGo && shortcut.command != kCommandNewLittleWindow &&
+                               !(shortcut.command >= kCommandMoveTabToSpace1 &&
+                                 shortcut.command < kCommandMoveTabToSpace1 + 9));
   }
 
   if (incognito_) {
@@ -943,8 +956,11 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
         PasteAndGoFromPage(browser);
         return true;
       }
-      // AltGr+N types a character on some keyboards too (ń), sent as Ctrl+Alt+N.
-      if (shortcut.command == kCommandNewLittleWindow && ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown())) {
+      // AltGr+N types a character on some keyboards too (ń), sent as Ctrl+Alt+N; so do AltGr and the digits
+      // (AltGr+7 is { on a German keyboard), which Move Tab to Space shares.
+      const bool altgr_shared = shortcut.command == kCommandNewLittleWindow ||
+                                (shortcut.command >= kCommandMoveTabToSpace1 && shortcut.command < kCommandMoveTabToSpace1 + 9);
+      if (altgr_shared && ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown())) {
         return false;
       }
       return OnAccelerator(window_, shortcut.command);
@@ -1081,6 +1097,10 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       }
       if (command_id >= kCommandSpace1 && command_id < kCommandSpace1 + 9) {
         GoToSpace(command_id - kCommandSpace1 + 1);
+        return true;
+      }
+      if (command_id >= kCommandMoveTabToSpace1 && command_id < kCommandMoveTabToSpace1 + 9) {
+        MoveTabToSpace(command_id - kCommandMoveTabToSpace1 + 1);
         return true;
       }
       return false;
@@ -3337,16 +3357,16 @@ void BrowserWindow::DeleteShownSpace() {
   CHECK_TRACE("deleted space " << leaving << ", " << held.size() << " tabs archived");
 }
 
-void BrowserWindow::MoveShownTab(const std::string& space) {
+bool BrowserWindow::MoveShownTab(const std::string& space) {
   Tab* tab = ShownTab();
-  if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url) || incognito_) return;
+  if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url) || incognito_) return false;
   if (BrowserWindow* holder = HolderOf(space, true)) {
     // That window has the space's tabs: the page opens there, and leaves here.
     holder->OpenTab(tab->url);
     holder->Activate();
   } else {
     if (BrowserWindow* parked = HolderOf(space, false)) parked->ReleaseParked(space);
-    if (!core::AddTodayTab(space, tab->url, tab->title)) return;
+    if (!core::AddTodayTab(space, tab->url, tab->title)) return false;
   }
   const int id = tab->id;
   CHECK_TRACE("moved a tab to " << space);
@@ -3359,6 +3379,7 @@ void BrowserWindow::MoveShownTab(const std::string& space) {
   }
   std::erase(order_, "t" + std::to_string(id));
   CloseTab(id, nullptr);
+  return true;
 }
 
 // ---- Tabs ------------------------------------------------------------------
@@ -4585,6 +4606,28 @@ void BrowserWindow::GoToSpace(int number) {
   if (!place) return;
   CHECK_TRACE("go to space " << number << ", " << spaces_[*place].title);
   SwitchSpace(spaces_[*place].id);
+}
+
+void BrowserWindow::MoveTabToSpace(int number) {
+  const std::optional<size_t> place = core::NumberedSpaceIndex(number, spaces_.size());
+  const Tab* tab = ShownTab();
+  if (!place || !tab || spaces_[*place].id == space_) return;
+  const std::string space = spaces_[*place].id, url = tab->url;
+  if (!MoveShownTab(space)) {
+    CHECK_TRACE("move tab to space " << number << ": not moved");
+    return;
+  }
+  CHECK_TRACE("move tab to space " << number << ", " << spaces_[*place].title);
+  // The window follows the tab, as the Mac's does, and shows it there. A space another window shows came
+  // forward with the tab already.
+  if (HolderOf(space, true)) return;
+  SwitchSpace(space);
+  for (auto it = tabs_.rbegin(); it != tabs_.rend(); ++it) {
+    if (it->url != url) continue;
+    ShowTab(it->id);
+    CHECK_TRACE("moved tab shown in " << spaces_[*place].title << ": " << url.substr(0, 80));
+    break;
+  }
 }
 
 void BrowserWindow::StepSpace(int step) {

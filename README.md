@@ -25,7 +25,8 @@ builds behave the same.
 - **Go to a tab or a space by number**, as on the Mac: Ctrl+1 to Ctrl+8 show the sidebar's first
   to eighth tab (favorites, then pinned tabs, then Today, a folder's tabs where it sits) and Ctrl+9
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
-  previous space, round to the first or last. Ctrl+Shift+C copies the page's address, without
+  previous space, round to the first or last. Ctrl+Alt+1 to Ctrl+Alt+9 move the shown tab to that
+  space, and the window follows it. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
 - **More than one window**: Ctrl+N (or the bar's New Window) opens another window, and Ctrl+Shift+W
   (Close Window) closes one; Argo ends with its last window. A space shows in one window at a time,
