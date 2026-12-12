@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace argo::core {
 
@@ -32,6 +33,20 @@ bool LoadsInLittleWindow(std::string_view url, bool shift_click, bool new_tab);
 
 // Its button: "Open in <space>", the page moving to that space's Today.
 std::string OpenInLabel(const std::string& space_name);
+
+// The "Open in" menu (the Mac's Show Little Window "Open In" Menu, Ctrl+Shift+O): every space, in the sidebar's
+// order, by its emoji and name ("Space" for one without a name), the one "Open in" names ticked.
+struct OpenInRow {
+  std::string space;
+  std::string label;
+  bool ticked = false;
+};
+struct OpenInSpaceName {
+  std::string id;
+  std::string emoji;
+  std::string title;
+};
+std::vector<OpenInRow> OpenInMenu(const std::vector<OpenInSpaceName>& spaces, const std::string& named);
 
 // Where it opens on a screen whose work area is `area_width` by `area_height`:
 // its size (the one it was left at, or 1400 by 900), made to fit, and centred.

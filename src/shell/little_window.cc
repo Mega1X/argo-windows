@@ -100,6 +100,12 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   open_in_->SetInkDropEnabled(true);
   open_in_->SetEnabledTextColors(kAegean);
   bar_->AddChildView(open_in_);
+  open_in_menu_ = CefMenuButton::CreateMenuButton(this, "\xE2\x8C\x84");  // ⌄
+  open_in_menu_->SetAccessibleName("Open in another space");
+  open_in_menu_->SetTooltipText("Open in another space (Ctrl+Shift+O)");
+  open_in_menu_->SetInkDropEnabled(true);
+  open_in_menu_->SetEnabledTextColors(kAegean);
+  bar_->AddChildView(open_in_menu_);
   bar_->SetBackgroundColor(kBar);
   window->AddChildView(bar_);
 
@@ -178,6 +184,33 @@ void LittleWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   if (open_in_ && button->IsSame(open_in_)) OpenInSpace();
 }
 
+void LittleWindow::OnMenuButtonPressed(CefRefPtr<CefMenuButton> menu_button, const CefPoint& screen_point,
+                                       CefRefPtr<CefMenuButtonPressedLock> button_pressed_lock) {
+  if (moved_) return;
+  std::vector<core::OpenInSpaceName> names;
+  for (const core::SpaceInfo& space : core::LoadSpaces()) names.push_back({space.id, space.emoji, space.title});
+  const std::vector<core::OpenInRow> rows = core::OpenInMenu(names, space_);
+  CefRefPtr<CefMenuModel> model = CefMenuModel::CreateMenuModel(this);
+  menu_spaces_.clear();
+  std::string listed;
+  for (const core::OpenInRow& row : rows) {
+    const int command = static_cast<int>(menu_spaces_.size()) + 1;
+    menu_spaces_.push_back(row.space);
+    model->AddCheckItem(command, row.label);
+    model->SetChecked(command, row.ticked);
+    listed += (listed.empty() ? "" : ", ") + row.label + (row.ticked ? " (ticked)" : "");
+  }
+  LITTLE_TRACE("open in menu: " << listed);
+  menu_button->ShowMenu(model, screen_point, CEF_MENU_ANCHOR_TOPRIGHT);
+}
+
+void LittleWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
+  if (command_id < 1 || command_id > static_cast<int>(menu_spaces_.size())) return;
+  // The page opens in the space picked, as the Mac's menu promotes it there.
+  space_ = menu_spaces_[command_id - 1];
+  OpenInSpace();
+}
+
 bool LittleWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
   if (event.windows_key_code == kKeyReturn) {
@@ -207,6 +240,11 @@ bool LittleWindow::TakeKey(const CefKeyEvent& event) {
   const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
   const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
+  if (ctrl && shift && !alt && event.windows_key_code == 'O') {
+    // The Mac's Show Little Window "Open In" Menu, ⇧⌘O.
+    if (open_in_menu_ && !moved_) open_in_menu_->TriggerMenu();
+    return true;
+  }
   if (!ctrl || shift || alt) return false;
   switch (event.windows_key_code) {
     case 'O':  // Open in <space>, the Mac's ⌘O

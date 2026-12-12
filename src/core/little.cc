@@ -63,6 +63,15 @@ std::string OpenInLabel(const std::string& space_name) {
   return "Open in " + (space_name.empty() ? std::string("Space") : space_name);
 }
 
+std::vector<OpenInRow> OpenInMenu(const std::vector<OpenInSpaceName>& spaces, const std::string& named) {
+  std::vector<OpenInRow> rows;
+  for (const OpenInSpaceName& space : spaces) {
+    const std::string title = space.title.empty() ? std::string("Space") : space.title;
+    rows.push_back({space.id, space.emoji.empty() ? title : space.emoji + " " + title, space.id == named});
+  }
+  return rows;
+}
+
 LittleFrame LittleFrameIn(int area_x, int area_y, int area_width, int area_height, int width, int height) {
   LittleFrame frame;
   frame.width = (std::max)(kLittleMinWidth, (std::min)(width, area_width));

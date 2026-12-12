@@ -9,7 +9,10 @@
 
 #include "include/cef_client.h"
 #include "include/views/cef_browser_view.h"
+#include "include/cef_menu_model.h"
 #include "include/views/cef_label_button.h"
+#include "include/views/cef_menu_button.h"
+#include "include/views/cef_menu_button_delegate.h"
 #include "include/views/cef_panel.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
@@ -19,7 +22,8 @@ namespace argo {
 
 class LittleWindow : public CefWindowDelegate,
                      public CefBrowserViewDelegate,
-                     public CefButtonDelegate,
+                     public CefMenuButtonDelegate,
+                     public CefMenuModelDelegate,
                      public CefTextfieldDelegate,
                      public CefClient,
                      public CefDisplayHandler,
@@ -45,6 +49,13 @@ class LittleWindow : public CefWindowDelegate,
 
   // CefBrowserViewDelegate
   cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+
+  // CefMenuButtonDelegate: the "Open in" menu, by the button's chevron.
+  void OnMenuButtonPressed(CefRefPtr<CefMenuButton> menu_button, const CefPoint& screen_point,
+                           CefRefPtr<CefMenuButtonPressedLock> button_pressed_lock) override;
+
+  // CefMenuModelDelegate: a space picked in it.
+  void ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) override;
 
   // CefButtonDelegate
   void OnButtonPressed(CefRefPtr<CefButton> button) override;
@@ -100,6 +111,8 @@ class LittleWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> bar_;
   CefRefPtr<CefTextfield> address_;
   CefRefPtr<CefLabelButton> open_in_;
+  CefRefPtr<CefMenuButton> open_in_menu_;  // the chevron: every space to open the page in
+  std::vector<std::string> menu_spaces_;     // the shown menu's spaces, by command id
   CefRefPtr<CefBrowserView> page_;
   CefRefPtr<RequestFilter> request_filter_;
 

@@ -117,6 +117,7 @@ builds behave the same.
   scrolls the selection back into view, as in the Mac's Edit menu.
 - **New Little Window** (Ctrl+Alt+N, the Mac's ⌥⌘N) opens a small window of one page with its
   address above it. **Open in** *space* (Ctrl+O) moves the page into that space as a tab, and
+  Its chevron, or Ctrl+Shift+O, lists every space to open the page in instead.
   **Close Little Windows** in the bar closes them all. The next one opens at the size the last was left at.
 - **Show App in File Explorer** in the bar opens Argo's folder with argo.exe selected.
 - **Essential Keyboard Shortcuts** in the bar ("shortcuts") opens a small window at the top right with
