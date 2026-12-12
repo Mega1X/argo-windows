@@ -5422,13 +5422,14 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     CHECK_TRACE("lookout ahead: loaded " << http_status_code << " " << url.substr(0, 80));
     return;
   }
+  // The sign-in guard asks before this visit goes in the history, which would make the site one the person uses.
+  if (!incognito_ && http_status_code < 400) WatchSignIn(browser, url);
   // history.json: what the command bar suggests (http and https pages only).
   if (http_status_code < 400 && !incognito_) {
     const Tab* tab = FindTab(browser);
     core::RecordVisit(url, tab ? tab->title : std::string());
   }
   if (incognito_) CHECK_TRACE("incognito page " << http_status_code << " " << url.substr(0, 80) << ", kept nowhere");
-  if (!incognito_ && http_status_code < 400) WatchSignIn(browser, url);
   // Logged in a check after its result too (FinishCheck clears check_file_).
   if (core::IsHistoryPage(url)) CHECK_TRACE("history page lists " << core::VisitedPages(1000).size() << " pages");
   if (core::IsArchivePage(url)) CHECK_TRACE("archive page lists " << core::ArchivedTabs(1000).size() << " tabs");
