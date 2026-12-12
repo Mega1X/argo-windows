@@ -247,7 +247,12 @@ bool LittleWindow::TakeKey(const CefKeyEvent& event) {
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
   if (ctrl && shift && !alt && event.windows_key_code == 'O') {
     // The Mac's Show Little Window "Open In" Menu, ⇧⌘O.
-    if (open_in_menu_ && !moved_) open_in_menu_->TriggerMenu();
+    // After the key is done with: a menu opened while the key is still being handled closes again at once.
+    if (open_in_menu_ && !moved_) {
+      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<LittleWindow> self) {
+        if (self->open_in_menu_ && !self->moved_) self->open_in_menu_->TriggerMenu();
+      }, CefRefPtr<LittleWindow>(this)), 150);
+    }
     return true;
   }
   if (!ctrl || shift || alt) return false;
