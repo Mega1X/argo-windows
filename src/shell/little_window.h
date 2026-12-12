@@ -56,6 +56,7 @@ class LittleWindow : public CefWindowDelegate,
 
   // CefMenuModelDelegate: a space picked in it.
   void ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) override;
+  void MenuClosed(CefRefPtr<CefMenuModel> menu_model) override;
 
   // CefButtonDelegate
   void OnButtonPressed(CefRefPtr<CefButton> button) override;

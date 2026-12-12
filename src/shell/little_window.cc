@@ -204,7 +204,12 @@ void LittleWindow::OnMenuButtonPressed(CefRefPtr<CefMenuButton> menu_button, con
   menu_button->ShowMenu(model, screen_point, CEF_MENU_ANCHOR_TOPRIGHT);
 }
 
+void LittleWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
+  LITTLE_TRACE("open in menu closed");
+}
+
 void LittleWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
+  LITTLE_TRACE("open in menu picked " << command_id);
   if (command_id < 1 || command_id > static_cast<int>(menu_spaces_.size())) return;
   // The page opens in the space picked, as the Mac's menu promotes it there.
   space_ = menu_spaces_[command_id - 1];
