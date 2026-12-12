@@ -2263,12 +2263,12 @@ void BrowserWindow::RunCommand(const std::string& id) {
     ShowNotice(copied ? core::BrowserInfoNotice() : "Couldn\xE2\x80\x99t Copy the Info");
   } else if (id == "privacySnapshot") {
     // View ▸ Privacy Snapshot: what protects the page shown, now.
-    const Tab* tab = ShownTab();
-    if (!tab || tab->url.empty() || !window_) {
+    const Tab* shown = ShownTab();
+    if (!shown || shown->url.empty() || !window_) {
       CHECK_TRACE("privacy snapshot: no page");
       return;
     }
-    PrivacySnapshot::Open(window_, core::PrivacySnapshotFor(tab->url, incognito_), checking_);
+    PrivacySnapshot::Open(window_, core::PrivacySnapshotFor(shown->url, incognito_), checking_);
   } else if (id == "quit") {
     CHECK_TRACE("quit with " << OpenWindows().size() << " windows");
     Quit();
