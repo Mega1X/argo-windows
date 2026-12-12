@@ -126,6 +126,9 @@ builds behave the same.
 - **Lookalike sign-in guard**: on a site that isn't one you use but looks like one (letters that look
   alike, a typo, a known name borrowed, as `paypal-login.com`), putting the cursor in a password field
   brings a sheet that points to the real site. It's decided on this PC from your history and pinned tabs.
+  A password typed on a site you know is kept as a salted hash (password-checks.json, never the password);
+  the same password typed on another site brings a sheet saying where you use it. Clearing all history
+  deletes the hashes.
 - **Privacy Snapshot** in the bar shows what protects the page shown: its address scheme, engine and
   browsing mode, then filter lists (or paused on this host) and Prefer HTTPS.
 - **Links from other apps** (Argo started again with a page while it runs) open in a Little Window,

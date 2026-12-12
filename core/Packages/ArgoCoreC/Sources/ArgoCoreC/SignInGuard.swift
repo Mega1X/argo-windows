@@ -7,8 +7,7 @@ import Foundation
 /// ones in the history held (History) and their pinned tabs and favorites (SiteShieldLog.pinned), as the Mac's are
 /// its history and pins. Decided on this PC; nothing is looked up anywhere.
 ///
-/// Windows doesn't yet check passwords for reuse (PasswordReuse), so its watch asks the page only for the focus,
-/// never for what is typed.
+/// The password reuse check is PasswordChecks.
 public enum SignInGuard {
     /// The registrable domains of the history held and of every pinned tab and favorite.
     static func knownSites() -> Set<String> {

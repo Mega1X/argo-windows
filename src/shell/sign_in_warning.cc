@@ -63,13 +63,16 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
   line.between_child_spacing = 12;
   buttons->SetToBoxLayout(line);
   buttons->SetBackgroundColor(kSheet);
-  stay_ = CefLabelButton::CreateLabelButton(this, stay_text_);
-  stay_->SetEnabledTextColors(kSecondary);
-  stay_->SetFontList("Segoe UI, Semi-Bold 13px");
+  if (!stay_text_.empty()) {
+    stay_ = CefLabelButton::CreateLabelButton(this, stay_text_);
+    stay_->SetEnabledTextColors(kSecondary);
+    stay_->SetFontList("Segoe UI, Semi-Bold 13px");
+  }
   go_ = CefLabelButton::CreateLabelButton(this, go_text_);
   go_->SetEnabledTextColors(kAegean);
   go_->SetFontList("Segoe UI, Semi-Bold 13px");
-  buttons->AddChildView(stay_);
+  // No stay button for a sheet with one answer (a password used on another site).
+  if (stay_) buttons->AddChildView(stay_);
   buttons->AddChildView(go_);
   window->AddChildView(buttons);
 
@@ -79,7 +82,10 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->Show();
   // The way to the real site has the keys: Return takes it.
   go_->RequestFocus();
-  if (checking_) LOG(WARNING) << "check: sign-in guard: " << title_ << " / " << go_text_ << " / " << stay_text_;
+  if (checking_) {
+    LOG(WARNING) << "check: sign-in guard: " << title_ << " / " << go_text_
+                 << (stay_text_.empty() ? std::string() : " / " + stay_text_);
+  }
 }
 
 void SignInWarning::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
@@ -108,7 +114,10 @@ void SignInWarning::OnButtonPressed(CefRefPtr<CefButton> button) {
 void SignInWarning::Choose(bool go) {
   if (chosen_) return;
   chosen_ = true;
-  if (checking_) LOG(WARNING) << "check: sign-in guard: " << (go ? "went to the real site" : "stayed");
+  if (checking_) {
+    LOG(WARNING) << "check: sign-in guard: "
+                 << (stay_text_.empty() ? "closed" : go ? "went to the real site" : "stayed");
+  }
   if (chose_) chose_(go);
 }
 

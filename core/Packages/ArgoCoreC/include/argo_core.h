@@ -395,6 +395,24 @@ char *argo_core_signin_lookalike(const char *host);
 /* The expression that settles with "focus" when a password field takes focus, for Argo's own world of a page. */
 char *argo_core_signin_watch(void);
 
+/* The password reuse check (ABI 55): load password-checks.json's text (NULL: none). */
+void argo_core_password_load(const char *json);
+
+/* A password typed on `url` (8 or more characters). On a familiar site (`familiar`: the shield leaves it open) its
+ * salted hash is kept and the answer is "saved"; elsewhere "reuse\t<other site>\t<title>\t<words>\t<ok>" when it's
+ * a password kept for another site; else "". Runs PBKDF2: call it off the UI thread. */
+char *argo_core_password_typed(const char *url, const char *password, int familiar);
+
+/* What password-checks.json holds: the salted hashes, never a password. */
+char *argo_core_password_json(void);
+
+/* Forgets every hash (Clear History… for all time does it too). */
+void argo_core_password_clear(void);
+
+/* The watch for Argo's own world of a page: settles with "typed:<password>" when a password field of 8 or more
+ * characters loses focus and, when `watch_focus` is set, with "focus" when one takes focus. */
+char *argo_core_password_watch(int watch_focus);
+
 #ifdef __cplusplus
 }
 #endif

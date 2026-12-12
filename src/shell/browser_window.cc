@@ -2486,15 +2486,15 @@ void BrowserWindow::SendDevTools(CefRefPtr<CefBrowser> browser, const std::strin
 void BrowserWindow::WatchSignIn(CefRefPtr<CefBrowser> browser, const std::string& url) {
   if (!url.starts_with("https://") && !url.starts_with("http://")) return;
   const std::string host = core::HostOf(url);
+  // Decided before the visit is recorded, or the page's own visit would make its site one the person uses.
   const std::optional<core::Lookalike> found = core::LookalikeFor(host);
-  if (!found) return;
-  const std::string watch = core::SignInWatchScript();
+  const std::string watch = core::PasswordWatchScript(found.has_value());
   if (watch.empty()) return;
-  CHECK_TRACE("sign-in guard: " << host << " looks like " << found->real_site << ", watching");
+  if (found) CHECK_TRACE("sign-in guard: " << host << " looks like " << found->real_site << ", watching");
   // In a world of Argo's own in the top frame, which the page can't see or reach, as the Mac's PageScript.world.
   CefRefPtr<BrowserWindow> self(this);
   SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(),
-               [self, browser, url, host, watch, lookalike = *found](CefRefPtr<CefDictionaryValue> tree) {
+               [self, browser, url, watch, found](CefRefPtr<CefDictionaryValue> tree) {
     CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
     CefRefPtr<CefDictionaryValue> frame = frame_tree ? frame_tree->GetDictionary("frame") : nullptr;
     if (!frame) return;
@@ -2502,30 +2502,78 @@ void BrowserWindow::WatchSignIn(CefRefPtr<CefBrowser> browser, const std::string
     world->SetString("frameId", frame->GetString("id"));
     world->SetString("worldName", "argo-sign-in");
     self->SendDevTools(browser, "Page.createIsolatedWorld", world,
-                       [self, browser, url, host, watch, lookalike](CefRefPtr<CefDictionaryValue> made) {
+                       [self, browser, url, watch, found](CefRefPtr<CefDictionaryValue> made) {
       if (!made || made->GetType("executionContextId") != VTYPE_INT) return;
-      CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-      params->SetString("expression", watch);
-      params->SetInt("contextId", made->GetInt("executionContextId"));
-      params->SetBool("returnByValue", true);
-      params->SetBool("awaitPromise", true);
-      self->SendDevTools(browser, "Runtime.evaluate", params,
-                         [self, browser, url, host, lookalike](CefRefPtr<CefDictionaryValue> answer) {
-        CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
-        if (!inner || inner->GetType("value") != VTYPE_STRING || inner->GetString("value") != "focus") return;
-        // Still the same page, and once a run for each site, as the Mac warns.
-        if (browser->GetMainFrame()->GetURL().ToString() != url || !self->window_) return;
-        static std::set<std::string> warned;
-        if (!warned.insert(host).second) return;
+      self->ArmSignInWatch(browser, url, watch, made->GetInt("executionContextId"), found);
+    });
+  });
+}
+
+void BrowserWindow::ArmSignInWatch(CefRefPtr<CefBrowser> browser, const std::string& url, const std::string& watch,
+                                   int context, std::optional<core::Lookalike> lookalike) {
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", watch);
+  params->SetInt("contextId", context);
+  params->SetBool("returnByValue", true);
+  params->SetBool("awaitPromise", true);
+  CefRefPtr<BrowserWindow> self(this);
+  SendDevTools(browser, "Runtime.evaluate", params,
+               [self, browser, url, watch, context, lookalike](CefRefPtr<CefDictionaryValue> answer) {
+    CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+    if (!inner || inner->GetType("value") != VTYPE_STRING) return;
+    // Still the same page: a page left (or its world gone) answers nothing more.
+    if (browser->GetMainFrame()->GetURL().ToString() != url || !self->window_) return;
+    const std::string value = inner->GetString("value");
+    const std::string host = core::HostOf(url);
+    if (value == "focus" && lookalike) {
+      // Once a run for each site, as the Mac warns.
+      static std::set<std::string> warned;
+      if (warned.insert(host).second) {
         if (self->checking_) LOG(WARNING) << "check: sign-in guard: a password field on " << host;
-        const std::string real = "https://" + lookalike.real_site + "/";
-        SignInWarning::Open(self->window_, lookalike.title, lookalike.detail, lookalike.go, lookalike.stay,
+        const std::string real = "https://" + lookalike->real_site + "/";
+        SignInWarning::Open(self->window_, lookalike->title, lookalike->detail, lookalike->go, lookalike->stay,
                             self->checking_, [browser, real](bool go) {
           if (go) browser->GetMainFrame()->LoadURL(real);
         });
-      });
-    });
+      }
+    } else if (value.starts_with("typed:") && value.size() > 6) {
+      self->PasswordTyped(browser, url, value.substr(6));
+    } else {
+      return;
+    }
+    // Once more for the next field, on the same page.
+    self->ArmSignInWatch(browser, url, watch, context, lookalike);
   });
+}
+
+void BrowserWindow::PasswordTyped(CefRefPtr<CefBrowser> browser, const std::string& url,
+                                  const std::string& password) {
+  // Familiar as the shield sees it now, on the UI thread, as the Mac asks SiteShieldControl.
+  const bool familiar = !core::ShieldFor(url).shielded;
+  const std::string host = core::HostOf(url);
+  if (checking_) {
+    // Never the password itself.
+    LOG(WARNING) << "check: sign-in guard: a password typed on " << host << (familiar ? ", a familiar site" : "");
+  }
+  CefRefPtr<BrowserWindow> self(this);
+  std::function<void()> check = [self, browser, url, password, familiar, host]() {
+    // PBKDF2 for each hash kept: off the UI thread.
+    const core::PasswordAnswer answer = core::PasswordTyped(url, password, familiar);
+    std::function<void()> shown = [self, browser, url, host, answer]() {
+      if (self->checking_) {
+        if (answer.saved) LOG(WARNING) << "check: sign-in guard: kept a check for " << host;
+        if (!answer.save_failed.empty()) LOG(WARNING) << "check: sign-in guard: " << answer.save_failed;
+      }
+      if (!answer.reused || !self->window_) return;
+      // Once a run for each site and the site it's used on, as the Mac warns.
+      static std::set<std::string> warned;
+      if (!warned.insert(host + " " + answer.other_site).second) return;
+      SignInWarning::Open(self->window_, answer.title, answer.detail, answer.ok, std::string(), self->checking_,
+                          [](bool) {});
+    };
+    CefPostTask(TID_UI, base::BindOnce([](std::function<void()> f) { f(); }, std::move(shown)));
+  };
+  CefPostTask(TID_FILE_USER_BLOCKING, base::BindOnce([](std::function<void()> f) { f(); }, std::move(check)));
 }
 
 void BrowserWindow::EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,

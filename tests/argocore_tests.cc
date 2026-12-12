@@ -364,6 +364,24 @@ int main(int argc, char* argv[]) {
         Check(!LookalikeFor("wikipedia.org") && !LookalikeFor(""), "a site that looks like none has no warning");
         Check(ArgoCoreLoaded() == (SignInWatchScript().find("focusin") != std::string::npos),
               "the focus watch comes from ArgoCore");
+        Check(ArgoCoreLoaded() == (PasswordWatchScript(false).find("typed:") != std::string::npos),
+              "the password watch comes from ArgoCore");
+        if (ArgoCoreLoaded()) {
+          // Kept as a hash in password-checks.json for a familiar site, a warning for the same one elsewhere.
+          const PasswordAnswer kept = PasswordTyped("https://www.paypal.com/signin", "correct horse", true);
+          std::ifstream file(data / "password-checks.json");
+          const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+          Check(kept.saved && kept.save_failed.empty() && text.find("paypal.com") != std::string::npos &&
+                    text.find("correct horse") == std::string::npos,
+                "a typed password is kept as a salted hash only");
+          const PasswordAnswer reused = PasswordTyped("http://paypal.lvh.me/signin", "correct horse", false);
+          Check(reused.reused && reused.other_site == "paypal.com" && reused.ok == "OK",
+                "the same password on another site is a reuse");
+          Check(!PasswordTyped("http://paypal.lvh.me/signin", "another password", false).reused,
+                "another password isn't");
+        } else {
+          Check(!PasswordTyped("https://paypal.com/", "correct horse", true).saved, "without ArgoCore nothing is kept");
+        }
       }
       if (ArgoCoreLoaded()) {
         Check(!LoadLittleSize() && SaveLittleSize(1100, 760) && LoadLittleSize() == std::make_pair(1100, 760),

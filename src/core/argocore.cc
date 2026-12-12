@@ -136,9 +136,14 @@ struct Api {
   char* (*privacy_snapshot)(const char*, const char*, int) = nullptr;
   char* (*signin_lookalike)(const char*) = nullptr;
   char* (*signin_watch)() = nullptr;
+  void (*password_load)(const char*) = nullptr;
+  char* (*password_typed)(const char*, const char*, int) = nullptr;
+  char* (*password_json)() = nullptr;
+  void (*password_clear)() = nullptr;
+  char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 54;
+constexpr int kAbi = 55;
 
 struct State {
   std::once_flag once;
@@ -153,6 +158,7 @@ struct State {
   std::string last_save;
   // Set at launch, then again from the thread that keeps downloaded lists.
   std::mutex blocker_mutex;
+  std::mutex password_mutex;  // password-checks.json writes, off the UI thread
   std::string blocker = "blocker off: ArgoCore isn't loaded";
   std::filesystem::path blocklist_folder;
   std::atomic<bool> blocking{false};
@@ -382,6 +388,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_privacy_snapshot", &api.privacy_snapshot) &&
                      Bind(library, "argo_core_signin_lookalike", &api.signin_lookalike) &&
                      Bind(library, "argo_core_signin_watch", &api.signin_watch) &&
+                     Bind(library, "argo_core_password_load", &api.password_load) &&
+                     Bind(library, "argo_core_password_typed", &api.password_typed) &&
+                     Bind(library, "argo_core_password_json", &api.password_json) &&
+                     Bind(library, "argo_core_password_clear", &api.password_clear) &&
+                     Bind(library, "argo_core_password_watch", &api.password_watch) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -407,6 +418,8 @@ void Load(State& state, const std::filesystem::path& folder,
   state.status = "ArgoCore " + Take(api, api.upstream()) + " (ABI " + std::to_string(kAbi) +
                  "), search engine " + state.engine_name;
   if (seeded) SaveSiteVisits(state);
+  const std::optional<std::string> checks = ReadFile(data_dir / "password-checks.json");
+  api.password_load(checks ? checks->c_str() : nullptr);
 }
 
 // "id\turl\ttitle" lines, as argo_core_sidebar_today_tabs returns them.
@@ -1006,6 +1019,37 @@ std::string SignInWatchScript() {
   return Take(state.api, state.api.signin_watch());
 }
 
+std::string PasswordWatchScript(bool watch_focus) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.password_watch(watch_focus ? 1 : 0));
+}
+
+PasswordAnswer PasswordTyped(const std::string& url, const std::string& password, bool familiar) {
+  PasswordAnswer answer;
+  State& state = Shared();
+  if (!state.loaded) return answer;
+  const std::string text = Take(state.api, state.api.password_typed(url.c_str(), password.c_str(), familiar ? 1 : 0));
+  if (text == "saved") {
+    answer.saved = true;
+    std::lock_guard<std::mutex> lock(state.password_mutex);
+    std::string note;
+    if (!WriteAtomically(state.data_dir / "password-checks.json", Take(state.api, state.api.password_json()), &note)) {
+      answer.save_failed = "password-checks.json" + note;
+    }
+    return answer;
+  }
+  const std::vector<std::string> parts = Split(text, '\t');
+  if (parts.size() == 5 && parts[0] == "reuse") {
+    answer.reused = true;
+    answer.other_site = parts[1];
+    answer.title = parts[2];
+    answer.detail = parts[3];
+    answer.ok = parts[4];
+  }
+  return answer;
+}
+
 PrivacySnapshotRows PrivacySnapshotFor(const std::string& address, bool is_private) {
   PrivacySnapshotRows rows;
   const State& state = Shared();
@@ -1101,6 +1145,11 @@ int ClearHistory(int period) {
   SaveHistory();
   SaveArchive(state);
   SaveSiteVisits(state);  // the shield's log forgot as much
+  if (period == 4) {
+    // All time: the password hashes went too.
+    std::error_code ignored;
+    std::filesystem::remove(state.data_dir / "password-checks.json", ignored);
+  }
   return static_cast<int>(removed);
 }
 
