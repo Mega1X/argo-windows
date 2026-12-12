@@ -98,6 +98,9 @@ builds behave the same.
   it for a pinned tab, and every window and the next launch keep it (`windows.json`).
 - **Reset all tabs in this Space** in the bar takes every pinned tab of the space back to its
   page at once (favorites stay), as on the Mac.
+- **Developer tools**: F12 or Ctrl+Alt+I opens and closes a page's DevTools; Ctrl+Alt+J opens them on
+  the JavaScript console (and closes them when it shows), and Ctrl+Alt+C opens them with the element
+  picker on, the Mac's ⌥⌘I, ⌥⌘J and ⌥⌘C.
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
   wait as a quiet box, and nothing is asked of their site until you click the box or the page has
   settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.

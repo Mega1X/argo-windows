@@ -364,6 +364,9 @@ int main(int argc, char* argv[]) {
         Check(!LookalikeFor("wikipedia.org") && !LookalikeFor(""), "a site that looks like none has no warning");
         Check(ArgoCoreLoaded() == (SignInWatchScript().find("focusin") != std::string::npos),
               "the focus watch comes from ArgoCore");
+        Check(DevToolsScript("console", true) ==
+                  (ArgoCoreLoaded() ? "InspectorFrontendAPI.showPanel('console')" : ""),
+              "the console's panel comes from ArgoCore");
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");
         Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),

@@ -46,6 +46,7 @@
 #include "shell/privacy_snapshot.h"
 #include "shell/essentials_window.h"
 #include "shell/sign_in_warning.h"
+#include "shell/devtools.h"
 #include "shell/spaces_window.h"
 #include "shell/pointer_press.h"
 #include "shell/site_shield.h"
@@ -314,6 +315,9 @@ enum Command {
   kCommandNextRecentTabAllSpaces,
   kCommandPreviousRecentTabAllSpaces,
   kCommandNewLittleWindow,
+  kCommandDevTools,
+  kCommandJsConsole,
+  kCommandInspectElement,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
@@ -333,6 +337,7 @@ constexpr int kKeyDelete = 0x2E;
 constexpr int kKeyF3 = 0x72;
 constexpr int kKeyF5 = 0x74;
 constexpr int kKeyF6 = 0x75;
+constexpr int kKeyF12 = 0x7B;
 constexpr int kKeyNumpad0 = 0x60;
 constexpr int kKeyNumpadAdd = 0x6B;
 constexpr int kKeyNumpadSubtract = 0x6D;
@@ -419,6 +424,12 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandCloseSplitPane, kKeyMinus, true, false, true},
     // New Little Window, the Mac's ⌥⌘N.
     {kCommandNewLittleWindow, 'N', false, true, true},
+    // Developer Tools, JavaScript Console and Inspect Elements, the Mac's ⌥⌘I, ⌥⌘J and ⌥⌘C (Ctrl+Shift+J is View
+    // Downloads and Ctrl+Shift+C Copy URL, as on the Mac), and F12 as Windows browsers have it.
+    {kCommandDevTools, kKeyF12, false, false, false},
+    {kCommandDevTools, 'I', false, true, true},
+    {kCommandJsConsole, 'J', false, true, true},
+    {kCommandInspectElement, 'C', false, true, true},
     // Save Page As, the Mac's ⇧⌘S.
     {kCommandSavePageAs, 'S', true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
@@ -455,6 +466,14 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandMoveTabToSpace1 + 7, '8', false, true, true},
     {kCommandMoveTabToSpace1 + 8, '9', false, true, true},
 };
+
+// Ctrl+Alt shortcuts that AltGr shares on some keyboards, where it types a character (AltGr+N is ń, AltGr+C ć,
+// AltGr+7 { on a German keyboard): never before the focused field, and not while AltGr is down.
+bool AltGrShared(int command) {
+  return command == kCommandNewLittleWindow || command == kCommandDevTools || command == kCommandJsConsole ||
+         command == kCommandInspectElement ||
+         (command >= kCommandMoveTabToSpace1 && command < kCommandMoveTabToSpace1 + 9);
+}
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
 // and Segoe UI Symbol), so they never show as missing-glyph boxes.
@@ -789,9 +808,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // Paste and Go waits for the field with the keys, which pastes with it.
   for (const Shortcut& shortcut : kShortcuts) {
     window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
-                           shortcut.command != kCommandPasteAndGo && shortcut.command != kCommandNewLittleWindow &&
-                               !(shortcut.command >= kCommandMoveTabToSpace1 &&
-                                 shortcut.command < kCommandMoveTabToSpace1 + 9));
+                           shortcut.command != kCommandPasteAndGo && !AltGrShared(shortcut.command));
   }
 
   if (incognito_) {
@@ -961,9 +978,7 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
       }
       // AltGr+N types a character on some keyboards too (ń), sent as Ctrl+Alt+N; so do AltGr and the digits
       // (AltGr+7 is { on a German keyboard), which Move Tab to Space shares.
-      const bool altgr_shared = shortcut.command == kCommandNewLittleWindow ||
-                                (shortcut.command >= kCommandMoveTabToSpace1 && shortcut.command < kCommandMoveTabToSpace1 + 9);
-      if (altgr_shared && ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown())) {
+      if (AltGrShared(shortcut.command) && ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown())) {
         return false;
       }
       return OnAccelerator(window_, shortcut.command);
@@ -991,6 +1006,15 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandStopLoading:
       StopLoading();
+      return true;
+    case kCommandDevTools:
+      if (browser) RunDevTools(browser, DevToolsCommand::kToggle, checking_);
+      return true;
+    case kCommandJsConsole:
+      if (browser) RunDevTools(browser, DevToolsCommand::kConsole, checking_);
+      return true;
+    case kCommandInspectElement:
+      if (browser) RunDevTools(browser, DevToolsCommand::kInspect, checking_);
       return true;
     case kCommandBack:
       if (browser) browser->GoBack();
@@ -2445,7 +2469,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
       CHECK_TRACE("jump to selection");
     }
   } else if (id == "devTools") {
-    if (host) host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
+    if (browser) RunDevTools(browser, DevToolsCommand::kToggle, checking_);
+  } else if (id == "jsConsole") {
+    if (browser) RunDevTools(browser, DevToolsCommand::kConsole, checking_);
+  } else if (id == "inspectElement") {
+    if (browser) RunDevTools(browser, DevToolsCommand::kInspect, checking_);
   } else if (id == "pictureInPicture") {
     if (page) PictureInPicture();
   } else if (id == "pauseAllMedia") {

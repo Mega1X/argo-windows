@@ -392,6 +392,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     }
     if (Select-String -Path $reuseLog -SimpleMatch "correct horse" -Quiet) { $checks += "password-reuse: the password reached the log" }
   }
+  # JavaScript Console (Ctrl+Alt+J) and Inspect Elements (Ctrl+Alt+C) from the page: DevTools open and their frontend
+  # runs ArgoCore's script for the command.
+  $checks += Test-Argo "devtools-console" "https://example.com/" "{F6}||{ESC}||chord:11+12+4A" $null $null "loaded 200 https://example.com/" "check: argo-devtools: ran console" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "devtools-inspect" "https://example.com/" "{F6}||{ESC}||chord:11+12+43" $null $null "loaded 200 https://example.com/" "check: argo-devtools: ran inspect" '{"searchSuggestions": false}' $null 20
   # Load the page first: the page's YouTube embed waits (its request cancelled), then, the page settled with it on
   # screen, its box lets it go and the release key comes off.
   $embedPage = "http://127.0.0.1:$port/embed"
