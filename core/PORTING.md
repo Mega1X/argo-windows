@@ -637,3 +637,10 @@ lets an embed go by adding the release key, which the filter takes off (request-
 The bar's "Load the Page First on This Site" is the Mac's site menu row (thirdPartiesSite) and reloads the page. Not yet
 on Windows: other sites' async scripts waiting for the first largest paint (the Mac's Blink patch). Website check:
 `page-first`.
+
+Developer tools: the Mac's Developer Tools (⌥⌘I), JavaScript Console (⌥⌘J) and Inspect Elements (⌥⌘C), with
+ArgoCore's DevToolsFrontendCalls for what the frontend runs (ArgoCoreC `DevTools`, ABI 58). Windows' keys: F12 and
+Ctrl+Alt+I, Ctrl+Alt+J, Ctrl+Alt+C (Ctrl+Shift+J and Ctrl+Shift+C are View Downloads and Copy URL, as on the Mac;
+AltGr is let through). src/shell/devtools keeps each page's frontend (its own CefClient): Developer Tools toggles,
+the console closes DevTools when it already shows, Inspect arms the element picker; the script runs once the
+frontend has loaded and InspectorFrontendAPI is there. Website checks: `devtools-console`, `devtools-inspect`.
