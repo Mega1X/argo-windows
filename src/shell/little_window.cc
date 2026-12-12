@@ -1,6 +1,8 @@
 #include "shell/little_window.h"
 
 #include <algorithm>
+#include <optional>
+#include <utility>
 
 #include "core/argocore.h"
 #include "core/little.h"
@@ -107,11 +109,16 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(page_);
   layout->SetFlexForView(page_, 1);
 
-  // 1400 by 900 where it fits, centred on the screen it opens on.
+  // The size it was left at (1400 by 900 the first time) where it fits, centred on the screen.
   CefRefPtr<CefDisplay> display = CefDisplay::GetPrimaryDisplay();
   const CefRect area = display ? display->GetWorkArea() : CefRect(0, 0, 1920, 1080);
-  const core::LittleFrame frame = core::LittleFrameIn(area.x, area.y, area.width, area.height);
+  const std::optional<std::pair<int, int>> kept = core::LoadLittleSize();
+  const core::LittleFrame frame =
+      kept ? core::LittleFrameIn(area.x, area.y, area.width, area.height, kept->first, kept->second)
+           : core::LittleFrameIn(area.x, area.y, area.width, area.height);
   window->SetBounds(CefRect(frame.x, frame.y, frame.width, frame.height));
+  opened_width_ = frame.width;
+  opened_height_ = frame.height;
   window->Show();
   if (url_.empty()) {
     address_->RequestFocus();
@@ -138,6 +145,14 @@ void LittleWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
 bool LittleWindow::CanClose(CefRefPtr<CefWindow> window) {
   // The page gets its chance to ask "leave this page?" (not once it moved); the
   // window closes once it has gone.
+  if (!closing_ && !window->IsMaximized() && !window->IsMinimized() && !window->IsFullscreen()) {
+    // The size it was left at, for the next one (the Mac keeps it the same way).
+    const CefRect bounds = window->GetBounds();
+    if (bounds.width != opened_width_ || bounds.height != opened_height_) {
+      const bool saved = core::SaveLittleSize(bounds.width, bounds.height);
+      LITTLE_TRACE("size " << bounds.width << "x" << bounds.height << (saved ? " kept" : " not kept"));
+    }
+  }
   closing_ = true;
   CefRefPtr<CefBrowser> browser = Browser();
   if (!browser) return true;

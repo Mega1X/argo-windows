@@ -343,6 +343,12 @@ int main(int argc, char* argv[]) {
   }
   // Collapsed pinned sections, kept in windows.json with ArgoCore; and what a collapsed one lists.
   Check(LoadCollapsedPinned().empty(), "no pinned section is collapsed at first");
+      if (ArgoCoreLoaded()) {
+        Check(!LoadLittleSize() && SaveLittleSize(1100, 760) && LoadLittleSize() == std::make_pair(1100, 760),
+              "Little Window's size is kept in windows.json");
+      } else {
+        Check(!LoadLittleSize() && !SaveLittleSize(1100, 760), "without ArgoCore, Little Window's size isn't kept");
+      }
   Check(SaveCollapsedPinned({"A0000000-0000-0000-0000-000000000001"}) == require, "collapsed sections are kept only with ArgoCore");
   Check(LoadCollapsedPinned().size() == (require ? 1u : 0u), "and read back");
   if (require) {

@@ -129,9 +129,11 @@ struct Api {
   char* (*windows_set_collapsed_pinned)(const char*, const char*) = nullptr;
   char* (*pinned_listed)(const char*, const char*, const char*) = nullptr;
   char* (*split_references)(const char*) = nullptr;
+  char* (*windows_little_size)(const char*) = nullptr;
+  char* (*windows_set_little_size)(const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 50;
+constexpr int kAbi = 51;
 
 struct State {
   std::once_flag once;
@@ -369,6 +371,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_set_collapsed_pinned", &api.windows_set_collapsed_pinned) &&
                      Bind(library, "argo_core_pinned_listed", &api.pinned_listed) &&
                      Bind(library, "argo_core_split_references", &api.split_references) &&
+                     Bind(library, "argo_core_windows_little_size", &api.windows_little_size) &&
+                     Bind(library, "argo_core_windows_set_little_size", &api.windows_set_little_size) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -949,6 +953,28 @@ bool SaveCollapsedPinned(const std::set<std::string>& spaces) {
   for (const std::string& id : spaces) ids += id + '\n';
   const std::string written =
       Take(state.api, state.api.windows_set_collapsed_pinned(json ? json->c_str() : nullptr, ids.c_str()));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::optional<std::pair<int, int>> LoadLittleSize() {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::optional<std::string> json = ReadFile(state.data_dir / "windows.json");
+  const std::vector<std::string> parts =
+      Split(Take(state.api, state.api.windows_little_size(json ? json->c_str() : nullptr)), '\t');
+  if (parts.size() != 2) return std::nullopt;
+  const int width = std::atoi(parts[0].c_str()), height = std::atoi(parts[1].c_str());
+  if (width <= 0 || height <= 0) return std::nullopt;
+  return std::make_pair(width, height);
+}
+
+bool SaveLittleSize(int width, int height) {
+  const State& state = Shared();
+  if (!state.loaded || width <= 0 || height <= 0) return false;
+  const std::filesystem::path path = state.data_dir / "windows.json";
+  const std::optional<std::string> json = ReadFile(path);
+  const std::string written = Take(state.api, state.api.windows_set_little_size(json ? json->c_str() : nullptr, width, height));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
 }

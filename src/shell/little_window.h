@@ -94,7 +94,8 @@ class LittleWindow : public CefWindowDelegate,
   std::string space_;
   bool checking_ = false;
   bool closing_ = false;
-  bool moved_ = false;  // its page went to a browser window: it closes without asking
+  bool moved_ = false;
+  int opened_width_ = 0, opened_height_ = 0;  // a size it opened at isn't the person's choice  // its page went to a browser window: it closes without asking
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> bar_;
   CefRefPtr<CefTextfield> address_;

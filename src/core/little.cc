@@ -63,10 +63,10 @@ std::string OpenInLabel(const std::string& space_name) {
   return "Open in " + (space_name.empty() ? std::string("Space") : space_name);
 }
 
-LittleFrame LittleFrameIn(int area_x, int area_y, int area_width, int area_height) {
+LittleFrame LittleFrameIn(int area_x, int area_y, int area_width, int area_height, int width, int height) {
   LittleFrame frame;
-  frame.width = (std::max)(kLittleMinWidth, (std::min)(kLittleWidth, area_width));
-  frame.height = (std::max)(kLittleMinHeight, (std::min)(kLittleHeight, area_height));
+  frame.width = (std::max)(kLittleMinWidth, (std::min)(width, area_width));
+  frame.height = (std::max)(kLittleMinHeight, (std::min)(height, area_height));
   frame.x = area_x + (std::max)(0, (area_width - frame.width) / 2);
   frame.y = area_y + (std::max)(0, (area_height - frame.height) / 2);
   return frame;

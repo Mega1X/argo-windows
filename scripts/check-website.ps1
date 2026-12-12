@@ -478,6 +478,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-little\argo.log") -Pattern "check: little window loaded 200 https://example.org/, pill 'example.org'" -SimpleMatch -Quiet)) {
     $checks += "little: the Little Window didn't load example.org"
   }
+  # A Little Window opens at the size the last one was left at (windows.json's littleWindowSize, the Mac's form).
+  $littleKept = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-little-kept"
+  Remove-Item $littleKept -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $littleKept | Out-Null
+  [System.IO.File]::WriteAllText((Join-Path $littleKept "windows.json"), '{"littleWindowSize": "{900, 600}"}')
+  $checks += Test-Argo "little-size" "https://example.com/" "{F6}||new little window{ENTER}" "little-kept" $null "loaded 200 https://example.com/" "check: little window opened 900x600" '{"searchSuggestions": false}' $null 20
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20

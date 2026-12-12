@@ -34,10 +34,11 @@ bool LoadsInLittleWindow(std::string_view url, bool shift_click, bool new_tab);
 std::string OpenInLabel(const std::string& space_name);
 
 // Where it opens on a screen whose work area is `area_width` by `area_height`:
-// its size, made to fit, and centred.
+// its size (the one it was left at, or 1400 by 900), made to fit, and centred.
 struct LittleFrame {
   int x = 0, y = 0, width = 0, height = 0;
 };
-LittleFrame LittleFrameIn(int area_x, int area_y, int area_width, int area_height);
+LittleFrame LittleFrameIn(int area_x, int area_y, int area_width, int area_height, int width = kLittleWidth,
+                          int height = kLittleHeight);
 
 }  // namespace argo::core
