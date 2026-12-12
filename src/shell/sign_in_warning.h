@@ -1,5 +1,6 @@
 // The lookalike sign-in guard's sheet (the Mac's SignInWarningSheet): over the window, it says the page may not be
-// the site it looks like, with a button to go to the real site and one to stay. Escape stays.
+// the site it looks like, with a button to go to the real site and one to stay. Escape stays. With no stay words it
+// has one button (a password used on another site: OK).
 #pragma once
 
 #include <functional>

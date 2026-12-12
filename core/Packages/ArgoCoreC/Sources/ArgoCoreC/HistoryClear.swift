@@ -50,5 +50,7 @@ public func argo_core_clear_history(_ period: Int32) -> Int {
     Archive.entries = cleared.archive
     // The shield's visit log goes with history, as on the Mac (SiteShieldControl.historyCleared).
     SiteShieldLog.historyCleared(range)
+    // All history cleared: the password hashes go too, as on the Mac (SignInGuard.clear); the shell deletes the file.
+    if period == 4 { PasswordChecks.clear() }
     return removed
 }

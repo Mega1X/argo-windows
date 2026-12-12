@@ -296,11 +296,17 @@ class BrowserWindow : public CefWindowDelegate,
   void ShowArchiveNotice();
   // Says `text` at the foot of the sidebar for eight seconds (the Mac's toast).
   void ShowNotice(const std::string& text);
+  // The sign-in guard: on every web page, a watch in Argo's own world of the page for a typed password (the reuse
+  // check) and, on a site that looks like one in the history or pins, for a password field's focus (the lookalike
+  // sheet).
+  void WatchSignIn(CefRefPtr<CefBrowser> browser, const std::string& url);
+  // Leaves the watch waiting in world `context`, and again after each answer while the page stays.
+  void ArmSignInWatch(CefRefPtr<CefBrowser> browser, const std::string& url, const std::string& watch, int context,
+                      std::optional<core::Lookalike> lookalike);
+  // A password typed on `url`: hashed off the UI thread; a reuse brings its sheet.
+  void PasswordTyped(CefRefPtr<CefBrowser> browser, const std::string& url, const std::string& password);
   // Runs `expression` in `browser`'s page as the user's gesture, waiting for a
   // promise it gives; `answered` gets the value (nullptr for none) on the UI thread.
-  // The lookalike sign-in guard: on a page of a site that looks like one in the history or pins, a watch in Argo's
-  // own world of the page for a password field's focus, which brings the sheet.
-  void WatchSignIn(CefRefPtr<CefBrowser> browser, const std::string& url);
   void EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
                       std::function<void(CefRefPtr<CefValue>)> answered);
   // Sends a DevTools method to `browser`; `answered` gets its result (nullptr when

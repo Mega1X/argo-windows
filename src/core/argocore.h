@@ -299,6 +299,23 @@ std::optional<Lookalike> LookalikeFor(const std::string& host);
 // The expression, for Argo's own world of a lookalike page, that settles with "focus" when a password field takes
 // focus. Empty without ArgoCore.
 std::string SignInWatchScript();
+// The password reuse check (the Mac's PasswordReuse): the watch for Argo's own world of every web page, settling with
+// "typed:<password>" when a password field of 8 or more characters loses focus, and with "focus" when one takes focus
+// if `watch_focus` (a lookalike page). Empty without ArgoCore.
+std::string PasswordWatchScript(bool watch_focus);
+// A password typed on `url`: on a familiar site (the shield leaves it open) its salted hash is kept in
+// password-checks.json; elsewhere, whether it's one kept for another site, with the sheet's words. Runs PBKDF2, so
+// call it off the UI thread. Never logs or keeps the password.
+struct PasswordAnswer {
+  bool saved = false;
+  std::string save_failed;  // why password-checks.json wasn't written, if it wasn't
+  bool reused = false;
+  std::string other_site;
+  std::string title;
+  std::string detail;
+  std::string ok;
+};
+PasswordAnswer PasswordTyped(const std::string& url, const std::string& password, bool familiar);
 // What a collapsed pinned section lists of `rows` (its top-level rows, in order):
 // the open tab's row and the one last open (`peek`), as the Mac's PinnedPeek.
 std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,

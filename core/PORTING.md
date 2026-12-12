@@ -612,6 +612,13 @@ sites the person uses are the history held and every pinned tab and favorite, as
 On a loaded http(s) page of a normal window whose site looks like one of them (LookalikeGuard.verdict), Argo leaves a
 watch in a world of its own in the top frame (Page.createIsolatedWorld, then Runtime.evaluate there), which settles
 when a password field takes focus; then a sheet over the window (once a run for each site) offers "Go to <site>" or
-"Stay here". Not yet on Windows: the password reuse check (PasswordReuse, password-checks.json), so Windows' watch asks
-only for the focus and never sees what is typed. Website check: `sign-in-guard` (paypal.lvh.me against paypal.com in
-history.json).
+"Stay here". Website check: `sign-in-guard` (paypal.lvh.me against paypal.com in history.json).
+
+Password reuse check: the Mac's SignInGuard with ArgoCore's PasswordReuse (ArgoCoreC `PasswordChecks`, ABI 55). The
+watch is now on every http(s) page of a normal window (LookalikeGuard.passwordWatchExpression, with the focus half
+only on a lookalike) and is set again after each answer. A password of 8 or more characters typed on a site the shield
+leaves open (asked on the UI thread, as the Mac asks SiteShieldControl) is kept as a salted PBKDF2 hash with its site,
+one per site and at most 200, in password-checks.json, written as the Mac writes it; typed elsewhere, it's checked
+against them and a match brings a one-button sheet ("You use this password on <site>", once a run for each pair). The
+hashing runs on TID_FILE_USER_BLOCKING; nothing logs the password. Clear History… for all time deletes the hashes and
+the file. Website check: `password-reuse` (127.0.0.1, local and so familiar, then reuse.lvh.me).

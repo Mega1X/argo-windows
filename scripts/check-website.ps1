@@ -380,6 +380,18 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $guardPage = "http://paypal.lvh.me:$((Get-Content $lookoutPort -Raw).Trim())/signin"
   $paypal = '[{"url":"https://www.paypal.com/","title":"PayPal","lastVisit":"2026-12-01T09:00:00Z","visitCount":3,"typedCount":1}]'
   $checks += Test-Argo "sign-in-guard" $guardPage "chord:09||chord:0D" $null $paypal "loaded 200 $guardPage" "check: sign-in guard: went to the real site" '{"searchSuggestions": false, "httpsOnly": false}' $null 20
+  # The password reuse check: a password typed on a familiar site (this PC's own address counts as one) is kept as
+  # a hash; the same one typed on a site never visited brings the sheet naming where it's used.
+  $port = (Get-Content $lookoutPort -Raw).Trim()
+  $familiar = "http://127.0.0.1:$port/signin"
+  $checks += Test-Argo "password-reuse" $familiar "chord:09||correct horse 42||chord:09||{F6}||http://reuse.lvh.me:$port/signin{ENTER}||chord:09||correct horse 42||chord:09||chord:0D" $null $null "loaded 200 $familiar" "check: sign-in guard: You use this password on 127.0.0.1 / OK" '{"searchSuggestions": false, "httpsOnly": false}' $null 40
+  $reuseLog = Join-Path $out "password-reuse.log"
+  if (Test-Path $reuseLog) {
+    if (-not (Select-String -Path $reuseLog -SimpleMatch "check: sign-in guard: kept a check for 127.0.0.1" -Quiet)) {
+      $checks += "password-reuse: the familiar site's password wasn't kept"
+    }
+    if (Select-String -Path $reuseLog -SimpleMatch "correct horse" -Quiet) { $checks += "password-reuse: the password reached the log" }
+  }
   Stop-Job $server -ErrorAction SilentlyContinue
   if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
   if (-not ((Test-Path $lookoutLog) -and (Select-String -Path $lookoutLog -Pattern "GET /next .*Sec-Purpose: prefetch" -Quiet))) {
