@@ -118,6 +118,7 @@ builds behave the same.
 - **New Little Window** (Ctrl+Alt+N, the Mac's ⌥⌘N) opens a small window of one page with its
   address above it. **Open in** *space* (Ctrl+O) moves the page into that space as a tab, and
   **Close Little Windows** in the bar closes them all. The next one opens at the size the last was left at.
+- **Show App in File Explorer** in the bar opens Argo's folder with argo.exe selected.
 - **Essential Keyboard Shortcuts** in the bar ("shortcuts") opens a small window at the top right with
   the five shortcuts that matter most and their keys.
 - **Privacy Snapshot** in the bar shows what protects the page shown: its address scheme, engine and

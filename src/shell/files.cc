@@ -1,6 +1,7 @@
 #include "shell/files.h"
 
 #include <cstdlib>
+#include <iterator>
 #include <string>
 #include <system_error>
 
@@ -62,6 +63,18 @@ bool ShowInFolder(const std::filesystem::path& file) {
   return result > 32;
 #else
   return OpenFile(file.parent_path());
+#endif
+}
+
+std::filesystem::path ProgramFile() {
+#if defined(_WIN32)
+  wchar_t exe[MAX_PATH * 4] = {};
+  const DWORD length = GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+  if (length == 0 || length >= std::size(exe)) return {};
+  return std::filesystem::path(std::wstring(exe, length));
+#else
+  std::error_code error;
+  return std::filesystem::read_symlink("/proc/self/exe", error);
 #endif
 }
 

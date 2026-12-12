@@ -593,3 +593,6 @@ shortcuts", "hotkeys"): a small window at the top right of the screen, above the
 (`core::EssentialShortcuts`) and their keys on Windows. Ctrl+T opens a start page here, so its line says so in place
 of the Mac's "Open the Command Bar". Windows has no shortcut settings yet, so there's no "View All" and the keys are
 the built-in ones. Website checks: `essentials`, `essentials-close`.
+
+Show App in File Explorer: the Mac's Help ▸ Troubleshooting ▸ Show App in Finder, in Windows' words, from the bar
+("show app", "app folder"): Explorer opens Argo's folder with argo.exe selected. Website check: `show-app`.

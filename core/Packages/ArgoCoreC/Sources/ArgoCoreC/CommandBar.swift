@@ -140,6 +140,8 @@ public enum CommandBar {
         Command(id: "stayOnTop", name: "Stay On Top", triggers: ["stay on top", "float", "always on top", "pin window"]),
         Command(id: "revealData", name: "Reveal Browser Data", triggers: ["data folder", "reveal data"]),
         Command(id: "copyAppInfo", name: "Copy Browser Info", triggers: ["version", "copy info"]),
+        // The Mac's Show App in Finder, in Windows' words.
+        Command(id: "revealApplication", name: "Show App in File Explorer", triggers: ["show app", "app folder", "program folder"]),
         // The Mac's Help ▸ Essential Keyboard Shortcuts, with its triggers.
         Command(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts",
                 triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"]),

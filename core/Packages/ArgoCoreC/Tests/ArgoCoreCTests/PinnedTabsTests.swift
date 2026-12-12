@@ -103,7 +103,9 @@ struct PageCommandsBarTests {
                             ("privacy", "privacySnapshot"), ("privacy report", "privacySnapshot"),
                             ("extra protection", "siteShieldSite"), ("keyboard shortcuts", "essentialShortcuts"),
                             ("shortcuts", "essentialShortcuts"), ("hotkeys", "essentialShortcuts"),
-                            ("essential keyboard shortcuts", "essentialShortcuts")] {
+                            ("essential keyboard shortcuts", "essentialShortcuts"), ("show app", "revealApplication"),
+                            ("app folder", "revealApplication"), ("show app in file explorer", "revealApplication"),
+                            ("reveal", "revealTab")] {
             #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
         }
     }

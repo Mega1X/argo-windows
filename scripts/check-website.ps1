@@ -466,6 +466,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "on-top" "https://example.com/" "{F6}||stay on top{ENTER}" $null $null "loaded 200 https://example.com/" "check: stay on top on" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "reveal-data" "https://example.com/" "{F6}||reveal browser data{ENTER}" $null $null "loaded 200 https://example.com/" "check: reveal data argo-check-data-reveal-data" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "info" "https://example.com/" "{F6}||copy browser info{ENTER}" $null $null "loaded 200 https://example.com/" "check: copy info: copied Argo dev " '{"searchSuggestions": false}' $null 20
+  # Show App in File Explorer in the bar: argo.exe is what it selects (the check opens no Explorer window).
+  $checks += Test-Argo "show-app" "https://example.com/" "{F6}||show app{ENTER}" $null $null "loaded 200 https://example.com/" "check: show app argo.exe" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "essentials-close" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts closed" '{"searchSuggestions": false}' $null 20
