@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <map>
 
+#include "core/address.h"
 #include "core/argocore.h"
 #include "core/profile.h"
 #include "include/cef_request_context.h"
@@ -11,9 +12,15 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/block_lists.h"
 #include "shell/browser_window.h"
+#include "shell/little_window.h"
 #include "shell/site_shield.h"
 
 namespace argo {
+
+namespace {
+// The page a launch was given, carried to an Argo that already runs.
+constexpr char kOpenPageSwitch[] = "argo-open-page";
+}  // namespace
 
 void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
                                             CefRefPtr<CefCommandLine> command_line) {
@@ -24,6 +31,9 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   if (network_sandbox_off_) {
     command_line->AppendSwitchWithValue("disable-features", "NetworkServiceSandbox");
   }
+  // When Argo already runs, the engine hands this launch's command line to it, but the engine's copy has
+  // lost the plain arguments; the page goes along as a switch of Argo's own (OnAlreadyRunningAppRelaunch).
+  if (!first_page_.empty()) command_line->AppendSwitchWithValue(kOpenPageSwitch, first_page_);
 }
 
 void ApplyHttpsOnly(CefRefPtr<CefRequestContext> context) {
@@ -150,6 +160,49 @@ void ArgoApp::OnContextInitialized() {
   }
   // Every window open when Argo last closed comes back, as on the Mac.
   BrowserWindow::OpenAtLaunch(first_page_, check_file_);
+}
+
+bool ArgoApp::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line,
+                                          const CefString& current_directory) {
+  CEF_REQUIRE_UI_THREAD();
+  // Only a page to open is taken from the new launch, never its switches (the sealed profile).
+  std::string page = command_line->GetSwitchValue(kOpenPageSwitch).ToString();
+  if (page.empty()) {
+    std::vector<CefString> argv;
+    command_line->GetArgv(argv);
+    std::vector<std::string> args;
+    for (size_t i = 1; i < argv.size(); ++i) args.push_back(argv[i].ToString());
+    page = core::FirstPageArgument(args);
+  }
+  const bool checking = !check_file_.empty();
+  if (page.empty()) {
+    // Argo started again with nothing to open: a window to work in.
+    if (checking) {
+      LOG(WARNING) << "check: launched again, no page: " << command_line->GetCommandLineString().ToString().substr(0, 300);
+    }
+    if (!BrowserWindow::ActivateLastUsed()) BrowserWindow::Open(std::string(), std::string());
+    return true;
+  }
+  const std::string url = core::NavigationForTyped(page);
+  const core::LinkDestination destination = core::LinkDestinationFor(url);
+  if (checking) {
+    LOG(WARNING) << "check: link from another app: " << url.substr(0, 80) << ", "
+                 << (destination.kind == core::LinkDestination::kLittleWindow ? "little window"
+                     : destination.kind == core::LinkDestination::kSpace  ? "space"
+                                                                          : "space in use");
+  }
+  switch (destination.kind) {
+    case core::LinkDestination::kLittleWindow:
+      LittleWindow::Open(url, destination.space.empty() ? BrowserWindow::LastUsedSpace() : destination.space, checking);
+      break;
+    case core::LinkDestination::kSpace:
+      BrowserWindow::OpenInSpace(url, destination.space, checking);
+      break;
+    case core::LinkDestination::kRecentSpace:
+      BrowserWindow::OpenInSpace(url, BrowserWindow::LastUsedSpace(), checking);
+      break;
+  }
+  return true;
 }
 
 }  // namespace argo

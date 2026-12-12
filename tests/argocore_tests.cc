@@ -343,6 +343,12 @@ int main(int argc, char* argv[]) {
   }
   // Collapsed pinned sections, kept in windows.json with ArgoCore; and what a collapsed one lists.
   Check(LoadCollapsedPinned().empty(), "no pinned section is collapsed at first");
+      Check(LinkDestinationFor("https://example.com/").kind == LinkDestination::kLittleWindow,
+            "a link from another app opens in a Little Window by default");
+      if (ArgoCoreLoaded()) {
+        Check(LinkDestinationFor("https://meet.google.com/x").kind == LinkDestination::kRecentSpace,
+              "a call opens in the space in use (the Mac's seeded route)");
+      }
       if (ArgoCoreLoaded()) {
         Check(!LoadLittleSize() && SaveLittleSize(1100, 760) && LoadLittleSize() == std::make_pair(1100, 760),
               "Little Window's size is kept in windows.json");

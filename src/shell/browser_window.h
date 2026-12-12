@@ -69,6 +69,8 @@ class BrowserWindow : public CefWindowDelegate,
   // The space of the browser window used last (not an incognito one), or the first
   // space: where a Little Window's "Open in" takes its page.
   static std::string LastUsedSpace();
+  // Brings the browser window used last to the front; false when none is open.
+  static bool ActivateLastUsed();
   // A Little Window's "Open in <space>": `url` (empty: the start page) as a Today tab
   // in front in the window showing `space`, the one holding it, or a new window on it.
   static void OpenInSpace(const std::string& url, const std::string& space, bool checking);

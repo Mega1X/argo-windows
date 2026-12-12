@@ -50,6 +50,10 @@ class ArgoApp : public CefApp, public CefBrowserProcessHandler {
 
   // CefBrowserProcessHandler
   void OnContextInitialized() override;
+  // Argo launched again while it runs (a link from another app, or the Start menu):
+  // its page opens where Settings ▸ Links says, a Little Window by default.
+  bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line,
+                                   const CefString& current_directory) override;
 
  private:
   bool network_sandbox_off_;

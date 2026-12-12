@@ -567,9 +567,18 @@ another Little Window, and a sign-in window.open keeps a window of its own (`Loa
 `LittleWindowLinks`, with its tests). Ctrl+W closes it, Ctrl+L goes to its address, and Close Little Windows
 (`closeLittleWindows`) closes them all, as Quit does. Argo goes on while a Little Window is open. Its pages use the
 space's profile and the blocker; not yet on Windows: the Mac's strip colours from the page, its command bar, links from
-other apps in a Little Window, hiding rules and history from it. Website check: `little`.
+hiding rules and history from it. Website check: `little`.
 
 A Little Window opens at the size the last one was left at, as on the Mac: windows.json's `littleWindowSize` in
 NSStringFromSize's form ("{1400, 900}"), read and written by ArgoCoreC's `LittleWindowSize` (ABI 51; the Mac's old
 default 1000 × 700 reads as none, a size under 480 × 360 as that). Windows keeps it when the window closes, unless it
 is maximized or at the size it opened at. Website check: `little-size`.
+
+Links from other apps: Windows hands a link to a browser by starting it with the page, and Chromium's process singleton
+gives a second launch on the same profile to the running Argo (`CefBrowserProcessHandler::OnAlreadyRunningAppRelaunch`,
+where CEF's default would open a bare window of its own). Argo takes only the page from it, never a switch (the sealed
+profile), and opens it where the Mac's Settings ▸ Links says (`AppSettings.destination(forExternalURL:)` through
+ArgoCoreC's `ExternalLinks`, ABI 52): the first Air Traffic Control route that matches, else the default destination, a
+Little Window in the space in use; the Mac seeds a route that opens Google Meet in the space in use. A launch without a
+page brings the window used last forward. Windows has no settings for these yet; settings.json written by the Mac is
+read as it is. Website checks: `link`, `link-meet`.

@@ -269,6 +269,15 @@ bool SaveCollapsedPinned(const std::set<std::string>& spaces);
 // form): nothing for none, the Mac's old default, or without ArgoCore.
 std::optional<std::pair<int, int>> LoadLittleSize();
 bool SaveLittleSize(int width, int height);
+
+// Where a link from another app opens (a second launch with a page; the Mac's
+// Settings ▸ Links, Air Traffic Control first): a Little Window (on `space`, empty
+// for the space in use), the space in use, or a space. Without ArgoCore, a Little Window.
+struct LinkDestination {
+  enum Kind { kLittleWindow, kRecentSpace, kSpace } kind = kLittleWindow;
+  std::string space;
+};
+LinkDestination LinkDestinationFor(const std::string& url);
 // What a collapsed pinned section lists of `rows` (its top-level rows, in order):
 // the open tab's row and the one last open (`peek`), as the Mac's PinnedPeek.
 std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,
