@@ -2248,6 +2248,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const std::filesystem::path data = core::DataFolder();
     CHECK_TRACE("reveal data " << data.filename().string());
     if (!checking_ && !data.empty()) ShowInFolder(data);
+  } else if (id == "revealApplication") {
+    // Help ▸ Show App in File Explorer (the Mac's Show App in Finder): argo.exe, selected in its folder.
+    const std::filesystem::path program = ProgramFile();
+    CHECK_TRACE("show app " << program.filename().string());
+    if (!checking_ && !program.empty()) ShowInFolder(program);
   } else if (id == "copyAppInfo") {
     // Help ▸ Copy Browser Info: Argo's version and the engine's, then Windows'.
     const std::string chromium = std::to_string(CHROME_VERSION_MAJOR) + "." + std::to_string(CHROME_VERSION_MINOR) +

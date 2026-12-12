@@ -16,4 +16,7 @@ bool OpenFile(const std::filesystem::path& file);
 // Shows the file selected in its folder (File Explorer). False where it couldn't.
 bool ShowInFolder(const std::filesystem::path& file);
 
+// Argo's own program (argo.exe), for Show App in File Explorer. Empty where it can't be told.
+std::filesystem::path ProgramFile();
+
 }  // namespace argo
