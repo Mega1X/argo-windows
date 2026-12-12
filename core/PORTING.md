@@ -622,3 +622,9 @@ one per site and at most 200, in password-checks.json, written as the Mac writes
 against them and a match brings a one-button sheet ("You use this password on <site>", once a run for each pair). The
 hashing runs on TID_FILE_USER_BLOCKING; nothing logs the password. Clear History… for all time deletes the hashes and
 the file. Website check: `password-reuse` (127.0.0.1, local and so familiar, then reuse.lvh.me).
+
+Manage Spaces: the Mac's Spaces ▸ Manage Spaces… (ArgoCoreC `Spaces.moving`, ABI 56, as SidebarStore.moveSpace;
+bar command `manageSpaces` with the Mac's triggers). Windows shows it as a window-modal sheet (src/shell/spaces_window)
+in place of the Mac's Library page of space cards: a row per space with its icon, name (the shown one marked), tab
+count, up and down arrows that move it at once, Edit and Delete (which switch to the space, or bring forward the
+window showing it, then open the space editor or Delete Space), and New Space. Website check: `manage-spaces`.
