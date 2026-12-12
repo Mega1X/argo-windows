@@ -432,6 +432,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Ctrl+` goes back to example.org in the first space.
   Reset-Windows "spaces"
   $checks += Test-Argo "recent-spaces" "https://example.org/" "{F6}||chord:11+12+27||{F6}||chord:11+C0" "spaces" $null "loaded *" "check: next recent tab in all spaces, https://example.org/ in space " '{"searchSuggestions": false}' $null 25
+  # Move Tab to Space (Ctrl+Alt+1-9): the shown tab moves to that space and the window follows it there. One of the
+  # two moves is to the space already shown, which stays put.
+  $checks += Test-Argo "move-to-space" "https://example.org/" "{F6}||{ESC}||chord:11+12+32||chord:11+12+31" "spaces" $null "loaded *" "check: moved tab shown in " '{"searchSuggestions": false}' $null 25
   # Reset Pinned Tab: example.com pinned, example.org typed in it, then Reset Pinned Tab from the bar.
   $checks += Test-Argo "reset" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||{F6}||example.org{ENTER}||{F6}||reset pinned{ENTER}" $null $null "loaded 200 https://example.com/" "check: reset pinned tab to https://example.com/" '{"searchSuggestions": false}' $null 30
   # Reset all tabs in this Space: the same, with Reset all tabs in this Space from the bar.

@@ -601,3 +601,8 @@ Little Window's "Open in" menu: the Mac's Show Little Window "Open In" Menu (⇧
 by "Open in": a menu of every space in the sidebar's order (`core::OpenInMenu`), the one "Open in" names ticked;
 picking one opens the page there. The Mac's menu is a panel with a search field; Windows uses the system menu.
 Website checks: `little-menu`, `little-menu-pick`.
+
+Move Tab to Space 1 to 9: the Mac's ⌃⌘1–9 (moveTabToSpace, Go to Space's keys with ⌘), here Go to Space's Alt+1–9
+with Ctrl. The shown tab moves to that space's Today and the window follows it there (the Mac's moveTabAndFollow); a
+space another window shows comes forward with the tab. AltGr makes characters with the digits on some keyboards, so,
+as with Ctrl+Alt+N, AltGr+digit types and the field keeps those keys. Website check: `move-to-space`.
