@@ -264,6 +264,11 @@ std::optional<PinnedHomePage> PinnedHome(const std::string& item);
 // (windows.json's collapsedPinnedSpaces, as on the Mac), and saving them.
 std::set<std::string> LoadCollapsedPinned();
 bool SaveCollapsedPinned(const std::set<std::string>& spaces);
+
+// Little Window's size, as it was left (windows.json's littleWindowSize, the Mac's
+// form): nothing for none, the Mac's old default, or without ArgoCore.
+std::optional<std::pair<int, int>> LoadLittleSize();
+bool SaveLittleSize(int width, int height);
 // What a collapsed pinned section lists of `rows` (its top-level rows, in order):
 // the open tab's row and the one last open (`peek`), as the Mac's PinnedPeek.
 std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,

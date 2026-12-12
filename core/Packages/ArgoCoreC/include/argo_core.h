@@ -375,6 +375,11 @@ char *argo_core_pinned_listed(const char *open, const char *peek, const char *ro
  * or "" when nothing may be copied. */
 char *argo_core_split_references(const char *panes);
 
+/* Little Window's size (ABI 51): windows.json's littleWindowSize ("{1400, 900}", the Mac's form) as "width\theight",
+ * or "" for none (or the Mac's old default); set_little_size returns `json` with it set, every other key kept. */
+char *argo_core_windows_little_size(const char *json);
+char *argo_core_windows_set_little_size(const char *json, int width, int height);
+
 #ifdef __cplusplus
 }
 #endif

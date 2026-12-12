@@ -565,6 +565,10 @@ void LittleWindows() {
   CHECK(small.width == 1280 && small.height == 680 && small.x == 10 && small.y == 0);
   const LittleFrame tiny = LittleFrameIn(0, 0, 300, 200);
   CHECK(tiny.width == 480 && tiny.height == 360);
+  // The size it was left at, made to fit too.
+  const LittleFrame kept = LittleFrameIn(0, 0, 1920, 1040, 1100, 700);
+  CHECK(kept.width == 1100 && kept.height == 700 && kept.x == 410 && kept.y == 170);
+  CHECK(LittleFrameIn(0, 0, 1024, 728, 1600, 1000).width == 1024);
 }
 
 int main() {

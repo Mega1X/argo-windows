@@ -567,4 +567,9 @@ another Little Window, and a sign-in window.open keeps a window of its own (`Loa
 `LittleWindowLinks`, with its tests). Ctrl+W closes it, Ctrl+L goes to its address, and Close Little Windows
 (`closeLittleWindows`) closes them all, as Quit does. Argo goes on while a Little Window is open. Its pages use the
 space's profile and the blocker; not yet on Windows: the Mac's strip colours from the page, its command bar, links from
-other apps in a Little Window, the size it was left at, hiding rules and history from it. Website check: `little`.
+other apps in a Little Window, hiding rules and history from it. Website check: `little`.
+
+A Little Window opens at the size the last one was left at, as on the Mac: windows.json's `littleWindowSize` in
+NSStringFromSize's form ("{1400, 900}"), read and written by ArgoCoreC's `LittleWindowSize` (ABI 51; the Mac's old
+default 1000 × 700 reads as none, a size under 480 × 360 as that). Windows keeps it when the window closes, unless it
+is maximized or at the size it opened at. Website check: `little-size`.
