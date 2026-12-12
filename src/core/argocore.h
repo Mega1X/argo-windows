@@ -286,6 +286,19 @@ struct PrivacySnapshotRows {
   std::vector<std::pair<std::string, std::string>> preferences;  // privacy preferences
 };
 PrivacySnapshotRows PrivacySnapshotFor(const std::string& address, bool is_private);
+// The lookalike sign-in guard (the Mac's LookalikeGuard): for a host that isn't a site in the history or pins but
+// looks like one, the real site and the sheet's words; nothing for any other, and nothing without ArgoCore.
+struct Lookalike {
+  std::string real_site;
+  std::string title;
+  std::string detail;
+  std::string go;
+  std::string stay;
+};
+std::optional<Lookalike> LookalikeFor(const std::string& host);
+// The expression, for Argo's own world of a lookalike page, that settles with "focus" when a password field takes
+// focus. Empty without ArgoCore.
+std::string SignInWatchScript();
 // What a collapsed pinned section lists of `rows` (its top-level rows, in order):
 // the open tab's row and the one last open (`peek`), as the Mac's PinnedPeek.
 std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,

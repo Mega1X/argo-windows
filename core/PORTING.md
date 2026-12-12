@@ -606,3 +606,12 @@ Move Tab to Space 1 to 9: the Mac's ⌃⌘1–9 (moveTabToSpace, Go to Space's k
 with Ctrl. The shown tab moves to that space's Today and the window follows it there (the Mac's moveTabAndFollow); a
 space another window shows comes forward with the tab. AltGr makes characters with the digits on some keyboards, so,
 as with Ctrl+Alt+N, AltGr+digit types and the field keeps those keys. Website check: `move-to-space`.
+
+Lookalike sign-in guard: the Mac's SignInGuard with ArgoCore's LookalikeGuard (ArgoCoreC `SignInGuard`, ABI 54). The
+sites the person uses are the history held and every pinned tab and favorite, as the Mac's are its history and pins.
+On a loaded http(s) page of a normal window whose site looks like one of them (LookalikeGuard.verdict), Argo leaves a
+watch in a world of its own in the top frame (Page.createIsolatedWorld, then Runtime.evaluate there), which settles
+when a password field takes focus; then a sheet over the window (once a run for each site) offers "Go to <site>" or
+"Stay here". Not yet on Windows: the password reuse check (PasswordReuse, password-checks.json), so Windows' watch asks
+only for the focus and never sees what is typed. Website check: `sign-in-guard` (paypal.lvh.me against paypal.com in
+history.json).

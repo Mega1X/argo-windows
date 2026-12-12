@@ -12,6 +12,7 @@
 #include <functional>
 #include <iterator>
 #include <random>
+#include <set>
 #include <utility>
 
 #include "core/about.h"
@@ -44,6 +45,7 @@
 #include "shell/little_window.h"
 #include "shell/privacy_snapshot.h"
 #include "shell/essentials_window.h"
+#include "shell/sign_in_warning.h"
 #include "shell/pointer_press.h"
 #include "shell/site_shield.h"
 
@@ -2479,6 +2481,51 @@ void BrowserWindow::SendDevTools(CefRefPtr<CefBrowser> browser, const std::strin
     evaluating_.erase(ask);
     answered(nullptr);
   }
+}
+
+void BrowserWindow::WatchSignIn(CefRefPtr<CefBrowser> browser, const std::string& url) {
+  if (!url.starts_with("https://") && !url.starts_with("http://")) return;
+  const std::string host = core::HostOf(url);
+  const std::optional<core::Lookalike> found = core::LookalikeFor(host);
+  if (!found) return;
+  const std::string watch = core::SignInWatchScript();
+  if (watch.empty()) return;
+  CHECK_TRACE("sign-in guard: " << host << " looks like " << found->real_site << ", watching");
+  // In a world of Argo's own in the top frame, which the page can't see or reach, as the Mac's PageScript.world.
+  CefRefPtr<BrowserWindow> self(this);
+  SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(),
+               [self, browser, url, host, watch, lookalike = *found](CefRefPtr<CefDictionaryValue> tree) {
+    CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
+    CefRefPtr<CefDictionaryValue> frame = frame_tree ? frame_tree->GetDictionary("frame") : nullptr;
+    if (!frame) return;
+    CefRefPtr<CefDictionaryValue> world = CefDictionaryValue::Create();
+    world->SetString("frameId", frame->GetString("id"));
+    world->SetString("worldName", "argo-sign-in");
+    self->SendDevTools(browser, "Page.createIsolatedWorld", world,
+                       [self, browser, url, host, watch, lookalike](CefRefPtr<CefDictionaryValue> made) {
+      if (!made || made->GetType("executionContextId") != VTYPE_INT) return;
+      CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+      params->SetString("expression", watch);
+      params->SetInt("contextId", made->GetInt("executionContextId"));
+      params->SetBool("returnByValue", true);
+      params->SetBool("awaitPromise", true);
+      self->SendDevTools(browser, "Runtime.evaluate", params,
+                         [self, browser, url, host, lookalike](CefRefPtr<CefDictionaryValue> answer) {
+        CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+        if (!inner || inner->GetType("value") != VTYPE_STRING || inner->GetString("value") != "focus") return;
+        // Still the same page, and once a run for each site, as the Mac warns.
+        if (browser->GetMainFrame()->GetURL().ToString() != url || !self->window_) return;
+        static std::set<std::string> warned;
+        if (!warned.insert(host).second) return;
+        if (self->checking_) LOG(WARNING) << "check: sign-in guard: a password field on " << host;
+        const std::string real = "https://" + lookalike.real_site + "/";
+        SignInWarning::Open(self->window_, lookalike.title, lookalike.detail, lookalike.go, lookalike.stay,
+                            self->checking_, [browser, real](bool go) {
+          if (go) browser->GetMainFrame()->LoadURL(real);
+        });
+      });
+    });
+  });
 }
 
 void BrowserWindow::EvaluateInPage(CefRefPtr<CefBrowser> browser, const std::string& expression,
@@ -5375,6 +5422,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     CHECK_TRACE("lookout ahead: loaded " << http_status_code << " " << url.substr(0, 80));
     return;
   }
+  // The sign-in guard asks before this visit goes in the history, which would make the site one the person uses.
+  if (!incognito_ && http_status_code < 400) WatchSignIn(browser, url);
   // history.json: what the command bar suggests (http and https pages only).
   if (http_status_code < 400 && !incognito_) {
     const Tab* tab = FindTab(browser);

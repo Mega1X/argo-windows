@@ -388,6 +388,13 @@ char *argo_core_link_destination(const char *settings, const char *url);
  * "p\t<label>\t<value>" for its privacy preferences, by `settings` (settings.json, NULL for none). */
 char *argo_core_privacy_snapshot(const char *settings, const char *address, int is_private);
 
+/* The lookalike sign-in guard (ABI 54): "" for `host` if it's a site in the history or pins held or looks like none;
+ * else "<real site>\t<title>\t<words>\t<go>\t<stay>". */
+char *argo_core_signin_lookalike(const char *host);
+
+/* The expression that settles with "focus" when a password field takes focus, for Argo's own world of a page. */
+char *argo_core_signin_watch(void);
+
 #ifdef __cplusplus
 }
 #endif
