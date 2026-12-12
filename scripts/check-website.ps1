@@ -497,7 +497,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText((Join-Path $littleKept "windows.json"), '{"littleWindowSize": "{900, 600}"}')
   # The "Open in" menu (Ctrl+Shift+O): every space, the one "Open in" names ticked; picking one opens the page there.
   $checks += Test-Argo "little-menu" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||||chord:11+10+4F" $null $null "loaded 200 https://example.com/" " (ticked)" '{"searchSuggestions": false}' $null 25
-  $checks += Test-Argo "little-menu-pick" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||||chord:11+10+4F||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: opened from a little window: https://example.org/" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "little-menu-pick" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||||chord:11+10+4F||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: opened from a little window: https://example.org/" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "little-size" "https://example.com/" "{F6}||new little window{ENTER}" "little-kept" $null "loaded 200 https://example.com/" "check: little window opened 900x600" '{"searchSuggestions": false}' $null 20
   # A link from another app (Argo launched again with a page) opens in a Little Window, as the Mac's default; a
   # Google Meet link opens in the space in use (the Mac's seeded route).
