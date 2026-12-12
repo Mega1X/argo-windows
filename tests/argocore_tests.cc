@@ -364,6 +364,16 @@ int main(int argc, char* argv[]) {
         Check(!LookalikeFor("wikipedia.org") && !LookalikeFor(""), "a site that looks like none has no warning");
         Check(ArgoCoreLoaded() == (SignInWatchScript().find("focusin") != std::string::npos),
               "the focus watch comes from ArgoCore");
+        // Third parties wait: another site's embed waits, and its box's release key comes off.
+        Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");
+        Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),
+              "a video from another site waits");
+        Check(HeldEmbed("https://ads.example/frame", "https://news.example/").empty(), "other frames don't");
+        Check(ReleasedEmbed("https://www.youtube.com/embed/x?argo-embed-go=1") ==
+                  (ArgoCoreLoaded() ? "https://www.youtube.com/embed/x" : ""),
+              "the release key comes off");
+        Check(ArgoCoreLoaded() == (ThirdPartiesScript().find("Click to load") != std::string::npos),
+              "the box comes from ArgoCore");
         Check(ArgoCoreLoaded() == (PasswordWatchScript(false).find("typed:") != std::string::npos),
               "the password watch comes from ArgoCore");
         if (ArgoCoreLoaded()) {

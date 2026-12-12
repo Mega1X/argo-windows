@@ -417,6 +417,8 @@ class BrowserWindow : public CefWindowDelegate,
   void ApplyLookout();
   // Load Pages Early on This Site, from the bar: Lookout off or on again for the shown page's site.
   void ToggleLookoutSite();
+  // The bar's Load the Page First on This Site: the shown page's host into or out of thirdPartiesWaitOffHosts.
+  void ToggleThirdPartiesSite();
   // A plain left press, anywhere: the link under the pointer, if any, starts
   // loading before the click lands (a same-site page fully, another site's prefetched).
   void LookoutPress();

@@ -416,6 +416,15 @@ void argo_core_password_clear(void);
  * characters loses focus and, when `watch_focus` is set, with "focus" when one takes focus. */
 char *argo_core_password_watch(int watch_focus);
 
+/* Third parties wait (ABI 57). on: 1 when embeds wait on `page` by `settings` (settings.json, NULL for none). held: the
+ * embed a frame at `address` is on `page` (its name), "" when it loads at once. released: `address` without the box's
+ * release key, "" when it has none. script: the box, for Argo's own world of the page. All but script are pure and
+ * safe on any thread. */
+int argo_core_third_parties_on(const char *settings, const char *page);
+char *argo_core_third_parties_held(const char *address, const char *page);
+char *argo_core_third_parties_released(const char *address);
+char *argo_core_third_parties_script(void);
+
 #ifdef __cplusplus
 }
 #endif

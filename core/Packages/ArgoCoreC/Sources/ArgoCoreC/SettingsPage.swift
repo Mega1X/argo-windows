@@ -50,6 +50,10 @@ public enum SettingsPage {
                 detail: "When you rest on a link, its page starts loading early. Argo decides on this PC and sends nothing "
                     + "anywhere. It never runs in incognito windows, on links that sign out, delete or pay, or while your PC "
                     + "saves battery or data. Turn it off for one site with Load Pages Early on This Site in the address bar."),
+            Row(section: "Speed", key: "thirdPartiesWait", kind: .toggle, value: bit(s.thirdPartiesWait),
+                label: "Load the page first",
+                detail: "Videos, maps and posts from other sites wait as a quiet box until you click them or the page has "
+                    + "settled. Turn it off for one site with Load the Page First on This Site in the address bar."),
             Row(section: "Tabs and Favorites", key: "sharedFavorites", kind: .toggle, value: bit(s.sharedFavorites),
                 label: "Share Favorites across Spaces",
                 detail: "Spaces on the same profile show the same Favorites. Turning it on combines their Favorites; "
@@ -89,6 +93,12 @@ public enum SettingsPage {
         case "sharedFavorites": guard let v = on() else { return nil }; s.sharedFavorites = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "lookout": guard let v = on() else { return nil }; s.lookout = v
+        case "thirdPartiesWait": guard let v = on() else { return nil }; s.thirdPartiesWait = v
+        // The bar's Load the Page First on This Site, the Mac's site menu row: `value` is the page, whose host goes
+        // into or out of thirdPartiesWaitOffHosts.
+        case "thirdPartiesSite":
+            guard let host = AppSettings.filterHost(value) else { return nil }
+            s.toggleThirdPartiesWait(on: host)
         // The bar's Load Pages Early on This Site: `value` is the page, whose host goes into or out of lookoutOffHosts.
         case "lookoutSite":
             guard let host = AppSettings.filterHost(value) else { return nil }

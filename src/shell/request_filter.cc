@@ -52,6 +52,20 @@ CefResourceRequestHandler::ReturnValue RequestFilter::OnBeforeResourceLoad(
   if (type == RT_MAIN_FRAME) return RV_CONTINUE;
   // The top-level page the request is made for: what "first-party" is measured against.
   const std::string page = request->GetFirstPartyForCookies().ToString();
+  if (type == RT_SUB_FRAME && core::ThirdPartiesWaitOn(page)) {
+    // "Load the page first": another site's embed waits for its box to let it go, which adds the release key to
+    // its address; the key comes off here, before the request leaves.
+    const std::string address = request->GetURL().ToString();
+    const std::string released =
+        address.find("argo-embed-go") != std::string::npos ? core::ReleasedEmbed(address) : std::string();
+    if (!released.empty()) {
+      if (trace_) LOG(WARNING) << "check: embed let go: " << core::HeldEmbed(released, page);
+      request->SetURL(released);
+    } else if (const std::string held = core::HeldEmbed(address, page); !held.empty()) {
+      if (trace_) LOG(WARNING) << "check: embed waits: " << held;
+      return RV_CANCEL;
+    }
+  }
   const core::Verdict verdict = core::BlockVerdict(request->GetURL().ToString(), page, TypeName(type));
   if (verdict == core::Verdict::kAllow) return RV_CONTINUE;
   const size_t slot = static_cast<size_t>(type) < kTypes ? static_cast<size_t>(type) : kTypes - 1;

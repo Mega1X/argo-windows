@@ -354,7 +354,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
         $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
         $stream.Write($head, 0, $head.Length)
@@ -391,6 +391,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
       $checks += "password-reuse: the familiar site's password wasn't kept"
     }
     if (Select-String -Path $reuseLog -SimpleMatch "correct horse" -Quiet) { $checks += "password-reuse: the password reached the log" }
+  }
+  # Load the page first: the page's YouTube embed waits (its request cancelled), then, the page settled with it on
+  # screen, its box lets it go and the release key comes off.
+  $embedPage = "http://127.0.0.1:$port/embed"
+  $checks += Test-Argo "page-first" $embedPage $null $null $null "loaded 200 $embedPage" "check: embed let go: YouTube" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
+  $embedLog = Join-Path $out "page-first.log"
+  if ((Test-Path $embedLog) -and -not (Select-String -Path $embedLog -SimpleMatch "check: embed waits: YouTube" -Quiet)) {
+    $checks += "page-first: the embed didn't wait"
   }
   Stop-Job $server -ErrorAction SilentlyContinue
   if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
