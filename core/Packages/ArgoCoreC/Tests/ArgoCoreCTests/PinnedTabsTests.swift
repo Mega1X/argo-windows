@@ -99,7 +99,9 @@ struct PageCommandsBarTests {
                             ("jump to selection", "jumpToSelection"), ("scroll to selection", "jumpToSelection"),
                             ("find", "find"), ("new little window", "newLittleWindow"), ("little window", "newLittleWindow"),
                             ("small window", "newLittleWindow"), ("close little", "closeLittleWindows"),
-                            ("close little windows", "closeLittleWindows")] {
+                            ("close little windows", "closeLittleWindows"), ("privacy snapshot", "privacySnapshot"),
+                            ("privacy", "privacySnapshot"), ("privacy report", "privacySnapshot"),
+                            ("extra protection", "siteShieldSite")] {
             #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
         }
     }

@@ -169,6 +169,8 @@ set(ARGO_SHELL_SRCS
   src/shell/request_filter.h
   src/shell/little_window.cc
   src/shell/little_window.h
+  src/shell/privacy_snapshot.cc
+  src/shell/privacy_snapshot.h
 )
 
 if(OS_WINDOWS)

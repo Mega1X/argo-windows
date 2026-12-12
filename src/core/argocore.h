@@ -278,6 +278,14 @@ struct LinkDestination {
   std::string space;
 };
 LinkDestination LinkDestinationFor(const std::string& url);
+// Privacy Snapshot (the Mac's View menu): what protects the page at `address` now, as ArgoPrivacySnapshot
+// says it. Without ArgoCore only the page's own rows, and no preferences.
+struct PrivacySnapshotRows {
+  std::string host;
+  std::vector<std::pair<std::string, std::string>> details;      // the page
+  std::vector<std::pair<std::string, std::string>> preferences;  // privacy preferences
+};
+PrivacySnapshotRows PrivacySnapshotFor(const std::string& address, bool is_private);
 // What a collapsed pinned section lists of `rows` (its top-level rows, in order):
 // the open tab's row and the one last open (`peek`), as the Mac's PinnedPeek.
 std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,
