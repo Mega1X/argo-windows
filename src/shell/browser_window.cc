@@ -2454,6 +2454,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     SavePageAs();
   } else if (id == "lookoutSite") {
     ToggleLookoutSite();
+  } else if (id == "thirdPartiesSite") {
+    ToggleThirdPartiesSite();
   } else if (id == "siteShieldSite") {
     if (page && browser) ToggleSiteShield(browser, tab->url);
   }
@@ -5089,6 +5091,23 @@ bool BrowserWindow::TakeAhead(const std::string& url) {
   return true;
 }
 
+void BrowserWindow::ToggleThirdPartiesSite() {
+  const Tab* tab = ShownTab();
+  if (!tab || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
+  if (!core::ChangeSetting("thirdPartiesSite", tab->url)) {
+    CHECK_TRACE("page first: no site");
+    return;
+  }
+  const bool on = core::ThirdPartiesWaitOn(tab->url);
+  CHECK_TRACE("page first: " << (on ? "on" : "off"));
+  ShowNotice(on ? "Embeds wait on this site" : "Embeds load at once on this site");
+  // As the Mac's site menu says, it takes the page loading again.
+  if (CefRefPtr<CefBrowser> browser = ShownBrowser()) {
+    ApplyPageFilter(browser, tab->url, true);
+    browser->Reload();
+  }
+}
+
 void BrowserWindow::ToggleLookoutSite() {
   const Tab* tab = ShownTab();
   if (!tab || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
@@ -5452,7 +5471,17 @@ void BrowserWindow::ApplyPageFilters() {
 }
 
 void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again) {
-  const std::string script = core::PageFilterScript(url);
+  std::string script = core::PageFilterScript(url);
+  if (core::ThirdPartiesWaitOn(url)) {
+    // "Load the page first": the box for embeds the request filter holds. Frames already in the page when it comes
+    // late are set again, so the box finds them; at a document's start there are none.
+    const std::string box = core::ThirdPartiesScript();
+    if (!box.empty()) {
+      script += "\n" + box +
+                "\nfor (const f of document.querySelectorAll('iframe')) { const s = f.getAttribute('src');"
+                " if (s) f.setAttribute('src', s); }\n";
+    }
+  }
   PageFilter& filter = page_filters_[browser->GetIdentifier()];
   if (again) CHECK_TRACE("page filter again for " << url.substr(0, 60) << ": " << script.size() << " bytes");
   if (script == filter.script && (!again || script.empty())) return;

@@ -138,13 +138,17 @@ struct Api {
   char* (*signin_watch)() = nullptr;
   void (*password_load)(const char*) = nullptr;
   char* (*sidebar_move_space)(const char*, const char*, int) = nullptr;
+  int (*third_parties_on)(const char*, const char*) = nullptr;
+  char* (*third_parties_held)(const char*, const char*) = nullptr;
+  char* (*third_parties_released)(const char*) = nullptr;
+  char* (*third_parties_script)() = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 56;
+constexpr int kAbi = 57;
 
 struct State {
   std::once_flag once;
@@ -160,6 +164,8 @@ struct State {
   // Set at launch, then again from the thread that keeps downloaded lists.
   std::mutex blocker_mutex;
   std::mutex password_mutex;  // password-checks.json writes, off the UI thread
+  std::mutex third_mutex;     // third_settings, read by the request filter on the network thread
+  std::optional<std::string> third_settings;
   std::string blocker = "blocker off: ArgoCore isn't loaded";
   std::filesystem::path blocklist_folder;
   std::atomic<bool> blocking{false};
@@ -270,6 +276,8 @@ void ReadSettings(State& state) {
     }
   }
   state.cookie_banner_script = Take(api, api.cookie_banner_script(text));
+  std::lock_guard<std::mutex> lock(state.third_mutex);
+  state.third_settings = settings;
 }
 
 void Load(State& state, const std::filesystem::path& folder,
@@ -391,6 +399,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_signin_watch", &api.signin_watch) &&
                      Bind(library, "argo_core_password_load", &api.password_load) &&
                      Bind(library, "argo_core_sidebar_move_space", &api.sidebar_move_space) &&
+                     Bind(library, "argo_core_third_parties_on", &api.third_parties_on) &&
+                     Bind(library, "argo_core_third_parties_held", &api.third_parties_held) &&
+                     Bind(library, "argo_core_third_parties_released", &api.third_parties_released) &&
+                     Bind(library, "argo_core_third_parties_script", &api.third_parties_script) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1027,6 +1039,35 @@ std::string SignInWatchScript() {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.signin_watch());
+}
+
+bool ThirdPartiesWaitOn(const std::string& page) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  std::optional<std::string> settings;
+  {
+    std::lock_guard<std::mutex> lock(state.third_mutex);
+    settings = state.third_settings;
+  }
+  return state.api.third_parties_on(settings ? settings->c_str() : nullptr, page.c_str()) == 1;
+}
+
+std::string HeldEmbed(const std::string& address, const std::string& page) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.third_parties_held(address.c_str(), page.c_str()));
+}
+
+std::string ReleasedEmbed(const std::string& address) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.third_parties_released(address.c_str()));
+}
+
+std::string ThirdPartiesScript() {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.third_parties_script());
 }
 
 std::string PasswordWatchScript(bool watch_focus) {

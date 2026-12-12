@@ -112,6 +112,9 @@ public enum CommandBar {
         Command(id: "savePageAs", name: "Save Page As", triggers: ["save page", "download page"]),
         // The Mac's site menu row "Load pages early" (Lookout's per-site switch); Windows has no site menu yet.
         Command(id: "lookoutSite", name: "Load Pages Early on This Site", triggers: ["load early", "lookout", "preload"]),
+        // The Mac's site menu row "Page first".
+        Command(id: "thirdPartiesSite", name: "Load the Page First on This Site",
+                triggers: ["page first", "load embeds", "third parties", "embeds"]),
         // The Mac's site menu row "Turn off extra protection" / "Turn on extra protection" (SiteShield).
         Command(id: "siteShieldSite", name: "Extra Protection on This Site", triggers: ["extra protection", "shield", "protection"]),
         Command(id: "print", name: "Print"),

@@ -98,6 +98,9 @@ builds behave the same.
   it for a pinned tab, and every window and the next launch keep it (`windows.json`).
 - **Reset all tabs in this Space** in the bar takes every pinned tab of the space back to its
   page at once (favorites stay), as on the Mac.
+- **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
+  wait as a quiet box, and nothing is asked of their site until you click the box or the page has
+  settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.
 - **Manage Spaces…** in the bar lists every space with its icon and how many tabs it holds: a name
   opens that space, the arrows move it up or down the sidebar's order, and Edit, Delete and New
   Space do what the space editor does.

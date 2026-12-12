@@ -301,6 +301,14 @@ std::optional<Lookalike> LookalikeFor(const std::string& host);
 // The expression, for Argo's own world of a lookalike page, that settles with "focus" when a password field takes
 // focus. Empty without ArgoCore.
 std::string SignInWatchScript();
+// Third parties wait (the Mac's "Load the page first", ArgoCore's ThirdPartyWait): whether embeds wait on `page`
+// (the switch on, its host not turned off); the embed a frame at `address` is on `page` (its name, empty when it loads
+// at once); `address` without the box's release key (empty when it has none); and the box, for Argo's own world of the
+// page. All but the script are safe on the network thread. Nothing waits without ArgoCore.
+bool ThirdPartiesWaitOn(const std::string& page);
+std::string HeldEmbed(const std::string& address, const std::string& page);
+std::string ReleasedEmbed(const std::string& address);
+std::string ThirdPartiesScript();
 // The password reuse check (the Mac's PasswordReuse): the watch for Argo's own world of every web page, settling with
 // "typed:<password>" when a password field of 8 or more characters loses focus, and with "focus" when one takes focus
 // if `watch_focus` (a lookalike page). Empty without ArgoCore.

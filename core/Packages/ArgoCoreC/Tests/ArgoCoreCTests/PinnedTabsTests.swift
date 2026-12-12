@@ -106,6 +106,7 @@ struct PageCommandsBarTests {
                             ("essential keyboard shortcuts", "essentialShortcuts"), ("show app", "revealApplication"),
                             ("app folder", "revealApplication"), ("show app in file explorer", "revealApplication"),
                             ("manage spaces", "manageSpaces"), ("reorder spaces", "manageSpaces"),
+                            ("page first", "thirdPartiesSite"), ("load embeds", "thirdPartiesSite"),
                             ("reveal", "revealTab")] {
             #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == id, "\(typed)")
         }

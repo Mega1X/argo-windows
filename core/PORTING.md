@@ -628,3 +628,12 @@ bar command `manageSpaces` with the Mac's triggers). Windows shows it as a windo
 in place of the Mac's Library page of space cards: a row per space with its icon, name (the shown one marked), tab
 count, up and down arrows that move it at once, Edit and Delete (which switch to the space, or bring forward the
 window showing it, then open the space editor or Delete Space), and New Space. Website check: `manage-spaces`.
+
+Third parties wait: the Mac's Settings ▸ Privacy ▸ Speed ▸ "Load the page first" with ArgoCore's ThirdPartyWait
+(ArgoCoreC `ThirdParties`, ABI 57; settings thirdPartiesWait and thirdPartiesWaitOffHosts as the Mac stores them). The
+request filter cancels a sub-frame request for another site's known embed (ThirdPartyWait.heldEmbed) while the page's
+host waits, before anything leaves; the Mac's box (placeholderScript) runs in Argo's own world with the page filter and
+lets an embed go by adding the release key, which the filter takes off (request->SetURL) before the request leaves.
+The bar's "Load the Page First on This Site" is the Mac's site menu row (thirdPartiesSite) and reloads the page. Not yet
+on Windows: other sites' async scripts waiting for the first largest paint (the Mac's Blink patch). Website check:
+`page-first`.
