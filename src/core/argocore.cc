@@ -131,9 +131,10 @@ struct Api {
   char* (*split_references)(const char*) = nullptr;
   char* (*windows_little_size)(const char*) = nullptr;
   char* (*windows_set_little_size)(const char*, int, int) = nullptr;
+  char* (*link_destination)(const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 51;
+constexpr int kAbi = 52;
 
 struct State {
   std::once_flag once;
@@ -373,6 +374,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_split_references", &api.split_references) &&
                      Bind(library, "argo_core_windows_little_size", &api.windows_little_size) &&
                      Bind(library, "argo_core_windows_set_little_size", &api.windows_set_little_size) &&
+                     Bind(library, "argo_core_link_destination", &api.link_destination) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -967,6 +969,20 @@ std::optional<std::pair<int, int>> LoadLittleSize() {
   const int width = std::atoi(parts[0].c_str()), height = std::atoi(parts[1].c_str());
   if (width <= 0 || height <= 0) return std::nullopt;
   return std::make_pair(width, height);
+}
+
+LinkDestination LinkDestinationFor(const std::string& url) {
+  LinkDestination destination;  // without ArgoCore: the Mac's default, a Little Window
+  const State& state = Shared();
+  if (!state.loaded) return destination;
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::vector<std::string> parts =
+      Split(Take(state.api, state.api.link_destination(settings ? settings->c_str() : nullptr, url.c_str())), '\t');
+  if (parts.empty()) return destination;
+  if (parts[0] == "recent") destination.kind = LinkDestination::kRecentSpace;
+  if (parts[0] == "space" && parts.size() > 1) destination.kind = LinkDestination::kSpace;
+  if (parts.size() > 1) destination.space = parts[1];
+  return destination;
 }
 
 bool SaveLittleSize(int width, int height) {

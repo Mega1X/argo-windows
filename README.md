@@ -118,6 +118,9 @@ builds behave the same.
 - **New Little Window** (Ctrl+Alt+N, the Mac's ⌥⌘N) opens a small window of one page with its
   address above it. **Open in** *space* (Ctrl+O) moves the page into that space as a tab, and
   **Close Little Windows** in the bar closes them all. The next one opens at the size the last was left at.
+- **Links from other apps** (Argo started again with a page while it runs) open in a Little Window,
+  as on the Mac, or where Settings ▸ Links in the Mac's settings.json routes them; Google Meet calls
+  open in the space in use. Starting Argo again without a page brings its window forward.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

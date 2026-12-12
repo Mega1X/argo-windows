@@ -579,6 +579,18 @@ std::string BrowserWindow::LastUsedSpace() {
 }
 
 // static
+bool BrowserWindow::ActivateLastUsed() {
+  BrowserWindow* last = nullptr;
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->window_closing_ || !window->window_) continue;
+    if (!last || window->activated_ > last->activated_) last = window;
+  }
+  if (!last) return false;
+  last->Activate();
+  return true;
+}
+
+// static
 void BrowserWindow::OpenInSpace(const std::string& url, const std::string& space, bool checking) {
   CEF_REQUIRE_UI_THREAD();
   BrowserWindow* target = nullptr;

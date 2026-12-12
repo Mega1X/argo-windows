@@ -380,6 +380,10 @@ char *argo_core_split_references(const char *panes);
 char *argo_core_windows_little_size(const char *json);
 char *argo_core_windows_set_little_size(const char *json, int width, int height);
 
+/* A link from another app (ABI 52): where `url` opens by `settings` (settings.json, NULL for none): "little\t<space or
+ * empty>" (a Little Window, by default), "space\t<id>" or "recent" (the space in use), Air Traffic Control first. */
+char *argo_core_link_destination(const char *settings, const char *url);
+
 #ifdef __cplusplus
 }
 #endif
