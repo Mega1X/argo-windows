@@ -43,6 +43,7 @@
 #include "shell/files.h"
 #include "shell/little_window.h"
 #include "shell/privacy_snapshot.h"
+#include "shell/essentials_window.h"
 #include "shell/pointer_press.h"
 #include "shell/site_shield.h"
 
@@ -2261,6 +2262,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
     CHECK_TRACE("copy info: " << (copied ? "copied " : "not copied ") << info.substr(0, info.find('\n')) << " / "
                               << info.substr(info.find('\n') + 1));
     ShowNotice(copied ? core::BrowserInfoNotice() : "Couldn\xE2\x80\x99t Copy the Info");
+  } else if (id == "essentialShortcuts") {
+    // Help ▸ Essential Keyboard Shortcuts.
+    EssentialsWindow::Open(checking_);
   } else if (id == "privacySnapshot") {
     // View ▸ Privacy Snapshot: what protects the page shown, now.
     const Tab* shown = ShownTab();

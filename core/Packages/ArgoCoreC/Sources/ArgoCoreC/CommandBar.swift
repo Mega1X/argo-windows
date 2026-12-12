@@ -140,6 +140,9 @@ public enum CommandBar {
         Command(id: "stayOnTop", name: "Stay On Top", triggers: ["stay on top", "float", "always on top", "pin window"]),
         Command(id: "revealData", name: "Reveal Browser Data", triggers: ["data folder", "reveal data"]),
         Command(id: "copyAppInfo", name: "Copy Browser Info", triggers: ["version", "copy info"]),
+        // The Mac's Help ▸ Essential Keyboard Shortcuts, with its triggers.
+        Command(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts",
+                triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"]),
         // The Mac's View ▸ Privacy Snapshot, with its triggers.
         Command(id: "privacySnapshot", name: "Privacy Snapshot",
                 triggers: ["privacy", "privacy snapshot", "privacy report", "site privacy", "tracking protection"]),

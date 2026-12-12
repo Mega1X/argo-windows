@@ -587,3 +587,9 @@ Privacy Snapshot: the Mac's View ▸ Privacy Snapshot, from the bar ("privacy sn
 (a window-modal CefWindow) with ArgoCore's `ArgoPrivacySnapshot` rows (ArgoCoreC `PrivacySnapshot`, ABI 53). Windows
 leaves out the rows it doesn't have yet: fingerprinting protection, and Global Privacy Control and the site-warning
 note, which come from the Mac's own extensions. Website checks: `privacy`, `privacy-close`.
+
+Essential Keyboard Shortcuts: the Mac's Help ▸ Essential Keyboard Shortcuts, from the bar ("shortcuts", "keyboard
+shortcuts", "hotkeys"): a small window at the top right of the screen, above the others, with the Mac's five rows
+(`core::EssentialShortcuts`) and their keys on Windows. Ctrl+T opens a start page here, so its line says so in place
+of the Mac's "Open the Command Bar". Windows has no shortcut settings yet, so there's no "View All" and the keys are
+the built-in ones. Website checks: `essentials`, `essentials-close`.

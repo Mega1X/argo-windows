@@ -43,6 +43,7 @@ add_library(argo_core STATIC
   src/core/capture.cc
   src/core/about.cc
   src/core/little.cc
+  src/core/essentials.cc
 )
 target_include_directories(argo_core PUBLIC src)
 target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})
@@ -171,6 +172,8 @@ set(ARGO_SHELL_SRCS
   src/shell/little_window.h
   src/shell/privacy_snapshot.cc
   src/shell/privacy_snapshot.h
+  src/shell/essentials_window.cc
+  src/shell/essentials_window.h
 )
 
 if(OS_WINDOWS)
