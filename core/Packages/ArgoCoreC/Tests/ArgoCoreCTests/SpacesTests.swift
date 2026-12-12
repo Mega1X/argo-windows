@@ -49,6 +49,24 @@ struct SpacesTests {
         #expect(Spaces.addingTab(url: "https://x.example/", title: "", to: UUID(), in: d) == d)
     }
 
+    @Test func manageSpacesPutsASpaceInItsNewPlace() {
+        let (document, first, second) = twoSpaces()
+        #expect(Spaces.moving(second, to: 0, in: document).spaceOrder == [second, first])
+        #expect(Spaces.moving(first, to: 9, in: document).spaceOrder == [second, first])
+        #expect(Spaces.moving(first, to: -3, in: document).spaceOrder == [first, second])
+        #expect(Spaces.moving(UUID(), to: 0, in: document).spaceOrder == document.spaceOrder)
+        // A space the order left out joins it where it's shown, last, before it moves.
+        var unordered = document
+        unordered.spaceOrder = [second]
+        #expect(Spaces.moving(second, to: 1, in: unordered).spaceOrder == [first, second])
+        // Through the C function, on sidebar.json's text.
+        let json = String(decoding: try! Store.encoder.encode(document), as: UTF8.self)
+        let moved = argo_core_sidebar_move_space(json, second.uuidString, 0)
+        defer { argo_core_free(moved) }
+        let read = try! Store.decoder.decode(SidebarDocument.self, from: Data(String(cString: moved).utf8))
+        #expect(read.spaceOrder == [second, first])
+    }
+
     @Test func theEditorNamesASpace() {
         let (document, _, second) = twoSpaces()
         #expect(Spaces.renaming(second, to: "  Work  ", in: document).spaces.last?.title == "Work")

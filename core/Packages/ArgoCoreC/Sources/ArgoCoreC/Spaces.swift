@@ -102,6 +102,17 @@ public enum Spaces {
         return (document, id)
     }
 
+    /// Manage Spaces put the space at `index` of the sidebar's order, as the Mac's SidebarStore.moveSpace: clamped
+    /// to the order, which first takes in any space it left out, as `ordered` shows them.
+    public static func moving(_ space: UUID, to index: Int, in document: SidebarDocument) -> SidebarDocument {
+        var document = document
+        document.spaceOrder = ordered(document).map(\.id)
+        guard let from = document.spaceOrder.firstIndex(of: space) else { return document }
+        document.spaceOrder.remove(at: from)
+        document.spaceOrder.insert(space, at: min(max(0, index), document.spaceOrder.count))
+        return document
+    }
+
     /// The space's editor saved a name (SpaceEditorView): at most Space.maximumTitleLength characters, and
     /// "Space" for none.
     public static func renaming(_ space: UUID, to title: String, in document: SidebarDocument) -> SidebarDocument {
@@ -172,6 +183,14 @@ public func argo_core_sidebar_add_today_tab(_ json: UnsafePointer<CChar>?, _ spa
                                             _ url: UnsafePointer<CChar>?, _ title: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
     return encoded(Spaces.addingTab(url: string(url), title: string(title), to: id, in: document(json)))
+}
+
+/// Manage Spaces (ABI 56): `space` goes to `index` of the order.
+@_cdecl("argo_core_sidebar_move_space")
+public func argo_core_sidebar_move_space(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?,
+                                         _ index: Int32) -> UnsafeMutablePointer<CChar> {
+    guard let id = UUID(uuidString: string(space)) else { return encoded(document(json)) }
+    return encoded(Spaces.moving(id, to: Int(index), in: document(json)))
 }
 
 @_cdecl("argo_core_sidebar_rename_space")

@@ -175,6 +175,8 @@ set(ARGO_SHELL_SRCS
   src/shell/essentials_window.cc
   src/shell/essentials_window.h
   src/shell/sign_in_warning.cc
+  src/shell/spaces_window.cc
+  src/shell/spaces_window.h
   src/shell/sign_in_warning.h
 )
 

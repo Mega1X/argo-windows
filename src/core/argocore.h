@@ -228,6 +228,8 @@ std::string AddSpace();
 // editor's changes to the first space went nowhere. True when the file is there.
 bool EnsureSidebar();
 
+// Manage Spaces put `space` at `index` of the spaces' order (clamped), as the Mac's SidebarStore.moveSpace.
+bool MoveSpace(const std::string& space, int index);
 // The space editor saved `title` as the space's name ("Space" for none).
 bool RenameSpace(const std::string& space, const std::string& title);
 

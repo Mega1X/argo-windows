@@ -596,6 +596,9 @@ int main(int argc, char* argv[]) {
       // The editor names it; Delete Space hands its tabs to the archive and removes it.
       Check(RenameSpace(added, "Work"), "the editor saves a name");
       Check(LoadSpaces().back().title == "Work", "the space has its name");
+      // Manage Spaces moves it first and back last.
+      Check(MoveSpace(added, 0) && LoadSpaces().front().id == added, "Manage Spaces puts a space first");
+      Check(MoveSpace(added, 99) && LoadSpaces().back().id == added, "and last again, the place clamped");
       Check(SpaceSwatches().size() == 9 && SpaceSwatches()[0].size() == 7, "the editor has nine colours");
       Check(StyleSpace(added, "\xF0\x9F\x8D\x8B", 3) && LoadSpaces().back().emoji == "\xF0\x9F\x8D\x8B" &&
                 LoadSpaces().back().swatch == 3 && LoadSpaces().back().sidebar.size() == 7 &&
@@ -641,7 +644,7 @@ int main(int argc, char* argv[]) {
       Check(before.size() != 1 || !DeleteSpace(LoadSpaces().front().id), "the last space stays");
     } else {
       Check(spaces.empty() && added.empty(), "no spaces without ArgoCore");
-      Check(!RenameSpace("x", "Work") && !DeleteSpace("x"), "no editing without ArgoCore");
+      Check(!RenameSpace("x", "Work") && !DeleteSpace("x") && !MoveSpace("x", 0), "no editing without ArgoCore");
     }
   }
 

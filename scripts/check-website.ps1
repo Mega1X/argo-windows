@@ -452,6 +452,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Move Tab to Space (Ctrl+Alt+1-9): the shown tab moves to that space and the window follows it there. One of the
   # two moves is to the space already shown, which stays put.
   $checks += Test-Argo "move-to-space" "https://example.org/" "{F6}||{ESC}||chord:11+12+32||chord:11+12+31" "spaces" $null "loaded *" "check: moved tab shown in " '{"searchSuggestions": false}' $null 25
+  # Manage Spaces: the first space's down arrow (Tab from its name, the up arrow being off) puts Work first. Last
+  # of the checks on these spaces, since the order stays.
+  Reset-Windows "spaces"
+  $checks += Test-Argo "manage-spaces" "https://example.org/" "{F6}||manage spaces{ENTER}||chord:09||chord:20||chord:1B" "spaces" $null "loaded *" "check: manage spaces: moved to 2" '{"searchSuggestions": false}' $null 25
+  $manageLog = Join-Path $out "manage-spaces.log"
+  if ((Test-Path $manageLog) -and -not (Select-String -Path $manageLog -SimpleMatch "check: manage spaces: Work, " -Quiet)) {
+    $checks += "manage-spaces: Work didn't come first"
+  }
   # Reset Pinned Tab: example.com pinned, example.org typed in it, then Reset Pinned Tab from the bar.
   $checks += Test-Argo "reset" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||{F6}||example.org{ENTER}||{F6}||reset pinned{ENTER}" $null $null "loaded 200 https://example.com/" "check: reset pinned tab to https://example.com/" '{"searchSuggestions": false}' $null 30
   # Reset all tabs in this Space: the same, with Reset all tabs in this Space from the bar.
