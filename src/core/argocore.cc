@@ -137,13 +137,14 @@ struct Api {
   char* (*signin_lookalike)(const char*) = nullptr;
   char* (*signin_watch)() = nullptr;
   void (*password_load)(const char*) = nullptr;
+  char* (*sidebar_move_space)(const char*, const char*, int) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 55;
+constexpr int kAbi = 56;
 
 struct State {
   std::once_flag once;
@@ -389,6 +390,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_signin_lookalike", &api.signin_lookalike) &&
                      Bind(library, "argo_core_signin_watch", &api.signin_watch) &&
                      Bind(library, "argo_core_password_load", &api.password_load) &&
+                     Bind(library, "argo_core_sidebar_move_space", &api.sidebar_move_space) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -822,6 +824,14 @@ std::string AddSpace() {
   if (SharingOn(state)) Shape(state, true);
   const std::vector<SpaceInfo> spaces = LoadSpaces();
   return spaces.empty() ? std::string() : spaces.back().id;
+}
+
+bool MoveSpace(const std::string& space, int index) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_move_space(json, space.c_str(), index);
+  });
 }
 
 bool RenameSpace(const std::string& space, const std::string& title) {

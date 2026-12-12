@@ -98,6 +98,9 @@ builds behave the same.
   it for a pinned tab, and every window and the next launch keep it (`windows.json`).
 - **Reset all tabs in this Space** in the bar takes every pinned tab of the space back to its
   page at once (favorites stay), as on the Mac.
+- **Manage Spaces…** in the bar lists every space with its icon and how many tabs it holds: a name
+  opens that space, the arrows move it up or down the sidebar's order, and Edit, Delete and New
+  Space do what the space editor does.
 - **Website appearance**: Switch to Dark Mode, Switch to Light Mode and Switch to Automatic
   Appearance in the bar (the Mac's View menu), or Settings ▸ Appearance, pick the look pages that
   offer both show; Automatic follows Windows.

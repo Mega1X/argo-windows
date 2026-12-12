@@ -46,6 +46,7 @@
 #include "shell/privacy_snapshot.h"
 #include "shell/essentials_window.h"
 #include "shell/sign_in_warning.h"
+#include "shell/spaces_window.h"
 #include "shell/pointer_press.h"
 #include "shell/site_shield.h"
 
@@ -2321,6 +2322,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     }
   } else if (id == "deleteSpace") {
     AskDeleteSpace();
+  } else if (id == "manageSpaces") {
+    OpenManageSpaces();
   } else if (id == "closeTab") {
     if (shown_) CloseTab(shown_);
   } else if (id == "pinTab") {
@@ -3032,6 +3035,33 @@ void BrowserWindow::RefreshSwatches() {
     swatch_buttons_[i]->SetText(static_cast<int>(i) == chosen_swatch_ ? "\xE2\x97\x89" : "\xE2\x97\x8F");
     swatch_buttons_[i]->SetEnabledTextColors(color);
   }
+}
+
+void BrowserWindow::OpenManageSpaces() {
+  if (!window_ || incognito_ || !core::ArgoCoreLoaded()) return;
+  SaveTabs();  // the counts as the sidebar has them
+  CefRefPtr<BrowserWindow> self(this);
+  // The window that shows `space` (switching this one to it when none does), for the editor and Delete Space.
+  auto showing = [self](const std::string& space) -> BrowserWindow* {
+    self->SwitchSpace(space);
+    if (self->space_ == space) return self.get();
+    return self->HolderOf(space, true);
+  };
+  SpacesWindowActions actions;
+  actions.spaces = [self]() { return self->spaces_; };
+  actions.shown = [self]() { return self->space_; };
+  actions.open = [self](const std::string& space) { self->SwitchSpace(space); };
+  actions.move = [self](const std::string& space, int index) {
+    if (core::MoveSpace(space, index)) self->SpacesChanged();
+  };
+  actions.edit = [showing](const std::string& space) {
+    if (BrowserWindow* window = showing(space)) window->OpenSpaceEditor();
+  };
+  actions.remove = [showing](const std::string& space) {
+    if (BrowserWindow* window = showing(space)) window->AskDeleteSpace();
+  };
+  actions.add = [self]() { self->RunCommand("newSpace"); };
+  SpacesWindow::Open(window_, std::move(actions), checking_);
 }
 
 void BrowserWindow::OpenSpaceEditor() {

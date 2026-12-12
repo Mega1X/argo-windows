@@ -299,6 +299,8 @@ class BrowserWindow : public CefWindowDelegate,
   // The sign-in guard: on every web page, a watch in Argo's own world of the page for a typed password (the reuse
   // check) and, on a site that looks like one in the history or pins, for a password field's focus (the lookalike
   // sheet).
+  // Spaces ▸ Manage Spaces…: every space, to open, put in order, edit or delete.
+  void OpenManageSpaces();
   void WatchSignIn(CefRefPtr<CefBrowser> browser, const std::string& url);
   // Leaves the watch waiting in world `context`, and again after each answer while the page stays.
   void ArmSignInWatch(CefRefPtr<CefBrowser> browser, const std::string& url, const std::string& watch, int context,

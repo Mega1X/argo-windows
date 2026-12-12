@@ -142,6 +142,9 @@ char *argo_core_sidebar_tabs(const char *json, const char *space);
  * left with one pane or none goes, the pane taking its place. Favorites' and pinned splits stay as they are. */
 char *argo_core_sidebar_set_tabs(const char *json, const char *space, const char *tabs);
 
+/* Manage Spaces (ABI 56): sidebar.json with `space` at `index` of the spaces' order (clamped). */
+char *argo_core_sidebar_move_space(const char *json, const char *space, int index);
+
 /* The space editor and Delete Space (ABI 12). rename_space: sidebar.json with space named title (trimmed, at most
  * the Mac's length, "Space" for none). space_tabs: every tab space holds (favorites another space doesn't share,
  * pinned, folders, Today) as "id\turl\ttitle" lines, for the archive. delete_space: sidebar.json without space and
