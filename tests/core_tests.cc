@@ -19,6 +19,7 @@
 #include "core/shield.h"
 #include "core/start_page.h"
 #include "core/about.h"
+#include "core/essentials.h"
 #include "core/little.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
@@ -528,6 +529,18 @@ void About() {
   CHECK(BrowserInfoNotice() == "Copied Argo info");
 }
 
+void Essentials() {
+  const std::vector<EssentialShortcut> rows = EssentialShortcuts();
+  CHECK(rows.size() == 5);
+  // The Mac's five, in its order, with the keys the window answers to on Windows.
+  CHECK(rows[0].title == "Open a New Tab" && rows[0].keys == std::vector<std::string>({"Ctrl", "T"}));
+  CHECK(rows[1].title == "Switch to a Recent Tab" && rows[1].keys == std::vector<std::string>({"Ctrl", "Tab"}));
+  CHECK(rows[2].title == "Copy Page URL" && rows[2].keys == std::vector<std::string>({"Ctrl", "Shift", "C"}));
+  CHECK(rows[3].title == "Add Split View" && rows[3].keys == std::vector<std::string>({"Alt", "Shift", "="}));
+  CHECK(rows[4].title == "Open Little Window" && rows[4].keys == std::vector<std::string>({"Ctrl", "Alt", "N"}));
+  for (const EssentialShortcut& row : rows) CHECK(!row.detail.empty() && row.detail.find('!') == std::string::npos);
+}
+
 void LittleWindows() {
   // The Mac's LittleAddressTests.
   CHECK(LittleHost("http://argo-measure.lvh.me:47110/page?e=link1") == "argo-measure.lvh.me");
@@ -596,6 +609,7 @@ int main() {
       {"split panes", SplitPanes},
       {"about", About},
       {"little windows", LittleWindows},
+      {"essential shortcuts", Essentials},
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
       {"profile folder", ProfileFolder},
