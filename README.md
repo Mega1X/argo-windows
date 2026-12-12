@@ -115,6 +115,9 @@ builds behave the same.
   data folder in File Explorer, and Argo's, the engine's and Windows' versions on the clipboard.
 - **Use Selection to Find** in the bar finds the page's selected text, and **Jump to Selection**
   scrolls the selection back into view, as in the Mac's Edit menu.
+- **New Little Window** (Ctrl+Alt+N, the Mac's ⌥⌘N) opens a small window of one page with its
+  address above it. **Open in** *space* (Ctrl+O) moves the page into that space as a tab, and
+  **Close Little Windows** in the bar closes them all.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link

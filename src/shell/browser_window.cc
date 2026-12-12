@@ -41,6 +41,7 @@
 #include "shell/clipboard.h"
 #include "shell/pc_state.h"
 #include "shell/files.h"
+#include "shell/little_window.h"
 #include "shell/pointer_press.h"
 #include "shell/site_shield.h"
 
@@ -307,6 +308,7 @@ enum Command {
   kCommandPreviousRecentTab,
   kCommandNextRecentTabAllSpaces,
   kCommandPreviousRecentTabAllSpaces,
+  kCommandNewLittleWindow,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
 };
@@ -409,6 +411,8 @@ constexpr Shortcut kShortcuts[] = {
     // Control, as for Go to Space: Ctrl+Shift+= is Zoom In).
     {kCommandAddSplitView, kKeyPlus, true, false, true},
     {kCommandCloseSplitPane, kKeyMinus, true, false, true},
+    // New Little Window, the Mac's ⌥⌘N.
+    {kCommandNewLittleWindow, 'N', false, true, true},
     // Save Page As, the Mac's ⇧⌘S.
     {kCommandSavePageAs, 'S', true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
@@ -560,10 +564,53 @@ void BrowserWindow::OpenIncognito(bool checking) {
 }
 
 // static
+bool BrowserWindow::AnyOpen() { return !OpenWindows().empty(); }
+
+// static
+std::string BrowserWindow::LastUsedSpace() {
+  const BrowserWindow* last = nullptr;
+  for (const BrowserWindow* window : OpenWindows()) {
+    if (window->incognito_ || window->window_closing_ || window->space_.empty()) continue;
+    if (!last || window->activated_ > last->activated_) last = window;
+  }
+  if (last) return last->space_;
+  const std::vector<core::SpaceInfo> spaces = core::LoadSpaces();
+  return spaces.empty() ? std::string() : spaces.front().id;
+}
+
+// static
+void BrowserWindow::OpenInSpace(const std::string& url, const std::string& space, bool checking) {
+  CEF_REQUIRE_UI_THREAD();
+  BrowserWindow* target = nullptr;
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->incognito_ || window->window_closing_ || !window->window_) continue;
+    if (window->space_ == space) target = window;
+  }
+  if (!target) {
+    for (BrowserWindow* window : OpenWindows()) {
+      if (!window->incognito_ && !window->window_closing_ && window->window_ && window->parked_.count(space)) {
+        target = window;
+        target->SwitchSpace(space);
+      }
+    }
+  }
+  if (!target) {
+    // No window has the space: a new one on it, with the page.
+    if (checking) LOG(WARNING) << "check: open in a new window on its space";
+    Open(url.empty() ? std::string() : url, std::string(), space);
+    return;
+  }
+  target->NewTab(url);
+  target->Activate();
+  CHECK_TRACE_OF(target, "opened from a little window: " << (url.empty() ? "the start page" : url.substr(0, 80)));
+}
+
+// static
 void BrowserWindow::Quit() {
   CEF_REQUIRE_UI_THREAD();
   if (!g_quitting) SaveWindows();
   g_quitting = true;
+  LittleWindow::CloseAll();
   const std::vector<BrowserWindow*> windows = OpenWindows();
   for (BrowserWindow* window : windows) {
     if (window->window_) window->window_->Close();
@@ -714,7 +761,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // Paste and Go waits for the field with the keys, which pastes with it.
   for (const Shortcut& shortcut : kShortcuts) {
     window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
-                           shortcut.command != kCommandPasteAndGo);
+                           shortcut.command != kCommandPasteAndGo && shortcut.command != kCommandNewLittleWindow);
   }
 
   if (incognito_) {
@@ -836,8 +883,8 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   tabs_.clear();
   splits_.clear();
   parked_.clear();
-  // Argo ends with its last window.
-  if (OpenWindows().empty()) CefQuitMessageLoop();
+  // Argo ends with its last window, unless a Little Window is still open.
+  if (OpenWindows().empty() && LittleWindow::Count() == 0) CefQuitMessageLoop();
 }
 
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
@@ -881,6 +928,10 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
         if ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown()) return false;
         PasteAndGoFromPage(browser);
         return true;
+      }
+      // AltGr+N types a character on some keyboards too (ń), sent as Ctrl+Alt+N.
+      if (shortcut.command == kCommandNewLittleWindow && ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown())) {
+        return false;
       }
       return OnAccelerator(window_, shortcut.command);
     }
@@ -973,6 +1024,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandNewIncognitoWindow:
       RunCommand("newIncognitoWindow");
+      return true;
+    case kCommandNewLittleWindow:
+      RunCommand("newLittleWindow");
       return true;
     case kCommandCloseWindow:
       RunCommand("closeWindow");
@@ -2162,6 +2216,13 @@ void BrowserWindow::RunCommand(const std::string& id) {
     ExpandSplitPane();
   } else if (id == "flipSplitOrientation") {
     FlipSplitOrientation();
+  } else if (id == "newLittleWindow") {
+    // New Little Window, the Mac's ⌥⌘N: its "Open in" names the space in front here.
+    CHECK_TRACE("new little window");
+    LittleWindow::Open(std::string(), incognito_ ? LastUsedSpace() : space_, checking_);
+  } else if (id == "closeLittleWindows") {
+    CHECK_TRACE("close " << LittleWindow::Count() << " little windows");
+    LittleWindow::CloseAll();
   } else if (id == "stayOnTop") {
     // The Mac's Window ▸ Stay On Top: above other apps' windows until chosen again; not kept.
     if (window_) {

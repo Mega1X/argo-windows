@@ -64,6 +64,14 @@ class BrowserWindow : public CefWindowDelegate,
   // tabs, history, archive, downloads list or window to reopen. `checking`: the
   // website check's steps go to the log from it too.
   static void OpenIncognito(bool checking);
+  // Whether a browser window is open: Argo goes on while one is, or a Little Window.
+  static bool AnyOpen();
+  // The space of the browser window used last (not an incognito one), or the first
+  // space: where a Little Window's "Open in" takes its page.
+  static std::string LastUsedSpace();
+  // A Little Window's "Open in <space>": `url` (empty: the start page) as a Today tab
+  // in front in the window showing `space`, the one holding it, or a new window on it.
+  static void OpenInSpace(const std::string& url, const std::string& space, bool checking);
   // Quit Argo (the bar's command, the check's end): every window closes, and each
   // is kept to open again at the next launch.
   static void Quit();

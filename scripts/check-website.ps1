@@ -472,6 +472,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "find-selection: the selection wasn't taken"
   }
   $checks += Test-Argo "jump-selection" "https://example.com/" "chord:11+41||{F6}||jump to selection{ENTER}" $null $null "loaded 200 https://example.com/" "check: jump to selection" '{"searchSuggestions": false}' $null 25
+  # New Little Window from the bar, example.org typed in its address, then Ctrl+O (Open in): the page goes to the
+  # browser window's space as a tab, and the Little Window closes.
+  $checks += Test-Argo "little" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||||chord:11+4F" $null $null "loaded 200 https://example.com/" "check: opened from a little window: https://example.org/" '{"searchSuggestions": false}' $null 25
+  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-little\argo.log") -Pattern "check: little window loaded 200 https://example.org/, pill 'example.org'" -SimpleMatch -Quiet)) {
+    $checks += "little: the Little Window didn't load example.org"
+  }
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
   $checks += Test-Argo "collapse" "https://example.org/" "{F6}||collapse pinned{ENTER}" "pinned" $null "loaded * https://example.org/" "check: pinned tabs collapsed: 0 of 1 listed" '{"searchSuggestions": false}' $null 20

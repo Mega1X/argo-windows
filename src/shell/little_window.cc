@@ -1,0 +1,289 @@
+#include "shell/little_window.h"
+
+#include <algorithm>
+
+#include "core/argocore.h"
+#include "core/little.h"
+#include "include/cef_task.h"
+#include "include/base/cef_callback.h"
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_display.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
+#include "shell/app.h"
+#include "shell/browser_window.h"
+
+namespace argo {
+namespace {
+
+constexpr int kKeyReturn = 0x0D;
+constexpr int kKeyEscape = 0x1B;
+constexpr cef_color_t kBar = 0xFFF3F4F6;     // a light strip over the page
+constexpr cef_color_t kInk = 0xFF111827;     // Ink
+constexpr cef_color_t kAegean = 0xFF1F4E79;  // Aegean, the button's words
+
+std::vector<LittleWindow*>& OpenLittle() {
+  static std::vector<LittleWindow*> windows;
+  return windows;
+}
+
+// The space's name, for "Open in <space>".
+std::string SpaceName(const std::string& id) {
+  for (const core::SpaceInfo& space : core::LoadSpaces()) {
+    if (space.id == id) return space.title;
+  }
+  return std::string();
+}
+
+// The space's profile, so the page keeps that space's sign-ins.
+CefRefPtr<CefRequestContext> SpaceContextOf(const std::string& id) {
+  for (const core::SpaceInfo& space : core::LoadSpaces()) {
+    if (space.id == id) return ProfileContext(space.profile);
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+#define LITTLE_TRACE(msg) \
+  do {                    \
+    if (checking_) LOG(WARNING) << "check: little window " << msg; \
+  } while (false)
+
+// static
+void LittleWindow::Open(const std::string& url, const std::string& space, bool checking) {
+  CEF_REQUIRE_UI_THREAD();
+  CefWindow::CreateTopLevelWindow(new LittleWindow(url, space, checking));
+}
+
+// static
+void LittleWindow::CloseAll() {
+  const std::vector<LittleWindow*> windows = OpenLittle();
+  for (LittleWindow* window : windows) {
+    if (window->window_) window->window_->Close();
+  }
+}
+
+// static
+size_t LittleWindow::Count() { return OpenLittle().size(); }
+
+LittleWindow::LittleWindow(const std::string& url, const std::string& space, bool checking)
+    : url_(url), space_(space), checking_(checking), request_filter_(new RequestFilter(checking)) {}
+
+void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  window_ = window;
+  OpenLittle().push_back(this);
+  window->SetTitle("Little Window");
+
+  CefBoxLayoutSettings column;
+  column.horizontal = false;
+  CefRefPtr<CefBoxLayout> layout = window->SetToBoxLayout(column);
+
+  // The bar: its page's address, and "Open in <space>".
+  bar_ = CefPanel::CreatePanel(this);
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  row.inside_border_insets = {8, 12, 8, 8};
+  row.between_child_spacing = 10;
+  row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  CefRefPtr<CefBoxLayout> bar_layout = bar_->SetToBoxLayout(row);
+  address_ = CefTextfield::CreateTextfield(this);
+  address_->SetAccessibleName("Address");
+  address_->SetPlaceholderText("Search or enter address");
+  bar_->AddChildView(address_);
+  bar_layout->SetFlexForView(address_, 1);
+  open_in_ = CefLabelButton::CreateLabelButton(this, core::OpenInLabel(SpaceName(space_)));
+  open_in_->SetAccessibleName(open_in_->GetText());
+  open_in_->SetTooltipText(open_in_->GetText().ToString() + " (Ctrl+O)");
+  open_in_->SetInkDropEnabled(true);
+  open_in_->SetEnabledTextColors(kAegean);
+  bar_->AddChildView(open_in_);
+  bar_->SetBackgroundColor(kBar);
+  window->AddChildView(bar_);
+
+  const std::string first = url_.empty() ? std::string("about:blank") : url_;
+  CefBrowserSettings settings;
+  page_ = CefBrowserView::CreateBrowserView(this, first, settings, nullptr, SpaceContextOf(space_), this);
+  window->AddChildView(page_);
+  layout->SetFlexForView(page_, 1);
+
+  // 1400 by 900 where it fits, centred on the screen it opens on.
+  CefRefPtr<CefDisplay> display = CefDisplay::GetPrimaryDisplay();
+  const CefRect area = display ? display->GetWorkArea() : CefRect(0, 0, 1920, 1080);
+  const core::LittleFrame frame = core::LittleFrameIn(area.x, area.y, area.width, area.height);
+  window->SetBounds(CefRect(frame.x, frame.y, frame.width, frame.height));
+  window->Show();
+  if (url_.empty()) {
+    address_->RequestFocus();
+  } else {
+    page_->RequestFocus();
+    ShowAddress();
+  }
+  LITTLE_TRACE("opened " << frame.width << "x" << frame.height << " for " << (url_.empty() ? "a blank page" : url_)
+                         << ", open in '" << SpaceName(space_) << "'");
+}
+
+void LittleWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
+  std::erase(OpenLittle(), this);
+  LOG(WARNING) << "blocker: " << request_filter_->Summary();
+  window_ = nullptr;
+  bar_ = nullptr;
+  address_ = nullptr;
+  open_in_ = nullptr;
+  page_ = nullptr;
+  // Argo ends with its last window, a Little Window too.
+  if (OpenLittle().empty() && !BrowserWindow::AnyOpen()) CefQuitMessageLoop();
+}
+
+bool LittleWindow::CanClose(CefRefPtr<CefWindow> window) {
+  // The page gets its chance to ask "leave this page?" (not once it moved); the
+  // window closes once it has gone.
+  closing_ = true;
+  CefRefPtr<CefBrowser> browser = Browser();
+  if (!browser) return true;
+  if (moved_) {
+    browser->GetHost()->CloseBrowser(true);
+    return false;
+  }
+  return browser->GetHost()->TryCloseBrowser();
+}
+
+CefSize LittleWindow::GetMinimumSize(CefRefPtr<CefView> view) {
+  if (window_ && view->IsSame(window_)) return CefSize(core::kLittleMinWidth, core::kLittleMinHeight);
+  return CefSize();
+}
+
+CefSize LittleWindow::GetPreferredSize(CefRefPtr<CefView> view) {
+  if (bar_ && view->IsSame(bar_)) return CefSize(core::kLittleMinWidth, core::kLittleBarHeight);
+  if (view->AsBrowserView()) return CefSize(1, 1);
+  return CefSize();
+}
+
+void LittleWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
+  if (open_in_ && button->IsSame(open_in_)) OpenInSpace();
+}
+
+bool LittleWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
+  if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  if (event.windows_key_code == kKeyReturn) {
+    const std::string url = core::NavigationForTyped(textfield->GetText().ToString());
+    CefRefPtr<CefBrowser> browser = Browser();
+    if (url.empty() || !browser) return true;
+    LITTLE_TRACE("goes to " << url);
+    browser->GetMainFrame()->LoadURL(url);
+    page_->RequestFocus();
+    return true;
+  }
+  if (event.windows_key_code == kKeyEscape) {
+    ShowAddress();
+    if (page_) page_->RequestFocus();
+    return true;
+  }
+  return TakeKey(event);
+}
+
+bool LittleWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event,
+                                 bool* is_keyboard_shortcut) {
+  if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  return TakeKey(event);
+}
+
+bool LittleWindow::TakeKey(const CefKeyEvent& event) {
+  const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
+  const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
+  const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
+  if (!ctrl || shift || alt) return false;
+  switch (event.windows_key_code) {
+    case 'O':  // Open in <space>, the Mac's ⌘O
+      OpenInSpace();
+      return true;
+    case 'W':  // Close, the Mac's ⌘W
+      if (window_) window_->Close();
+      return true;
+    case 'L':  // the address, the Mac's ⌘L
+      if (address_) {
+        address_->RequestFocus();
+        address_->SelectAll(false);
+      }
+      return true;
+    case 'R':
+      if (CefRefPtr<CefBrowser> browser = Browser()) browser->Reload();
+      return true;
+  }
+  return false;
+}
+
+void LittleWindow::OpenInSpace() {
+  if (moved_ || !window_) return;
+  const std::string url = url_.empty() || url_ == "about:blank" ? std::string() : url_;
+  LITTLE_TRACE("opens in '" << SpaceName(space_) << "': " << (url.empty() ? "a new tab" : url));
+  moved_ = true;
+  // The page opens again there, at its address, as a Today tab in front.
+  BrowserWindow::OpenInSpace(url, space_, checking_);
+  window_->Close();
+}
+
+void LittleWindow::ShowAddress() {
+  if (!address_) return;
+  // The host alone, as the Mac's pill shows it; the address as it is for a page without one.
+  const std::string host = core::LittleHost(url_);
+  address_->SetText(!host.empty() ? host : url_ == "about:blank" ? std::string() : url_);
+}
+
+CefRefPtr<CefBrowser> LittleWindow::Browser() const { return page_ ? page_->GetBrowser() : nullptr; }
+
+void LittleWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) {
+  if (!frame->IsMain()) return;
+  url_ = url.ToString();
+  if (!address_ || !address_->HasFocus()) ShowAddress();
+}
+
+void LittleWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
+  if (window_) window_->SetTitle(title.empty() ? CefString("Little Window") : title);
+}
+
+bool LittleWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
+                                 const CefString& target_url, const CefString& target_frame_name,
+                                 CefLifeSpanHandler::WindowOpenDisposition target_disposition, bool user_gesture,
+                                 const CefPopupFeatures& popupFeatures, CefWindowInfo& windowInfo,
+                                 CefRefPtr<CefClient>& client, CefBrowserSettings& settings,
+                                 CefRefPtr<CefDictionaryValue>& extra_info, bool* no_javascript_access) {
+  // A Little Window has no tabs: a link asking for a new tab or window loads here
+  // (the Mac's LittleWindowLinks); a sign-in window opens as a window of its own.
+  const std::string url = target_url.ToString();
+  const bool shift_click = target_disposition == CEF_WOD_NEW_WINDOW;
+  const bool new_tab = target_disposition == CEF_WOD_NEW_FOREGROUND_TAB;
+  if (core::LoadsInLittleWindow(url, shift_click, new_tab)) {
+    LITTLE_TRACE("loads a new-tab link in place");
+    frame->GetBrowser()->GetMainFrame()->LoadURL(url);
+    return true;
+  }
+  if (target_disposition == CEF_WOD_NEW_BACKGROUND_TAB) {
+    // A Ctrl-click: another Little Window behind this one, as the Mac does.
+    Open(url, space_, checking_);
+    return true;
+  }
+  return false;
+}
+
+bool LittleWindow::DoClose(CefRefPtr<CefBrowser> browser) {
+  // The page closing on its own (window.close()) takes the window with it.
+  return false;
+}
+
+void LittleWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  if (page_ && page_->GetBrowser() && !page_->GetBrowser()->IsSame(browser)) return;
+  if (closing_ && window_) {
+    page_ = nullptr;
+    window_->Close();
+  }
+}
+
+void LittleWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) {
+  if (!frame->IsMain()) return;
+  LITTLE_TRACE("loaded " << http_status_code << " " << frame->GetURL().ToString().substr(0, 80)
+                         << (core::LittleInsecure(frame->GetURL().ToString()) ? ", not secure" : "")
+                         << ", pill '" << core::LittleHost(frame->GetURL().ToString()) << "'");
+}
+
+}  // namespace argo
