@@ -434,6 +434,14 @@ char *argo_core_devtools_script(const char *action, int frontend_up);
  * already opens web links. */
 char *argo_core_default_browser(int registered, int is_default);
 
+/* Check for Updates (ABI 60). check: "step\tversion\tsetup\tsha256\tnotice" (step: newer, current, source or
+ * unreadable) for the feed's text ("" when it couldn't be fetched), the feed's address and this copy's version.
+ * downloaded: "step\tnotice" (ready, mismatch or failed) for the feed's SHA-256 and the downloaded file's ("" when it
+ * didn't download). due: 1 when Argo checks on its own, a day after the last check (times in ms since 1970). */
+char *argo_core_update_check(const char *feed, const char *feed_address, const char *current);
+char *argo_core_update_downloaded(const char *version, const char *expected, const char *actual);
+int argo_core_update_due(long long last_checked, long long now);
+
 #ifdef __cplusplus
 }
 #endif

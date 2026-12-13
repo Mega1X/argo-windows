@@ -373,6 +373,21 @@ int main(int argc, char* argv[]) {
         Check(DefaultBrowserFor(true, false).settings ==
                   (ArgoCoreLoaded() ? "ms-settings:defaultapps?registeredAppUser=Argo" : ""),
               "and Windows' Default apps page on Argo from ArgoCore");
+        // Check for Updates: a newer release on the feed's host downloads; nothing updates without ArgoCore.
+        {
+          const std::string sha(64, 'a');
+          const UpdateCheck check = CheckUpdateFeed(
+              "{\"version\": \"0.2.0\", \"setup\": \"https://github.com/a/ArgoSetup.exe\", \"sha256\": \"" + sha + "\"}",
+              "https://github.com/a/argo-update.json", "0.1.0");
+          Check(ArgoCoreLoaded() ? check.step == "newer" && check.version == "0.2.0" && check.sha256 == sha
+                                 : check.step == "unreadable",
+                "a newer release is found with ArgoCore");
+          Check(UpdateDownloaded("0.2.0", sha, sha).step == (ArgoCoreLoaded() ? "ready" : "failed"),
+                "and kept when its hash matches");
+          Check(UpdateDownloaded("0.2.0", sha, std::string(64, 'b')).step == (ArgoCoreLoaded() ? "mismatch" : "failed"),
+                "and not when it doesn't");
+          Check(UpdateDue(0, 1) == ArgoCoreLoaded(), "Argo checks on its own only with ArgoCore");
+        }
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");
         Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),

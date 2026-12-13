@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <set>
@@ -317,6 +318,25 @@ struct DefaultBrowserStep {
   std::string settings;
 };
 DefaultBrowserStep DefaultBrowserFor(bool registered, bool is_default);
+// Check for Updates: the feed's text (empty when it couldn't be fetched) read for this copy's version. step is
+// "newer" (download `setup`, keep it when its SHA-256 is `sha256`), "current", "source" (a build from source) or
+// "unreadable" (also without ArgoCore); notice is the window's.
+struct UpdateCheck {
+  std::string step;
+  std::string version;
+  std::string setup;
+  std::string sha256;
+  std::string notice;
+};
+UpdateCheck CheckUpdateFeed(const std::string& feed, const std::string& feed_address, const std::string& current);
+// The installer downloaded: step "ready", "mismatch" or "failed" (`actual` empty, or without ArgoCore), and the notice.
+struct UpdateDownload {
+  std::string step;
+  std::string notice;
+};
+UpdateDownload UpdateDownloaded(const std::string& version, const std::string& expected, const std::string& actual);
+// Whether Argo checks for updates on its own now (a day after the last check; ms since 1970). Never without ArgoCore.
+bool UpdateDue(int64_t last_checked, int64_t now);
 std::string HeldEmbed(const std::string& address, const std::string& page);
 std::string ReleasedEmbed(const std::string& address);
 std::string ThirdPartiesScript();

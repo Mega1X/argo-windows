@@ -50,6 +50,7 @@
 #include "shell/default_browser.h"
 #include "shell/devtools.h"
 #include "shell/spaces_window.h"
+#include "shell/updates.h"
 #include "shell/pointer_press.h"
 #include "shell/site_shield.h"
 
@@ -613,6 +614,16 @@ std::string BrowserWindow::LastUsedSpace() {
   if (last) return last->space_;
   const std::vector<core::SpaceInfo> spaces = core::LoadSpaces();
   return spaces.empty() ? std::string() : spaces.front().id;
+}
+
+// static
+void BrowserWindow::NoticeInFront(const std::string& text) {
+  BrowserWindow* last = nullptr;
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->window_closing_ || !window->window_) continue;
+    if (!last || window->activated_ > last->activated_) last = window;
+  }
+  if (last) last->ShowNotice(text);
 }
 
 // static
@@ -2328,6 +2339,14 @@ void BrowserWindow::RunCommand(const std::string& id) {
                                      << (step.settings.empty() ? "" : ", settings " + step.settings));
     if (!step.settings.empty() && !checking_ && !opened) CHECK_TRACE("default browser: Windows Settings didn't open");
     if (!step.notice.empty()) ShowNotice(step.notice);
+  } else if (id == "checkForUpdates") {
+    // The Mac's App ▸ Check for Updates…: the feed, then a newer release's installer (src/shell/updates.cc).
+    CheckForUpdates(true);
+  } else if (id == "restartToUpdate") {
+    // The Mac's update banner's Restart: a ready update installs now, and Argo opens again after it.
+    const bool restarting = RestartToUpdate();
+    CHECK_TRACE("update: restart " << (restarting ? "installs" : "has nothing ready"));
+    if (!restarting) ShowNotice("No update is ready yet");
   } else if (id == "essentialShortcuts") {
     // Help ▸ Essential Keyboard Shortcuts.
     EssentialsWindow::Open(checking_);

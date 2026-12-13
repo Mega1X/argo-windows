@@ -78,3 +78,13 @@ Root: HKA; Subkey: "Software\Classes\.html\OpenWithProgids"; ValueType: string; 
 
 [Run]
 Filename: "{app}\argo.exe"; Description: "Open Argo"; Flags: nowait postinstall skipifsilent
+
+[Run]
+; An update Restart to Update started opens Argo again once it has installed.
+Filename: "{app}\argo.exe"; Flags: nowait; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;

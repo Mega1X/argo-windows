@@ -30,6 +30,7 @@
 #include "include/cef_app.h"
 #include "shell/app.h"
 #include "shell/helper_app.h"
+#include "shell/updates.h"
 
 namespace {
 
@@ -189,6 +190,8 @@ int Run(const CefMainArgs& main_args, void* sandbox_info, std::vector<std::strin
   if (!CefInitialize(main_args, settings, app, sandbox_info)) return CefGetExitCode();
   CefRunMessageLoop();
   CefShutdown();
+  // An update downloaded and checked while Argo ran installs now that it has quit.
+  argo::InstallKeptUpdate();
   return 0;
 }
 

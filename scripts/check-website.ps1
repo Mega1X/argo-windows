@@ -343,7 +343,17 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
     $listener.Start()
     [System.IO.File]::WriteAllText($portFile, "$($listener.LocalEndpoint.Port)")
-    $until = (Get-Date).AddMinutes(5)
+    # Check for Updates' feeds and a stand-in installer (only its SHA-256 matters; the check never runs it).
+    $port = $listener.LocalEndpoint.Port
+    $setupBytes = [System.Text.Encoding]::ASCII.GetBytes("a stand-in for ArgoSetup.exe")
+    $setupSha = (-join ([System.Security.Cryptography.SHA256]::Create().ComputeHash($setupBytes) | ForEach-Object { $_.ToString("x2") }))
+    $setupAddress = "http://127.0.0.1:$port/ArgoSetup-test.exe"
+    $feeds = @{
+      "/update-newer.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
+      "/update-bad.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$('0' * 64)`"}"
+      "/update-current.json" = "{`"version`": `"0.0.1`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
+    }
+    $until = (Get-Date).AddMinutes(12)
     while ((Get-Date) -lt $until) {
       if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
       $client = $listener.AcceptTcpClient()
@@ -355,7 +365,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
         $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
-        $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+        $path = ($request -split ' ')[1]
+        if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
+        $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
         $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
         $stream.Write($head, 0, $head.Length)
         $stream.Write($bytes, 0, $bytes.Length)
@@ -406,6 +418,30 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if ((Test-Path $embedLog) -and -not (Select-String -Path $embedLog -SimpleMatch "check: embed waits: YouTube" -Quiet)) {
     $checks += "page-first: the embed didn't wait"
   }
+  # Check for Updates, from the bar, against this PC's feeds (ARGO_UPDATE_FEED and ARGO_UPDATE_VERSION are the
+  # website check's alone). A newer release's installer downloads and is kept when its SHA-256 matches, and Restart to
+  # Update would run it (the check never does); a wrong hash throws it away; the same version is up to date; a build
+  # from source (dev) doesn't update.
+  $env:ARGO_UPDATE_VERSION = "0.1.0"
+  $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-newer.json"
+  $checks += Test-Argo "update-ready" "https://example.com/" "{F6}||check for updates{ENTER}||||{F6}||restart to update{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: restart installs" '{"searchSuggestions": false}' $null 25
+  $readyLog = Join-Path $out "update-ready.log"
+  if ((Test-Path $readyLog) -and -not (Select-String -Path $readyLog -SimpleMatch "check: update: ready 99.0.0" -Quiet)) {
+    $checks += "update-ready: the installer wasn't kept"
+  }
+  if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-ready\Updates\ArgoSetup-99.0.0.exe"))) {
+    $checks += "update-ready: no ArgoSetup-99.0.0.exe in the data folder"
+  }
+  $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-bad.json"
+  $checks += Test-Argo "update-mismatch" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: mismatch 99.0.0" '{"searchSuggestions": false}' $null 20
+  if (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-mismatch\Updates\ArgoSetup-99.0.0.exe")) {
+    $checks += "update-mismatch: the installer with the wrong hash was kept"
+  }
+  $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-current.json"
+  $checks += Test-Argo "update-current" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: current 0.0.1" '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_UPDATE_VERSION -ErrorAction SilentlyContinue
+  $checks += Test-Argo "update-source" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: source" '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_UPDATE_FEED -ErrorAction SilentlyContinue
   Stop-Job $server -ErrorAction SilentlyContinue
   if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
   if (-not ((Test-Path $lookoutLog) -and (Select-String -Path $lookoutLog -Pattern "GET /next .*Sec-Purpose: prefetch" -Quiet))) {
