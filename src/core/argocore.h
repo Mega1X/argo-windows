@@ -306,6 +306,9 @@ std::string SignInWatchScript();
 // at once); `address` without the box's release key (empty when it has none); and the box, for Argo's own world of the
 // page. All but the script are safe on the network thread. Nothing waits without ArgoCore.
 bool ThirdPartiesWaitOn(const std::string& page);
+// The DevTools frontend's script for `action` (console, network, elements, inspect), as the Mac asks it; empty for
+// none, and without ArgoCore.
+std::string DevToolsScript(const std::string& action, bool frontend_up);
 std::string HeldEmbed(const std::string& address, const std::string& page);
 std::string ReleasedEmbed(const std::string& address);
 std::string ThirdPartiesScript();

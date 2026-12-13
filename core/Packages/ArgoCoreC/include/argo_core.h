@@ -425,6 +425,10 @@ char *argo_core_third_parties_held(const char *address, const char *page);
 char *argo_core_third_parties_released(const char *address);
 char *argo_core_third_parties_script(void);
 
+/* Developer tools (ABI 58): the script the DevTools frontend runs for `action` ("console", "network", "elements",
+ * "inspect"), now when `frontend_up`, else once it has loaded; "" for none. */
+char *argo_core_devtools_script(const char *action, int frontend_up);
+
 #ifdef __cplusplus
 }
 #endif

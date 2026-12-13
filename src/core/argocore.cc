@@ -142,13 +142,14 @@ struct Api {
   char* (*third_parties_held)(const char*, const char*) = nullptr;
   char* (*third_parties_released)(const char*) = nullptr;
   char* (*third_parties_script)() = nullptr;
+  char* (*devtools_script)(const char*, int) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 57;
+constexpr int kAbi = 58;
 
 struct State {
   std::once_flag once;
@@ -403,6 +404,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_third_parties_held", &api.third_parties_held) &&
                      Bind(library, "argo_core_third_parties_released", &api.third_parties_released) &&
                      Bind(library, "argo_core_third_parties_script", &api.third_parties_script) &&
+                     Bind(library, "argo_core_devtools_script", &api.devtools_script) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1062,6 +1064,12 @@ std::string ReleasedEmbed(const std::string& address) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.third_parties_released(address.c_str()));
+}
+
+std::string DevToolsScript(const std::string& action, bool frontend_up) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.devtools_script(action.c_str(), frontend_up ? 1 : 0));
 }
 
 std::string ThirdPartiesScript() {
