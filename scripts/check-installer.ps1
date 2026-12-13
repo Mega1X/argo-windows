@@ -1,12 +1,40 @@
 # Installs Argo with its installer the way a person would (for them alone, no administrator prompt), checks that
-# Windows now knows it as a browser, opens a page file through it as Windows would, runs Set as Default Browser,
-# then uninstalls it and checks that it's gone. Used by the Windows build.
+# the installer, the installed argo.exe and Argo's window carry Argo's icon and that Windows now knows it as a
+# browser, opens a page file through it as Windows would, runs Set as Default Browser, then uninstalls it and checks
+# that it's gone. Used by the Windows build.
 #
 #   scripts\check-installer.ps1 build\installer\ArgoSetup.exe
 param([Parameter(Mandatory = $true)][string]$Setup)
 $ErrorActionPreference = "Stop"
 $failures = @()
 function Fail($text) { $script:failures += $text; Write-Host "installer check: $text" }
+
+# An icon's colour, averaged over its visible pixels at 32 px: Argo's is a cream plate with a dark A, which no
+# stand-in icon (bootstrap's, Windows' blank program) comes near.
+Add-Type -AssemblyName System.Drawing
+Add-Type -Namespace Argo -Name Window -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr window, uint message, System.IntPtr w, System.IntPtr l);
+'@
+function Colour($icon) {
+  $bitmap = [System.Drawing.Bitmap]::new($icon.ToBitmap(), 32, 32)
+  $r = 0; $g = 0; $b = 0; $n = 0
+  for ($x = 0; $x -lt 32; $x++) { for ($y = 0; $y -lt 32; $y++) {
+    $pixel = $bitmap.GetPixel($x, $y)
+    if ($pixel.A -lt 128) { continue }
+    $r += $pixel.R; $g += $pixel.G; $b += $pixel.B; $n++
+  } }
+  if ($n -eq 0) { return @(0, 0, 0) }
+  return @([int]($r / $n), [int]($g / $n), [int]($b / $n))
+}
+$argoIcon = Colour ([System.Drawing.Icon]::new((Join-Path $PSScriptRoot "..\resources\win\argo.ico"), 32, 32))
+function CheckIcon($what, $icon) {
+  if (-not $icon) { Fail "$what has no icon"; return }
+  $colour = Colour $icon
+  $apart = [Math]::Abs($colour[0] - $argoIcon[0]) + [Math]::Abs($colour[1] - $argoIcon[1]) + [Math]::Abs($colour[2] - $argoIcon[2])
+  Write-Host "installer check: $what's icon averages $($colour -join ',') (Argo's $($argoIcon -join ','))"
+  if ($apart -gt 45) { Fail "$what doesn't carry Argo's icon" }
+}
+CheckIcon "the installer" ([System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $Setup).Path))
 
 # Install, silently, for this user.
 $install = Start-Process (Resolve-Path $Setup).Path -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER" -PassThru -Wait
@@ -16,9 +44,10 @@ $exe = Join-Path $app "argo.exe"
 foreach ($file in @("argo.exe", "libcef.dll", "ArgoCoreC.dll", "icudtl.dat")) {
   if (-not (Test-Path (Join-Path $app $file))) { Fail "$file wasn't installed" }
 }
-if (Get-ChildItem $app -Recurse -Include *.pdb, *_tests.exe, argocore_tests.exe -ErrorAction SilentlyContinue) {
+if (Get-ChildItem $app -Recurse -Include *.pdb, *_tests.exe, argocore_tests.exe, set_exe_icon.exe -ErrorAction SilentlyContinue) {
   Fail "the install has the build's test or debug files"
 }
+if (Test-Path $exe) { CheckIcon "argo.exe" ([System.Drawing.Icon]::ExtractAssociatedIcon($exe)) }
 
 # Registered with Windows as a browser.
 function Value($key, $name) { (Get-ItemProperty -Path $key -Name $name -ErrorAction SilentlyContinue).$name }
@@ -43,6 +72,12 @@ $env:ARGO_CHECK_FILE = $result
 $env:ARGO_CHECK_LINGER = "15"
 $argo = Start-Process $exe -ArgumentList "`"$page`"" -PassThru
 Start-Sleep 12
+# The window's own icon, the one the taskbar shows (WM_GETICON, ICON_BIG).
+$argo.Refresh()
+$big = [Argo.Window]::SendMessageW($argo.MainWindowHandle, 0x7F, [IntPtr]1, [IntPtr]0)
+if ($argo.MainWindowHandle -eq [IntPtr]::Zero) { Fail "Argo's window wasn't found" }
+elseif ($big -eq [IntPtr]::Zero) { Fail "Argo's window has no icon of its own" }
+else { CheckIcon "Argo's window" ([System.Drawing.Icon]::FromHandle($big)) }
 $shell = New-Object -ComObject WScript.Shell
 $null = $shell.AppActivate($argo.Id)
 Start-Sleep 1
@@ -73,4 +108,4 @@ if (Test-Path "HKCU:\Software\Classes\ArgoHTML") { Fail "ArgoHTML is still there
 if (-not (Test-Path $data)) { Fail "uninstalling took Argo's data" }
 
 if ($failures) { throw ($failures -join "; ") }
-Write-Host "installer check: installed, registered, opened a page file, offered Default apps, uninstalled"
+Write-Host "installer check: installed with Argo's icon, registered, opened a page file, offered Default apps, uninstalled"

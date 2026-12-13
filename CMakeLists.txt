@@ -181,6 +181,8 @@ set(ARGO_SHELL_SRCS
   src/shell/devtools.h
   src/shell/spaces_window.cc
   src/shell/spaces_window.h
+  src/shell/app_icon.cc
+  src/shell/app_icon.h
   src/shell/sign_in_warning.h
 )
 
@@ -206,6 +208,14 @@ if(OS_WINDOWS)
   target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32 advapi32)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
+  # Argo's icon: on argo.exe, which is bootstrap.exe copied and so can't take it at link time (tools/set_exe_icon.cc),
+  # and next to it as a picture for the windows and the taskbar (src/shell/app_icon.cc).
+  add_executable(set_exe_icon tools/set_exe_icon.cc)
+  add_dependencies(argo set_exe_icon)
+  add_custom_command(TARGET argo POST_BUILD
+    COMMAND set_exe_icon "${CEF_TARGET_OUT_DIR}/argo.exe" "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.ico"
+    COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.png" "${CEF_TARGET_OUT_DIR}/argo.png"
+    VERBATIM)
   # Argo's ad and tracker lists, which ArgoCore's blocker reads at launch.
   add_custom_command(TARGET argo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/core/resources/blocklist"
@@ -231,6 +241,9 @@ elseif(OS_LINUX)
   set_target_properties(argo PROPERTIES INSTALL_RPATH "$ORIGIN" BUILD_WITH_INSTALL_RPATH TRUE)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
+  add_custom_command(TARGET argo POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.png" "${CEF_TARGET_OUT_DIR}/argo.png"
+    VERBATIM)
 else()
   message(FATAL_ERROR "Argo for Windows builds on Windows, and on Linux for development.")
 endif()

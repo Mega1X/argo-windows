@@ -106,6 +106,9 @@ builds behave the same.
 - **Developer tools**: F12 or Ctrl+Alt+I opens and closes a page's DevTools; Ctrl+Alt+J opens them on
   the JavaScript console (and closes them when it shows), and Ctrl+Alt+C opens them with the element
   picker on, the Mac's ⌥⌘I, ⌥⌘J and ⌥⌘C.
+- **App icon**: the Mac's fluid A on a cream plate, on argo.exe, the installer, the Start menu, every
+  window's title bar and the taskbar. argo.exe is CEF's bootstrap.exe copied, so the build writes the
+  icon into it afterwards (`tools/set_exe_icon.cc`).
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
   wait as a quiet box, and nothing is asked of their site until you click the box or the page has
   settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.
@@ -275,6 +278,6 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 ## Not yet
 
 Settings, history and bookmarks screens, more than one window,
-an app icon and installer, code signing, updates, spaces, the command center, ad blocking and the
+code signing, updates, spaces, the command center, ad blocking and the
 rest of Argo's protections (Stronghold, Lookout's rules, the unfamiliar-site shield). The Mac
 app's `ArgoCore` and its tests are the specification to port them from.

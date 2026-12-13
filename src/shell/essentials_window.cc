@@ -1,5 +1,6 @@
 #include "shell/essentials_window.h"
 
+#include "shell/app_icon.h"
 #include <string>
 
 #include "core/essentials.h"
@@ -66,6 +67,7 @@ void EssentialsWindow::Open(bool checking) {
 }
 
 void EssentialsWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  SetArgoIcon(window);
   window_ = window;
   Shown() = window;
   window->SetTitle("Essential Keyboard Shortcuts");

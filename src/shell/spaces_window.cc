@@ -1,5 +1,6 @@
 #include "shell/spaces_window.h"
 
+#include "shell/app_icon.h"
 #include <algorithm>
 
 #include "include/base/cef_callback.h"
@@ -120,6 +121,7 @@ void SpacesWindow::Fill(const std::string& focus, Act act) {
 }
 
 void SpacesWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  SetArgoIcon(window);
   window_ = window;
   window->SetTitle("Manage Spaces");
   CefBoxLayoutSettings column;
