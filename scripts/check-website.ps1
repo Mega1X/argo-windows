@@ -392,6 +392,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     }
     if (Select-String -Path $reuseLog -SimpleMatch "correct horse" -Quiet) { $checks += "password-reuse: the password reached the log" }
   }
+  # Set as Default Browser from a copy that isn't installed: Windows doesn't list it, so Argo says to install it.
+  $checks += Test-Argo "default-browser" "https://example.com/" "{F6}||default browser{ENTER}" $null $null "loaded 200 https://example.com/" "check: default browser: install, not registered" '{"searchSuggestions": false}' $null 15
   # JavaScript Console (Ctrl+Alt+J) and Inspect Elements (Ctrl+Alt+C) from the page: DevTools open and their frontend
   # runs ArgoCore's script for the command.
   $checks += Test-Argo "devtools-console" "https://example.com/" "{F6}||{ESC}||chord:11+12+4A" $null $null "loaded 200 https://example.com/" "check: argo-devtools: ran console" '{"searchSuggestions": false}' $null 20
@@ -445,7 +447,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "suggested" $null "argo ship||{DOWN}{ENTER}" $null $null "loaded *" "check: bar opens row 1, search"
   $closed = '[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]'
-  $checks += Test-Argo "reopened" $null "^+t" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed
+  # Ctrl+Shift+T key by key: SendKeys' ^+t sometimes reached the window without its Ctrl.
+  $checks += Test-Argo "reopened" $null "chord:11+10+54" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed
   $checks += Test-Argo "archived" "https://example.com/" "{F6}||view archive{ENTER}" $null $null "loaded 200 https://example.com/" "check: archive page lists 1 tabs" '{"searchSuggestions": false}' $closed 20
   $checks += Test-Argo "hidden" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: title hidden none" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   # F6 rather than Ctrl+L: the runner's typed Ctrl can come up before the L reaches the page.

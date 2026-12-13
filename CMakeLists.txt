@@ -175,6 +175,8 @@ set(ARGO_SHELL_SRCS
   src/shell/essentials_window.cc
   src/shell/essentials_window.h
   src/shell/sign_in_warning.cc
+  src/shell/default_browser.cc
+  src/shell/default_browser.h
   src/shell/devtools.cc
   src/shell/devtools.h
   src/shell/spaces_window.cc
@@ -199,8 +201,9 @@ if(OS_WINDOWS)
   add_dependencies(argo libcef_dll_wrapper)
   # Argo's version, for Copy Browser Info; a build without one says "dev".
   target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}")
-  # shell32 and ole32: the Downloads folder, and opening a download (src/shell/files.cc).
-  target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32)
+  # shell32 and ole32: the Downloads folder, and opening a download (src/shell/files.cc); advapi32: the registry
+  # (src/shell/default_browser.cc).
+  target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32 advapi32)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
   # Argo's ad and tracker lists, which ArgoCore's blocker reads at launch.

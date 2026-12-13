@@ -28,8 +28,12 @@ std::string SearchUrl(SearchEngine engine, std::string_view query);
 std::string NavigationFor(std::string_view typed, SearchEngine engine);
 
 // The page to open from Argo's command-line arguments (without the program's own
-// name): the first that isn't a switch. Empty when there is none.
+// name): the first that isn't a switch, a Windows file path as its file:// address.
+// Empty when there is none.
 std::string FirstPageArgument(const std::vector<std::string>& args);
+// The file:// address of a Windows path (C:\\a b\\x.html, \\\\server\\share\\x.html), empty for
+// anything else.
+std::string FileUrlForPath(std::string_view path);
 
 // The host of an http(s) address, or empty.
 std::string HostOf(std::string_view url);

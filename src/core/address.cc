@@ -117,10 +117,36 @@ std::string NavigationFor(std::string_view typed, SearchEngine engine) {
   return LooksLikeUrl(t) ? FromInput(t) : SearchUrl(engine, t);
 }
 
+std::string FileUrlForPath(std::string_view path) {
+  const bool drive = path.size() >= 3 && std::isalpha(static_cast<unsigned char>(path[0])) && path[1] == ':' &&
+                     (path[2] == '\\' || path[2] == '/');
+  const bool unc = path.size() > 2 && path[0] == '\\' && path[1] == '\\';
+  if (!drive && !unc) return {};
+  std::string url = unc ? "file:" : "file:///";
+  static const char kHex[] = "0123456789ABCDEF";
+  for (const char c : path) {
+    const unsigned char u = static_cast<unsigned char>(c);
+    if (c == '\\') {
+      url += '/';
+    } else if (u < 0x21 || c == '%' || c == '#' || c == '?' || c == '"' || c == '<' || c == '>' || c == '`' ||
+               c == '{' || c == '}' || c == '|' || c == '^' || u == 0x7F) {
+      // Letters beyond ASCII stay UTF-8, as Chromium takes them; what would end or break the address is escaped.
+      url += '%';
+      url += kHex[u >> 4];
+      url += kHex[u & 15];
+    } else {
+      url += c;
+    }
+  }
+  return url;
+}
+
 std::string FirstPageArgument(const std::vector<std::string>& args) {
   for (const std::string& arg : args) {
     const std::string t = Trim(arg);
     if (t.empty() || t[0] == '-') continue;
+    // A file Windows hands over (an .html Argo opens): its file:// address.
+    if (std::string file = FileUrlForPath(t); !file.empty()) return file;
     return t;
   }
   return {};

@@ -46,6 +46,7 @@
 #include "shell/privacy_snapshot.h"
 #include "shell/essentials_window.h"
 #include "shell/sign_in_warning.h"
+#include "shell/default_browser.h"
 #include "shell/devtools.h"
 #include "shell/spaces_window.h"
 #include "shell/pointer_press.h"
@@ -2314,6 +2315,17 @@ void BrowserWindow::RunCommand(const std::string& id) {
     CHECK_TRACE("copy info: " << (copied ? "copied " : "not copied ") << info.substr(0, info.find('\n')) << " / "
                               << info.substr(info.find('\n') + 1));
     ShowNotice(copied ? core::BrowserInfoNotice() : "Couldn\xE2\x80\x99t Copy the Info");
+  } else if (id == "setDefaultBrowser") {
+    // Windows lets only the person choose: its Default apps page opens on Argo, when the installer registered it.
+    const bool registered = ArgoRegistered();
+    const bool is_default = ArgoIsDefault();
+    const core::DefaultBrowserStep step = core::DefaultBrowserFor(registered, is_default);
+    // The website check doesn't open Windows Settings; it says what it would open.
+    const bool opened = !checking_ && !step.settings.empty() && OpenWindowsSettings(step.settings);
+    CHECK_TRACE("default browser: " << step.step << (registered ? ", registered" : ", not registered")
+                                     << (step.settings.empty() ? "" : ", settings " + step.settings));
+    if (!step.settings.empty() && !checking_ && !opened) CHECK_TRACE("default browser: Windows Settings didn't open");
+    if (!step.notice.empty()) ShowNotice(step.notice);
   } else if (id == "essentialShortcuts") {
     // Help ▸ Essential Keyboard Shortcuts.
     EssentialsWindow::Open(checking_);

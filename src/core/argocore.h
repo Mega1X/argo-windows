@@ -309,6 +309,14 @@ bool ThirdPartiesWaitOn(const std::string& page);
 // The DevTools frontend's script for `action` (console, network, elements, inspect), as the Mac asks it; empty for
 // none, and without ArgoCore.
 std::string DevToolsScript(const std::string& action, bool frontend_up);
+// Set as Default Browser: what Windows lets Argo do (step "already", "install" or "choose"), the window's notice, and
+// for "choose" the Windows Settings page to open on Argo. Without ArgoCore, the step alone.
+struct DefaultBrowserStep {
+  std::string step;
+  std::string notice;
+  std::string settings;
+};
+DefaultBrowserStep DefaultBrowserFor(bool registered, bool is_default);
 std::string HeldEmbed(const std::string& address, const std::string& page);
 std::string ReleasedEmbed(const std::string& address);
 std::string ThirdPartiesScript();

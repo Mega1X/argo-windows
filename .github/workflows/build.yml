@@ -36,14 +36,25 @@ jobs:
       - name: Ships every DLL a fresh Windows lacks
         shell: pwsh
         run: scripts/check-dependencies.ps1 build/Release
+      - name: Build the installer
+        shell: pwsh
+        run: scripts/build-installer.ps1 build/Release build/installer ${{ github.sha }}
       - name: Open a website, typed and as an argument
         shell: pwsh
         run: scripts/check-website.ps1 build/Release
+      - name: Install, register as a browser, uninstall
+        shell: pwsh
+        run: scripts/check-installer.ps1 build/installer/ArgoSetup.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: website-check
           path: check/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: argo-setup-x64
+          path: build/installer/ArgoSetup.exe
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
