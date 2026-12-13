@@ -644,3 +644,13 @@ Ctrl+Alt+I, Ctrl+Alt+J, Ctrl+Alt+C (Ctrl+Shift+J and Ctrl+Shift+C are View Downl
 AltGr is let through). src/shell/devtools keeps each page's frontend (its own CefClient): Developer Tools toggles,
 the console closes DevTools when it already shows, Inspect arms the element picker; the script runs once the
 frontend has loaded and InspectorFrontendAPI is there. Website checks: `devtools-console`, `devtools-inspect`.
+
+Installer and Set as Default Browser: the Mac's App ▸ Set as Default Browser (ArgoCoreC `DefaultBrowser`, ABI 59).
+Windows lets only the person choose a default browser, and lists only registered ones, so installer/argo.iss (Inno
+Setup 6, per user with no administrator prompt, into %LOCALAPPDATA%\Programs\Argo) registers Argo: the ArgoHTML
+class, Software\Clients\StartMenuInternet\Argo with its Capabilities (http, https, .htm, .html, .xhtml) and
+RegisteredApplications. The bar's command reads that registration and the https UserChoice (UserChoiceLatest on
+Windows 11 24H2) and opens ms-settings:defaultapps?registeredAppUser=Argo, or says to install Argo. A Windows path as
+the argument (a page file Windows opens) becomes its file:// address (FileUrlForPath). CI builds ArgoSetup.exe
+(scripts/build-installer.ps1) and scripts/check-installer.ps1 installs it, checks the registration, opens a page file
+through it, runs the command and uninstalls it. Website check: `default-browser`.

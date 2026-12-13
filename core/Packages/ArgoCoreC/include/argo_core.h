@@ -429,6 +429,11 @@ char *argo_core_third_parties_script(void);
  * "inspect"), now when `frontend_up`, else once it has loaded; "" for none. */
 char *argo_core_devtools_script(const char *action, int frontend_up);
 
+/* Set as Default Browser (ABI 59): "step\tnotice\tsettings address" (step: already, install or choose; the address of
+ * Windows' Default apps page for Argo only for choose), by whether the installer registered Argo and whether it
+ * already opens web links. */
+char *argo_core_default_browser(int registered, int is_default);
+
 #ifdef __cplusplus
 }
 #endif

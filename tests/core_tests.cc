@@ -91,6 +91,13 @@ void PageArguments() {
   CHECK_EQ(FirstPageArgument({"--lang=en-US", "-v", " ", "example.com", "other.com"}),
            std::string("example.com"));
   CHECK_EQ(FirstPageArgument({"--remote-debugging-port=9222"}), std::string());
+  // A file Windows opens with Argo (Default apps), as its address.
+  CHECK_EQ(FirstPageArgument({"C:\\Users\\Ana\\My Page #1.html"}),
+           std::string("file:///C:/Users/Ana/My%20Page%20%231.html"));
+  CHECK_EQ(FileUrlForPath("\\\\server\\share\\a.htm"), std::string("file://server/share/a.htm"));
+  CHECK_EQ(FileUrlForPath("d:/x/100%.html"), std::string("file:///d:/x/100%25.html"));
+  CHECK_EQ(FileUrlForPath("example.com"), std::string());
+  CHECK_EQ(FileUrlForPath("https://example.com/"), std::string());
 }
 
 void Hosts() {

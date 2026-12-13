@@ -367,6 +367,12 @@ int main(int argc, char* argv[]) {
         Check(DevToolsScript("console", true) ==
                   (ArgoCoreLoaded() ? "InspectorFrontendAPI.showPanel('console')" : ""),
               "the console's panel comes from ArgoCore");
+        Check(DefaultBrowserFor(true, false).step == "choose" && DefaultBrowserFor(false, false).step == "install" &&
+                  DefaultBrowserFor(true, true).step == "already",
+              "Set as Default Browser's step");
+        Check(DefaultBrowserFor(true, false).settings ==
+                  (ArgoCoreLoaded() ? "ms-settings:defaultapps?registeredAppUser=Argo" : ""),
+              "and Windows' Default apps page on Argo from ArgoCore");
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");
         Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),

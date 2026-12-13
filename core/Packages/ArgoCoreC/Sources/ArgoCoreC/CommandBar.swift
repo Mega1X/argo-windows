@@ -147,6 +147,8 @@ public enum CommandBar {
         Command(id: "copyAppInfo", name: "Copy Browser Info", triggers: ["version", "copy info"]),
         // The Mac's Show App in Finder, in Windows' words.
         Command(id: "revealApplication", name: "Show App in File Explorer", triggers: ["show app", "app folder", "program folder"]),
+        // The Mac's App ▸ Set as Default Browser, with its trigger.
+        Command(id: "setDefaultBrowser", name: "Set as Default Browser", triggers: ["default browser"]),
         // The Mac's Help ▸ Essential Keyboard Shortcuts, with its triggers.
         Command(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts",
                 triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"]),

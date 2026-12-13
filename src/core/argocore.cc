@@ -143,13 +143,14 @@ struct Api {
   char* (*third_parties_released)(const char*) = nullptr;
   char* (*third_parties_script)() = nullptr;
   char* (*devtools_script)(const char*, int) = nullptr;
+  char* (*default_browser)(int, int) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 58;
+constexpr int kAbi = 59;
 
 struct State {
   std::once_flag once;
@@ -405,6 +406,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_third_parties_released", &api.third_parties_released) &&
                      Bind(library, "argo_core_third_parties_script", &api.third_parties_script) &&
                      Bind(library, "argo_core_devtools_script", &api.devtools_script) &&
+                     Bind(library, "argo_core_default_browser", &api.default_browser) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1070,6 +1072,21 @@ std::string DevToolsScript(const std::string& action, bool frontend_up) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.devtools_script(action.c_str(), frontend_up ? 1 : 0));
+}
+
+DefaultBrowserStep DefaultBrowserFor(bool registered, bool is_default) {
+  DefaultBrowserStep step;
+  const State& state = Shared();
+  if (!state.loaded) {
+    step.step = is_default ? "already" : registered ? "choose" : "install";
+    return step;
+  }
+  const std::vector<std::string> parts =
+      Split(Take(state.api, state.api.default_browser(registered ? 1 : 0, is_default ? 1 : 0)), '\t');
+  if (parts.size() > 0) step.step = parts[0];
+  if (parts.size() > 1) step.notice = parts[1];
+  if (parts.size() > 2) step.settings = parts[2];
+  return step;
 }
 
 std::string ThirdPartiesScript() {

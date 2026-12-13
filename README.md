@@ -98,6 +98,11 @@ builds behave the same.
   it for a pinned tab, and every window and the next launch keep it (`windows.json`).
 - **Reset all tabs in this Space** in the bar takes every pinned tab of the space back to its
   page at once (favorites stay), as on the Mac.
+- **Installer**: ArgoSetup.exe installs Argo for you alone, with no administrator prompt, into
+  %LOCALAPPDATA%\Programs\Argo, adds it to the Start menu and registers it with Windows as a browser.
+  **Set as Default Browser** in the bar then opens Windows' Default apps on Argo, where Windows lets
+  you choose it; a copy run from a folder says to install it first. Uninstalling keeps your data
+  in %LOCALAPPDATA%\Argo. A page file Windows opens with Argo opens as its file:// address.
 - **Developer tools**: F12 or Ctrl+Alt+I opens and closes a page's DevTools; Ctrl+Alt+J opens them on
   the JavaScript console (and closes them when it shows), and Ctrl+Alt+C opens them with the element
   picker on, the Mac's ⌥⌘I, ⌥⌘J and ⌥⌘C.
