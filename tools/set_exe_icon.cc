@@ -19,6 +19,10 @@
 
 namespace {
 
+// RT_ICON and RT_GROUP_ICON as wide names, whether or not the build defines UNICODE.
+const LPCWSTR kIcon = MAKEINTRESOURCEW(3);
+const LPCWSTR kGroupIcon = MAKEINTRESOURCEW(14);
+
 #pragma pack(push, 1)
 struct IconDirEntry {  // One image in an .ico file.
   BYTE width, height, colors, reserved;
@@ -77,8 +81,8 @@ std::vector<Resource> Icons(const std::wstring& program) {
   Found found;
   HMODULE module = LoadLibraryExW(program.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
   if (module == nullptr) return {};
-  EnumResourceNamesW(module, RT_GROUP_ICON, OnName, reinterpret_cast<LONG_PTR>(&found));
-  EnumResourceNamesW(module, RT_ICON, OnName, reinterpret_cast<LONG_PTR>(&found));
+  EnumResourceNamesW(module, kGroupIcon, OnName, reinterpret_cast<LONG_PTR>(&found));
+  EnumResourceNamesW(module, kIcon, OnName, reinterpret_cast<LONG_PTR>(&found));
   FreeLibrary(module);
   return found.list;
 }
@@ -127,7 +131,7 @@ int wmain(int argc, wchar_t** argv) {
       return 1;
     }
     const WORD id = static_cast<WORD>(index + 1);
-    if (!UpdateResourceW(update, RT_ICON, MAKEINTRESOURCEW(id), language, ico.data() + entry.offset,
+    if (!UpdateResourceW(update, kIcon, MAKEINTRESOURCEW(id), language, ico.data() + entry.offset,
                          entry.bytes)) {
       EndUpdateResourceW(update, TRUE);
       std::fprintf(stderr, "set_exe_icon: can't write image %u (%lu)\n", id, GetLastError());
@@ -137,7 +141,7 @@ int wmain(int argc, wchar_t** argv) {
                            entry.planes, entry.bit_count, entry.bytes, id};
     std::memcpy(group.data() + sizeof(IconDir) + index * sizeof(GroupIconEntry), &grouped, sizeof(grouped));
   }
-  if (!UpdateResourceW(update, RT_GROUP_ICON, MAKEINTRESOURCEW(1), language, group.data(),
+  if (!UpdateResourceW(update, kGroupIcon, MAKEINTRESOURCEW(1), language, group.data(),
                        static_cast<DWORD>(group.size()))) {
     EndUpdateResourceW(update, TRUE);
     std::fprintf(stderr, "set_exe_icon: can't write the icon group (%lu)\n", GetLastError());
