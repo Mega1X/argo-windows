@@ -13,6 +13,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app.h"
+#include "shell/app_icon.h"
 #include "shell/browser_window.h"
 
 namespace argo {
@@ -73,6 +74,7 @@ LittleWindow::LittleWindow(const std::string& url, const std::string& space, boo
     : url_(url), space_(space), checking_(checking), request_filter_(new RequestFilter(checking)) {}
 
 void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  SetArgoIcon(window);
   window_ = window;
   OpenLittle().push_back(this);
   window->SetTitle("Little Window");

@@ -1,5 +1,6 @@
 #include "shell/privacy_snapshot.h"
 
+#include "shell/app_icon.h"
 #include "include/base/cef_logging.h"
 #include "include/views/cef_box_layout.h"
 #include "include/wrapper/cef_helpers.h"
@@ -69,6 +70,7 @@ CefRefPtr<CefPanel> PrivacySnapshot::Rows(const std::vector<std::pair<std::strin
 }
 
 void PrivacySnapshot::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  SetArgoIcon(window);
   window_ = window;
   window->SetTitle("Privacy Snapshot");
   CefBoxLayoutSettings column;

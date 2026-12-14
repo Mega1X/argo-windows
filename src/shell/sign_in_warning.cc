@@ -1,5 +1,6 @@
 #include "shell/sign_in_warning.h"
 
+#include "shell/app_icon.h"
 #include <algorithm>
 
 #include "include/base/cef_logging.h"
@@ -31,6 +32,7 @@ void SignInWarning::Open(CefRefPtr<CefWindow> parent, const std::string& title, 
 }
 
 void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  SetArgoIcon(window);
   window_ = window;
   window->SetTitle(title_);
   CefBoxLayoutSettings column;

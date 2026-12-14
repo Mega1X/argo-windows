@@ -36,15 +36,16 @@ OutputBaseFilename=ArgoSetup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\resources\win\argo.ico
 UninstallDisplayIcon={app}\argo.exe
 UninstallDisplayName={#AppName}
 ChangesAssociations=yes
 CloseApplications=yes
 
 [Files]
-; The build without what only its tests and debugging use.
+; The build without what only its tests, debugging and the build itself use.
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion; \
-  Excludes: "*.pdb,*.lib,*.exp,*.ilk,*_tests.exe,argocore_tests.exe,CTestTestfile.cmake"
+  Excludes: "*.pdb,*.lib,*.exp,*.ilk,*_tests.exe,argocore_tests.exe,set_exe_icon.exe,CTestTestfile.cmake"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\argo.exe"

@@ -38,6 +38,7 @@
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/app_icon.h"
 #include "shell/block_lists.h"
 #include "shell/clipboard.h"
 #include "shell/pc_state.h"
@@ -785,6 +786,7 @@ void BrowserWindow::Activate() {
 // ---- Window ----------------------------------------------------------------
 
 void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
+  SetArgoIcon(window);
   window_ = window;
   OpenWindows().push_back(this);
   window->SetTitle("Argo");
