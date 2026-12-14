@@ -384,6 +384,7 @@ constexpr std::string_view kLibraryEnd =
     "m.append(el('span','title',it.title||host(it.url)||it.url),"
     "el('span','detail',it.detail||(page.id==='archive'?host(it.url)+' \u00b7 '+when(it.date):'')));r.appendChild(m);"
     "if(page.id==='downloads')r.append(act('Show in folder','reveal',i),act('Hide from Library','hide',i));"
+    "if(page.id==='boosts')r.append(act('Delete','hide',i));"
     "list.appendChild(r)}"
     "if(!shown.length)list.appendChild(el('p','empty',q?'Nothing matches.':'Nothing here yet.'))}"
     "function show(p){page=p;for(const b of nav.children)b.setAttribute('aria-selected',b.dataset.id===p.id);"
@@ -561,6 +562,116 @@ std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view ur
     if (c < '0' || c > '9') return std::nullopt;
   }
   return std::make_pair(change->first, std::atoi(change->second.c_str()));
+}
+
+namespace {
+
+constexpr std::string_view kBoostEditorPrefix = "data:text/html;charset=utf-8,%3C!--argo-boost--%3E";
+
+// The boost editor: the boost's name and switch, then its colours, its text and its code, and Delete Boost. Each
+// change goes back to Argo at once as the page's own fragment, numbers whole and text as hex.
+constexpr std::string_view kBoostEditorStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Boost</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "header{display:flex;align-items:center;gap:8px}"
+    "#name{flex:1;min-width:0;font:400 26px 'Instrument Serif',Georgia,serif;border:0;background:none;color:#111827;"
+    "padding:2px 4px;margin:0 -4px;border-radius:6px;outline:none}"
+    "#name:focus{background:#fff;box-shadow:0 0 0 2px #1F4E79}"
+    ".host{color:#4B5563;font-size:12px;margin:2px 0 16px}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 14px;margin-bottom:12px}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 8px}"
+    "label{display:flex;align-items:center;gap:8px;min-height:28px}"
+    "label span{width:84px;flex:none}"
+    "input[type=range]{flex:1;accent-color:#1F4E79}"
+    "#hue{-webkit-appearance:none;appearance:none;height:8px;border-radius:4px;"
+    "background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}"
+    "#hue::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;"
+    "border:2px solid #111827}"
+    "select,textarea{font:inherit;color:#111827;border:1px solid #D6D1C4;border-radius:6px;background:#fff}"
+    "select{flex:1;padding:4px 6px}"
+    "textarea{box-sizing:border-box;width:100%;min-height:92px;padding:8px;margin:4px 0 8px;"
+    "font:12px/1.45 'Cascadia Mono',Consolas,monospace;resize:vertical}"
+    "button{font:inherit;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}"
+    ".quiet{background:#ECE8DF;color:#111827}.quiet:hover{background:#E0DACD}"
+    ".go{background:#1F4E79;color:#fff}"
+    ".delete{background:none;color:#7A2E2E;padding-left:0}.delete:hover{text-decoration:underline}"
+    "button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #1F4E79;"
+    "outline-offset:2px}"
+    ".row{display:flex;gap:8px;align-items:center;margin-top:6px}"
+    "</style></head><body>"
+    "<header><input id=\"name\" aria-label=\"Name\" maxlength=\"80\">"
+    "<label><input type=\"checkbox\" id=\"enabled\"> On</label></header><div class=\"host\" id=\"host\"></div>"
+    "<section><h2>Colours</h2>"
+    "<label><span>Tint</span><input type=\"range\" id=\"hue\" min=\"0\" max=\"360\"></label>"
+    "<label><span>Strength</span><input type=\"range\" id=\"strength\" min=\"0\" max=\"100\"></label>"
+    "<label><span>Contrast</span><input type=\"range\" id=\"contrast\" min=\"0\" max=\"100\"></label>"
+    "<label><span>Brightness</span><input type=\"range\" id=\"brightness\" min=\"0\" max=\"100\"></label>"
+    "<label><span>Saturation</span><input type=\"range\" id=\"saturation\" min=\"0\" max=\"100\"></label>"
+    "<label><input type=\"checkbox\" id=\"invert\"> Invert lightness</label>"
+    "<div class=\"row\"><button class=\"quiet\" id=\"reset\">Reset colours</button></div></section>"
+    "<section><h2>Text</h2>"
+    "<label><span>Font</span><select id=\"font\"></select></label>"
+    "<label><span>Size</span><input type=\"range\" id=\"size\" min=\"50\" max=\"200\" step=\"5\"></label>"
+    "<label><span>Case</span><select id=\"textCase\"></select></label></section>"
+    "<section><h2>Code</h2>"
+    "<label for=\"css\">CSS</label><textarea id=\"css\" spellcheck=\"false\"></textarea>"
+    "<label for=\"js\">JavaScript</label><textarea id=\"js\" spellcheck=\"false\"></textarea>"
+    "<div class=\"row\"><button class=\"go\" id=\"apply\">Apply code</button></div></section>"
+    "<button class=\"delete\" id=\"delete\">Delete Boost</button>"
+    "<script>const b=JSON.parse(";
+
+constexpr std::string_view kBoostEditorEnd =
+    ";let n=0;const $=i=>document.getElementById(i);"
+    "function send(k,v){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v)}"
+    "function hex(t){return Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join('')}"
+    "$('name').value=b.name;$('host').textContent=b.host;$('enabled').checked=b.enabled;$('invert').checked=b.invert;"
+    "for(const k of['hue','strength','contrast','brightness','saturation','size'])$(k).value=b[k];"
+    "const f=$('font');f.add(new Option(\"Site\u2019s own\",'none'));"
+    "b.fonts.forEach((x,i)=>{const o=new Option(x,String(i));o.style.fontFamily=x;f.add(o)});"
+    "f.value=b.font<0?'none':String(b.font);"
+    "for(const[v,t]of b.cases)$('textCase').add(new Option(t,v));$('textCase').value=b.textCase;"
+    "$('css').value=b.css;$('js').value=b.js;"
+    "const timers={};function later(k,v){clearTimeout(timers[k]);timers[k]=setTimeout(()=>send(k,v),120)}"
+    "for(const k of['hue','strength','contrast','brightness','saturation','size']){"
+    "$(k).addEventListener('input',()=>later(k,$(k).value));$(k).addEventListener('change',()=>send(k,$(k).value))}"
+    "for(const k of['enabled','invert'])$(k).addEventListener('change',()=>send(k,$(k).checked?1:0));"
+    "f.addEventListener('change',()=>send('font',f.value));"
+    "$('textCase').addEventListener('change',()=>send('textCase',$('textCase').value));"
+    "$('name').addEventListener('change',()=>send('name',hex($('name').value)));"
+    "$('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('name').blur()});"
+    "$('reset').addEventListener('click',()=>{send('resetColors',1);$('hue').value=0;$('strength').value=0;"
+    "$('invert').checked=false;for(const k of['contrast','brightness','saturation'])$(k).value=50});"
+    "$('apply').addEventListener('click',()=>send('code',hex($('css').value)+'x'+hex($('js').value)));"
+    "$('delete').addEventListener('click',()=>send('delete',1));"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string BoostEditorPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kBoostEditorStart);
+  html += JsonString(state);
+  html += ");const token=" + JsonString(token);
+  html += kBoostEditorEnd;
+  return std::string(kBoostEditorPrefix) + PercentEncode(html);
+}
+
+bool IsBoostEditorPage(std::string_view url) {
+  return url.substr(0, kBoostEditorPrefix.size()) == kBoostEditorPrefix;
+}
+
+std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
+  if (!IsBoostEditorPage(url)) return std::nullopt;
+  return FragmentChange(url, token);
+}
+
+std::string BoostSheetScript(std::string_view css) {
+  // A stylesheet the document adopts from Argo's own world, kept there so the next one replaces it (the Mac's adopt).
+  return "(()=>{let s=window.__argoBoost;if(!s){if(" + std::string(css.empty() ? "true" : "false") +
+         ")return;s=window.__argoBoost=new CSSStyleSheet();"
+         "document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]}s.replaceSync(" +
+         JsonString(css) + ")})();";
 }
 
 std::string LibraryPreviewUpdate(int item, std::string_view picture, std::string_view app) {

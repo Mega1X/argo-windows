@@ -547,6 +547,14 @@ class BrowserWindow : public CefWindowDelegate,
   // What the library page's items stand for, by index: the media's paths, the downloads' ids and paths, the spaces' ids.
   std::vector<std::string> library_media_;
   std::vector<bool> library_media_videos_;
+  std::vector<core::BoostRow> library_boosts_;
+  // New Boost (empty `boost`: the shown site's, made when it has none) and View Boosts…'s rows: the editor beside the
+  // window. Its changes are saved and go to every page on the site, in every window; `run_script` runs its script
+  // again there (Apply code, on, delete).
+  void OpenBoostEditor(const std::string& boost);
+  void BoostChanged(const std::string& id, const std::string& host, const std::string& key, const std::string& value);
+  static void ReapplyBoosts(const std::string& host, bool run_script);
+  std::string boost_token_ = NewSettingsToken();
   std::vector<std::pair<std::string, std::string>> library_downloads_;
   std::vector<std::string> library_spaces_;
   static std::string NewSettingsToken();
@@ -706,7 +714,8 @@ class BrowserWindow : public CefWindowDelegate,
   std::map<int, PageFilter> page_filters_;
   // Gives the page in `browser` the lists' script for `url`, replacing the one
   // added for an earlier page; `again` runs it even when it is the same.
-  void ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again);
+  // `boost_changed`: the site's boost changed, so a page without one any more is cleared of it.
+  void ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again, bool boost_changed = false);
   void ApplyPageFilters();
   std::vector<Tab> tabs_;           // in sidebar order
   // The tabs of spaces the window doesn't show, pages still open, by space id.

@@ -99,6 +99,9 @@ public enum CommandBar {
         Command(id: "taskManager", name: "Open Task Manager", triggers: ["task manager", "memory", "processes"]),
         Command(id: "openLibrary", name: "Open Library…", triggers: ["library", "files", "saved files"]),
         Command(id: "viewMedia", name: "View Media…", triggers: ["media", "screenshots", "photos"]),
+        // The Mac's New Boost: the site's restyle, made when it has none (Boosts.swift).
+        Command(id: "newBoost", name: "New Boost", triggers: ["boost", "restyle"]),
+        Command(id: "viewBoosts", name: "View Boosts…", triggers: ["boosts"]),
         Command(id: "showArchive", name: "View Archive…", triggers: ["archive", "archived tabs", "closed tabs"]),
         Command(id: "clearArchive", name: "Clear Archive", triggers: ["clear archive"]),
         Command(id: "clearHistory", name: "Clear History…", triggers: ["clear history", "delete history"]),

@@ -41,6 +41,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
+#include "shell/boost_window.h"
 #include "shell/block_lists.h"
 #include "shell/clipboard.h"
 #include "shell/pc_state.h"
@@ -2544,6 +2545,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenLibrary("downloads");
   } else if (id == "viewMedia") {
     OpenLibrary("media");
+  } else if (id == "viewBoosts") {
+    OpenLibrary("boosts");
+  } else if (id == "newBoost") {
+    OpenBoostEditor(std::string());
   } else if (id == "showArchive") {
     // View Archive…: Argo's own page of archive.json, in a new tab, as the Mac's Library shows it.
     const std::vector<core::HistoryRow> archived = core::ArchivedTabs(1000);
@@ -2984,6 +2989,7 @@ void BrowserWindow::OpenLibrary(const std::string& start) {
   std::vector<core::LibraryList> lists;
   library_media_.clear();
   library_media_videos_.clear();
+  library_boosts_.clear();
   library_downloads_.clear();
   library_spaces_.clear();
   int thumbs = 0;
@@ -3014,6 +3020,11 @@ void BrowserWindow::OpenLibrary(const std::string& start) {
       for (const core::HistoryRow& row : core::ArchivedTabs(1000)) {
         list.items.push_back({row.title, "", row.url, "", row.visited, false});
       }
+    } else if (page.id == "boosts") {
+      library_boosts_ = core::BoostList();
+      for (const core::BoostRow& boost : library_boosts_) {
+        list.items.push_back({boost.name, boost.enabled ? boost.host : boost.host + " \xC2\xB7 Off", "", "", 0, false});
+      }
     } else if (page.id == "spaces") {
       // A window of its own space can't show another.
       if (!own_space_) {
@@ -3039,6 +3050,73 @@ void BrowserWindow::OpenLibrary(const std::string& start) {
     return;
   }
   OpenTab(url);
+}
+
+void BrowserWindow::OpenBoostEditor(const std::string& boost) {
+  const Tab* tab = ShownTab();
+  std::string id = boost;
+  if (id.empty()) id = tab ? core::BoostForSite(tab->url) : std::string();
+  const std::string state = id.empty() ? std::string() : core::BoostEditorState(id);
+  if (state.empty()) {
+    // The Mac's toast for a page that isn't a website.
+    ShowNotice("Boosts work on websites");
+    CHECK_TRACE("boost: not a website");
+    return;
+  }
+  // The site's host, for the pages that take its changes.
+  std::string host;
+  if (CefRefPtr<CefDictionaryValue> read = [&] {
+        CefRefPtr<CefValue> value = CefParseJSON(state, JSON_PARSER_RFC);
+        return value && value->GetType() == VTYPE_DICTIONARY ? value->GetDictionary()->Copy(false) : nullptr;
+      }()) {
+    host = read->GetString("host").ToString();
+  }
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  CHECK_TRACE("boost editor opened for " << host);
+  BoostWindow::Open(core::BoostEditorPageUrl(state, boost_token_), boost_token_, beside,
+                    [self = CefRefPtr<BrowserWindow>(this), id, host](const std::string& key, const std::string& value) {
+                      self->BoostChanged(id, host, key, value);
+                    });
+}
+
+void BrowserWindow::BoostChanged(const std::string& id, const std::string& host, const std::string& key,
+                                 const std::string& value) {
+  const bool saved = core::ChangeBoost(id, key, value);
+  const bool code = key == "code" || key == "js";
+  CHECK_TRACE("boost: " << key << "=" << (code || key == "css" || key == "name" ? std::to_string(value.size()) + " hex"
+                                                                                  : value)
+                        << (saved ? " saved" : " unchanged"));
+  if (key == "delete") BoostWindow::CloseOpen();
+  if (saved) ReapplyBoosts(host, code || key == "delete" || key == "enabled");
+}
+
+// static
+void BrowserWindow::ReapplyBoosts(const std::string& host, bool run_script) {
+  CEF_REQUIRE_UI_THREAD();
+  auto on_site = [&host](const std::string& url) {
+    std::string page = core::HostOf(url);
+    if (page.rfind("www.", 0) == 0) page.erase(0, 4);
+    return !host.empty() && (page == host || (page.size() > host.size() && page.ends_with("." + host)));
+  };
+  for (BrowserWindow* window : OpenWindows()) {
+    auto apply = [&](const Tab& tab) {
+      if (!tab.view) return;
+      CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
+      if (!browser) return;
+      const std::string url = browser->GetMainFrame()->GetURL().ToString();
+      if (!on_site(url)) return;
+      window->ApplyPageFilter(browser, url, true, true);
+      if (run_script) {
+        if (const std::optional<core::BoostPage> boost = core::BoostsForPage(url); boost && !boost->js.empty()) {
+          browser->GetMainFrame()->ExecuteJavaScript(boost->js, url, 0);
+        }
+      }
+    };
+    for (const Tab& tab : window->tabs_) apply(tab);
+    for (const auto& [space, parked] : window->parked_) {
+      for (const Tab& tab : parked.tabs) apply(tab);
+    }
+  }
 }
 
 void BrowserWindow::OpenTaskManager() {
@@ -3148,6 +3226,15 @@ void BrowserWindow::LibraryAction(CefRefPtr<CefBrowser> browser, const std::stri
       OpenFile(core::PathFromUtf8(path));
     } else if (action == "downloadsreveal") {
       ShowInFolder(core::PathFromUtf8(path));
+    }
+  } else if (action.rfind("boosts", 0) == 0 && i < library_boosts_.size()) {
+    const core::BoostRow boost = library_boosts_[i];
+    if (action == "boostsopen") {
+      OpenBoostEditor(boost.id);
+    } else if (action == "boostshide") {
+      const bool deleted = core::ChangeBoost(boost.id, "delete", "1");
+      CHECK_TRACE("library: deleted the boost of " << boost.host << (deleted ? "" : ", not saved"));
+      if (deleted) ReapplyBoosts(boost.host, true);
     }
   } else if (action == "spacesopen" && i < library_spaces_.size() && !own_space_) {
     CHECK_TRACE("library: space " << library_spaces_[i]);
@@ -5957,8 +6044,15 @@ void BrowserWindow::ApplyPageFilters() {
   }
 }
 
-void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again) {
+void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again,
+                                    bool boost_changed) {
   std::string script = core::PageFilterScript(url);
+  // The site's boost: its stylesheet, adopted from Argo's own world (the script in the page's comes at load end). A
+  // changed boost clears what the one before put on the page.
+  const std::optional<core::BoostPage> boost = core::BoostsForPage(url);
+  if ((boost && !boost->css.empty()) || boost_changed) {
+    script += (script.empty() ? "" : "\n") + core::BoostSheetScript(boost ? boost->css : std::string());
+  }
   if (core::ThirdPartiesWaitOn(url)) {
     // "Load the page first": the box for embeds the request filter holds. Frames already in the page when it comes
     // late are set again, so the box finds them; at a document's start there are none.
@@ -6022,6 +6116,12 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   if (http_status_code < 400 && !incognito_) {
     const Tab* tab = FindTab(browser);
     core::RecordVisit(url, tab ? tab->title : std::string());
+  }
+  // The site's boost: its script in the page's own world, once the page is there (the Mac's applyBoost).
+  if (const std::optional<core::BoostPage> boost = core::BoostsForPage(url)) {
+    if (!boost->js.empty()) frame->ExecuteJavaScript(boost->js, url, 0);
+    CHECK_TRACE("boost on " << core::HostOf(url) << ": " << boost->css.size() << " bytes of style, "
+                            << boost->js.size() << " of script");
   }
   if (incognito_) CHECK_TRACE("incognito page " << http_status_code << " " << url.substr(0, 80) << ", kept nowhere");
   // Logged in a check after its result too (FinishCheck clears check_file_).

@@ -158,13 +158,18 @@ struct Api {
   char* (*library_folders)(const char*) = nullptr;
   char* (*library_media)(const char*, const char*, int) = nullptr;
   char* (*task_manager_rows)(const char*) = nullptr;
+  char* (*boosts_page)(const char*, const char*, const char*) = nullptr;
+  char* (*boosts_for_site)(const char*, const char*) = nullptr;
+  char* (*boosts_editor)(const char*, const char*) = nullptr;
+  char* (*boosts_change)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*boosts_list)(const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 66;
+constexpr int kAbi = 67;
 
 struct State {
   std::once_flag once;
@@ -433,6 +438,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_library_folders", &api.library_folders) &&
                      Bind(library, "argo_core_library_media", &api.library_media) &&
                      Bind(library, "argo_core_task_manager_rows", &api.task_manager_rows) &&
+                     Bind(library, "argo_core_boosts_page", &api.boosts_page) &&
+                     Bind(library, "argo_core_boosts_for_site", &api.boosts_for_site) &&
+                     Bind(library, "argo_core_boosts_editor", &api.boosts_editor) &&
+                     Bind(library, "argo_core_boosts_change", &api.boosts_change) &&
+                     Bind(library, "argo_core_boosts_list", &api.boosts_list) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2169,6 +2179,66 @@ std::pair<std::string, std::vector<TaskRow>> TaskManagerRows(const std::vector<E
 }
 
 bool HideMedia(const std::string& path) { return !path.empty() && ChangeSetting("mediaHide", path); }
+
+std::optional<BoostPage> BoostsForPage(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded || url.rfind("http", 0) != 0) return std::nullopt;
+  const std::optional<std::string> boosts = ReadFile(state.data_dir / "boosts.json");
+  if (!boosts) return std::nullopt;
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::string text = Take(state.api, state.api.boosts_page(boosts->c_str(), settings ? settings->c_str() : nullptr,
+                                                                 url.c_str()));
+  const size_t separator = text.find('\x1F');
+  if (separator == std::string::npos) return std::nullopt;
+  return BoostPage{text.substr(0, separator), text.substr(separator + 1)};
+}
+
+std::string BoostForSite(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::filesystem::path path = state.data_dir / "boosts.json";
+  const std::optional<std::string> boosts = ReadFile(path);
+  const std::string text = Take(state.api, state.api.boosts_for_site(boosts ? boosts->c_str() : nullptr, url.c_str()));
+  const size_t line = text.find('\n');
+  if (line == std::string::npos || line == 0) return std::string();
+  const std::string written = text.substr(line + 1);
+  std::string note;
+  if ((!boosts || *boosts != written) && !WriteAtomically(path, written, &note)) return std::string();
+  return text.substr(0, line);
+}
+
+std::string BoostEditorState(const std::string& id) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::optional<std::string> boosts = ReadFile(state.data_dir / "boosts.json");
+  if (!boosts) return std::string();
+  return Take(state.api, state.api.boosts_editor(boosts->c_str(), id.c_str()));
+}
+
+bool ChangeBoost(const std::string& id, const std::string& key, const std::string& value) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "boosts.json";
+  const std::optional<std::string> boosts = ReadFile(path);
+  if (!boosts) return false;
+  const std::string written =
+      Take(state.api, state.api.boosts_change(boosts->c_str(), id.c_str(), key.c_str(), value.c_str()));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::vector<BoostRow> BoostList() {
+  const State& state = Shared();
+  std::vector<BoostRow> rows;
+  if (!state.loaded) return rows;
+  const std::optional<std::string> boosts = ReadFile(state.data_dir / "boosts.json");
+  if (!boosts) return rows;
+  for (const std::string& line : Split(Take(state.api, state.api.boosts_list(boosts->c_str())), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() == 4) rows.push_back({parts[0], parts[1], parts[2], parts[3] == "1"});
+  }
+  return rows;
+}
 
 IncognitoLook IncognitoWindowLook() {
   const State& state = Shared();

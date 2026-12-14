@@ -15,7 +15,8 @@ struct LibraryTests {
         #expect(lines == ["downloads\tDownloads\tdownload\tdownloads\tSearch downloads",
                           "media\tMedia\tfile\tfiles\tSearch media",
                           "archive\tArchived tabs\ttab\ttabs\tSearch archived tabs",
-                          "spaces\tSpaces\tspace\tspaces\tSearch spaces"])
+                          "spaces\tSpaces\tspace\tspaces\tSearch spaces",
+                          "boosts\tBoosts\tsite\tsites\tSearch boosts"])
     }
 
     @Test func everyFolderUntilSettingsPickSome() {
