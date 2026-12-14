@@ -51,9 +51,10 @@ struct HistoryClearTests {
     }
 
     @Test func clearHistoryIsACommand() {
-        for typed in ["clear history", "clear browsing data"] {
+        // "clear browsing data" names Clear Browsing Data…, which clears this history too, with cookies and cache.
+        for (typed, command) in [("clear history", "clearHistory"), ("clear browsing data", "clearBrowsingData")] {
             let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
-            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "clearHistory", "\(typed)")
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == command, "\(typed)")
         }
     }
 

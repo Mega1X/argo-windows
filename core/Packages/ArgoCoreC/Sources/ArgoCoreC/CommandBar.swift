@@ -96,7 +96,12 @@ public enum CommandBar {
         Command(id: HistoryPage.action, name: "View History", triggers: HistoryPage.triggers),
         Command(id: "showArchive", name: "View Archive…", triggers: ["archive", "archived tabs", "closed tabs"]),
         Command(id: "clearArchive", name: "Clear Archive", triggers: ["clear archive"]),
-        Command(id: "clearHistory", name: "Clear History…", triggers: ["clear history", "clear browsing data", "delete history"]),
+        Command(id: "clearHistory", name: "Clear History…", triggers: ["clear history", "delete history"]),
+        // The Mac's App ▸ Clear Browsing Data… (⇧⌘⌫), with its triggers: history, cookies and cached files.
+        Command(id: "clearBrowsingData", name: "Clear Browsing Data…",
+                triggers: ["clear browsing data", "delete browsing data", "clear cookies and cache"]),
+        // The Mac's Spaces ▸ Change Profile: the space's editor, where its profile is chosen.
+        Command(id: "changeProfile", name: "Change Profile", triggers: ["profile", "change profile", "set profile"]),
         // Settings ▸ Tabs ▸ Share Favorites, which Windows has no settings window for: the bar turns it on and off.
         Command(id: "shareFavorites", name: "Share Favorites across Spaces with the Same Profile",
                 triggers: ["share favorites", "shared favorites"]),
