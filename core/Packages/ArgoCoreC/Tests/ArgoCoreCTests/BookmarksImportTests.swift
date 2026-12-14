@@ -105,4 +105,77 @@ struct BookmarksImportTests {
             #expect(r.rows.first?.kind == .command && r.rows.first?.url == "importBookmarks", "\(typed)")
         }
     }
+
+    /// A Chromium session file: "SNSS", a version, then `uint16 size, uint8 id, payload` commands.
+    static func session(version: UInt32 = 3, _ commands: [(UInt8, [UInt8])]) -> [UInt8] {
+        var b: [UInt8] = Array("SNSS".utf8) + le(version)
+        for (id, payload) in commands { b += le16(UInt16(payload.count + 1)) + [id] + payload }
+        return b
+    }
+    static func le(_ v: UInt32) -> [UInt8] { [UInt8(v & 0xFF), UInt8(v >> 8 & 0xFF), UInt8(v >> 16 & 0xFF), UInt8(v >> 24)] }
+    static func le(_ v: Int32) -> [UInt8] { le(UInt32(bitPattern: v)) }
+    static func le16(_ v: UInt16) -> [UInt8] { [UInt8(v & 0xFF), UInt8(v >> 8)] }
+    static func pad(_ b: [UInt8]) -> [UInt8] { b + [UInt8](repeating: 0, count: (4 - b.count % 4) % 4) }
+    static func window(_ tab: Int32, _ window: Int32) -> (UInt8, [UInt8]) { (0, le(window) + le(tab)) }
+    static func index(_ tab: Int32, _ index: Int32) -> (UInt8, [UInt8]) { (2, le(tab) + le(index)) }
+    static func selected(_ tab: Int32, _ index: Int32) -> (UInt8, [UInt8]) { (7, le(tab) + le(index)) }
+    static func closed(tab: Int32) -> (UInt8, [UInt8]) { (16, le(tab)) }
+    static func closed(window: Int32) -> (UInt8, [UInt8]) { (17, le(window)) }
+    /// UpdateTabNavigation: a pickle of the tab, the navigation's index, its address and its title (UTF-16).
+    static func navigation(_ tab: Int32, _ index: Int32, _ url: String, _ title: String) -> (UInt8, [UInt8]) {
+        let u = Array(url.utf8)
+        let t = Array(title.utf16).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+        let fields = le(tab) + le(index) + le(Int32(u.count)) + pad(u) + le(Int32(title.utf16.count)) + pad(t)
+        return (6, le(UInt32(fields.count)) + fields)
+    }
+
+    let lastSession = session([
+        window(1, 1), index(1, 0), navigation(1, 0, "https://example.com/", "Example"),
+        navigation(1, 1, "https://example.org/", "Org"), selected(1, 1),
+        window(2, 1), index(2, 1), navigation(2, 0, "chrome://newtab/", "New Tab"),
+        window(3, 1), index(3, 2), navigation(3, 0, "https://closed.example/", "Closed"), closed(tab: 3),
+        window(4, 2), index(4, 0), navigation(4, 0, "https://b.example/", "B"),
+        window(5, 1), index(5, 3), navigation(5, 0, "https://example.org/", "Org again"),
+        window(6, 3), index(6, 0), navigation(6, 0, "https://gone.example/", "Gone"), closed(window: 3),
+    ])
+
+    @Test func theLastSessionsTabsAreRead() {
+        let tabs = BookmarksImport.openTabs(lastSession)
+        // Window by window, in tab order; the selected page; no new tab page, closed tab or closed window.
+        #expect(tabs.map(\.url) == ["https://example.org/", "https://example.org/", "https://b.example/"])
+        #expect(tabs.map(\.name) == ["Org", "Org again", "B"])
+        // Not a session, an encrypted one, or one cut short.
+        #expect(BookmarksImport.openTabs(Array("not a session".utf8)).isEmpty)
+        #expect(BookmarksImport.openTabs(Self.session(version: 2, [Self.navigation(1, 0, "https://a.example/", "A")])).isEmpty)
+        #expect(BookmarksImport.openTabs(Array(lastSession.prefix(40))).isEmpty)
+    }
+
+    @Test func theOpenTabsComeOverInToday() throws {
+        let fresh = SidebarDocument.fresh()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let added = try #require(BookmarksImport.adding(title: "Chrome", files: [file, nil], session: lastSession,
+                                                        to: fresh, now: now))
+        #expect(added.count == 3 && added.tabs == 2)
+        let read = SidebarTabs.read(added.document, space: added.space).filter { $0.section == .today }
+        #expect(read.map(\.url) == ["https://example.org/", "https://b.example/"])
+        #expect(read.map(\.title) == ["Org", "B"])
+        let tab = try #require(added.document.items.first { $0.id == read[0].id }?.tab)
+        #expect(tab.timeLastActiveAt == now)
+
+        // Open tabs alone make a space too; neither makes none.
+        let tabsOnly = try #require(BookmarksImport.adding(title: "Edge", files: [nil, nil], session: lastSession, to: fresh))
+        #expect(tabsOnly.count == 0 && tabsOnly.tabs == 2)
+        #expect(BookmarksImport.adding(title: "Edge", files: [nil, nil], session: nil, to: fresh) == nil)
+    }
+
+    @Test func theCFunctionTakesTheSessionsBytes() throws {
+        var count: Int32 = -1
+        var tabs: Int32 = -1
+        let json = lastSession.withUnsafeBufferPointer { session in
+            take(argo_core_import_profile(nil, "Chrome", nil, nil, session.baseAddress, Int32(session.count), &count, &tabs))
+        }
+        #expect(count == 0 && tabs == 2 && json.contains("b.example"))
+        let none = take(argo_core_import_profile(nil, "Chrome", nil, nil, nil, 0, &count, &tabs))
+        #expect(none.isEmpty && count == 0 && tabs == 0)
+    }
 }

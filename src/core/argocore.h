@@ -124,7 +124,7 @@ struct SavedTab {
 };
 
 // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only): a browser
-// with bookmarks on this PC and its profiles, each to become a space ("Chrome",
+// with bookmarks or open tabs on this PC and its profiles, each to become a space ("Chrome",
 // "Chrome · Work"), as the Mac's import lists them.
 struct ImportSource {
   std::string name;
@@ -142,10 +142,15 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
                                           const std::filesystem::path& app_data);
 
 // Brings each of the source's profiles in as a new space, its bookmarks bar as
-// pinned tabs and folders and its other bookmarks in an "Other Bookmarks" folder.
-// Fills in the new spaces' ids; returns how many bookmarks came over, -1 when
-// sidebar.json couldn't be written.
-int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces);
+// pinned tabs and folders, its other bookmarks in an "Other Bookmarks" folder and
+// its last session's open tabs in Today. Fills in the new spaces' ids and
+// `open_tabs` (how many open tabs came over); returns how many bookmarks came
+// over, -1 when sidebar.json couldn't be written.
+int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces, int* open_tabs = nullptr);
+
+// A Chromium profile's last session: its newest Sessions/Session_* file, else
+// an older Chromium's "Current Session"; empty for none.
+std::filesystem::path LastSession(const std::filesystem::path& profile);
 
 // The most panes a split holds: four, as Arc's, or eight with settings.json's
 // splitMorePanes (the Mac's SplitPaneLimit). Four without ArgoCore.

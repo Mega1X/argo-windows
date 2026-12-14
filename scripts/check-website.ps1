@@ -71,7 +71,8 @@
 #               the new pane: the window shows both, side by side
 #   split-kept - Argo again on split's data: the split comes back with its two panes
 #   imported  - example.com, then Import Bookmarks… from the bar with a Chrome profile the
-#               check makes (ARGO_TEST_LOCALAPPDATA): its bookmark comes over as a space
+#               check makes (ARGO_TEST_LOCALAPPDATA): its bookmark comes over as a space, and its
+#               last session's open tab in that space's Today
 #   markdown  - example.com, then Ctrl+Alt+Shift+C: Copy URL as Markdown copies
 #               "[Example Domain](https://example.com/)"
 #   shield    - example.com with no history: it opens shielded, the engine's JIT setting
@@ -296,8 +297,23 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $chromeProfile = Join-Path $importRoot "Google\Chrome\User Data\Default"
   New-Item -ItemType Directory -Force $chromeProfile | Out-Null
   [System.IO.File]::WriteAllText((Join-Path $chromeProfile "Bookmarks"), '{"roots": {"bookmark_bar": {"type": "folder", "name": "Bookmarks bar", "children": [{"type": "url", "name": "Example", "url": "https://example.org/"}]}}}')
+  # And its last session (a Sessions/Session_* file): one open tab on example.net, which comes over in Today.
+  New-Item -ItemType Directory -Force (Join-Path $chromeProfile "Sessions") | Out-Null
+  $sessionUrl = [System.Text.Encoding]::UTF8.GetBytes("https://example.net/")
+  $fields = [System.Collections.Generic.List[byte]]::new()
+  $fields.AddRange([System.BitConverter]::GetBytes([int32]7)); $fields.AddRange([System.BitConverter]::GetBytes([int32]0))
+  $fields.AddRange([System.BitConverter]::GetBytes([int32]$sessionUrl.Length)); $fields.AddRange($sessionUrl)
+  while ($fields.Count % 4) { $fields.Add(0) }
+  $fields.AddRange([System.BitConverter]::GetBytes([int32]0))
+  $session = [System.Collections.Generic.List[byte]]::new()
+  $session.AddRange([System.Text.Encoding]::ASCII.GetBytes("SNSS")); $session.AddRange([System.BitConverter]::GetBytes([int32]3))
+  $session.AddRange([System.BitConverter]::GetBytes([uint16]9)); $session.Add(0)
+  $session.AddRange([System.BitConverter]::GetBytes([int32]1)); $session.AddRange([System.BitConverter]::GetBytes([int32]7))
+  $session.AddRange([System.BitConverter]::GetBytes([uint16]($fields.Count + 5))); $session.Add(6)
+  $session.AddRange([System.BitConverter]::GetBytes([int32]$fields.Count)); $session.AddRange($fields)
+  [System.IO.File]::WriteAllBytes((Join-Path $chromeProfile "Sessions\Session_13380000000000000"), $session.ToArray())
   $env:ARGO_TEST_LOCALAPPDATA = $importRoot
-  $checks += Test-Argo "imported" "https://example.com/" "{F6}||import book{ENTER}||chord:10+09||chord:20" $null $null "loaded 200 https://example.com/" "check: imported 1 bookmarks from Chrome into 1 spaces" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "imported" "https://example.com/" "{F6}||import book{ENTER}||chord:10+09||chord:20" $null $null "loaded 200 https://example.com/" "check: imported 1 bookmarks and 1 open tabs from Chrome into 1 spaces" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_TEST_LOCALAPPDATA
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"

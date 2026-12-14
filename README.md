@@ -49,10 +49,11 @@ builds behave the same.
   or Close this Split Pane closes the one in front; Separate Page from Split View takes it out;
   Flip Split View Orientation stacks them or puts them side by side again. A split is kept in
   `sidebar.json` as the Mac keeps it, so it comes back at launch.
-- **Import Bookmarks…** in the bar brings another browser's bookmarks over, as the Mac's import
+- **Import Bookmarks…** in the bar brings another browser's bookmarks and open tabs over, as the Mac's import
   does: Chrome, Edge, Brave, Opera, Opera GX, Vivaldi or Chromium, picked in the sidebar. Each of
   its profiles becomes a new space, its bookmarks bar as pinned tabs and folders and its other
-  bookmarks in an Other Bookmarks folder; Argo shows the first new space when it's done.
+  bookmarks in an Other Bookmarks folder, and the tabs that were open in its last session in the
+  space's Today; Argo shows the first new space when it's done.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, loading pages before you click, sharing favorites across
