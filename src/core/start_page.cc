@@ -325,6 +325,32 @@ constexpr std::string_view kLibraryStart =
     ".tile .name{padding:6px 8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
     ".tile .acts{display:flex;justify-content:space-between;padding:2px 4px 4px}"
     ".empty{color:#4B5563;margin-top:28px}"
+    // The media preview (ArgoCore MediaPreview): a panel over the dimmed page, 199/1728 of the width in from each
+    // side and 133/1084 of the height from the top and bottom, a 46 px header, the picture 15 px inside the rest
+    // over a blurred copy of itself.
+    ".ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9}.ov[hidden]{display:none}"
+    ".pv{position:absolute;left:11.5%;right:11.5%;top:12.3%;bottom:12.3%;background:#fff;border-radius:16px;"
+    "display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3);transform-origin:0 0}"
+    ".hd{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px}"
+    ".ib{width:32px;height:32px;flex:none;border:0;border-radius:6px;background:none;color:#111827;cursor:pointer;"
+    "font:16px 'Segoe UI',system-ui,sans-serif}"
+    ".ib:hover{background:#ECE8DF}.ib:disabled{color:#C9C3B6;background:none;cursor:default}"
+    ".info{flex:1;min-width:0;padding:0 8px}"
+    ".info .nm{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    ".info .ag{display:block;color:#4B5563;font-size:12px}"
+    ".op{flex:none;font:12px 'Segoe UI',system-ui,sans-serif;color:#fff;background:#1F4E79;border:0;border-radius:16px;"
+    "padding:6px 12px;margin-left:4px;cursor:pointer}"
+    ".mw{position:relative}"
+    ".mn{position:absolute;top:36px;right:0;min-width:180px;background:#fff;border:1px solid #E5E0D5;border-radius:10px;"
+    "padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:1}.mn[hidden]{display:none}"
+    ".mn button{display:block;width:100%;text-align:left;font:inherit;color:#111827;background:none;border:0;"
+    "border-radius:6px;padding:6px 10px;cursor:pointer}.mn button:hover,.mn button:focus{background:#ECE8DF}"
+    ".mn hr{border:0;border-top:1px solid #EEEAE1;margin:4px 0}"
+    ".bx{position:relative;flex:1;margin:0 15px 15px;overflow:hidden;border-radius:10px;background:#ECE8DF}"
+    ".bx .blur{position:absolute;left:-40px;top:-40px;width:calc(100% + 80px);height:calc(100% + 80px);"
+    "object-fit:cover;filter:blur(30px);opacity:.55}"
+    ".bx .pic{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}"
+    ".bx .none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#4B5563}"
     "</style></head><body><h1>Library</h1><nav id=\"nav\" role=\"tablist\"></nav>"
     "<input id=\"q\" type=\"search\"><div class=\"count\" id=\"count\"></div><div id=\"list\"></div>"
     "<script>const lists=";
@@ -332,7 +358,7 @@ constexpr std::string_view kLibraryStart =
 constexpr std::string_view kLibraryEnd =
     ";"
     "const nav=document.getElementById('nav'),field=document.getElementById('q'),"
-    "count=document.getElementById('count'),list=document.getElementById('list');let n=0,page=null;"
+    "count=document.getElementById('count'),list=document.getElementById('list');let n=0,page=null,cur=[];"
     "function send(k,i){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+i)}"
     "function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}"
     "function host(u){try{return new URL(u).hostname.replace(/^www\\./,'')}catch(e){return ''}}"
@@ -345,11 +371,11 @@ constexpr std::string_view kLibraryEnd =
     "shown=live.filter(([it])=>!q||it.title.toLowerCase().includes(q)||(it.detail||'').toLowerCase().includes(q)"
     "||(it.url||'').toLowerCase().includes(q));"
     "count.textContent=shown.length<live.length?shown.length+' of '+live.length:live.length+' '+(live.length===1?page.one:page.many);"
-    "if(page.id==='media'){const g=el('div','grid');for(const[it,i]of shown){const t=el('div','tile'),m=el('button','main');"
+    "cur=shown;if(page.id==='media'){const g=el('div','grid');for(const[it,i]of shown){const t=el('div','tile'),m=el('button','main');"
     "m.setAttribute('aria-label','Open '+it.title);"
     "if(it.thumb){const im=document.createElement('img');im.src=it.thumb;im.alt='';m.appendChild(im)}"
     "else m.textContent=it.video?'Video':'Picture';"
-    "m.addEventListener('click',()=>send('mediaopen',i));t.append(m,el('div','name',it.title));"
+    "m.dataset.i=i;m.addEventListener('click',()=>preview(i,m));t.append(m,el('div','name',it.title));"
     "const a=el('div','acts');a.append(act('Show in folder','reveal',i),act('Hide from Library','hide',i));"
     "t.appendChild(a);g.appendChild(t)}list.appendChild(g)}"
     "else for(const[it,i]of shown){const r=el('div','row');let m;"
@@ -365,6 +391,59 @@ constexpr std::string_view kLibraryEnd =
     "for(const p of lists){const b=el('button','',p.title);b.dataset.id=p.id;b.setAttribute('role','tab');"
     "b.addEventListener('click',()=>show(p));nav.appendChild(b)}"
     "field.addEventListener('input',draw);"
+    // A picked picture or video opens over the page; ‹ › and the arrow keys step through the grid's order and stop
+    // at its ends; ✕, Esc or a press on the dimmed page closes it. Argo gives its bigger copy and the app that opens
+    // it through argoPreview(item, picture, app).
+    "const ov=el('div','ov'),pv=el('div','pv'),hd=el('div','hd'),bx=el('div','bx'),info=el('div','info'),"
+    "nm=el('span','nm'),ag=el('span','ag'),mw=el('div','mw'),mn=el('div','mn'),"
+    "xb=el('button','ib','\u2715'),bk=el('button','ib','\u2039'),fw=el('button','ib','\u203a'),"
+    "mb=el('button','ib','\u22ef'),ob=el('button','op');"
+    "ov.hidden=true;mn.hidden=true;ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');"
+    "xb.setAttribute('aria-label','Close');bk.setAttribute('aria-label','Previous');fw.setAttribute('aria-label','Next');"
+    "mb.setAttribute('aria-label','More');mb.setAttribute('aria-haspopup','menu');mn.setAttribute('role','menu');"
+    "info.append(nm,ag);mw.append(mb,mn);hd.append(xb,bk,fw,info,mw,ob);pv.append(hd,bx);ov.appendChild(pv);"
+    "document.body.appendChild(ov);"
+    "let set=[],at=0,from=null;const big={},apps={},asked={};"
+    "const still=matchMedia('(prefers-reduced-motion: reduce)');"
+    "function age(t){const s=Date.now()/1000-t;if(s<60)return 'Just now';"
+    "const f=new Intl.RelativeTimeFormat('en',{numeric:'always'});"
+    "for(const[d,u]of[[31536000,'year'],[2592000,'month'],[604800,'week'],[86400,'day'],[3600,'hour'],[60,'minute']])"
+    "if(s>=d)return f.format(-Math.floor(s/d),u)}"
+    "function paint(){const[it,i]=set[at];nm.textContent=it.title;ag.textContent=it.date?age(it.date):'';"
+    "bk.disabled=at<=0;fw.disabled=at>=set.length-1;ob.textContent=(apps[i]?'Open in '+apps[i]:'Open')+' \u2197';"
+    "bx.textContent='';const src=big[i]||it.thumb;"
+    "if(src){const b=document.createElement('img'),p=document.createElement('img');b.className='blur';b.alt='';"
+    "b.src=src;p.className='pic';p.alt=it.title;p.src=src;bx.append(b,p)}"
+    "else bx.appendChild(el('div','none',it.video?'Video':'Picture'));"
+    "if(!asked[i]){asked[i]=1;send('mediapreview',i)}}"
+    "function preview(i,tile){set=cur.slice();at=set.findIndex(([,j])=>j===i);if(at<0)return;from=tile;"
+    "ov.hidden=false;mn.hidden=true;paint();xb.focus();"
+    "if(tile&&!still.matches){const a=tile.getBoundingClientRect(),b=pv.getBoundingClientRect();"
+    "pv.animate([{transform:'translate('+(a.left-b.left)+'px,'+(a.top-b.top)+'px) scale('+a.width/b.width+','+"
+    "a.height/b.height+')',opacity:.4},{transform:'none',opacity:1}],{duration:210,easing:'cubic-bezier(.2,.75,.25,1)'})}}"
+    "function shut(){if(ov.hidden)return;ov.hidden=true;mn.hidden=true;"
+    "const t=from&&from.isConnected?from:list.querySelector('[data-i=\"'+(set[at]||[])[1]+'\"]');if(t)t.focus()}"
+    "function step(d){mn.hidden=true;const k=at+d;if(k<0||k>=set.length)return;at=k;"
+    "from=list.querySelector('[data-i=\"'+set[at][1]+'\"]');paint()}"
+    "function item(label,k){const b=el('button','',label);b.setAttribute('role','menuitem');"
+    "b.addEventListener('click',()=>{const[it,i]=set[at];mn.hidden=true;mb.focus();send('media'+k,i);"
+    "if(k==='hide'){it.gone=true;draw();set.splice(at,1);if(!set.length){from=null;shut();return}"
+    "at=Math.min(at,set.length-1);paint()}});return b}"
+    "function menu(){const[it]=set[at];mn.textContent='';"
+    "mn.append(item(it.video?'Copy Video':'Copy Image','copy'),document.createElement('hr'),"
+    "item('Show in folder','reveal'),document.createElement('hr'),item('Hide from Library','hide'));"
+    "mn.hidden=false;mn.querySelector('button').focus()}"
+    "xb.addEventListener('click',shut);bk.addEventListener('click',()=>step(-1));fw.addEventListener('click',()=>step(1));"
+    "mb.addEventListener('click',e=>{e.stopPropagation();if(mn.hidden)menu();else mn.hidden=true});"
+    "ob.addEventListener('click',()=>send('mediaopen',set[at][1]));"
+    "ov.addEventListener('click',e=>{if(e.target===ov)shut();else if(!mn.contains(e.target))mn.hidden=true});"
+    "ov.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(!mn.hidden){mn.hidden=true;mb.focus()}"
+    "else shut()}else if(!mn.hidden&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();"
+    "const b=[...mn.querySelectorAll('button')],k=b.indexOf(document.activeElement);"
+    "b[(k+(e.key==='ArrowDown'?1:b.length-1))%b.length].focus()}"
+    "else if(mn.hidden&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}});"
+    "window.argoPreview=function(i,src,app){if(src)big[i]=src;if(app)apps[i]=app;"
+    "if(!ov.hidden&&set[at]&&set[at][1]===i)paint()};"
     "show(lists.find(p=>p.id===start)||lists[0]);"
     "</script></body></html>";
 
@@ -482,6 +561,11 @@ std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view ur
     if (c < '0' || c > '9') return std::nullopt;
   }
   return std::make_pair(change->first, std::atoi(change->second.c_str()));
+}
+
+std::string LibraryPreviewUpdate(int item, std::string_view picture, std::string_view app) {
+  return "window.argoPreview&&argoPreview(" + std::to_string(item) + ',' + JsonString(picture) + ',' + JsonString(app) +
+         ')';
 }
 
 bool IsBuiltInPage(std::string_view url) {

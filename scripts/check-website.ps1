@@ -124,6 +124,8 @@
 #   library  - View Media from the bar over a folder of the check's own (ARGO_TEST_MEDIA_FOLDER) with a picture, a
 #               video and a text file: the page lists the two with Windows' small copy of the picture, and Tab, Tab, Tab,
 #               Enter (Hide from Library on the newest) puts its path in settings.json's mediaHidden
+#   library-preview - the same folder: the picture's tile opens its preview with Windows' bigger copy, Left steps to the
+#               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   tasks    - example.com, then Open Task Manager from the bar: the page lists the browser's process first and
 #               example.com's page among the processes
 #   stronghold - example.com, then New Stronghold Window from the bar and example.org typed in it: it loads there
@@ -351,6 +353,18 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Set-Content -Path (Join-Path $mediaFolder "notes.txt") -Value "not media"
   [System.IO.File]::WriteAllBytes((Join-Path $mediaFolder "clip.mp4"), [byte[]](0, 0, 0, 24))
   $env:ARGO_TEST_MEDIA_FOLDER = $mediaFolder
+  # The media preview: Tab to the picture's tile and Enter opens it over the page; Left shows the video, Right the
+  # picture again; Tab, Tab (‹, then ⋯; › is off at the end), Enter, Enter: Copy Image from its menu.
+  $checks += Test-Argo "library-preview" "https://example.com/" "{F6}||view media{ENTER}||||{TAB}{TAB}{TAB}{TAB}{ENTER}||{LEFT}||{RIGHT}||{TAB}{TAB}{ENTER}||{ENTER}" $null $null "loaded 200 https://example.com/" "check: library: copied shot.png" '{"searchSuggestions": false}' $null 40
+  $previewLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-library-preview\argo.log"
+  Select-String -Path $previewLog -Pattern "library: " -SimpleMatch | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line }
+  if (-not (Select-String -Path $previewLog -Pattern "check: library: preview shot.png, a bigger copy" -SimpleMatch -Quiet)) {
+    $checks += "library-preview: picking the picture didn't open its preview with Windows' bigger copy"
+  } elseif (-not (Select-String -Path $previewLog -Pattern "check: library: preview clip.mp4" -SimpleMatch -Quiet)) {
+    $checks += "library-preview: Left didn't step to the video"
+  } elseif (-not (Select-String -Path $previewLog -Pattern "check: library: copied shot.png as a file and a picture" -SimpleMatch -Quiet)) {
+    $checks += "library-preview: Copy Image didn't put the picture on the clipboard as a file and a picture"
+  }
   $checks += Test-Argo "library" "https://example.com/" "{F6}||view media{ENTER}||||{TAB}{TAB}{TAB}{ENTER}" $null $null "loaded 200 https://example.com/" "check: library: hid clip.mp4" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_TEST_MEDIA_FOLDER
   $libraryData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-library"
