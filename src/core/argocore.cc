@@ -110,7 +110,8 @@ struct Api {
   char* (*windows_set_open)(const char*, const char*, double) = nullptr;
   char* (*import_sources)(const char*, const char*) = nullptr;
   char* (*import_profiles)(const char*, const char*, const char*) = nullptr;
-  char* (*import_bookmarks)(const char*, const char*, const char*, const char*, int*) = nullptr;
+  char* (*import_profile)(const char*, const char*, const char*, const char*, const unsigned char*, int, int*,
+                          int*) = nullptr;
   char* (*picture_in_picture_script)() = nullptr;
   char* (*picture_in_picture_note)(const char*) = nullptr;
   char* (*pause_media_script)() = nullptr;
@@ -163,7 +164,7 @@ struct Api {
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 65;
+constexpr int kAbi = 66;
 
 struct State {
   std::once_flag once;
@@ -385,7 +386,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_set_open", &api.windows_set_open) &&
                      Bind(library, "argo_core_import_sources", &api.import_sources) &&
                      Bind(library, "argo_core_import_profiles", &api.import_profiles) &&
-                     Bind(library, "argo_core_import_bookmarks", &api.import_bookmarks) &&
+                     Bind(library, "argo_core_import_profile", &api.import_profile) &&
                      Bind(library, "argo_core_picture_in_picture_script", &api.picture_in_picture_script) &&
                      Bind(library, "argo_core_picture_in_picture_note", &api.picture_in_picture_note) &&
                      Bind(library, "argo_core_pause_media_script", &api.pause_media_script) &&
@@ -1643,9 +1644,11 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
   const std::string local = PathToUtf8(local_app_data);
   const std::string roaming = PathToUtf8(app_data);
   std::error_code error;
+  // A profile with bookmarks or a last session to bring over.
   auto has_bookmarks = [&](const std::filesystem::path& folder) {
     return std::filesystem::is_regular_file(folder / "Bookmarks", error) ||
-           std::filesystem::is_regular_file(folder / "AccountBookmarks", error);
+           std::filesystem::is_regular_file(folder / "AccountBookmarks", error) ||
+           !LastSession(folder).empty();
   };
   for (const std::string& line : Split(Take(state.api, state.api.import_sources(local.c_str(), roaming.c_str())), '\n')) {
     const std::vector<std::string> parts = Split(line, '\t');
@@ -1678,24 +1681,50 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
   return sources;
 }
 
-int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces) {
+std::filesystem::path LastSession(const std::filesystem::path& profile) {
+  std::error_code error;
+  std::filesystem::path newest;
+  std::filesystem::file_time_type newest_time{};
+  for (const auto& entry : std::filesystem::directory_iterator(profile / "Sessions", error)) {
+    if (PathToUtf8(entry.path().filename()).rfind("Session_", 0) != 0 || !entry.is_regular_file(error)) continue;
+    const auto time = entry.last_write_time(error);
+    if (error) continue;
+    if (newest.empty() || time > newest_time) {
+      newest = entry.path();
+      newest_time = time;
+    }
+  }
+  if (!newest.empty()) return newest;
+  const std::filesystem::path current = profile / "Current Session";
+  return std::filesystem::is_regular_file(current, error) ? current : std::filesystem::path();
+}
+
+int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces, int* open_tabs) {
   State& state = Shared();
+  if (open_tabs) *open_tabs = 0;
   if (!state.loaded) return -1;
   int total = 0;
   for (const ImportSource::Profile& profile : source.profiles) {
     const std::optional<std::string> local = ReadFile(profile.folder / "Bookmarks");
     const std::optional<std::string> account = ReadFile(profile.folder / "AccountBookmarks");
     const std::vector<SpaceInfo> before = LoadSpaces();
+    const std::filesystem::path session_file = LastSession(profile.folder);
+    const std::optional<std::string> session =
+        session_file.empty() ? std::nullopt : ReadFile(session_file);
     int count = 0;
+    int tabs = 0;
     const std::filesystem::path path = state.data_dir / "sidebar.json";
     const std::optional<std::string> json = ReadFile(path);
-    const std::string written = Take(state.api, state.api.import_bookmarks(
+    const std::string written = Take(state.api, state.api.import_profile(
         json ? json->c_str() : nullptr, profile.space.c_str(), local ? local->c_str() : nullptr,
-        account ? account->c_str() : nullptr, &count));
+        account ? account->c_str() : nullptr,
+        session ? reinterpret_cast<const unsigned char*>(session->data()) : nullptr,
+        session ? static_cast<int>(std::min<size_t>(session->size(), 0x7FFFFFFF)) : 0, &count, &tabs));
     if (written.empty()) continue;  // nothing in this profile
     std::string note;
     if (!WriteAtomically(path, written, &note)) return -1;
     total += count;
+    if (open_tabs) *open_tabs += tabs;
     const std::vector<SpaceInfo> after = LoadSpaces();
     if (spaces && after.size() > before.size()) spaces->push_back(after.back().id);
   }

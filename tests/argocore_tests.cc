@@ -1,6 +1,8 @@
 // Tests for src/core/argocore: the shell's way to ArgoCore. Without a library they
 // check the C++ stand-ins; with --require-library (and ARGO_CORE_LIBRARY naming
 // ArgoCoreC) they check that ArgoCore loads and answers as the stand-ins do.
+#include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -521,6 +523,32 @@ int main(int argc, char* argv[]) {
     std::filesystem::create_directories(local / "Google" / "Chrome" / "User Data" / "Crashpad");
     { std::ofstream(profile / "Bookmarks") << "{\"roots\": {\"bookmark_bar\": {\"type\": \"folder\", \"children\": ["
                                               "{\"type\": \"url\", \"name\": \"Zephyr\", \"url\": \"https://zephyr.example/\"}]}}}"; }
+    // Its last session: one tab on example.org, an older session file beside it with another.
+    auto session = [](const std::string& url) {
+      std::string b = "SNSS";
+      auto le = [&](uint32_t v) { for (int i = 0; i < 4; ++i) b += static_cast<char>((v >> (8 * i)) & 0xFF); };
+      le(3);
+      auto command = [&](unsigned char id, const std::string& payload) {
+        const size_t size = payload.size() + 1;
+        b += static_cast<char>(size & 0xFF);
+        b += static_cast<char>(size >> 8);
+        b += static_cast<char>(id);
+        b += payload;
+      };
+      auto le_string = [](uint32_t v) { std::string out; for (int i = 0; i < 4; ++i) out += static_cast<char>((v >> (8 * i)) & 0xFF); return out; };
+      command(0, le_string(1) + le_string(7));  // SetTabWindow {window 1, tab 7}
+      std::string fields = le_string(7) + le_string(0) + le_string(static_cast<uint32_t>(url.size())) + url;
+      while (fields.size() % 4) fields += '\0';
+      fields += le_string(0);  // no title
+      command(6, le_string(static_cast<uint32_t>(fields.size())) + fields);
+      return b;
+    };
+    std::filesystem::create_directories(profile / "Sessions");
+    { std::ofstream(profile / "Sessions" / "Session_100", std::ios::binary) << session("https://older.example/"); }
+    std::filesystem::last_write_time(profile / "Sessions" / "Session_100",
+                                     std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+    { std::ofstream(profile / "Sessions" / "Session_200", std::ios::binary) << session("https://example.org/"); }
+    Check(LastSession(profile) == profile / "Sessions" / "Session_200", "the newest session file is the last session");
     const std::vector<ImportSource> sources = BookmarkSources(local, local);
     if (require) {
       Check(sources.size() == 1 && sources[0].name == "Chrome" && sources[0].profiles.size() == 1 &&
@@ -528,14 +556,19 @@ int main(int argc, char* argv[]) {
             "Chrome's one profile is found");
       const size_t before = LoadSpaces().size();
       std::vector<std::string> added;
-      Check(!sources.empty() && ImportBookmarks(sources[0], &added) == 1 && added.size() == 1, "its bookmark comes over");
+      int open_tabs = -1;
+      Check(!sources.empty() && ImportBookmarks(sources[0], &added, &open_tabs) == 1 && added.size() == 1,
+            "its bookmark comes over");
+      Check(open_tabs == 1, "and its last session's open tab");
       const std::vector<SpaceInfo> spaces = LoadSpaces();
       Check(spaces.size() == before + 1 && spaces.back().title == "Chrome" && spaces.back().id == added[0],
             "as a new space named Chrome");
       const std::vector<SavedTab> tabs = added.empty() ? std::vector<SavedTab>() : LoadSidebarTabs(added[0]);
-      Check(tabs.size() == 1 && tabs[0].section == "pinned" && tabs[0].url == "https://zephyr.example/" &&
+      Check(tabs.size() == 2 && tabs[0].section == "pinned" && tabs[0].url == "https://zephyr.example/" &&
                 tabs[0].name == "Zephyr",
             "its bookmark a pinned tab named as it was");
+      Check(tabs.size() == 2 && tabs[1].section == "today" && tabs[1].url == "https://example.org/",
+            "its open tab in Today");
       if (!added.empty()) Check(DeleteSpace(added[0]), "and the space can go again");
     } else {
       Check(sources.empty(), "nothing to import without ArgoCore");

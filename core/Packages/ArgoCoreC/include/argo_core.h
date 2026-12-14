@@ -469,6 +469,13 @@ char *argo_core_library_media(const char *files, const char *settings, int limit
  * browser first and the rest by memory: "id\tkind\ttitle\tmemory\tcpu\tkillable (1/0)". */
 char *argo_core_task_manager_rows(const char *tasks);
 
+/* Import Browser Data (ABI 66): sidebar.json's text with a new space `title` holding a Chromium profile's bookmarks
+ * (Bookmarks and AccountBookmarks text, either NULL) and its last session's open tabs in Today (`session`, `length`
+ * bytes of a Sessions/Session_* file, NULL for none). `count` gets the bookmarks that came over, `tabs` the open tabs;
+ * empty text when neither did. */
+char *argo_core_import_profile(const char *json, const char *title, const char *local, const char *account,
+                               const unsigned char *session, int length, int *count, int *tabs);
+
 #ifdef __cplusplus
 }
 #endif

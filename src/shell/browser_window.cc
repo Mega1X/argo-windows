@@ -3703,14 +3703,14 @@ void BrowserWindow::AskImportBookmarks() {
   if (import_sources_.empty()) {
     space_panel_mode_ = SpacePanel::kOnlyOne;
     space_note_->SetText("No other browser on this PC");
-    space_note_more_->SetText("has bookmarks to bring over.");
+    space_note_more_->SetText("has bookmarks or tabs to bring over.");
     space_profile_->SetVisible(false);
     space_confirm_->SetText("OK");
     space_cancel_->SetVisible(false);
   } else {
     space_panel_mode_ = SpacePanel::kImport;
-    space_note_->SetText("Each profile becomes a space, its");
-    space_note_more_->SetText("bookmarks bar as pinned tabs.");
+    space_note_->SetText("Each profile becomes a space:");
+    space_note_more_->SetText("bookmarks pinned, open tabs in Today.");
     space_profile_->SetVisible(true);
     RefreshImportChoice();
     space_confirm_->SetText("Import");
@@ -3722,7 +3722,7 @@ void BrowserWindow::AskImportBookmarks() {
   space_panel_->SetVisible(true);
   Relayout();
   (space_cancel_->IsVisible() ? space_cancel_ : space_confirm_)->RequestFocus();
-  CHECK_TRACE("import asked, " << import_sources_.size() << " browsers with bookmarks");
+  CHECK_TRACE("import asked, " << import_sources_.size() << " browsers with bookmarks or tabs");
 }
 
 void BrowserWindow::RefreshImportChoice() {
@@ -3739,8 +3739,10 @@ void BrowserWindow::ImportChosenBookmarks() {
   const core::ImportSource source = import_sources_[chosen_import_ % import_sources_.size()];
   SaveTabs();  // this space's tabs, before the file gains spaces
   std::vector<std::string> added;
-  const int count = core::ImportBookmarks(source, &added);
-  CHECK_TRACE("imported " << count << " bookmarks from " << source.name << " into " << added.size() << " spaces");
+  int open_tabs = 0;
+  const int count = core::ImportBookmarks(source, &added, &open_tabs);
+  CHECK_TRACE("imported " << count << " bookmarks and " << open_tabs << " open tabs from " << source.name << " into "
+                          << added.size() << " spaces");
   CloseSpacePanel();
   if (count < 0 || added.empty()) {
     AlertSound();
