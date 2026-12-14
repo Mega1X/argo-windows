@@ -50,6 +50,7 @@
 #include "shell/sign_in_warning.h"
 #include "shell/default_browser.h"
 #include "shell/devtools.h"
+#include "shell/share.h"
 #include "shell/spaces_window.h"
 #include "shell/updates.h"
 #include "shell/pointer_press.h"
@@ -2512,6 +2513,13 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "changeProfile") {
     OpenSpaceEditor();
     CHECK_TRACE("change profile: " << (space_panel_ && space_panel_->IsVisible() ? "the space's editor" : "no space"));
+  } else if (id == "share") {
+    // The Mac's File ▸ Share…: Windows' Share window with the page's link. The website check stops short of the window.
+    if (page && window_) {
+      const std::string shared = SharePage(window_, tab->name.empty() ? tab->title : tab->name, tab->url, !checking_);
+      CHECK_TRACE("share: " << shared << " " << tab->url.substr(0, 80));
+      if (shared != "shared" && shared != "ready") ShowNotice("Couldn\xE2\x80\x99t share: " + shared);
+    }
   } else if (id == "languageSettings") {
     OpenLanguages();
   } else if (id == "clearBrowsingData") {

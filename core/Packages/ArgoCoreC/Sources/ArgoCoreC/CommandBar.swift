@@ -102,6 +102,8 @@ public enum CommandBar {
                 triggers: ["clear browsing data", "delete browsing data", "clear cookies and cache"]),
         // The Mac's Spaces ▸ Change Profile: the space's editor, where its profile is chosen.
         Command(id: "changeProfile", name: "Change Profile", triggers: ["profile", "change profile", "set profile"]),
+        // The Mac's File ▸ Share…: Windows' Share window, with the page's link.
+        Command(id: "share", name: "Share…", triggers: ["share", "send link", "send page"]),
         // The Mac's Language Settings: the languages websites are asked for, in this space's profile.
         Command(id: "languageSettings", name: "Language Settings",
                 triggers: ["language", "languages", "preferred language", "accept language"]),

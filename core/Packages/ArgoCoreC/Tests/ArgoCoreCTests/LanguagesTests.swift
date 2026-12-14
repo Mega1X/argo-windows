@@ -26,3 +26,12 @@ struct LanguagesTests {
         #expect(CommandBar.rows(for: "language settings", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "languageSettings")
     }
 }
+
+/// Share…: Windows' Share window, from the bar.
+struct ShareCommandTests {
+    @Test func theBarOffersIt() {
+        #expect(CommandBar.rows(for: "send link", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "share")
+        #expect(CommandBar.rows(for: "share", tabs: [], shown: nil, history: [], engine: .google).rows.contains { $0.url == "share" })
+        #expect(IncognitoWindow.allows(command: "share"))
+    }
+}
