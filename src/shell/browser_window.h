@@ -64,6 +64,9 @@ class BrowserWindow : public CefWindowDelegate,
   // tabs, history, archive, downloads list or window to reopen. `checking`: the
   // website check's steps go to the log from it too.
   static void OpenIncognito(bool checking);
+  // New Blank Window (the Mac's File ▸ Blank Window): a window of the person's own profile whose sidebar is its own
+  // ("This Window"), kept nowhere. The bar's "Switch to" a space moves its tabs there and closes it.
+  static void OpenBlank(bool checking);
   // Whether a browser window is open: Argo goes on while one is, or a Little Window.
   static bool AnyOpen();
   // The space of the browser window used last (not an incognito one), or the first
@@ -359,6 +362,9 @@ class BrowserWindow : public CefWindowDelegate,
   void SwitchSpace(const std::string& space, int show = 0);
   // Moves the shown tab to the end of `space`'s Today tabs.
   bool MoveShownTab(const std::string& space);
+  // A Blank Window's tabs go to the end of `space`'s Today (or to the window showing it), the shown one in front,
+  // and the Blank Window closes.
+  void MoveBlankTo(const std::string& space);
   // The space editor (New Space…, Edit Space…, the space's name pressed): the
   // name only on Windows. Delete Space… asks first, in the same place.
   void OpenSpaceEditor();
@@ -729,6 +735,8 @@ class BrowserWindow : public CefWindowDelegate,
   bool window_closing_ = false;
   bool sidebar_shown_ = true;  // Hide Sidebar's switch, as windows.json keeps it
   bool incognito_ = false;     // New Incognito Window's: keeps nothing, shows no other space
+  bool blank_ = false;         // New Blank Window's: its own sidebar, kept nowhere, in the person's own profile
+  bool own_space_ = false;     // incognito or blank: a space sidebar.json never has, so its tabs are kept nowhere
 
   IMPLEMENT_REFCOUNTING(BrowserWindow);
 };

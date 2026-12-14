@@ -594,10 +594,24 @@ void BrowserWindow::OpenIncognito(bool checking) {
   CEF_REQUIRE_UI_THREAD();
   CefRefPtr<BrowserWindow> window = new BrowserWindow(std::string(), std::string());
   window->incognito_ = true;
+  window->own_space_ = true;
   window->checking_ = checking;
   // A space of its own that sidebar.json never has, so no other window takes it.
   window->window_id_ = NewItemId();
   window->space_ = "incognito:" + window->window_id_;
+  CefWindow::CreateTopLevelWindow(window);
+}
+
+// static
+void BrowserWindow::OpenBlank(bool checking) {
+  CEF_REQUIRE_UI_THREAD();
+  CefRefPtr<BrowserWindow> window = new BrowserWindow(std::string(), std::string());
+  window->blank_ = true;
+  window->own_space_ = true;
+  window->checking_ = checking;
+  // A space of its own that sidebar.json never has, as an incognito window's; the profile is the person's own.
+  window->window_id_ = NewItemId();
+  window->space_ = "blank:" + window->window_id_;
   CefWindow::CreateTopLevelWindow(window);
 }
 
@@ -608,7 +622,7 @@ bool BrowserWindow::AnyOpen() { return !OpenWindows().empty(); }
 std::string BrowserWindow::LastUsedSpace() {
   const BrowserWindow* last = nullptr;
   for (const BrowserWindow* window : OpenWindows()) {
-    if (window->incognito_ || window->window_closing_ || window->space_.empty()) continue;
+    if (window->own_space_ || window->window_closing_ || window->space_.empty()) continue;
     if (!last || window->activated_ > last->activated_) last = window;
   }
   if (last) return last->space_;
@@ -643,12 +657,12 @@ void BrowserWindow::OpenInSpace(const std::string& url, const std::string& space
   CEF_REQUIRE_UI_THREAD();
   BrowserWindow* target = nullptr;
   for (BrowserWindow* window : OpenWindows()) {
-    if (window->incognito_ || window->window_closing_ || !window->window_) continue;
+    if (window->own_space_ || window->window_closing_ || !window->window_) continue;
     if (window->space_ == space) target = window;
   }
   if (!target) {
     for (BrowserWindow* window : OpenWindows()) {
-      if (!window->incognito_ && !window->window_closing_ && window->window_ && window->parked_.count(space)) {
+      if (!window->own_space_ && !window->window_closing_ && window->window_ && window->parked_.count(space)) {
         target = window;
         target->SwitchSpace(space);
       }
@@ -683,13 +697,13 @@ void BrowserWindow::SaveWindows(const BrowserWindow* leaving) {
   std::vector<BrowserWindow*> open;
   for (BrowserWindow* window : OpenWindows()) {
     if (window->window_ && !window->window_closing_ && window != leaving && !window->window_id_.empty() &&
-        !window->incognito_) {
+        !window->own_space_) {
       open.push_back(window);
     }
   }
   // The last window closing on its own is kept, so Argo opens with it again; an
   // incognito window never is (the Mac's WindowPrefs.withoutIncognito).
-  if (open.empty() && leaving && leaving->window_ && !leaving->incognito_) open.push_back(const_cast<BrowserWindow*>(leaving));
+  if (open.empty() && leaving && leaving->window_ && !leaving->own_space_) open.push_back(const_cast<BrowserWindow*>(leaving));
   if (open.empty()) return;
   std::stable_sort(open.begin(), open.end(), [](const BrowserWindow* a, const BrowserWindow* b) { return a->activated_ > b->activated_; });
   std::vector<core::WindowPlace> places;
@@ -783,9 +797,9 @@ void BrowserWindow::SpacesChanged() {
 
 void BrowserWindow::FavoritesReshaped() {
   for (BrowserWindow* window : OpenWindows()) {
-    if (window != this && window->window_ && !window->window_closing_ && !window->incognito_) window->ReloadFavorites(false);
+    if (window != this && window->window_ && !window->window_closing_ && !window->own_space_) window->ReloadFavorites(false);
   }
-  if (!incognito_) ReloadFavorites();
+  if (!own_space_) ReloadFavorites();
 }
 
 void BrowserWindow::Activate() {
@@ -825,6 +839,22 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
                            shortcut.command != kCommandPasteAndGo && !AltGrShared(shortcut.command));
   }
 
+  if (blank_) {
+    // Its own sidebar ("This Window"), kept nowhere, with the person's own profile: the start page. The other
+    // spaces are only for the bar, which moves the window's tabs to one.
+    core::EnsureSidebar();
+    spaces_ = core::LoadSpaces();
+    RefreshSpaceLabel();
+    window->SetTitle("Argo");
+    sidebar_->SetVisible(true);
+    NewTab(std::string());
+    window->CenterWindow(CefSize(1280, 820));
+    window->Show();
+    activated_ = ++g_activations;
+    address_->RequestFocus();
+    CHECK_TRACE("blank window opened, " << core::BlankWindowLook().title << ", look " << core::BlankWindowLook().sidebar);
+    return;
+  }
   if (incognito_) {
     // Its own space only, kept nowhere: the start page, in the Mac's incognito look.
     const core::IncognitoLook look = core::IncognitoWindowLook();
@@ -2112,10 +2142,13 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   std::optional<core::BarRow> chosen;
   if (keep && bar_selected_ < bar_rows_.size()) chosen = bar_rows_[bar_selected_];
   bar_rows_ = result.rows;
-  // An incognito window lists only the commands it runs, and no closed tabs to bring back.
-  if (incognito_) {
-    std::erase_if(bar_rows_, [](const core::BarRow& row) {
-      return row.kind == "archived" || (row.kind == "command" && !core::IncognitoAllows(row.url));
+  // An incognito window lists only the commands it runs, and no closed tabs to bring back. A Blank Window runs the
+  // same commands (its sidebar has no spaces, pins or folders) and brings closed tabs back.
+  if (own_space_) {
+    const bool incognito = incognito_;
+    std::erase_if(bar_rows_, [incognito](const core::BarRow& row) {
+      return (incognito && row.kind == "archived") ||
+             (row.kind == "command" && !core::IncognitoAllows(row.url) && row.url != "reopenClosedTab");
     });
   }
   // The completion goes in the field, selected, so typing on replaces it.
@@ -2193,7 +2226,11 @@ void BrowserWindow::OpenBarRow(size_t index) {
     // The field goes back to the shown page's address before the action runs.
     bar_typed_.clear();
     if (row.kind == "command") RunCommand(row.url);
-    if (row.kind == "space") SwitchSpace(row.url);
+    if (row.kind == "space") {
+      // In a Blank Window, Arc's "Move to…": its tabs go to the space and the window closes.
+      if (blank_) MoveBlankTo(row.url);
+      else SwitchSpace(row.url);
+    }
     if (row.kind == "move" && row.url.rfind("folder:", 0) == 0) {
       if (const Folder* folder = FindFolder(row.url.substr(7)); folder && shown_) {
         MoveToSection(shown_, folder->section, folder->id);
@@ -2270,6 +2307,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
   const bool page = tab && !tab->url.empty() && !core::IsBuiltInPage(tab->url);
   if (id == "newTab") {
     NewTab(std::string());
+  } else if (id == "newBlankWindow") {
+    SaveTabs();
+    OpenBlank(checking_);
   } else if (id == "newIncognitoWindow") {
     SaveTabs();
     OpenIncognito(checking_);
@@ -2972,7 +3012,7 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
 }
 
 void BrowserWindow::SwitchSpace(const std::string& space, int show) {
-  if (space == space_ || !core::ArgoCoreLoaded() || incognito_) return;
+  if (space == space_ || !core::ArgoCoreLoaded() || own_space_) return;
   // A space shows in one window at a time: the window showing it comes to the front.
   if (BrowserWindow* holder = HolderOf(space, true)) {
     CHECK_TRACE("space " << space << " is in another window");
@@ -3038,6 +3078,8 @@ void BrowserWindow::RefreshSpaceLabel() {
   std::string title = shown ? shown->title : std::string();
   const core::IncognitoLook incognito = incognito_ ? core::IncognitoWindowLook() : core::IncognitoLook{};
   if (incognito_) title = incognito.title;
+  const core::BlankLook blank = blank_ ? core::BlankWindowLook() : core::BlankLook{};
+  if (blank_) title = blank.title;
   // The bar searches with the space's own engine while it's shown.
   core::UseSpaceEngine(shown ? shown->engine : std::string());
   CHECK_TRACE("search engine " << core::SearchEngineName());
@@ -3045,7 +3087,7 @@ void BrowserWindow::RefreshSpaceLabel() {
   std::string mark = shown ? shown->emoji : std::string();
   if (mark.empty() && shown && !shown->glyph.empty()) mark = shown->glyph;
   // ▸ after the name while its pinned tabs are collapsed, as the Mac turns its chevron.
-  if (!incognito_ && shown && CollapsedPinned().count(shown->id)) {
+  if (!own_space_ && shown && CollapsedPinned().count(shown->id)) {
     title += "  \xE2\x96\xB8";
     CHECK_TRACE("pinned tabs collapsed in this space");
   }
@@ -3074,7 +3116,10 @@ void BrowserWindow::RefreshSpaceLabel() {
   space_label_->SetVisible(!title.empty());
   // The space's light tint over the sidebar, as its theme colours the Mac's; an
   // incognito window keeps its dark look.
-  if (!incognito_) {
+  if (blank_) {
+    sidebar_color_ = blank.sidebar.empty() ? 0 : ColorOf(blank.sidebar);
+    shown_color_ = blank.shown.empty() ? 0 : ColorOf(blank.shown);
+  } else if (!incognito_) {
     sidebar_color_ = shown ? ColorOf(shown->sidebar) : 0;
     shown_color_ = shown ? ColorOf(shown->shown) : 0;
   }
@@ -3101,7 +3146,7 @@ void BrowserWindow::RefreshSwatches() {
 }
 
 void BrowserWindow::OpenManageSpaces() {
-  if (!window_ || incognito_ || !core::ArgoCoreLoaded()) return;
+  if (!window_ || own_space_ || !core::ArgoCoreLoaded()) return;
   SaveTabs();  // the counts as the sidebar has them
   CefRefPtr<BrowserWindow> self(this);
   // The window that shows `space` (switching this one to it when none does), for the editor and Delete Space.
@@ -3128,7 +3173,7 @@ void BrowserWindow::OpenManageSpaces() {
 }
 
 void BrowserWindow::OpenSpaceEditor() {
-  if (!space_panel_ || space_.empty() || !core::ArgoCoreLoaded() || incognito_) return;
+  if (!space_panel_ || space_.empty() || !core::ArgoCoreLoaded() || own_space_) return;
   std::string title;
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_) title = space.title;
@@ -3545,6 +3590,31 @@ void BrowserWindow::DeleteShownSpace() {
   CHECK_TRACE("deleted space " << leaving << ", " << held.size() << " tabs archived");
 }
 
+void BrowserWindow::MoveBlankTo(const std::string& space) {
+  if (!blank_ || !window_) return;
+  // The pages, the shown one last so it is the one in front where they go.
+  std::vector<const Tab*> pages;
+  const Tab* shown = ShownTab();
+  for (const Tab& tab : tabs_) {
+    if (&tab != shown && !tab.url.empty() && !core::IsBuiltInPage(tab.url)) pages.push_back(&tab);
+  }
+  if (shown && !shown->url.empty() && !core::IsBuiltInPage(shown->url)) pages.push_back(shown);
+  std::string title = space;
+  for (const core::SpaceInfo& info : spaces_) {
+    if (info.id == space) title = info.title;
+  }
+  if (BrowserWindow* holder = HolderOf(space, true)) {
+    for (const Tab* tab : pages) holder->OpenTab(tab->url);
+    holder->Activate();
+  } else {
+    if (BrowserWindow* parked = HolderOf(space, false)) parked->ReleaseParked(space);
+    for (const Tab* tab : pages) core::AddTodayTab(space, tab->url, tab->name.empty() ? tab->title : tab->name);
+    Open(std::string(), std::string(), space);
+  }
+  CHECK_TRACE("blank window moved " << pages.size() << " tabs to " << title);
+  window_->Close();
+}
+
 bool BrowserWindow::MoveShownTab(const std::string& space) {
   Tab* tab = ShownTab();
   if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url) || incognito_) return false;
@@ -3627,7 +3697,7 @@ void BrowserWindow::RebuildTabRows() {
   const std::string shown_key = "t" + std::to_string(shown_);
   // A collapsed pinned section keeps only the open tab's row and the one last open.
   std::optional<std::set<std::string>> pinned_listed;
-  if (!incognito_ && CollapsedPinned().count(space_)) {
+  if (!own_space_ && CollapsedPinned().count(space_)) {
     std::vector<std::string> rows;
     for (const std::string& key : order_) {
       if (EntryParent(key).empty() && EntrySection(key) == "pinned") rows.push_back(key);
@@ -3683,7 +3753,7 @@ void BrowserWindow::RebuildTabRows() {
 }
 
 void BrowserWindow::MoveToSection(int id, const std::string& section, const std::string& folder) {
-  if (incognito_) return;  // its tabs stay in Today, kept nowhere
+  if (own_space_) return;  // its tabs stay in Today, kept nowhere
   // A pane leaves its split first, as the Mac's pinTab takes it out.
   if (const Tab* pane = FindTab(id); pane && pane->split && section != "today") SeparateFromSplit(id, false);
   auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
@@ -3777,7 +3847,7 @@ void BrowserWindow::RefreshFolderRow(const Folder& folder) {
 }
 
 void BrowserWindow::NewFolder() {
-  if (!core::ArgoCoreLoaded() || incognito_) return;
+  if (!core::ArgoCoreLoaded() || own_space_) return;
   const std::string id = AddFolder(std::string(), "Untitled", "pinned", std::string());
   SetFolderOpen(*FindFolder(id), true);
   RebuildTabRows();
@@ -3993,7 +4063,7 @@ std::string BrowserWindow::PinnedRowOf(int id) {
 }
 
 void BrowserWindow::TogglePinnedCollapsed() {
-  if (incognito_ || space_.empty()) return;
+  if (own_space_ || space_.empty()) return;
   std::set<std::string>& collapsed = CollapsedPinned();
   const bool collapsing = !collapsed.count(space_);
   if (collapsing) {
@@ -4042,7 +4112,7 @@ bool BrowserWindow::ResetToHome(Tab& tab, const core::PinnedHomePage& home) {
 
 void BrowserWindow::CopySplitReferences() {
   const Tab* shown = ShownTab();
-  if (!shown || !shown->split || incognito_) {
+  if (!shown || !shown->split || own_space_) {
     CHECK_TRACE("copy split: no split shown");
     return;
   }
@@ -4134,7 +4204,7 @@ void BrowserWindow::FinishCapture(CefRefPtr<CefDictionaryValue> shot, const std:
 
 void BrowserWindow::ResetPinnedTab() {
   Tab* tab = ShownTab();
-  if (!tab || tab->section == "today" || incognito_) {
+  if (!tab || tab->section == "today" || own_space_) {
     CHECK_TRACE("reset pinned tab: not a pinned tab");
     return;
   }
@@ -4156,7 +4226,7 @@ void BrowserWindow::ResetPinnedTab() {
 void BrowserWindow::ResetSpaceTabs() {
   // The Mac's resetAllPinnedTabs: the space's pinned tabs away from their page, in
   // folders too; favorites stay where they are.
-  if (incognito_) return;
+  if (own_space_) return;
   SaveTabs();
   int reset = 0;
   for (Tab& tab : tabs_) {
@@ -4367,7 +4437,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
 }
 
 void BrowserWindow::SaveTabs() {
-  if (incognito_) return;  // an incognito window's tabs are kept nowhere
+  if (own_space_) return;  // an incognito or Blank Window's tabs are kept nowhere
   // Closing the window closes every tab; the file keeps them for next time.
   if (window_closing_ || !core::ArgoCoreLoaded()) {
     CHECK_TRACE("not saving: " << (window_closing_ ? "window closing" : "no ArgoCore"));
@@ -4453,7 +4523,7 @@ void BrowserWindow::SaveTabs() {
 }
 
 void BrowserWindow::ArchiveUnusedTabs(bool at_launch) {
-  if (!core::ArgoCoreLoaded() || window_closing_ || incognito_) return;
+  if (!core::ArgoCoreLoaded() || window_closing_ || own_space_) return;
   // The file first has what the window knows (at launch it is all there is).
   if (!at_launch) SaveTabs();
   std::vector<std::string> selected;
@@ -4522,7 +4592,7 @@ void BrowserWindow::ShowTab(int id) {
   tab->last_shown = now;
   tab->last_active = static_cast<long long>(std::time(nullptr));
   // The pinned row last open, which a collapsed pinned section keeps in sight (PinnedPeek.showing).
-  const bool collapsed_pinned = !incognito_ && CollapsedPinned().count(space_);
+  const bool collapsed_pinned = !own_space_ && CollapsedPinned().count(space_);
   const std::string pinned_row = PinnedRowOf(id);
   if (!pinned_row.empty()) pinned_peek_[space_] = pinned_row;
   // A pane shows with the rest of its split, and has the keys.
@@ -4575,7 +4645,7 @@ void BrowserWindow::PlaceTabAfter(int id, int after) {
 
 void BrowserWindow::AddSplitView() {
   const Tab* shown = ShownTab();
-  if (!shown || !shown->view || incognito_) return;
+  if (!shown || !shown->view || own_space_) return;
   int anchor = shown->id;
   if (shown->split) {
     if (static_cast<int>(PanesOf(shown->split).size()) >= core::SplitPaneLimit()) {
@@ -4807,8 +4877,12 @@ void BrowserWindow::MoveTabToSpace(int number) {
   }
   CHECK_TRACE("move tab to space " << number << ", " << spaces_[*place].title);
   // The window follows the tab, as the Mac's does, and shows it there. A space another window shows came
-  // forward with the tab already.
+  // forward with the tab already; from a Blank Window, a window opens on the space.
   if (HolderOf(space, true)) return;
+  if (blank_) {
+    Open(std::string(), std::string(), space);
+    return;
+  }
   SwitchSpace(space);
   for (auto it = tabs_.rbegin(); it != tabs_.rend(); ++it) {
     if (it->url != url) continue;

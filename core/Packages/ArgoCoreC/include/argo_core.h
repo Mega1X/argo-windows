@@ -442,6 +442,9 @@ char *argo_core_update_check(const char *feed, const char *feed_address, const c
 char *argo_core_update_downloaded(const char *version, const char *expected, const char *actual);
 int argo_core_update_due(long long last_checked, long long now);
 
+/* Blank Window (ABI 61): "title\tsidebar\tshown", its header ("This Window") and its light tint as #RRGGBB. */
+char *argo_core_blank_window_look(void);
+
 #ifdef __cplusplus
 }
 #endif

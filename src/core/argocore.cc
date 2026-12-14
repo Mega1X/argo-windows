@@ -147,13 +147,14 @@ struct Api {
   char* (*update_check)(const char*, const char*, const char*) = nullptr;
   char* (*update_downloaded)(const char*, const char*, const char*) = nullptr;
   int (*update_due)(long long, long long) = nullptr;
+  char* (*blank_window_look)() = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 60;
+constexpr int kAbi = 61;
 
 struct State {
   std::once_flag once;
@@ -413,6 +414,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_update_check", &api.update_check) &&
                      Bind(library, "argo_core_update_downloaded", &api.update_downloaded) &&
                      Bind(library, "argo_core_update_due", &api.update_due) &&
+                     Bind(library, "argo_core_blank_window_look", &api.blank_window_look) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1124,6 +1126,18 @@ UpdateDownload UpdateDownloaded(const std::string& version, const std::string& e
   if (parts.size() > 0) download.step = parts[0];
   if (parts.size() > 1) download.notice = parts[1];
   return download;
+}
+
+BlankLook BlankWindowLook() {
+  BlankLook look;
+  look.title = "This Window";
+  const State& state = Shared();
+  if (!state.loaded) return look;
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.blank_window_look()), '\t');
+  if (parts.size() > 0 && !parts[0].empty()) look.title = parts[0];
+  if (parts.size() > 1) look.sidebar = parts[1];
+  if (parts.size() > 2) look.shown = parts[2];
+  return look;
 }
 
 bool UpdateDue(int64_t last_checked, int64_t now) {

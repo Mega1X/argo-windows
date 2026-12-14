@@ -663,3 +663,10 @@ download only when its SHA-256 matches; `argo_core_update_due` is the daily chec
 cookies, hashes with BCrypt, keeps the installer in the data folder's Updates folder and runs it /SILENT /CURRENTUSER
 after CefShutdown (with /relaunch=1 for Restart to Update; installer/argo.iss then starts Argo). Website checks:
 `update-ready`, `update-mismatch`, `update-current`, `update-source`.
+
+Blank Window (ABI 61): the Mac's File ▸ Blank Window. `argo_core_blank_window_look` gives "This Window" and
+`BlankWindow.theme`'s tint; the bar command is newBlankWindow. The shell's window has a space of its own
+("blank:<id>") that sidebar.json never has, as the incognito window's, so its tabs are kept nowhere (`own_space_`),
+but in the person's own profile. Its bar's "Switch to" a space is the Mac's Move to…: its pages go to that space
+(the shown one last) and it closes. Unlike the Mac, a Blank Window isn't reopened at the next launch. Website check:
+`blank-window`.

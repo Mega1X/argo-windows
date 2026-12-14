@@ -117,6 +117,9 @@ builds behave the same.
   release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). Check for
   Updates reads `releases/latest/download/argo-update.json`, so it needs releases anyone can
   download: a public repository, or `-DARGO_UPDATE_FEED=` pointing somewhere public.
+- **New Blank Window** in the bar opens a window of your own profile whose sidebar is its own
+  ("This Window", in a lavender tint), kept nowhere. Its bar's **Switch to** a space moves its tabs
+  there and closes it, as the Mac's Move to… does.
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
   wait as a quiet box, and nothing is asked of their site until you click the box or the page has
   settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.
