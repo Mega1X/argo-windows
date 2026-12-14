@@ -188,6 +188,7 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefPanel> row;              // the tab's row in the sidebar
     CefRefPtr<CefLabelButton> label;      // shows the tab when pressed
     CefRefPtr<CefLabelButton> mute;       // shown while muted; unmutes it
+    CefRefPtr<CefLabelButton> developer;  // Developer Mode's host and port, shown for a site in it
     CefRefPtr<CefLabelButton> close;      // closes it
     std::string title;
     std::string name;                     // its own name from Rename Tab…, shown in place of the title
@@ -434,6 +435,8 @@ class BrowserWindow : public CefWindowDelegate,
   // The page's speculation rules made to match lookout_plan_.
   void ApplyLookout();
   // Load Pages Early on This Site, from the bar: Lookout off or on again for the shown page's site.
+  // Toggle Developer Mode for this Site (Ctrl+Shift+D): the shown site's tabs show its host and port.
+  void ToggleDeveloperMode();
   void ToggleLookoutSite();
   // The bar's Load the Page First on This Site: the shown page's host into or out of thirdPartiesWaitOffHosts.
   void ToggleThirdPartiesSite();

@@ -516,6 +516,18 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Developer Mode: localhost by itself, another site by the bar's switch.
+  if (require) {
+    Check(DeveloperSubtitle("http://localhost:3000/") == "localhost:3000", "localhost is in Developer Mode");
+    Check(DeveloperSubtitle("https://example.com/").empty() && ChangeSetting("developerSite", "https://example.com/") &&
+              DeveloperSubtitle("https://example.com/") == "example.com",
+          "the bar's switch puts a site in it");
+    Check(ChangeSetting("developerSite", "https://example.com/") && DeveloperSubtitle("https://example.com/").empty(),
+          "and takes it out again");
+  } else {
+    Check(DeveloperSubtitle("http://localhost:3000/").empty(), "no Developer Mode without ArgoCore");
+  }
+
   // Boosts: New Boost makes the site's one in boosts.json, the editor's change reaches its pages, delete takes it off.
   {
     std::filesystem::remove(data / "boosts.json");

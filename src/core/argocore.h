@@ -713,6 +713,10 @@ std::vector<MediaFile> LibraryMedia(const std::vector<MediaFile>& files, int lim
 // Hide from Library: the file leaves Media (settings.json's mediaHidden); it stays on the PC.
 bool HideMedia(const std::string& path);
 
+// Developer Mode for this Site: the line under a tab's title on `url` ("localhost:3000"), empty for a site not in it
+// or without ArgoCore. The bar's switch is ChangeSetting("developerSite", page).
+std::string DeveloperSubtitle(const std::string& url);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {

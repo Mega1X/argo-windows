@@ -150,6 +150,7 @@ public enum CommandBar {
         Command(id: "zoomIn", name: "Zoom In"),
         Command(id: "zoomOut", name: "Zoom Out"),
         Command(id: "viewSource", name: "View Source"),
+        Command(id: "toggleDeveloperMode", name: "Toggle Developer Mode for this Site", triggers: ["developer mode", "dev mode"]),
         Command(id: "devTools", name: "Developer Tools", triggers: ["devtools", "inspect", "console"]),
         // View ▸ Picture in Picture, and the bar's Pause All Media (every page, every window), as the Mac lists them.
         Command(id: "pictureInPicture", name: "Picture in Picture", triggers: ["pip", "picture in picture", "pop out", "popout", "video"]),

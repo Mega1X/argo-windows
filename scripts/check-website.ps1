@@ -127,6 +127,8 @@
 #               Enter (Hide from Library on the newest) puts its path in settings.json's mediaHidden
 #   library-preview - the same folder: the picture's tile opens its preview with Windows' bigger copy, Left steps to the
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
+#   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
+#               Ctrl+Shift+D: off again
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
 #               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
 #   tasks    - example.com, then Open Task Manager from the bar: the page lists the browser's process first and
@@ -396,6 +398,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $librarySettings = Join-Path $libraryData "settings.json"
   if (-not ((Test-Path $librarySettings) -and ((Get-Content -Raw $librarySettings) -match "mediaHidden[^\]]*clip\.mp4"))) {
     $checks += "library: Hide from Library didn't keep clip.mp4 in settings.json"
+  }
+  # Toggle Developer Mode for this Site from the bar: example.com's tabs show its host, settings.json keeps it, and
+  # Ctrl+Shift+D turns it off again.
+  $checks += Test-Argo "developer" "https://example.com/" "{F6}||developer mode{ENTER}||chord:11+10+44" $null $null "loaded 200 https://example.com/" "check: developer mode off" '{"searchSuggestions": false}' $null 15
+  $developerLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-developer\argo.log"
+  if (-not (Select-String -Path $developerLog -Pattern "check: developer mode on: example.com" -SimpleMatch -Quiet)) {
+    $checks += "developer: the bar didn't put example.com in Developer Mode"
   }
   # Boosts: example.com's boost in boosts.json (the Mac's file) gives the page its stylesheet and its script, which
   # renames the page; New Boost from the bar opens it beside the window, and Tab to Invert lightness and Space turns it

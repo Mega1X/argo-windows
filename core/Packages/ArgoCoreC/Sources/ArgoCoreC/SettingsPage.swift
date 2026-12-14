@@ -108,6 +108,11 @@ public enum SettingsPage {
         case "siteShieldSite":
             guard SiteShield.site(of: value) != nil, value.hasPrefix("http") else { return nil }
             s.toggleSiteShield(on: value)
+        // The bar's Toggle Developer Mode for this Site: `value` is the page, whose site goes into or out of
+        // developerHosts (or, for localhost, disabledDefaultDeveloperHosts).
+        case "developerSite":
+            guard AppSettings.siteKey(for: value) != nil, value.hasPrefix("http") else { return nil }
+            s.toggleDeveloperMode(url: value)
         // Hide from Library on a picture or video: `value` is its path, which goes into mediaHidden.
         case "mediaHide":
             guard !value.isEmpty else { return nil }
