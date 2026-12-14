@@ -14,6 +14,7 @@
 #include "shell/browser_window.h"
 #include "shell/little_window.h"
 #include "shell/site_shield.h"
+#include "shell/updates.h"
 
 namespace argo {
 
@@ -152,6 +153,8 @@ void ArgoApp::OnContextInitialized() {
   ShieldContext(CefRequestContext::GetGlobalContext());
   // Settings > Privacy's downloaded lists: kept copies, then fetches, off this thread.
   StartBlockLists();
+  // Check for Updates: Argo's own check, once a day (src/shell/updates.cc).
+  StartUpdateChecks(!check_file_.empty());
   // A page to open may be passed as an argument ("argo.exe example.com").
   // main.cc reads it from the process's own command line: CEF's copy drops it
   // when command-line switches are turned off.

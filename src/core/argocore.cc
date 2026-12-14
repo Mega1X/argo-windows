@@ -144,13 +144,16 @@ struct Api {
   char* (*third_parties_script)() = nullptr;
   char* (*devtools_script)(const char*, int) = nullptr;
   char* (*default_browser)(int, int) = nullptr;
+  char* (*update_check)(const char*, const char*, const char*) = nullptr;
+  char* (*update_downloaded)(const char*, const char*, const char*) = nullptr;
+  int (*update_due)(long long, long long) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 59;
+constexpr int kAbi = 60;
 
 struct State {
   std::once_flag once;
@@ -407,6 +410,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_third_parties_script", &api.third_parties_script) &&
                      Bind(library, "argo_core_devtools_script", &api.devtools_script) &&
                      Bind(library, "argo_core_default_browser", &api.default_browser) &&
+                     Bind(library, "argo_core_update_check", &api.update_check) &&
+                     Bind(library, "argo_core_update_downloaded", &api.update_downloaded) &&
+                     Bind(library, "argo_core_update_due", &api.update_due) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1087,6 +1093,43 @@ DefaultBrowserStep DefaultBrowserFor(bool registered, bool is_default) {
   if (parts.size() > 1) step.notice = parts[1];
   if (parts.size() > 2) step.settings = parts[2];
   return step;
+}
+
+UpdateCheck CheckUpdateFeed(const std::string& feed, const std::string& feed_address, const std::string& current) {
+  UpdateCheck check;
+  const State& state = Shared();
+  if (!state.loaded) {
+    check.step = "unreadable";
+    return check;
+  }
+  const std::vector<std::string> parts =
+      Split(Take(state.api, state.api.update_check(feed.c_str(), feed_address.c_str(), current.c_str())), '\t');
+  if (parts.size() > 0) check.step = parts[0];
+  if (parts.size() > 1) check.version = parts[1];
+  if (parts.size() > 2) check.setup = parts[2];
+  if (parts.size() > 3) check.sha256 = parts[3];
+  if (parts.size() > 4) check.notice = parts[4];
+  return check;
+}
+
+UpdateDownload UpdateDownloaded(const std::string& version, const std::string& expected, const std::string& actual) {
+  UpdateDownload download;
+  const State& state = Shared();
+  if (!state.loaded) {
+    download.step = "failed";
+    return download;
+  }
+  const std::vector<std::string> parts =
+      Split(Take(state.api, state.api.update_downloaded(version.c_str(), expected.c_str(), actual.c_str())), '\t');
+  if (parts.size() > 0) download.step = parts[0];
+  if (parts.size() > 1) download.notice = parts[1];
+  return download;
+}
+
+bool UpdateDue(int64_t last_checked, int64_t now) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  return state.api.update_due(static_cast<long long>(last_checked), static_cast<long long>(now)) != 0;
 }
 
 std::string ThirdPartiesScript() {

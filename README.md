@@ -109,6 +109,14 @@ builds behave the same.
 - **App icon**: the Mac's fluid A on a cream plate, on argo.exe, the installer, the Start menu, every
   window's title bar and the taskbar. argo.exe is CEF's bootstrap.exe copied, so the build writes the
   icon into it afterwards (`tools/set_exe_icon.cc`).
+- **Check for Updates** in the bar reads the newest release's `argo-update.json`, downloads its
+  ArgoSetup.exe from the same host with no cookies, and keeps it only when its SHA-256 matches. It
+  installs quietly when you quit, or now with **Restart to Update**, which opens Argo again after.
+  Argo also checks on its own once a day. A build from source (version "dev") never updates.
+- **Releases**: pushing a tag like `v0.1.0` builds that version, checks it, and publishes a GitHub
+  release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). Check for
+  Updates reads `releases/latest/download/argo-update.json`, so it needs releases anyone can
+  download: a public repository, or `-DARGO_UPDATE_FEED=` pointing somewhere public.
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
   wait as a quiet box, and nothing is asked of their site until you click the box or the page has
   settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.
@@ -278,6 +286,6 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 ## Not yet
 
 Settings, history and bookmarks screens, more than one window,
-code signing, updates, spaces, the command center, ad blocking and the
+code signing, spaces, the command center, ad blocking and the
 rest of Argo's protections (Stronghold, Lookout's rules, the unfamiliar-site shield). The Mac
 app's `ArgoCore` and its tests are the specification to port them from.

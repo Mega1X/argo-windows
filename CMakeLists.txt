@@ -24,6 +24,8 @@ option(ARGO_SWIFT_CORE "Build ArgoCore with Swift and ship it beside Argo" OFF)
 
 set(ARGO_VERSION "dev" CACHE STRING "Argo's version, as Copy Browser Info names it")
 set(ARGO_BUILD "" CACHE STRING "The build's number, shown after the version")
+set(ARGO_UPDATE_FEED "https://github.com/Mega1X/argo-windows/releases/latest/download/argo-update.json"
+    CACHE STRING "Where Check for Updates reads the newest release (src/shell/updates.cc)")
 
 # ---- Core: decisions with no window and no engine, each with a test ----------
 
@@ -183,6 +185,8 @@ set(ARGO_SHELL_SRCS
   src/shell/spaces_window.h
   src/shell/app_icon.cc
   src/shell/app_icon.h
+  src/shell/updates.cc
+  src/shell/updates.h
   src/shell/sign_in_warning.h
 )
 
@@ -202,10 +206,11 @@ if(OS_WINDOWS)
   endif()
   add_dependencies(argo libcef_dll_wrapper)
   # Argo's version, for Copy Browser Info; a build without one says "dev".
-  target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}")
+  target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}"
+                                         ARGO_UPDATE_FEED="${ARGO_UPDATE_FEED}")
   # shell32 and ole32: the Downloads folder, and opening a download (src/shell/files.cc); advapi32: the registry
-  # (src/shell/default_browser.cc).
-  target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32 advapi32)
+  # (src/shell/default_browser.cc); bcrypt: an update's SHA-256 (src/shell/updates.cc).
+  target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32 advapi32 bcrypt)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
   # Argo's icon: on argo.exe, which is bootstrap.exe copied and so can't take it at link time (tools/set_exe_icon.cc),
@@ -236,7 +241,8 @@ elseif(OS_LINUX)
   SET_EXECUTABLE_TARGET_PROPERTIES(argo)
   add_dependencies(argo libcef_dll_wrapper)
   # Argo's version, for Copy Browser Info; a build without one says "dev".
-  target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}")
+  target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}"
+                                         ARGO_UPDATE_FEED="${ARGO_UPDATE_FEED}")
   target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
   set_target_properties(argo PROPERTIES INSTALL_RPATH "$ORIGIN" BUILD_WITH_INSTALL_RPATH TRUE)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")

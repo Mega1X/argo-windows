@@ -83,6 +83,8 @@ class BrowserWindow : public CefWindowDelegate,
   // The blocker was loaded again (a list fetched): every open page gets the
   // lists' hiding rules now, not at its next load. UI thread.
   static void BlockerReloaded();
+  // Shows `text` in the notice of the browser window used last (Check for Updates). UI thread.
+  static void NoticeInFront(const std::string& text);
   // The search engine answered about `query` (`body` nullptr: no answer).
   void SearchSuggestionsAnswered(const std::string& query, const std::string* body);
 

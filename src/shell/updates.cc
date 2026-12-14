@@ -1,0 +1,321 @@
+#include "shell/updates.h"
+
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <bcrypt.h>
+#include <shellapi.h>
+#endif
+
+#include "core/argocore.h"
+#include "core/profile.h"
+#include "include/base/cef_callback.h"
+#include "include/base/cef_logging.h"
+#include "include/cef_request.h"
+#include "include/cef_task.h"
+#include "include/cef_urlrequest.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
+#include "shell/browser_window.h"
+
+#ifndef ARGO_VERSION
+#define ARGO_VERSION "dev"
+#endif
+#ifndef ARGO_UPDATE_FEED
+#define ARGO_UPDATE_FEED ""
+#endif
+
+namespace argo {
+namespace {
+
+constexpr size_t kMaxFeedBytes = size_t{64} << 10;
+constexpr size_t kMaxSetupBytes = size_t{512} << 20;
+constexpr int64_t kFirstCheckMs = int64_t{60} * 1000;
+constexpr int64_t kRecheckMs = int64_t{6} * 3600 * 1000;
+
+// UI thread only.
+struct State {
+  bool checking = false;   // the website check: steps go to the log, and no installer ever runs
+  bool busy = false;       // a check or a download in flight
+  std::string ready_version;
+  std::filesystem::path ready_setup;
+  bool relaunch = false;   // Restart to Update: Argo opens again after the installer
+  CefRefPtr<CefURLRequest> request;
+};
+
+State& Shared() {
+  static State state;
+  return state;
+}
+
+#define UPDATE_TRACE(msg)                                         \
+  do {                                                            \
+    if (Shared().checking) LOG(WARNING) << "check: update: " << msg; \
+  } while (false)
+
+std::optional<std::string> EnvValue(const char* name) {
+  const char* value = std::getenv(name);
+  if (!value || !*value) return std::nullopt;
+  return std::string(value);
+}
+
+// The feed and this copy's version. The website check may name others (ARGO_UPDATE_FEED, ARGO_UPDATE_VERSION): it
+// never runs what it downloads.
+std::string FeedAddress() {
+  if (Shared().checking) {
+    if (std::optional<std::string> feed = EnvValue("ARGO_UPDATE_FEED")) return *feed;
+  }
+  return ARGO_UPDATE_FEED;
+}
+
+std::string Version() {
+  if (Shared().checking) {
+    if (std::optional<std::string> version = EnvValue("ARGO_UPDATE_VERSION")) return *version;
+  }
+  return ARGO_VERSION;
+}
+
+int64_t NowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+      .count();
+}
+
+std::filesystem::path CheckedFile() { return core::DataFolder() / "update-checked"; }
+std::filesystem::path UpdatesFolder() { return core::DataFolder() / "Updates"; }
+
+// The bytes' SHA-256 in lowercase hex; empty where it can't be worked out.
+std::string Sha256(const std::string& bytes) {
+#if defined(_WIN32)
+  unsigned char digest[32] = {};
+  BCRYPT_ALG_HANDLE algorithm = nullptr;
+  BCRYPT_HASH_HANDLE hash = nullptr;
+  bool ok = BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0));
+  ok = ok && BCRYPT_SUCCESS(BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0));
+  ok = ok && BCRYPT_SUCCESS(BCryptHashData(hash, reinterpret_cast<PUCHAR>(const_cast<char*>(bytes.data())),
+                                           static_cast<ULONG>(bytes.size()), 0));
+  ok = ok && BCRYPT_SUCCESS(BCryptFinishHash(hash, digest, sizeof(digest), 0));
+  if (hash) BCryptDestroyHash(hash);
+  if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0);
+  if (!ok) return std::string();
+  static const char kHex[] = "0123456789abcdef";
+  std::string hex;
+  for (unsigned char byte : digest) {
+    hex += kHex[byte >> 4];
+    hex += kHex[byte & 15];
+  }
+  return hex;
+#else
+  (void)bytes;
+  return std::string();  // Updates are for Windows; the Linux development build never keeps one.
+#endif
+}
+
+// A whole response, in memory up to `limit` bytes. `done` gets the body, or nothing when the fetch failed.
+class Fetch : public CefURLRequestClient {
+ public:
+  using Done = base::OnceCallback<void(bool ok, std::string body)>;
+  Fetch(size_t limit, Done done) : limit_(limit), done_(std::move(done)) {}
+
+  void OnRequestComplete(CefRefPtr<CefURLRequest> request) override {
+    CefRefPtr<CefResponse> response = request->GetResponse();
+    const int status = response ? response->GetStatus() : 0;
+    const bool ok = request->GetRequestStatus() == UR_SUCCESS && status == 200 && !too_big_;
+    if (!ok) {
+      LOG(WARNING) << "update: fetch failed: "
+                   << (too_big_ ? std::string("too big")
+                       : status ? "HTTP " + std::to_string(status)
+                                : "error " + std::to_string(static_cast<int>(request->GetRequestError())));
+    }
+    if (done_) std::move(done_).Run(ok, ok ? std::move(body_) : std::string());
+  }
+
+  void OnDownloadData(CefRefPtr<CefURLRequest> request, const void* data, size_t length) override {
+    if (too_big_) return;
+    if (body_.size() + length > limit_) {
+      too_big_ = true;
+      body_.clear();
+      request->Cancel();
+      return;
+    }
+    body_.append(static_cast<const char*>(data), length);
+  }
+
+  void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+  bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&,
+                          CefRefPtr<CefAuthCallback>) override {
+    return false;
+  }
+
+ private:
+  size_t limit_;
+  Done done_;
+  std::string body_;
+  bool too_big_ = false;
+
+  IMPLEMENT_REFCOUNTING(Fetch);
+};
+
+void Start(const std::string& address, size_t limit, Fetch::Done done) {
+  CefRefPtr<CefRequest> request = CefRequest::Create();
+  request->SetURL(address);
+  request->SetMethod("GET");
+  // Fresh, and with none of the profile's cookies or credentials.
+  request->SetFlags(UR_FLAG_DISABLE_CACHE);
+  Shared().request = CefURLRequest::Create(request, new Fetch(limit, std::move(done)), nullptr);
+}
+
+void Say(bool asked, const std::string& notice) {
+  if (asked && !notice.empty()) BrowserWindow::NoticeInFront(notice);
+}
+
+void Finish() {
+  Shared().busy = false;
+  Shared().request = nullptr;
+}
+
+// UI thread: the installer was kept (or not) on a file thread.
+void Kept(bool asked, std::string version, std::filesystem::path setup, core::UpdateDownload download) {
+  CEF_REQUIRE_UI_THREAD();
+  Finish();
+  UPDATE_TRACE(download.step << " " << version);
+  if (download.step == "ready") {
+    Shared().ready_version = version;
+    Shared().ready_setup = setup;
+    BrowserWindow::NoticeInFront(download.notice);  // news even when Argo checked on its own
+  } else {
+    Say(asked, download.notice);
+  }
+}
+
+// File thread: hashes the installer and keeps it when the hash is the feed's.
+void Keep(bool asked, core::UpdateCheck check, std::string body) {
+  const std::string actual = body.empty() ? std::string() : Sha256(body);
+  core::UpdateDownload download = core::UpdateDownloaded(check.version, check.sha256, actual);
+  std::filesystem::path setup;
+  if (download.step == "ready") {
+    std::error_code error;
+    std::filesystem::remove_all(UpdatesFolder(), error);  // older installers go
+    std::filesystem::create_directories(UpdatesFolder(), error);
+    setup = UpdatesFolder() / core::PathFromUtf8("ArgoSetup-" + check.version + ".exe");
+    std::ofstream file(setup, std::ios::binary | std::ios::trunc);
+    file.write(body.data(), static_cast<std::streamsize>(body.size()));
+    file.close();
+    if (!file) {
+      std::filesystem::remove(setup, error);
+      download = core::UpdateDownloaded(check.version, check.sha256, std::string());
+      setup.clear();
+    }
+  }
+  CefPostTask(TID_UI, base::BindOnce(&Kept, asked, check.version, setup, download));
+}
+
+// File thread: Argo's own check happened now.
+void NoteChecked() {
+  std::ofstream file(CheckedFile(), std::ios::trunc);
+  file << NowMs();
+}
+
+void FeedRead(bool asked, std::string address, bool ok, std::string body) {
+  CEF_REQUIRE_UI_THREAD();
+  const core::UpdateCheck check = core::CheckUpdateFeed(ok ? body : std::string(), address, Version());
+  UPDATE_TRACE(check.step << " " << check.version);
+  if (!asked) CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&NoteChecked));
+  if (check.step != "newer") {
+    Finish();
+    Say(asked, check.notice);
+    return;
+  }
+  if (Shared().ready_version == check.version && !Shared().ready_setup.empty()) {
+    Finish();
+    Say(asked, core::UpdateDownloaded(check.version, check.sha256, check.sha256).notice);
+    return;
+  }
+  Say(asked, check.notice);
+  Start(check.setup, kMaxSetupBytes, base::BindOnce([](bool asked, core::UpdateCheck check, bool ok, std::string body) {
+          CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Keep, asked, check, ok ? std::move(body) : std::string()));
+        }, asked, check));
+}
+
+void OwnCheck();
+
+// File thread: whether a day has passed since Argo's own last check.
+void OwnCheckDue() {
+  int64_t last = 0;
+  std::ifstream file(CheckedFile());
+  file >> last;
+  if (core::UpdateDue(last, NowMs())) CefPostTask(TID_UI, base::BindOnce([] { CheckForUpdates(false); }));
+  CefPostDelayedTask(TID_UI, base::BindOnce(&OwnCheck), kRecheckMs);
+}
+
+void OwnCheck() { CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&OwnCheckDue)); }
+
+}  // namespace
+
+void CheckForUpdates(bool asked) {
+  CEF_REQUIRE_UI_THREAD();
+  State& state = Shared();
+  if (state.busy) {
+    UPDATE_TRACE("already checking");
+    Say(asked, "Checking for updates");
+    return;
+  }
+  const std::string address = FeedAddress();
+  // A build from source, or one without a feed, says so without fetching anything.
+  const core::UpdateCheck local = core::CheckUpdateFeed(std::string(), address, Version());
+  if (local.step == "source" || address.empty()) {
+    UPDATE_TRACE((address.empty() ? "no feed" : local.step));
+    Say(asked, local.step == "source" ? local.notice : "Couldn\xE2\x80\x99t check for updates");
+    return;
+  }
+  state.busy = true;
+  UPDATE_TRACE("reading " << address);
+  Start(address, kMaxFeedBytes, base::BindOnce(&FeedRead, asked, address));
+}
+
+void StartUpdateChecks(bool checking) {
+  CEF_REQUIRE_UI_THREAD();
+  Shared().checking = checking;
+  if (checking || !core::ArgoCoreLoaded()) return;
+  CefPostDelayedTask(TID_UI, base::BindOnce(&OwnCheck), kFirstCheckMs);
+}
+
+bool RestartToUpdate() {
+  CEF_REQUIRE_UI_THREAD();
+  State& state = Shared();
+  if (state.ready_setup.empty()) return false;
+  if (state.checking) return true;  // the website check stops here: it never installs
+  state.relaunch = true;
+  BrowserWindow::Quit();
+  return true;
+}
+
+void InstallKeptUpdate() {
+  State& state = Shared();
+  if (state.checking || state.ready_setup.empty()) return;
+#if defined(_WIN32)
+  // Quietly, for this user, as it was installed; Windows' restart manager closes anything of Argo's still running.
+  std::wstring parameters = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER";
+  if (state.relaunch) parameters += L" /relaunch=1";
+  const std::wstring file = state.ready_setup.wstring();
+  SHELLEXECUTEINFOW info = {};
+  info.cbSize = sizeof(info);
+  info.fMask = SEE_MASK_NOASYNC;
+  info.lpVerb = L"open";
+  info.lpFile = file.c_str();
+  info.lpParameters = parameters.c_str();
+  info.nShow = SW_SHOWNORMAL;
+  ShellExecuteExW(&info);
+#endif
+}
+
+}  // namespace argo

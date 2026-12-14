@@ -654,3 +654,12 @@ Windows 11 24H2) and opens ms-settings:defaultapps?registeredAppUser=Argo, or sa
 the argument (a page file Windows opens) becomes its file:// address (FileUrlForPath). CI builds ArgoSetup.exe
 (scripts/build-installer.ps1) and scripts/check-installer.ps1 installs it, checks the registration, opens a page file
 through it, runs the command and uninstalls it. Website check: `default-browser`.
+
+Check for Updates (ABI 60): the Mac's Sparkle feed and banner become ArgoCoreC's `WindowsUpdate` (Updates.swift). A
+release publishes argo-update.json (version, setup, sha256) beside ArgoSetup.exe (.github/workflows/release.yml,
+scripts/write-update-feed.ps1). `argo_core_update_check` trusts only a numbered version, a 64-digit SHA-256 and an
+installer on the feed's own host over HTTPS (plain HTTP only on loopback); `argo_core_update_downloaded` keeps the
+download only when its SHA-256 matches; `argo_core_update_due` is the daily check. src/shell/updates.cc fetches with no
+cookies, hashes with BCrypt, keeps the installer in the data folder's Updates folder and runs it /SILENT /CURRENTUSER
+after CefShutdown (with /relaunch=1 for Restart to Update; installer/argo.iss then starts Argo). Website checks:
+`update-ready`, `update-mismatch`, `update-current`, `update-source`.
