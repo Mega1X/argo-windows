@@ -32,6 +32,14 @@ CefRefPtr<CefRequestContext> IncognitoContext();
 // The last incognito window closed: the next one starts with an empty profile.
 void ReleaseIncognitoContext();
 
+// New Stronghold Window's profile: one for every Stronghold window open, in memory only and apart from the incognito
+// windows' and every space's. Every site in it is shielded, and it always loads pages over HTTPS.
+CefRefPtr<CefRequestContext> StrongholdContext();
+// The last Stronghold window closed: the next one starts with an empty profile.
+void ReleaseStrongholdContext();
+// Whether `context` is Stronghold's.
+bool IsStrongholdContext(CefRefPtr<CefRequestContext> context);
+
 class ArgoApp : public CefApp, public CefBrowserProcessHandler {
  public:
   // `network_sandbox_off`: Chromium's network service runs outside its sandbox,

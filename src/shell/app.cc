@@ -39,11 +39,12 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
 
 void ApplyHttpsOnly(CefRefPtr<CefRequestContext> context) {
   CefRefPtr<CefValue> on = CefValue::Create();
-  on->SetBool(core::HttpsOnly());
+  // Stronghold's never turns off.
+  on->SetBool(core::HttpsOnly() || IsStrongholdContext(context));
   CefString error;
   const bool set = context->SetPreference("https_only_mode_enabled", on, error);
   CefRefPtr<CefValue> now = context->GetPreference("https_only_mode_enabled");
-  LOG(WARNING) << "argocore: https only " << (core::HttpsOnly() ? "on" : "off")
+  LOG(WARNING) << "argocore: https only " << (core::HttpsOnly() || IsStrongholdContext(context) ? "on" : "off")
                << (set ? "" : ", not set: " + error.ToString())
                << (now && now->GetBool() ? " (engine: on)" : " (engine: off)");
 }
@@ -90,6 +91,34 @@ CefRefPtr<CefRequestContext>& Incognito() {
   return context;
 }
 
+// Stronghold's, the same way and apart from it.
+CefRefPtr<CefRequestContext>& Stronghold() {
+  static CefRefPtr<CefRequestContext> context;
+  return context;
+}
+
+bool IsStrongholdContext(CefRefPtr<CefRequestContext> context) {
+  return context && Stronghold() && context->IsSame(Stronghold());
+}
+
+namespace {
+
+// Stronghold's profile: known as Stronghold's before it's set up, even when that comes before CreateContext returns.
+class StrongholdContextHandler : public CefRequestContextHandler {
+ public:
+  void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+    if (!Stronghold()) Stronghold() = context;
+    ApplyHttpsOnly(context);
+    ApplyWebsiteAppearance(context);
+    ShieldContext(context);
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(StrongholdContextHandler);
+};
+
+}  // namespace
+
 void ApplyHttpsOnlyEverywhere() {
   CEF_REQUIRE_UI_THREAD();
   ApplyHttpsOnly(CefRequestContext::GetGlobalContext());
@@ -97,6 +126,7 @@ void ApplyHttpsOnlyEverywhere() {
     if (context) ApplyHttpsOnly(context);
   }
   if (Incognito()) ApplyHttpsOnly(Incognito());
+  if (Stronghold()) ApplyHttpsOnly(Stronghold());
 }
 
 void ApplyWebsiteAppearanceEverywhere() {
@@ -122,6 +152,21 @@ CefRefPtr<CefRequestContext> IncognitoContext() {
 void ReleaseIncognitoContext() {
   CEF_REQUIRE_UI_THREAD();
   Incognito() = nullptr;
+}
+
+CefRefPtr<CefRequestContext> StrongholdContext() {
+  CEF_REQUIRE_UI_THREAD();
+  if (!Stronghold()) {
+    CefRequestContextSettings settings;
+    settings.persist_session_cookies = false;
+    Stronghold() = CefRequestContext::CreateContext(settings, new StrongholdContextHandler());
+  }
+  return Stronghold();
+}
+
+void ReleaseStrongholdContext() {
+  CEF_REQUIRE_UI_THREAD();
+  Stronghold() = nullptr;
 }
 
 CefRefPtr<CefRequestContext> ProfileContext(const std::string& folder) {

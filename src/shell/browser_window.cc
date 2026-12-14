@@ -598,10 +598,29 @@ void BrowserWindow::OpenIncognito(bool checking) {
   window->incognito_ = true;
   window->own_space_ = true;
   window->checking_ = checking;
+  window->request_filter_->set_trace(checking);
   // A space of its own that sidebar.json never has, so no other window takes it.
   window->window_id_ = NewItemId();
   window->space_ = "incognito:" + window->window_id_;
   CefWindow::CreateTopLevelWindow(window);
+}
+
+// static
+void BrowserWindow::OpenStronghold(bool checking) {
+  CEF_REQUIRE_UI_THREAD();
+  CefRefPtr<BrowserWindow> window = new BrowserWindow(std::string(), std::string());
+  window->incognito_ = true;
+  window->stronghold_ = true;
+  window->own_space_ = true;
+  window->checking_ = checking;
+  window->request_filter_->set_trace(checking);
+  window->window_id_ = NewItemId();
+  window->space_ = "stronghold:" + window->window_id_;
+  CefWindow::CreateTopLevelWindow(window);
+}
+
+core::IncognitoLook BrowserWindow::WindowLook() const {
+  return stronghold_ ? core::StrongholdWindowLook() : core::IncognitoWindowLook();
 }
 
 // static
@@ -611,6 +630,7 @@ void BrowserWindow::OpenBlank(bool checking) {
   window->blank_ = true;
   window->own_space_ = true;
   window->checking_ = checking;
+  window->request_filter_->set_trace(checking);
   // A space of its own that sidebar.json never has, as an incognito window's; the profile is the person's own.
   window->window_id_ = NewItemId();
   window->space_ = "blank:" + window->window_id_;
@@ -859,7 +879,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   }
   if (incognito_) {
     // Its own space only, kept nowhere: the start page, in the Mac's incognito look.
-    const core::IncognitoLook look = core::IncognitoWindowLook();
+    const core::IncognitoLook look = WindowLook();
     RefreshSpaceLabel();
     window->SetTitle(look.title);
     sidebar_->SetVisible(true);
@@ -868,7 +888,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->Show();
     activated_ = ++g_activations;
     address_->RequestFocus();
-    CHECK_TRACE("incognito window opened, look " << look.sidebar << ", text " << look.ink);
+    CHECK_TRACE((stronghold_ ? "stronghold" : "incognito") << " window opened, look " << look.sidebar << ", text "
+                                                           << look.ink);
     return;
   }
   // The tabs from last time (the first space's), then the page Argo was asked to
@@ -938,9 +959,15 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   std::erase(OpenWindows(), this);
   // The last incognito window takes its profile with it: the next starts empty.
-  if (incognito_ && std::none_of(OpenWindows().begin(), OpenWindows().end(),
-                                 [](const BrowserWindow* w) { return w->incognito_; })) {
+  if (incognito_ && !stronghold_ && std::none_of(OpenWindows().begin(), OpenWindows().end(), [](const BrowserWindow* w) {
+        return w->incognito_ && !w->stronghold_;
+      })) {
     ReleaseIncognitoContext();
+  }
+  // And the last Stronghold window takes Stronghold's.
+  if (stronghold_ && std::none_of(OpenWindows().begin(), OpenWindows().end(),
+                                  [](const BrowserWindow* w) { return w->stronghold_; })) {
+    ReleaseStrongholdContext();
   }
   // Counts by type only: what was stopped, never where it was going.
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
@@ -1197,7 +1224,7 @@ CefRefPtr<CefLabelButton> BrowserWindow::MakeButton(const std::string& text,
 void BrowserWindow::TakeIncognitoLook() {
   if (!incognito_) return;
   // Dark, as the Mac's incognito window: light text over a near-black sidebar.
-  const core::IncognitoLook look = core::IncognitoWindowLook();
+  const core::IncognitoLook look = WindowLook();
   sidebar_color_ = ColorOf(look.sidebar);
   shown_color_ = ColorOf(look.shown);
   ink_color_ = ColorOf(look.ink);
@@ -2315,6 +2342,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "newIncognitoWindow") {
     SaveTabs();
     OpenIncognito(checking_);
+  } else if (id == "openStronghold") {
+    SaveTabs();
+    OpenStronghold(checking_);
   } else if (id == "settings") {
     OpenSettings();
   } else if (id == "newWindow") {
@@ -3122,7 +3152,7 @@ void BrowserWindow::RefreshSpaceLabel() {
     if (space.id == space_) shown = &space;
   }
   std::string title = shown ? shown->title : std::string();
-  const core::IncognitoLook incognito = incognito_ ? core::IncognitoWindowLook() : core::IncognitoLook{};
+  const core::IncognitoLook incognito = incognito_ ? WindowLook() : core::IncognitoLook{};
   if (incognito_) title = incognito.title;
   const core::BlankLook blank = blank_ ? core::BlankWindowLook() : core::BlankLook{};
   if (blank_) title = blank.title;
@@ -3322,6 +3352,7 @@ void BrowserWindow::RefreshProfileChoice() {
 }
 
 CefRefPtr<CefRequestContext> BrowserWindow::SpaceContext() const {
+  if (stronghold_) return StrongholdContext();
   if (incognito_) return IncognitoContext();
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_) return ProfileContext(space.profile);
@@ -5562,7 +5593,7 @@ void BrowserWindow::RefreshWindowTitle() {
   if (!tab || !window_) return;
   // The page's whole title, or just "Argo" for a new tab.
   const std::string title = core::Trim(tab->title);
-  const std::string blank = incognito_ ? core::IncognitoWindowLook().title : std::string("Argo");
+  const std::string blank = incognito_ ? WindowLook().title : std::string("Argo");
   window_->SetTitle(title.empty() || core::IsStartPage(tab->url) ? blank : incognito_ ? title + " \xC2\xB7 " + blank : title);
 }
 

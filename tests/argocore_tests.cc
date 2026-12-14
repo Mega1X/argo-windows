@@ -393,6 +393,11 @@ int main(int argc, char* argv[]) {
           Check(blank.title == "This Window" && (blank.sidebar.size() == 7) == ArgoCoreLoaded(),
                 "a Blank Window says This Window, in its own tint with ArgoCore");
           Check(CleanLanguages("da; en-GB") == (ArgoCoreLoaded() ? "da,en-GB" : ""), "typed languages are cleaned");
+          Check(StrongholdShields("https://example.com/") && StrongholdShields("http://127.0.0.1:8080/") &&
+                    !StrongholdShields("argo://settings"),
+                "Stronghold shields every site, with or without ArgoCore");
+          Check(StrongholdWindowLook().title == "Stronghold" && StrongholdWindowLook().sidebar == "#1C2541",
+                "Stronghold is Midnight");
         }
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");

@@ -450,6 +450,11 @@ char *argo_core_blank_window_look(void);
 char *argo_core_languages_clean(const char *typed);
 char *argo_core_languages_summary(const char *codes);
 
+/* New Stronghold Window (ABI 63). look: "title\tsidebar\tshown\tink\tsecondary\tdivider", as the incognito look.
+ * shields: 1 when Stronghold shields `url` (every http(s) site). */
+char *argo_core_stronghold_look(void);
+int argo_core_stronghold_shields(const char *url);
+
 #ifdef __cplusplus
 }
 #endif

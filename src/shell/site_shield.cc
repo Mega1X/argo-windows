@@ -5,6 +5,7 @@
 #include "core/address.h"
 #include "core/argocore.h"
 #include "include/base/cef_logging.h"
+#include "shell/app.h"
 
 namespace argo {
 namespace {
@@ -23,7 +24,8 @@ std::map<std::string, bool>& Set() {
 
 void ShieldContext(CefRefPtr<CefRequestContext> context) {
   if (!context) return;
-  const bool on = core::ShieldOn();
+  // Stronghold's is shielded whatever else holds.
+  const bool on = core::ShieldOn() || IsStrongholdContext(context);
   const cef_content_setting_values_t value = on ? CEF_CONTENT_SETTING_VALUE_BLOCK : CEF_CONTENT_SETTING_VALUE_DEFAULT;
   context->SetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT, value);
   for (cef_content_setting_types_t guard : kGuards) context->SetContentSetting(CefString(), CefString(), guard, value);
@@ -31,7 +33,19 @@ void ShieldContext(CefRefPtr<CefRequestContext> context) {
 }
 
 void ShieldNavigation(CefRefPtr<CefRequestContext> context, const std::string& url, bool trace) {
-  if (!context || !core::ShieldOn()) return;
+  if (!context) return;
+  if (IsStrongholdContext(context)) {
+    // Nothing opens in Stronghold: every site keeps the profile's block, set once for all of it.
+    if (trace && core::StrongholdShields(url)) {
+      const std::string site = url.substr(0, url.find('/', url.find("//") + 2) + 1);
+      const cef_content_setting_values_t jit =
+          context->GetContentSetting(site, site, CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
+      LOG(WARNING) << "check: shield stronghold " << core::OriginOf(url) << ": jit "
+                   << (jit == CEF_CONTENT_SETTING_VALUE_BLOCK ? "block" : "other");
+    }
+    return;
+  }
+  if (!core::ShieldOn()) return;
   const std::string origin = core::OriginOf(url);
   if (origin.empty()) return;  // http(s) pages only
   const core::ShieldDecision decision = core::ShieldFor(url);

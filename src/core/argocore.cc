@@ -150,13 +150,15 @@ struct Api {
   char* (*blank_window_look)() = nullptr;
   char* (*languages_clean)(const char*) = nullptr;
   char* (*languages_summary)(const char*) = nullptr;
+  char* (*stronghold_look)() = nullptr;
+  int (*stronghold_shields)(const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 62;
+constexpr int kAbi = 63;
 
 struct State {
   std::once_flag once;
@@ -419,6 +421,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_blank_window_look", &api.blank_window_look) &&
                      Bind(library, "argo_core_languages_clean", &api.languages_clean) &&
                      Bind(library, "argo_core_languages_summary", &api.languages_summary) &&
+                     Bind(library, "argo_core_stronghold_look", &api.stronghold_look) &&
+                     Bind(library, "argo_core_stronghold_shields", &api.stronghold_shields) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1989,6 +1993,23 @@ bool IncognitoAllows(const std::string& command) {
   const State& state = Shared();
   if (!state.loaded) return IncognitoAllowsFor(command);
   return state.api.incognito_allows(command.c_str()) != 0;
+}
+
+IncognitoLook StrongholdWindowLook() {
+  const State& state = Shared();
+  // Midnight, as ArgoCore's StrongholdWindow.look works it out.
+  IncognitoLook look{"Stronghold", "#1C2541", "#373F58", "#F4F4F6", "#A9ACB7", "#3C445C"};
+  if (!state.loaded) return look;
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.stronghold_look()), '\t');
+  if (parts.size() == 6) look = IncognitoLook{parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]};
+  return look;
+}
+
+bool StrongholdShields(const std::string& url) {
+  const State& state = Shared();
+  // Without ArgoCore, every http(s) page: Stronghold never gets weaker.
+  if (!state.loaded) return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
+  return state.api.stronghold_shields(url.c_str()) != 0;
 }
 
 IncognitoLook IncognitoWindowLook() {

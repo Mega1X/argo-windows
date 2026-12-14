@@ -121,6 +121,8 @@
 #   incognito - example.com, then New Incognito Window from the bar and example.org typed
 #               in it: it loads there in a dark sidebar, and history.json, sidebar.json
 #               and windows.json keep nothing of it
+#   stronghold - example.com, then New Stronghold Window from the bar and example.org typed in it: it loads there
+#               in Midnight, shielded (no JIT), and history.json, sidebar.json and windows.json keep nothing of it
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
 #               with a OneTrust banner: the page reads the banner's display into
 #               its title, and Argo's stylesheet has made it "none"
@@ -330,6 +332,23 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $shot.Dispose()
   Write-Host "incognito: sidebar pixel $($pixel.R),$($pixel.G),$($pixel.B)"
   if ($pixel.R + $pixel.G + $pixel.B -gt 240) { $checks += "incognito: the sidebar shows light ($($pixel.R),$($pixel.G),$($pixel.B))" }
+  # New Stronghold Window from the bar, example.org typed in it: it loads shielded in Midnight, and nothing is kept.
+  $checks += Test-Argo "stronghold" "https://example.com/" "{F6}||new stronghold window{ENTER}||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: incognito page 200 https://example.org/, kept nowhere" '{"searchSuggestions": false}' $null 20
+  $strongholdData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-stronghold"
+  foreach ($kept in @("history.json", "sidebar.json", "windows.json", "archive.json", "site-visits.json")) {
+    $keptFile = Join-Path $strongholdData $kept
+    if ((Test-Path $keptFile) -and (Select-String -Path $keptFile -Pattern "example.org" -SimpleMatch -Quiet)) {
+      $checks += "stronghold: $kept keeps example.org"
+    }
+  }
+  $strongholdLog = Join-Path $strongholdData "argo.log"
+  if (-not (Select-String -Path $strongholdLog -Pattern "check: stronghold window opened, look #1C2541" -SimpleMatch -Quiet)) {
+    $checks += "stronghold: no Stronghold window in Midnight"
+  }
+  if (-not (Select-String -Path $strongholdLog -Pattern "check: shield stronghold https://example.org: jit block" -SimpleMatch -Quiet)) {
+    $checks += "stronghold: example.org wasn't shielded"
+  }
+  Select-String -Path $strongholdLog -Pattern "stronghold|shield" | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line }
   # New Blank Window from the bar: its own sidebar ("This Window", in its tint), example.org typed in it, then the
   # bar's "Switch to Personal" (the row under the search for the text) moves its tab to that space and closes it.
   $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
