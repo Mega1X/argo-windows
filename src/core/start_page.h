@@ -95,7 +95,17 @@ bool IsLibraryPage(std::string_view url);
 // What a library page's address asks for `token`: {"mediaopen", 3}, or nullopt for none, another page or token.
 std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view url, std::string_view token);
 
-// The start page, the history page, the archive page, the settings page or the library: Argo's own, not a page to save, archive,
+// Open Task Manager: Argo's own page, whose rows the window gives it as they change, by running
+// argoTasks(summary, rows) in it (rows: [id, kind, title, memory, cpu, killable]). End Process goes back as the page's
+// fragment, "#argo:<token>:<n>:end=<task id>".
+std::string TaskManagerPageUrl(std::string_view token);
+bool IsTaskManagerPage(std::string_view url);
+// The script that gives the page its rows: each [id, kind, title, memory, cpu, killable ("1"/"0")].
+std::string TaskManagerUpdate(std::string_view summary, const std::vector<std::vector<std::string>>& rows);
+// The task End Process was pressed on for `token`, or nullopt.
+std::optional<long long> TaskManagerEnd(std::string_view url, std::string_view token);
+
+// The start page, the history page, the archive page, the settings page, the library or the task manager: Argo's own, not a page to save, archive,
 // show in the address bar or copy.
 bool IsBuiltInPage(std::string_view url);
 

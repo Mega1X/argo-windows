@@ -96,6 +96,7 @@ public enum CommandBar {
         Command(id: "jumpToSelection", name: "Jump to Selection", triggers: ["jump to selection", "scroll to selection"]),
         Command(id: "viewDownloads", name: "View Downloads…", triggers: ["downloads"]),
         Command(id: HistoryPage.action, name: "View History", triggers: HistoryPage.triggers),
+        Command(id: "taskManager", name: "Open Task Manager", triggers: ["task manager", "memory", "processes"]),
         Command(id: "openLibrary", name: "Open Library…", triggers: ["library", "files", "saved files"]),
         Command(id: "viewMedia", name: "View Media…", triggers: ["media", "screenshots", "photos"]),
         Command(id: "showArchive", name: "View Archive…", triggers: ["archive", "archived tabs", "closed tabs"]),

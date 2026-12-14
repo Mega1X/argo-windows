@@ -298,6 +298,23 @@ void LibraryPage() {
   CHECK(!SettingsPageChange(url + "#argo:9c1e:1:httpsOnly=0", "9c1e"));
 }
 
+void TaskManagerPage() {
+  const std::string url = TaskManagerPageUrl("5e2d");
+  CHECK(IsTaskManagerPage(url) && IsBuiltInPage(url) && !IsLibraryPage(url) && !IsSettingsPage(url));
+  CHECK(PercentDecode(url).find("<title>Task Manager</title>") != std::string::npos);
+  CHECK(TaskManagerEnd(url + "#argo:5e2d:1:end=4294967301", "5e2d") == std::optional<long long>(4294967301LL));
+  CHECK(!TaskManagerEnd(url + "#argo:0000:1:end=7", "5e2d"));     // another token
+  CHECK(!TaskManagerEnd(url + "#argo:5e2d:1:kill=7", "5e2d"));    // not End Process
+  CHECK(!TaskManagerEnd(url + "#argo:5e2d:1:end=", "5e2d"));
+  CHECK(!TaskManagerEnd("https://example.com/#argo:5e2d:1:end=7", "5e2d"));
+  const std::string script = TaskManagerUpdate("2 processes, 1.0 MB", {{"1", "Browser", "Browser", "1.0 MB", "0.0%", "0"},
+                                                                       {"7", "Page", "</script>\"", "0.0 MB", "0.0%", "1"},
+                                                                       {"short"}});
+  CHECK(script.rfind(R"(window.argoTasks&&argoTasks("2 processes, 1.0 MB",[["1","Browser","Browser","1.0 MB","0.0%",false],)", 0) == 0);
+  CHECK(script.find(R"("0.0 MB","0.0%",true]]))") != std::string::npos);  // the short row is left out
+  CHECK(script.find("</script>") == std::string::npos);
+}
+
 void SettingsPage() {
   const std::vector<SettingRow> rows = {
       {"Search", "searchEngine", "choice", "google", "Search engine", "", {{"google", "Google"}, {"kagi", "Kagi"}}},
@@ -661,6 +678,7 @@ int main() {
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
       {"library page", LibraryPage},
+      {"task manager page", TaskManagerPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
       {"find counts", FindCounts},

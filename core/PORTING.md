@@ -688,3 +688,9 @@ folders Documents, Desktop, Screenshots and Downloads), without `mediaHidden`, w
 (IShellItemImageFactory, encoded with WIC). As on the Mac, a picked archived tab comes out of the archive. A press goes
 back as the page's fragment with its own token, as the settings page's does. Not yet: the Mac's Show media folder menu,
 Copy Image and the preview window.
+
+Open Task Manager (ABI 65, `TaskManager`; the Mac's `taskManager`, which runs the engine's own IDC_TASK_MANAGER) is Argo's
+own page on Windows, where CEF has no task manager window: the window reads CefTaskManager's tasks every two seconds
+while the page is open and gives the page `argo_core_task_manager_rows`' summary and rows (the browser first, then by
+memory, titles without the engine's "Tab: " prefix, memory 1000-based). End Process goes back as the page's fragment
+and runs CefTaskManager::KillTask; the browser's own process has none.

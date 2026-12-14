@@ -37,6 +37,7 @@
 #include "include/base/cef_logging.h"
 #include "include/cef_cookie.h"
 #include "include/cef_task.h"
+#include "include/cef_task_manager.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
@@ -2537,6 +2538,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const std::vector<core::HistoryRow> visited = core::VisitedPages(1000);
     CHECK_TRACE("view history, " << visited.size() << " pages");
     OpenTab(core::HistoryPageUrl(visited));
+  } else if (id == "taskManager") {
+    OpenTaskManager();
   } else if (id == "openLibrary") {
     OpenLibrary("downloads");
   } else if (id == "viewMedia") {
@@ -3034,6 +3037,70 @@ void BrowserWindow::OpenLibrary(const std::string& start) {
     return;
   }
   OpenTab(url);
+}
+
+void BrowserWindow::OpenTaskManager() {
+  bool found = false;
+  for (const Tab& tab : tabs_) {
+    if (!core::IsTaskManagerPage(tab.url)) continue;
+    ShowTab(tab.id);
+    found = true;
+    break;
+  }
+  if (!found) OpenTab(core::TaskManagerPageUrl(tasks_token_));
+  if (!tasks_ticking_) {
+    tasks_ticking_ = true;
+    TickTaskManager();
+  }
+}
+
+void BrowserWindow::TickTaskManager() {
+  if (!window_) {
+    tasks_ticking_ = false;
+    return;
+  }
+  // Only while a task manager page is open in this window.
+  std::vector<CefRefPtr<CefBrowser>> pages;
+  for (const Tab& tab : tabs_) {
+    if (!core::IsTaskManagerPage(tab.url) || !tab.view) continue;
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) pages.push_back(browser);
+  }
+  bool waiting = false;
+  for (const Tab& tab : tabs_) waiting = waiting || (core::IsTaskManagerPage(tab.url) && !tab.view);
+  if (pages.empty() && !waiting) {
+    tasks_ticking_ = false;
+    return;
+  }
+  std::vector<core::EngineTask> tasks;
+  if (CefRefPtr<CefTaskManager> manager = CefTaskManager::GetTaskManager()) {
+    CefTaskManager::TaskIdList ids;
+    if (manager->GetTaskIdsList(ids)) {
+      for (const int64_t id : ids) {
+        CefTaskInfo info;
+        if (!manager->GetTaskInfo(id, info)) continue;
+        tasks.push_back({info.id, static_cast<int>(info.type), CefString(&info.title).ToString(), info.cpu_usage,
+                         info.number_of_processors, info.memory, info.is_killable != 0});
+      }
+    }
+  }
+  const auto [summary, rows] = core::TaskManagerRows(tasks);
+  std::vector<std::vector<std::string>> cells;
+  std::string kinds;
+  for (const core::TaskRow& row : rows) {
+    cells.push_back({std::to_string(row.id), row.kind, row.title, row.memory, row.cpu, row.killable ? "1" : "0"});
+    kinds += (kinds.empty() ? "" : ", ") + row.kind + " " + row.title;
+  }
+  const std::string script = core::TaskManagerUpdate(summary, cells);
+  for (const CefRefPtr<CefBrowser>& browser : pages) {
+    browser->GetMainFrame()->ExecuteJavaScript(script, browser->GetMainFrame()->GetURL(), 0);
+  }
+  // The check's line, once the engine lists the browser and a page's process.
+  if (!tasks_traced_ && rows.size() >= 3 && kinds.find("Browser") != std::string::npos) {
+    tasks_traced_ = true;
+    CHECK_TRACE("task manager: " << summary << ": " << kinds.substr(0, 400));
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) { self->TickTaskManager(); },
+                                            CefRefPtr<BrowserWindow>(this)), 2000);
 }
 
 void BrowserWindow::LibraryAction(const std::string& action, int index) {
@@ -5785,6 +5852,12 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
     if (auto change = core::SettingsPageChange(url.ToString(), settings_token_)) {
       ApplySetting(change->first, change->second);
     }
+  }
+  // End Process on the task manager page: the engine ends the task's process (the page that used it shows it ended).
+  if (const std::optional<long long> task = core::TaskManagerEnd(url.ToString(), tasks_token_)) {
+    CefRefPtr<CefTaskManager> manager = CefTaskManager::GetTaskManager();
+    const bool ended = manager && manager->KillTask(*task);
+    LOG(WARNING) << "task manager: end process " << (ended ? "done" : "refused");
   }
   // Something pressed on the library page, which it gives as its own fragment.
   if (core::IsLibraryPage(url.ToString())) {

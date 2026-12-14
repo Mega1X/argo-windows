@@ -708,4 +708,25 @@ std::vector<MediaFile> LibraryMedia(const std::vector<MediaFile>& files, int lim
 // Hide from Library: the file leaves Media (settings.json's mediaHidden); it stays on the PC.
 bool HideMedia(const std::string& path);
 
+// Open Task Manager: an engine task (CefTaskInfo), and the page's row for it.
+struct EngineTask {
+  long long id = 0;
+  int type = 0;  // cef_task_type_t
+  std::string title;
+  double cpu = 0;
+  int processors = 1;
+  long long memory = -1;  // bytes, -1 for not known
+  bool killable = false;
+};
+struct TaskRow {
+  long long id = 0;
+  std::string kind;
+  std::string title;
+  std::string memory;
+  std::string cpu;
+  bool killable = false;
+};
+// The page's line under its heading ("6 processes, 412.0 MB") and its rows: the browser first, then by memory.
+std::pair<std::string, std::vector<TaskRow>> TaskManagerRows(const std::vector<EngineTask>& tasks);
+
 }  // namespace argo::core
