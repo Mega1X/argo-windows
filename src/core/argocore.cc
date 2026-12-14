@@ -148,13 +148,15 @@ struct Api {
   char* (*update_downloaded)(const char*, const char*, const char*) = nullptr;
   int (*update_due)(long long, long long) = nullptr;
   char* (*blank_window_look)() = nullptr;
+  char* (*languages_clean)(const char*) = nullptr;
+  char* (*languages_summary)(const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 61;
+constexpr int kAbi = 62;
 
 struct State {
   std::once_flag once;
@@ -415,6 +417,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_update_downloaded", &api.update_downloaded) &&
                      Bind(library, "argo_core_update_due", &api.update_due) &&
                      Bind(library, "argo_core_blank_window_look", &api.blank_window_look) &&
+                     Bind(library, "argo_core_languages_clean", &api.languages_clean) &&
+                     Bind(library, "argo_core_languages_summary", &api.languages_summary) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1126,6 +1130,18 @@ UpdateDownload UpdateDownloaded(const std::string& version, const std::string& e
   if (parts.size() > 0) download.step = parts[0];
   if (parts.size() > 1) download.notice = parts[1];
   return download;
+}
+
+std::string CleanLanguages(const std::string& typed) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.languages_clean(typed.c_str()));
+}
+
+std::string LanguagesSummary(const std::string& codes) {
+  const State& state = Shared();
+  if (!state.loaded) return codes;
+  return Take(state.api, state.api.languages_summary(codes.c_str()));
 }
 
 BlankLook BlankWindowLook() {

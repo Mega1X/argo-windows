@@ -382,6 +382,9 @@ class BrowserWindow : public CefWindowDelegate,
   // every profile, the Mac's Chrome dialog with its usual boxes ticked). The time chosen is history's.
   void AskClearHistory(bool everything = false);
   void ClearCookiesAndCache();
+  // Language Settings: the panel with the languages websites are asked for in this space's profile, typed as codes.
+  void OpenLanguages();
+  void SaveLanguages();
   void RefreshClearChoice();
   void ClearChosenHistory();
   void CloseSpacePanel();
@@ -639,7 +642,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
   CefRefPtr<CefLabelButton> space_cancel_;
-  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kClearHistory, kImport };
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kClearHistory, kImport, kLanguages };
   // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only), in the same
   // place: a browser to choose, pressed through as Clear History's time, then Import.
   void AskImportBookmarks();

@@ -1556,7 +1556,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     OpenSpaceEditor();
   } else if (button->IsSame(space_confirm_)) {
     if (space_panel_mode_ == SpacePanel::kEdit || space_panel_mode_ == SpacePanel::kFolder ||
-        space_panel_mode_ == SpacePanel::kTab) {
+        space_panel_mode_ == SpacePanel::kTab || space_panel_mode_ == SpacePanel::kLanguages) {
       SaveSpaceName();
     } else if (space_panel_mode_ == SpacePanel::kDelete) {
       DeleteShownSpace();
@@ -2512,6 +2512,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "changeProfile") {
     OpenSpaceEditor();
     CHECK_TRACE("change profile: " << (space_panel_ && space_panel_->IsVisible() ? "the space's editor" : "no space"));
+  } else if (id == "languageSettings") {
+    OpenLanguages();
   } else if (id == "clearBrowsingData") {
     AskClearHistory(true);
   } else if (id == "toggleSidebar") {
@@ -3543,6 +3545,10 @@ void BrowserWindow::CloseSpacePanel() {
 }
 
 void BrowserWindow::SaveSpaceName() {
+  if (space_panel_mode_ == SpacePanel::kLanguages) {
+    SaveLanguages();
+    return;
+  }
   if (space_panel_mode_ == SpacePanel::kTab && space_name_) {
     if (Tab* tab = FindTab(editing_tab_)) {
       // Trimmed, and nothing left is no name: the page's title shows again (SidebarStore.rename).
@@ -3952,6 +3958,66 @@ void BrowserWindow::OpenTabEditor(int id) {
   space_name_->RequestFocus();
   space_name_->SelectAll(false);
   CHECK_TRACE("tab editor open");
+}
+
+namespace {
+
+// The profile's intl.accept_languages, as Chromium keeps it ("en-US,en").
+std::string AcceptLanguages(CefRefPtr<CefRequestContext> context) {
+  if (!context) return std::string();
+  CefRefPtr<CefValue> value = context->GetPreference("intl.accept_languages");
+  return value && value->GetType() == VTYPE_STRING ? value->GetString().ToString() : std::string();
+}
+
+}  // namespace
+
+void BrowserWindow::OpenLanguages() {
+  if (!space_panel_ || !core::ArgoCoreLoaded()) return;
+  CefRefPtr<CefRequestContext> context = SpaceContext();
+  if (!context) context = CefRequestContext::GetGlobalContext();
+  const std::string codes = AcceptLanguages(context);
+  space_panel_mode_ = SpacePanel::kLanguages;
+  space_heading_->SetText("Website languages");
+  space_name_->SetText(codes);
+  space_name_->SetVisible(true);
+  space_icon_->SetVisible(false);
+  space_swatches_->SetVisible(false);
+  space_profile_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
+  space_symbols_->SetVisible(false);
+  space_picture_->SetVisible(false);
+  space_note_->SetText("Codes, most wanted first: " + core::LanguagesSummary(codes));
+  space_note_more_->SetText("Pages in this space\xE2\x80\x99s profile ask for these.");
+  space_note_->SetVisible(true);
+  space_note_more_->SetVisible(true);
+  space_confirm_->SetText("Save");
+  space_cancel_->SetVisible(true);
+  PeekSidebar();
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_name_->RequestFocus();
+  space_name_->SelectAll(false);
+  CHECK_TRACE("languages open: " << codes);
+}
+
+void BrowserWindow::SaveLanguages() {
+  const std::string codes = core::CleanLanguages(space_name_ ? space_name_->GetText().ToString() : std::string());
+  CefRefPtr<CefRequestContext> context = SpaceContext();
+  if (!context) context = CefRequestContext::GetGlobalContext();
+  CloseSpacePanel();
+  if (codes.empty() || !context) {
+    CHECK_TRACE("languages: nothing to keep");
+    ShowNotice("Type a language code, such as en or fr-CA");
+    return;
+  }
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetString(codes);
+  CefString error;
+  const bool set = context->SetPreference("intl.accept_languages", value, error);
+  const std::string summary = core::LanguagesSummary(codes);
+  CHECK_TRACE("languages: " << (set ? "set " : "not set ") << AcceptLanguages(context) << " (" << summary << ")"
+                            << (set ? std::string() : ", " + error.ToString()));
+  ShowNotice(set ? "Websites now get " + summary : std::string("Couldn\xE2\x80\x99t change the languages"));
 }
 
 void BrowserWindow::SetMuted(Tab& tab, bool muted) {

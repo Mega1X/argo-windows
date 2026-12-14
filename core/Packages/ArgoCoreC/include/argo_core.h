@@ -445,6 +445,11 @@ int argo_core_update_due(long long last_checked, long long now);
 /* Blank Window (ABI 61): "title\tsidebar\tshown", its header ("This Window") and its light tint as #RRGGBB. */
 char *argo_core_blank_window_look(void);
 
+/* Language Settings (ABI 62). clean: the typed codes as Chromium keeps intl.accept_languages ("da,en-GB"), "" when
+ * none is left. summary: the codes' English names, comma-separated. */
+char *argo_core_languages_clean(const char *typed);
+char *argo_core_languages_summary(const char *codes);
+
 #ifdef __cplusplus
 }
 #endif
