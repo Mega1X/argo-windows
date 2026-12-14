@@ -50,6 +50,7 @@
 #include "shell/sign_in_warning.h"
 #include "shell/default_browser.h"
 #include "shell/devtools.h"
+#include "shell/library.h"
 #include "shell/share.h"
 #include "shell/spaces_window.h"
 #include "shell/updates.h"
@@ -323,6 +324,7 @@ enum Command {
   kCommandDevTools,
   kCommandJsConsole,
   kCommandInspectElement,
+  kCommandOpenLibrary,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
@@ -435,6 +437,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandDevTools, 'I', false, true, true},
     {kCommandJsConsole, 'J', false, true, true},
     {kCommandInspectElement, 'C', false, true, true},
+    // Open Library…, the Mac's ⇧⌘L.
+    {kCommandOpenLibrary, 'L', true, true, false},
     // Save Page As, the Mac's ⇧⌘S.
     {kCommandSavePageAs, 'S', true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
@@ -1178,6 +1182,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandViewHistory:
       RunCommand("viewArchive");
+      return true;
+    case kCommandOpenLibrary:
+      RunCommand("openLibrary");
       return true;
     case kCommandClearHistory:
       AskClearHistory(true);
@@ -2530,6 +2537,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const std::vector<core::HistoryRow> visited = core::VisitedPages(1000);
     CHECK_TRACE("view history, " << visited.size() << " pages");
     OpenTab(core::HistoryPageUrl(visited));
+  } else if (id == "openLibrary") {
+    OpenLibrary("downloads");
+  } else if (id == "viewMedia") {
+    OpenLibrary("media");
   } else if (id == "showArchive") {
     // View Archive…: Argo's own page of archive.json, in a new tab, as the Mac's Library shows it.
     const std::vector<core::HistoryRow> archived = core::ArchivedTabs(1000);
@@ -2964,6 +2975,97 @@ void BrowserWindow::OpenSettings() {
     return;
   }
   OpenTab(url);
+}
+
+void BrowserWindow::OpenLibrary(const std::string& start) {
+  std::vector<core::LibraryList> lists;
+  library_media_.clear();
+  library_downloads_.clear();
+  library_spaces_.clear();
+  int thumbs = 0;
+  for (const core::LibraryPageInfo& page : core::LibraryPages()) {
+    core::LibraryList list{page.id, page.title, page.one, page.many, page.prompt, {}};
+    if (page.id == "downloads") {
+      // Newest first, those whose files are still there.
+      std::vector<core::FinishedDownload> finished = core::DownloadTray(200);
+      for (auto it = finished.rbegin(); it != finished.rend(); ++it) {
+        list.items.push_back({core::PathToUtf8(core::PathFromUtf8(it->path).filename()), it->subtitle, "", "", 0, false});
+        library_downloads_.emplace_back(it->id, it->path);
+      }
+    } else if (page.id == "media") {
+      // The website check lists a folder of its own.
+      const char* test_folder = checking_ ? std::getenv("ARGO_TEST_MEDIA_FOLDER") : nullptr;
+      const std::vector<core::MediaFile> shown =
+          core::LibraryMedia(MediaFolderFiles(core::LibraryFolders(), test_folder ? test_folder : ""), 500);
+      for (const core::MediaFile& file : shown) {
+        // Windows' small copies for the newest; the rest show their kind.
+        std::string thumb = library_media_.size() < 60 ? MediaThumbnail(file.path, 256) : std::string();
+        if (!thumb.empty()) ++thumbs;
+        list.items.push_back({core::PathToUtf8(core::PathFromUtf8(file.path).filename()), "", "", std::move(thumb),
+                              file.date, file.video});
+        library_media_.push_back(file.path);
+      }
+    } else if (page.id == "archive") {
+      for (const core::HistoryRow& row : core::ArchivedTabs(1000)) {
+        list.items.push_back({row.title, "", row.url, "", row.visited, false});
+      }
+    } else if (page.id == "spaces") {
+      // A window of its own space can't show another.
+      if (!own_space_) {
+        for (const core::SpaceInfo& space : spaces_) {
+          list.items.push_back({space.emoji.empty() ? space.title : space.emoji + " " + space.title,
+                                space.id == space_ ? "Shown in this window" : "", "", "", 0, false});
+          library_spaces_.push_back(space.id);
+        }
+      }
+    } else {
+      continue;
+    }
+    lists.push_back(std::move(list));
+  }
+  CHECK_TRACE("library opened at " << start << ", " << library_downloads_.size() << " downloads, "
+                                   << library_media_.size() << " media, " << thumbs << " small copies");
+  const std::string url = core::LibraryPageUrl(lists, start, library_token_);
+  // One library page: a tab already showing it comes to the front with today's files.
+  for (const Tab& tab : tabs_) {
+    if (!core::IsLibraryPage(tab.url)) continue;
+    ShowTab(tab.id);
+    if (CefRefPtr<CefBrowser> browser = ShownBrowser()) browser->GetMainFrame()->LoadURL(url);
+    return;
+  }
+  OpenTab(url);
+}
+
+void BrowserWindow::LibraryAction(const std::string& action, int index) {
+  auto name = [](const std::string& path) { return core::PathToUtf8(core::PathFromUtf8(path).filename()); };
+  const size_t i = static_cast<size_t>(index);
+  if (action.rfind("media", 0) == 0 && i < library_media_.size()) {
+    const std::string& path = library_media_[i];
+    if (action == "mediahide") {
+      CHECK_TRACE("library: hid " << name(path) << (core::HideMedia(path) ? "" : ", not saved"));
+    } else if (checking_) {
+      // The check doesn't start other apps.
+      CHECK_TRACE("library: " << action << " " << name(path));
+    } else if (action == "mediaopen") {
+      OpenFile(core::PathFromUtf8(path));
+    } else if (action == "mediareveal") {
+      ShowInFolder(core::PathFromUtf8(path));
+    }
+  } else if (action.rfind("downloads", 0) == 0 && i < library_downloads_.size()) {
+    const auto& [download, path] = library_downloads_[i];
+    if (action == "downloadshide") {
+      CHECK_TRACE("library: hid download " << name(path) << (core::HideDownload(download) ? "" : ", not saved"));
+    } else if (checking_) {
+      CHECK_TRACE("library: " << action << " " << name(path));
+    } else if (action == "downloadsopen") {
+      OpenFile(core::PathFromUtf8(path));
+    } else if (action == "downloadsreveal") {
+      ShowInFolder(core::PathFromUtf8(path));
+    }
+  } else if (action == "spacesopen" && i < library_spaces_.size() && !own_space_) {
+    CHECK_TRACE("library: space " << library_spaces_[i]);
+    SwitchSpace(library_spaces_[i]);
+  }
 }
 
 void BrowserWindow::ApplySetting(const std::string& key, const std::string& value) {
@@ -5684,9 +5786,15 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
       ApplySetting(change->first, change->second);
     }
   }
-  // A tab picked on the archive page comes back out of the archive, as the
+  // Something pressed on the library page, which it gives as its own fragment.
+  if (core::IsLibraryPage(url.ToString())) {
+    if (auto action = core::LibraryPageAction(url.ToString(), library_token_)) {
+      LibraryAction(action->first, action->second);
+    }
+  }
+  // A tab picked on the archive page or the library's archived tabs comes back out of the archive, as the
   // Mac's Library restores it.
-  if (core::IsArchivePage(tab->url) && core::OriginOf(url.ToString()).size() &&
+  if ((core::IsArchivePage(tab->url) || core::IsLibraryPage(tab->url)) && core::OriginOf(url.ToString()).size() &&
       core::RestoreArchived(url.ToString())) {
     CHECK_TRACE("restored from the archive page");
   }

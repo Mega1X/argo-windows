@@ -532,6 +532,15 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenSettings();
   void ApplySetting(const std::string& key, const std::string& value);
   std::string settings_token_ = NewSettingsToken();
+  // Open Library… and View Media…: Argo's own page of downloads, media, archived tabs and spaces, at `start`.
+  void OpenLibrary(const std::string& start);
+  // What the library page asked for (its fragment): "mediaopen", "downloadshide", "spacesopen", ... on its item `index`.
+  void LibraryAction(const std::string& action, int index);
+  std::string library_token_ = NewSettingsToken();
+  // What the library page's items stand for, by index: the media's paths, the downloads' ids and paths, the spaces' ids.
+  std::vector<std::string> library_media_;
+  std::vector<std::pair<std::string, std::string>> library_downloads_;
+  std::vector<std::string> library_spaces_;
   static std::string NewSettingsToken();
   // Paste and Go (Ctrl+Alt+V, the bar's command): the clipboard's link opens in a
   // new tab, other text is searched there; with a field's keys (`paste` set), it

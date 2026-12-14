@@ -678,3 +678,13 @@ incognito windows' one, released when the last Stronghold window closes. As the 
 every site there is shielded whatever its history (`argo_core_stronghold_shields`): the profile blocks the JIT and the
 device guards for every site, never opened per site, and HTTPS-only is always on in it. It keeps nothing, as an
 incognito window. Not yet: the Mac's space lock (Windows Hello before a locked space shows) and Stronghold's own start page.
+
+The Library (ABI 64, `WindowsLibrary`) is Argo's own page on Windows, which has no sidebar Library: Open Library…
+(`openLibrary`, Ctrl+Shift+L, the Mac's ⇧⌘L) and View Media… (`viewMedia`) open it at Downloads or Media, with the
+Mac's `LibraryPage` titles, counts and search prompts for the pages Windows has (Downloads, Media, Archived tabs,
+Spaces; no Boosts). Media is `MediaLibrary.shown` over the top of settings.json's `mediaFolders` (Windows' known
+folders Documents, Desktop, Screenshots and Downloads), without `mediaHidden`, which Hide from Library adds to
+(`argo_core_settings_set` key "mediaHide"). Pictures show the small copy Windows' thumbnail cache makes
+(IShellItemImageFactory, encoded with WIC). As on the Mac, a picked archived tab comes out of the archive. A press goes
+back as the page's fragment with its own token, as the settings page's does. Not yet: the Mac's Show media folder menu,
+Copy Image and the preview window.

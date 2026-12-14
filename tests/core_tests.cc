@@ -267,6 +267,37 @@ std::string PercentDecode(const std::string& s) {
   return out;
 }
 
+void LibraryPage() {
+  LibraryList media{"media", "Media", "file", "files", "Search media", {}};
+  media.items.push_back({"shot.png", "", "", "data:image/png;base64,AAAA", 1700000000, false});
+  media.items.push_back({"</script>.mp4", "", "", "", 1600000000, true});
+  LibraryList archive{"archive", "Archived tabs", "tab", "tabs", "Search archived tabs", {}};
+  archive.items.push_back({"Example", "", "https://example.com/", "", 1700000000, false});
+  const std::string url = LibraryPageUrl({archive, media}, "media", "9c1e");
+  CHECK(IsLibraryPage(url) && IsBuiltInPage(url));
+  CHECK(!IsSettingsPage(url) && !IsArchivePage(url) && !IsHistoryPage(url));
+  const std::string html = PercentDecode(url);
+  CHECK(html.find("<title>Library</title>") != std::string::npos);
+  CHECK(html.find("</script>.mp4") == std::string::npos);
+  CHECK(html.find(R"({title:"shot.png",detail:"",url:"",thumb:"data:image/png;base64,AAAA",date:1700000000,video:false})") !=
+        std::string::npos);
+  CHECK(html.find(R"(const start="media";const token="9c1e")") != std::string::npos);
+  CHECK(html.find("history.replaceState(null,'','#argo:'") != std::string::npos);
+
+  // What's pressed comes back with the page's token: a list's verb and an item's place.
+  using Action = std::optional<std::pair<std::string, int>>;
+  CHECK(LibraryPageAction(url + "#argo:9c1e:1:mediaopen=0", "9c1e") == Action({"mediaopen", 0}));
+  CHECK(LibraryPageAction(url + "#argo:9c1e:4:downloadshide=12", "9c1e") == Action({"downloadshide", 12}));
+  CHECK(!LibraryPageAction(url, "9c1e"));
+  CHECK(!LibraryPageAction(url + "#argo:0000:1:mediaopen=0", "9c1e"));      // another token
+  CHECK(!LibraryPageAction(url + "#argo:9c1e:1:mediaopen=", "9c1e"));       // no item
+  CHECK(!LibraryPageAction(url + "#argo:9c1e:1:mediaopen=a1", "9c1e"));     // not a place
+  CHECK(!LibraryPageAction(url + "#argo:9c1e:1:mediaopen=99999999", "9c1e"));
+  CHECK(!LibraryPageAction("https://example.com/#argo:9c1e:1:mediaopen=0", "9c1e"));
+  // And the settings page's address doesn't reach it.
+  CHECK(!SettingsPageChange(url + "#argo:9c1e:1:httpsOnly=0", "9c1e"));
+}
+
 void SettingsPage() {
   const std::vector<SettingRow> rows = {
       {"Search", "searchEngine", "choice", "google", "Search engine", "", {{"google", "Google"}, {"kagi", "Kagi"}}},
@@ -629,6 +660,7 @@ int main() {
       {"essential shortcuts", Essentials},
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
+      {"library page", LibraryPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
       {"find counts", FindCounts},

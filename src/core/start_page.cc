@@ -263,8 +263,11 @@ std::string SettingsPageUrl(const std::vector<SettingRow>& rows, std::string_vie
 
 bool IsSettingsPage(std::string_view url) { return url.substr(0, kSettingsPrefix.size()) == kSettingsPrefix; }
 
-std::optional<std::pair<std::string, std::string>> SettingsPageChange(std::string_view url, std::string_view token) {
-  if (!IsSettingsPage(url) || token.empty()) return std::nullopt;
+namespace {
+
+// The change a page of Argo's own gives as its fragment, "argo:<token>:<n>:<key>=<value>", for `token`.
+std::optional<std::pair<std::string, std::string>> FragmentChange(std::string_view url, std::string_view token) {
+  if (token.empty()) return std::nullopt;
   const size_t hash = url.rfind('#');
   if (hash == std::string_view::npos) return std::nullopt;
   std::string_view fragment = url.substr(hash + 1);
@@ -287,8 +290,127 @@ std::optional<std::pair<std::string, std::string>> SettingsPageChange(std::strin
   return std::make_pair(std::string(fragment.substr(0, equals)), std::string(fragment.substr(equals + 1)));
 }
 
+constexpr std::string_view kLibraryPrefix = "data:text/html;charset=utf-8,%3C!--argo-library--%3E";
+
+// The library page: the list pages' cream, a row of its pages, the search field, the count, then the list or the
+// media grid.
+constexpr std::string_view kLibraryStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Library</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0 auto;max-width:960px;padding:48px 32px;color:#111827;"
+    "font:14px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 40px 'Instrument Serif',Georgia,serif;margin:0 0 16px}"
+    "nav{display:flex;gap:4px;margin-bottom:16px}"
+    "nav button{font:inherit;color:#4B5563;background:none;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}"
+    "nav button[aria-selected=true]{background:#fff;color:#111827;box-shadow:0 0 0 1px #E5E0D5}"
+    "button:focus-visible,a:focus-visible,input:focus{outline:2px solid #1F4E79;outline-offset:2px}"
+    "input{box-sizing:border-box;width:100%;padding:8px 12px;border:1px solid #D6D1C4;border-radius:10px;"
+    "background:#fff;color:#111827;font:inherit;outline:none}"
+    ".count{color:#4B5563;font-size:12px;margin:12px 0 8px}"
+    ".row{display:flex;gap:12px;align-items:center;padding:6px 8px;margin:0 -8px;border-radius:6px}"
+    ".row:hover{background:#ECE8DF}"
+    ".row .main{flex:1;min-width:0;display:block;color:inherit;text-decoration:none;cursor:pointer;background:none;"
+    "border:0;font:inherit;text-align:left;padding:0}"
+    ".title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    ".detail{display:block;color:#4B5563;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    ".act{font:12px 'Segoe UI',system-ui,sans-serif;color:#1F4E79;background:none;border:0;border-radius:6px;"
+    "padding:4px 8px;cursor:pointer}"
+    ".act:hover{background:#E0DACD}"
+    ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}"
+    ".tile{background:#fff;border:1px solid #E5E0D5;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}"
+    ".tile .main{border:0;padding:0;background:#ECE8DF;cursor:pointer;height:150px;display:flex;align-items:center;"
+    "justify-content:center;color:#4B5563;font:inherit}"
+    ".tile img{width:100%;height:150px;object-fit:cover;display:block}"
+    ".tile .name{padding:6px 8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    ".tile .acts{display:flex;justify-content:space-between;padding:2px 4px 4px}"
+    ".empty{color:#4B5563;margin-top:28px}"
+    "</style></head><body><h1>Library</h1><nav id=\"nav\" role=\"tablist\"></nav>"
+    "<input id=\"q\" type=\"search\"><div class=\"count\" id=\"count\"></div><div id=\"list\"></div>"
+    "<script>const lists=";
+
+constexpr std::string_view kLibraryEnd =
+    ";"
+    "const nav=document.getElementById('nav'),field=document.getElementById('q'),"
+    "count=document.getElementById('count'),list=document.getElementById('list');let n=0,page=null;"
+    "function send(k,i){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+i)}"
+    "function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}"
+    "function host(u){try{return new URL(u).hostname.replace(/^www\\./,'')}catch(e){return ''}}"
+    "function when(t){return t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):''}"
+    "function act(label,k,i){const b=el('button','act',label);b.addEventListener('click',e=>{e.stopPropagation();"
+    "send(page.id+k,i);if(k==='hide'){page.items[i].gone=true;draw()}});return b}"
+    "function draw(){const q=field.value.trim().toLowerCase();list.textContent='';"
+    "field.placeholder=page.prompt;field.setAttribute('aria-label',page.prompt);"
+    "const live=page.items.map((it,i)=>[it,i]).filter(([it])=>!it.gone),"
+    "shown=live.filter(([it])=>!q||it.title.toLowerCase().includes(q)||(it.detail||'').toLowerCase().includes(q)"
+    "||(it.url||'').toLowerCase().includes(q));"
+    "count.textContent=shown.length<live.length?shown.length+' of '+live.length:live.length+' '+(live.length===1?page.one:page.many);"
+    "if(page.id==='media'){const g=el('div','grid');for(const[it,i]of shown){const t=el('div','tile'),m=el('button','main');"
+    "m.setAttribute('aria-label','Open '+it.title);"
+    "if(it.thumb){const im=document.createElement('img');im.src=it.thumb;im.alt='';m.appendChild(im)}"
+    "else m.textContent=it.video?'Video':'Picture';"
+    "m.addEventListener('click',()=>send('mediaopen',i));t.append(m,el('div','name',it.title));"
+    "const a=el('div','acts');a.append(act('Show in folder','reveal',i),act('Hide from Library','hide',i));"
+    "t.appendChild(a);g.appendChild(t)}list.appendChild(g)}"
+    "else for(const[it,i]of shown){const r=el('div','row');let m;"
+    "if(page.id==='archive'){m=el('a','main');if(/^https?:/i.test(it.url))m.href=it.url}"
+    "else{m=el('button','main');m.addEventListener('click',()=>send(page.id+'open',i))}"
+    "m.append(el('span','title',it.title||host(it.url)||it.url),"
+    "el('span','detail',it.detail||(page.id==='archive'?host(it.url)+' \u00b7 '+when(it.date):'')));r.appendChild(m);"
+    "if(page.id==='downloads')r.append(act('Show in folder','reveal',i),act('Hide from Library','hide',i));"
+    "list.appendChild(r)}"
+    "if(!shown.length)list.appendChild(el('p','empty',q?'Nothing matches.':'Nothing here yet.'))}"
+    "function show(p){page=p;for(const b of nav.children)b.setAttribute('aria-selected',b.dataset.id===p.id);"
+    "field.value='';draw();field.focus()}"
+    "for(const p of lists){const b=el('button','',p.title);b.dataset.id=p.id;b.setAttribute('role','tab');"
+    "b.addEventListener('click',()=>show(p));nav.appendChild(b)}"
+    "field.addEventListener('input',draw);"
+    "show(lists.find(p=>p.id===start)||lists[0]);"
+    "</script></body></html>";
+
+}  // namespace
+
+std::optional<std::pair<std::string, std::string>> SettingsPageChange(std::string_view url, std::string_view token) {
+  if (!IsSettingsPage(url)) return std::nullopt;
+  return FragmentChange(url, token);
+}
+
+std::string LibraryPageUrl(const std::vector<LibraryList>& lists, std::string_view start, std::string_view token) {
+  std::string html(kLibraryStart);
+  html += '[';
+  for (size_t i = 0; i < lists.size(); ++i) {
+    const LibraryList& l = lists[i];
+    if (i) html += ',';
+    html += "{id:" + JsonString(l.id) + ",title:" + JsonString(l.title) + ",one:" + JsonString(l.one) +
+            ",many:" + JsonString(l.many) + ",prompt:" + JsonString(l.prompt) + ",items:[";
+    for (size_t j = 0; j < l.items.size(); ++j) {
+      const LibraryItem& it = l.items[j];
+      if (j) html += ',';
+      html += "{title:" + JsonString(it.title) + ",detail:" + JsonString(it.detail) + ",url:" + JsonString(it.url) +
+              ",thumb:" + JsonString(it.thumb) + ",date:" + std::to_string(it.date) +
+              ",video:" + (it.video ? "true" : "false") + '}';
+    }
+    html += "]}";
+  }
+  html += "];const start=" + JsonString(start) + ";const token=" + JsonString(token);
+  html += kLibraryEnd;
+  return std::string(kLibraryPrefix) + PercentEncode(html);
+}
+
+bool IsLibraryPage(std::string_view url) { return url.substr(0, kLibraryPrefix.size()) == kLibraryPrefix; }
+
+std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view url, std::string_view token) {
+  if (!IsLibraryPage(url)) return std::nullopt;
+  const auto change = FragmentChange(url, token);
+  if (!change || change->second.empty() || change->second.size() > 6) return std::nullopt;
+  for (const char c : change->second) {
+    if (c < '0' || c > '9') return std::nullopt;
+  }
+  return std::make_pair(change->first, std::atoi(change->second.c_str()));
+}
+
 bool IsBuiltInPage(std::string_view url) {
-  return IsStartPage(url) || IsHistoryPage(url) || IsArchivePage(url) || IsSettingsPage(url);
+  return IsStartPage(url) || IsHistoryPage(url) || IsArchivePage(url) || IsSettingsPage(url) || IsLibraryPage(url);
 }
 
 }  // namespace argo::core

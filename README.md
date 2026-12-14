@@ -128,6 +128,10 @@ builds behave the same.
 - **New Stronghold Window** in the bar opens a private window in Midnight with a profile of its
   own, apart from incognito windows'. Every site in it runs shielded (no fast JavaScript engine,
   WebAssembly, WebGPU or device access) and loads over HTTPS, and it keeps nothing when closed.
+- **Open Library…** (Ctrl+Shift+L) opens Argo's Library page: Downloads, Media, Archived tabs
+  and Spaces, each with a search field. **View Media…** opens it at Media: the pictures and videos
+  at the top of Documents, Desktop, Screenshots and Downloads, newest first, with Windows' own
+  small copies. A click opens the file; Show in folder and Hide from Library are under each one.
 - **Share…** in the bar opens Windows' Share window with the page's title and link, to send it to
   an app, a nearby PC or a contact.
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites

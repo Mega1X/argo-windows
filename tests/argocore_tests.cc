@@ -399,6 +399,19 @@ int main(int argc, char* argv[]) {
           Check(StrongholdWindowLook().title == "Stronghold" && StrongholdWindowLook().sidebar == "#1C2541",
                 "Stronghold is Midnight");
         }
+        // The Library: its four pages, and Media's pictures and videos newest first, with or without ArgoCore.
+        Check(LibraryPages().size() == 4 && LibraryPages()[1].id == "media" && LibraryPages()[1].many == "files",
+              "the Library has downloads, media, archived tabs and spaces");
+        Check(LibraryFolders().size() == 4, "Media reads every folder by default");
+        {
+          const std::vector<MediaFile> shown = LibraryMedia(
+              {{"/d/a.txt", 500}, {"/d/old.png", 100}, {"/d/clip.MP4", 300}, {"/d/.dot.png", 400}, {"/d/old.png", 100}},
+              10);
+          Check(shown.size() == 2 && shown[0].path == "/d/clip.MP4" && shown[0].video && shown[1].path == "/d/old.png" &&
+                    !shown[1].video,
+                "Media shows pictures and videos once, newest first");
+          Check(LibraryMedia({{"/d/a.png", 1}, {"/d/b.png", 2}}, 1).size() == 1, "Media shows at most its limit");
+        }
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");
         Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),

@@ -455,6 +455,15 @@ char *argo_core_languages_summary(const char *codes);
 char *argo_core_stronghold_look(void);
 int argo_core_stronghold_shields(const char *url);
 
+/* Open Library… and View Media… (ABI 64). library_pages: the pages, "id\ttitle\tone\tmany\tsearch prompt" a line
+ * (downloads, media, archive, spaces). library_folders: the media folders settings.json picks, a line each (documents,
+ * desktop, screenshots, downloads). library_media: of `files` ("path\tseconds" lines), the pictures and videos shown,
+ * newest first, without settings.json's mediaHidden, at most `limit`, as "path\tseconds\tvideo (1/0)" lines.
+ * settings_set takes "mediaHide" with a path for Hide from Library. */
+char *argo_core_library_pages(void);
+char *argo_core_library_folders(const char *settings);
+char *argo_core_library_media(const char *files, const char *settings, int limit);
+
 #ifdef __cplusplus
 }
 #endif

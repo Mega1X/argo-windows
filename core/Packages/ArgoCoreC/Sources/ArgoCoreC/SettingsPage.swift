@@ -108,6 +108,10 @@ public enum SettingsPage {
         case "siteShieldSite":
             guard SiteShield.site(of: value) != nil, value.hasPrefix("http") else { return nil }
             s.toggleSiteShield(on: value)
+        // Hide from Library on a picture or video: `value` is its path, which goes into mediaHidden.
+        case "mediaHide":
+            guard !value.isEmpty else { return nil }
+            if !s.mediaHidden.contains(value) { s.mediaHidden.append(value) }
         default: return nil
         }
         // Only what the change changed goes into the file as it is.

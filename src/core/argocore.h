@@ -685,4 +685,27 @@ IncognitoLook StrongholdWindowLook();
 // Whether Stronghold shields `url`: every http(s) site (also without ArgoCore).
 bool StrongholdShields(const std::string& url);
 
+// Open Library… and View Media… (the Mac's Library): its pages, in order (downloads, media, archive, spaces), each
+// with its title, the nouns its count takes ("file", "files") and its search field's words.
+struct LibraryPageInfo {
+  std::string id;
+  std::string title;
+  std::string one;
+  std::string many;
+  std::string prompt;
+};
+std::vector<LibraryPageInfo> LibraryPages();
+// The folders Media lists, by id (documents, desktop, screenshots, downloads), as settings.json picks them.
+std::vector<std::string> LibraryFolders();
+// A file in those folders, and when it last changed (seconds since 1970).
+struct MediaFile {
+  std::string path;
+  long long date = 0;
+  bool video = false;
+};
+// The pictures and videos Media shows of `files`: newest first, each once, without the ones hidden, at most `limit`.
+std::vector<MediaFile> LibraryMedia(const std::vector<MediaFile>& files, int limit);
+// Hide from Library: the file leaves Media (settings.json's mediaHidden); it stays on the PC.
+bool HideMedia(const std::string& path);
+
 }  // namespace argo::core
