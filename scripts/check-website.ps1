@@ -127,6 +127,8 @@
 #               Enter (Hide from Library on the newest) puts its path in settings.json's mediaHidden
 #   library-preview - the same folder: the picture's tile opens its preview with Windows' bigger copy, Left steps to the
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
+#   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
+#               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
 #   tasks    - example.com, then Open Task Manager from the bar: the page lists the browser's process first and
 #               example.com's page among the processes
 #   stronghold - example.com, then New Stronghold Window from the bar and example.org typed in it: it loads there
@@ -394,6 +396,23 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $librarySettings = Join-Path $libraryData "settings.json"
   if (-not ((Test-Path $librarySettings) -and ((Get-Content -Raw $librarySettings) -match "mediaHidden[^\]]*clip\.mp4"))) {
     $checks += "library: Hide from Library didn't keep clip.mp4 in settings.json"
+  }
+  # Boosts: example.com's boost in boosts.json (the Mac's file) gives the page its stylesheet and its script, which
+  # renames the page; New Boost from the bar opens it beside the window, and Tab to Invert lightness and Space turns it
+  # on, which boosts.json keeps.
+  $boostData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-boost"
+  Remove-Item $boostData -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $boostData | Out-Null
+  [System.IO.File]::WriteAllText((Join-Path $boostData "boosts.json"), '[{"id": "6B1D8F4E-2C8A-4E57-9E1B-5A7C3D2F9B10", "host": "example.com", "name": "Calm", "enabled": true, "hue": 0.6, "strength": 0.3, "invert": false, "contrast": 50, "brightness": 50, "saturation": 50, "textScale": 1, "textCase": "none", "zapped": [], "css": "h1 { letter-spacing: 2px; }", "js": "document.title = \"Boosted \" + document.title"}]')
+  $checks += Test-Argo "boost" "https://example.com/" "{F6}||new boost{ENTER}||||{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}|| " "boost" $null "loaded 200 https://example.com/" "check: boost: invert=1 saved" '{"searchSuggestions": false}' $null 25
+  $boostLog = Join-Path $boostData "argo.log"
+  Select-String -Path $boostLog -Pattern "boost" -SimpleMatch | Select-Object -First 8 | ForEach-Object { Write-Host $_.Line }
+  if (-not (Select-String -Path $boostLog -Pattern "check: boost on example.com: [1-9][0-9]* bytes of style, [1-9][0-9]* of script" -Quiet)) {
+    $checks += "boost: example.com didn't get its boost's stylesheet and script"
+  } elseif (-not (Select-String -Path $boostLog -Pattern "check: boost editor opened for example.com" -SimpleMatch -Quiet)) {
+    $checks += "boost: New Boost didn't open the site's boost"
+  } elseif (-not ((Get-Content -Raw (Join-Path $boostData "boosts.json")) -match '"invert"\s*:\s*true')) {
+    $checks += "boost: boosts.json didn't keep Invert lightness"
   }
   # Open Task Manager from the bar: the engine's processes, the browser first, example.com's page among them.
   $checks += Test-Argo "tasks" "https://example.com/" "{F6}||task manager{ENTER}" $null $null "loaded 200 https://example.com/" "check: task manager: " '{"searchSuggestions": false}' $null 20

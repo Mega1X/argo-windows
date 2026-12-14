@@ -267,6 +267,27 @@ std::string PercentDecode(const std::string& s) {
   return out;
 }
 
+void BoostEditorPage() {
+  const std::string state = R"({"name":"</script>","fonts":[],"cases":[]})";
+  const std::string url = BoostEditorPageUrl(state, "b00s");
+  CHECK(IsBoostEditorPage(url) && !IsBuiltInPage(url) && !IsLibraryPage(url));
+  const std::string html = PercentDecode(url);
+  CHECK(html.find("<title>Boost</title>") != std::string::npos);
+  CHECK(html.find("\"</script>\"") == std::string::npos);  // the state can't end the page's script
+  CHECK(html.find(";const token=\"b00s\";let n=0;") != std::string::npos);
+  using Change = std::optional<std::pair<std::string, std::string>>;
+  CHECK(BoostEditorChange(url + "#argo:b00s:1:hue=180", "b00s") == Change({"hue", "180"}));
+  CHECK(BoostEditorChange(url + "#argo:b00s:2:code=617b7dx", "b00s") == Change({"code", "617b7dx"}));
+  CHECK(!BoostEditorChange(url + "#argo:b00s:3:font=-1", "b00s"));  // not the page's own
+  CHECK(!BoostEditorChange(url + "#argo:0000:1:hue=180", "b00s"));
+  CHECK(!BoostEditorChange("https://example.com/#argo:b00s:1:hue=180", "b00s"));
+  // The stylesheet from Argo's world: adopted once, replaced, cleared; nothing made just to clear it.
+  const std::string sheet = BoostSheetScript("html { filter: invert(1) }</style>");
+  CHECK(sheet.find("new CSSStyleSheet()") != std::string::npos && sheet.find("</style>") == std::string::npos);
+  CHECK(sheet.find("if(false)return;") != std::string::npos);
+  CHECK(BoostSheetScript("").find("if(true)return;") != std::string::npos);
+}
+
 void LibraryPage() {
   LibraryList media{"media", "Media", "file", "files", "Search media", {}};
   media.items.push_back({"shot.png", "", "", "data:image/png;base64,AAAA", 1700000000, false});
@@ -291,6 +312,9 @@ void LibraryPage() {
   CHECK(LibraryPreviewUpdate(3, "data:image/png;base64,AA", "Photos") ==
         R"(window.argoPreview&&argoPreview(3,"data:image/png;base64,AA","Photos"))");
   CHECK(LibraryPreviewUpdate(0, "", "</script>") == R"(window.argoPreview&&argoPreview(0,"","\u003c/script\u003e"))");
+
+  // Boosts on the Library page: each row's Delete.
+  CHECK(html.find("if(page.id==='boosts')r.append(act('Delete','hide',i))") != std::string::npos);
 
   // What's pressed comes back with the page's token: a list's verb and an item's place.
   using Action = std::optional<std::pair<std::string, int>>;
@@ -688,6 +712,7 @@ int main() {
       {"history page", HistoryPage},
       {"settings page", SettingsPage},
       {"library page", LibraryPage},
+      {"boost editor page", BoostEditorPage},
       {"task manager page", TaskManagerPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},

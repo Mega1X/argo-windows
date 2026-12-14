@@ -401,9 +401,11 @@ int main(int argc, char* argv[]) {
           Check(StrongholdWindowLook().title == "Stronghold" && StrongholdWindowLook().sidebar == "#1C2541",
                 "Stronghold is Midnight");
         }
-        // The Library: its four pages, and Media's pictures and videos newest first, with or without ArgoCore.
-        Check(LibraryPages().size() == 4 && LibraryPages()[1].id == "media" && LibraryPages()[1].many == "files",
-              "the Library has downloads, media, archived tabs and spaces");
+        // The Library: its pages (Boosts only with ArgoCore, which keeps them), and Media's pictures and videos newest
+        // first, with or without ArgoCore.
+        Check(LibraryPages().size() == (require ? 5u : 4u) && LibraryPages()[1].id == "media" &&
+                  LibraryPages()[1].many == "files" && (!require || LibraryPages()[4].id == "boosts"),
+              "the Library has downloads, media, archived tabs and spaces, and boosts with ArgoCore");
         Check(LibraryFolders().size() == 4, "Media reads every folder by default");
         {
           const std::vector<MediaFile> shown = LibraryMedia(
@@ -512,6 +514,29 @@ int main(int argc, char* argv[]) {
     } else {
       Check(back.size() == 1, "one window without ArgoCore");
     }
+  }
+
+  // Boosts: New Boost makes the site's one in boosts.json, the editor's change reaches its pages, delete takes it off.
+  {
+    std::filesystem::remove(data / "boosts.json");
+    const std::string id = BoostForSite("https://www.example.com/page");
+    if (require) {
+      Check(id.size() == 36 && std::filesystem::exists(data / "boosts.json"), "New Boost makes the site's boost");
+      Check(BoostForSite("https://example.com/") == id, "and opens the same one again");
+      Check(BoostForSite("about:blank").empty(), "a page that isn't a website has none");
+      Check(!BoostsForPage("https://example.com/"), "an untouched boost changes nothing");
+      Check(ChangeBoost(id, "invert", "1") && !ChangeBoost(id, "invert", "1"), "the editor's change is saved once");
+      const std::optional<BoostPage> page = BoostsForPage("https://news.example.com/");
+      Check(page && page->css.find("invert(1)") != std::string::npos && page->js.empty(), "its pages get it");
+      Check(BoostEditorState(id).find("\"invert\":true") != std::string::npos, "the editor reads it");
+      const std::vector<BoostRow> rows = BoostList();
+      Check(rows.size() == 1 && rows[0].host == "example.com" && rows[0].enabled, "View Boosts lists it");
+      Check(ChangeBoost(id, "delete", "1") && BoostList().empty() && !BoostsForPage("https://example.com/"),
+            "and Delete takes it off");
+    } else {
+      Check(id.empty() && BoostList().empty(), "no boosts without ArgoCore");
+    }
+    std::filesystem::remove(data / "boosts.json");
   }
 
   // Import Bookmarks…: a Chrome profile's bookmarks become a space of pinned tabs.

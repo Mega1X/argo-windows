@@ -96,6 +96,18 @@ bool IsLibraryPage(std::string_view url);
 // and the name of the app Open hands it to ("" for none). A script to run in the page.
 std::string LibraryPreviewUpdate(int item, std::string_view picture, std::string_view app);
 
+// New Boost's editor: Argo's own page of a boost's state (WindowsBoosts.editorState's JSON). Each change goes back at
+// once as the page's own fragment, "#argo:<token>:<n>:<key>=<value>": a whole number, a case or font name, or text
+// (name, css, js) as hex.
+std::string BoostEditorPageUrl(std::string_view state, std::string_view token);
+bool IsBoostEditorPage(std::string_view url);
+// The editor's change for `token`: {"hue", "180"}, or nullopt.
+std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token);
+
+// A boost's stylesheet (WindowsBoosts' css) for Argo's own world of a page: the document adopts it, and a later one
+// takes its place; an empty one clears what an earlier one put there.
+std::string BoostSheetScript(std::string_view css);
+
 // What a library page's address asks for `token`: {"mediaopen", 3}, or nullopt for none, another page or token.
 std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view url, std::string_view token);
 

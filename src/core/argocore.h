@@ -713,6 +713,28 @@ std::vector<MediaFile> LibraryMedia(const std::vector<MediaFile>& files, int lim
 // Hide from Library: the file leaves Media (settings.json's mediaHidden); it stays on the PC.
 bool HideMedia(const std::string& path);
 
+// Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
+// own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
+struct BoostPage {
+  std::string css;
+  std::string js;
+};
+std::optional<BoostPage> BoostsForPage(const std::string& url);
+// New Boost: the id of the site's boost, made (and saved) when it has none; empty for a page that isn't a website.
+std::string BoostForSite(const std::string& url);
+// The editor page's state of boost `id`, a JSON object; empty for none.
+std::string BoostEditorState(const std::string& id);
+// The editor's change to boost `id` ("hue", "180"; "delete", "1"; ...), saved; false for none.
+bool ChangeBoost(const std::string& id, const std::string& key, const std::string& value);
+// View Boosts…: every boost, by host.
+struct BoostRow {
+  std::string id;
+  std::string name;
+  std::string host;
+  bool enabled = true;
+};
+std::vector<BoostRow> BoostList();
+
 // Open Task Manager: an engine task (CefTaskInfo), and the page's row for it.
 struct EngineTask {
   long long id = 0;

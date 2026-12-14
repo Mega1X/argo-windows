@@ -3,11 +3,11 @@ import Foundation
 
 /// Open Library… and View Media… (the Mac's Library, `LibraryPage` and `MediaLibrary` in ArgoCore). Windows has no
 /// sidebar Library, so the window opens Argo's own page with the Mac's destinations that Windows has: Downloads,
-/// Media, Archived tabs and Spaces (no Boosts). Media lists the pictures and videos in the folders settings.json picks
+/// Media, Archived tabs, Spaces and Boosts. Media lists the pictures and videos in the folders settings.json picks
 /// (mediaFolders: Documents, Desktop, Screenshots and Downloads, Windows' own known folders), newest first, without
 /// those taken off with Hide from Library (mediaHidden).
 public enum WindowsLibrary {
-    public static let pages: [LibraryPage] = [.downloads, .media, .archive, .spaces]
+    public static let pages: [LibraryPage] = [.downloads, .media, .archive, .spaces, .boosts]
 
     /// "id\ttitle\tone\tmany\tsearch prompt" a line, for each page in order: the nouns are itemSummary's.
     public static func pageLines() -> String {
