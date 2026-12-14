@@ -21,3 +21,21 @@ struct BlankWindowLookTests {
         #expect(CommandBar.rows(for: "new blank", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "newBlankWindow")
     }
 }
+
+/// Clear Browsing Data and Change Profile, the Mac's commands, in the bar.
+struct BrowsingDataCommandTests {
+    func top(_ text: String) -> String? {
+        CommandBar.rows(for: text, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url
+    }
+
+    @Test func theBarOffersThem() {
+        #expect(top("clear browsing data") == "clearBrowsingData")
+        #expect(top("clear history") == "clearHistory")
+        #expect(top("change profile") == "changeProfile")
+    }
+
+    @Test func anIncognitoWindowHasNoProfileToChange() {
+        #expect(!IncognitoWindow.allows(command: "changeProfile"))
+        #expect(IncognitoWindow.allows(command: "clearBrowsingData"))
+    }
+}

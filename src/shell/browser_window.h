@@ -378,7 +378,10 @@ class BrowserWindow : public CefWindowDelegate,
   void AskDeleteSpace();
   // Clear History… (Ctrl+Shift+Delete), in the same place: a time to choose,
   // pressed through as the profile is, then Clear.
-  void AskClearHistory();
+  // Clear History… (`everything` false) or Clear Browsing Data… (true: all cookies and cached files go as well, in
+  // every profile, the Mac's Chrome dialog with its usual boxes ticked). The time chosen is history's.
+  void AskClearHistory(bool everything = false);
+  void ClearCookiesAndCache();
   void RefreshClearChoice();
   void ClearChosenHistory();
   void CloseSpacePanel();
@@ -646,6 +649,7 @@ class BrowserWindow : public CefWindowDelegate,
   size_t chosen_import_ = 0;
   std::vector<std::pair<int, std::string>> clear_choices_;  // Clear History's times
   size_t chosen_clear_ = 0;
+  bool clear_everything_ = false;  // Clear Browsing Data: cookies and cached files too
   SpacePanel space_panel_mode_ = SpacePanel::kNone;
   CefRefPtr<CefPanel> find_panel_;                // the find bar, over the page
   CefRefPtr<CefOverlayController> find_overlay_;

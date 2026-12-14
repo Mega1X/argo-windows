@@ -35,6 +35,7 @@
 #include "include/views/cef_fill_layout.h"
 #include "include/base/cef_callback.h"
 #include "include/base/cef_logging.h"
+#include "include/cef_cookie.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
@@ -415,7 +416,7 @@ constexpr Shortcut kShortcuts[] = {
     // View History, the Mac's ⌘Y, and Ctrl+H as Windows browsers have it.
     {kCommandViewHistory, 'Y', false, true, false},
     {kCommandViewHistory, 'H', false, true, false},
-    // Clear History…, the Mac's ⇧⌘⌫ for Clear Browsing Data, as Windows browsers have it too.
+    // Clear Browsing Data…, the Mac's ⇧⌘⌫, as Windows browsers have it too.
     {kCommandClearHistory, kKeyDelete, true, true, false},
     // Settings…, the Mac's ⌘,.
     {kCommandSettings, kKeyComma, false, true, false},
@@ -1151,7 +1152,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       RunCommand("viewArchive");
       return true;
     case kCommandClearHistory:
-      AskClearHistory();
+      AskClearHistory(true);
       return true;
     case kCommandPasteAndGo: {
       if (AltGrDown()) return false;  // a character on keyboards with AltGr
@@ -2508,6 +2509,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
     CHECK_TRACE("cleared the archive, " << cleared << " tabs");
   } else if (id == "clearHistory") {
     AskClearHistory();
+  } else if (id == "changeProfile") {
+    OpenSpaceEditor();
+    CHECK_TRACE("change profile: " << (space_panel_ && space_panel_->IsVisible() ? "the space's editor" : "no space"));
+  } else if (id == "clearBrowsingData") {
+    AskClearHistory(true);
   } else if (id == "toggleSidebar") {
     ToggleSidebar();
   } else if (id == "copyURL") {
@@ -2847,6 +2853,36 @@ void BrowserWindow::PauseAllMedia() {
       if (--run->left == 0) finish();
     });
   }
+}
+
+void BrowserWindow::ClearCookiesAndCache() {
+  // Cookies in every profile a space uses (the default one too), and the engine's cache through one page of each
+  // window (Network.clearBrowserCache clears the profile's whole cache, as the Mac's does).
+  std::set<std::string> profiles;
+  for (const core::SpaceInfo& space : core::LoadSpaces()) {
+    if (!space.profile.empty()) profiles.insert(space.profile);
+  }
+  int stores = 0;
+  if (CefRefPtr<CefCookieManager> cookies = CefCookieManager::GetGlobalManager(nullptr)) {
+    stores += cookies->DeleteCookies(CefString(), CefString(), nullptr) ? 1 : 0;
+  }
+  for (const std::string& profile : profiles) {
+    CefRefPtr<CefRequestContext> context = ProfileContext(profile);
+    CefRefPtr<CefCookieManager> cookies = context ? context->GetCookieManager(nullptr) : nullptr;
+    if (cookies) stores += cookies->DeleteCookies(CefString(), CefString(), nullptr) ? 1 : 0;
+  }
+  int caches = 0;
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->incognito_) continue;
+    for (const Tab& tab : window->tabs_) {
+      if (!tab.view) continue;
+      CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
+      if (!browser) continue;
+      caches += browser->GetHost()->ExecuteDevToolsMethod(0, "Network.clearBrowserCache", nullptr) ? 1 : 0;
+      break;
+    }
+  }
+  CHECK_TRACE("cleared browsing data: cookies in " << stores << " profiles, cache through " << caches << " windows");
 }
 
 void BrowserWindow::ClearSiteDataAndReload(bool cookies) {
@@ -3348,10 +3384,11 @@ void BrowserWindow::AskDeleteSpace() {
   space_cancel_->RequestFocus();
 }
 
-void BrowserWindow::AskClearHistory() {
+void BrowserWindow::AskClearHistory(bool everything) {
   if (!space_panel_ || !core::ArgoCoreLoaded()) return;
   clear_choices_ = core::ClearHistoryChoices();
   if (clear_choices_.empty()) return;
+  clear_everything_ = everything;
   chosen_clear_ = 0;  // Last hour, as Chrome's dialog opens on it
   space_panel_mode_ = SpacePanel::kClearHistory;
   space_name_->SetVisible(false);
@@ -3360,9 +3397,15 @@ void BrowserWindow::AskClearHistory() {
   space_profile_name_->SetVisible(false);
   space_symbols_->SetVisible(false);
   space_picture_->SetVisible(false);
-  space_heading_->SetText("Clear History");
-  space_note_->SetText("Pages visited and tabs closed in this");
-  space_note_more_->SetText("time leave history and the archive.");
+  if (everything) {
+    space_heading_->SetText("Clear Browsing Data");
+    space_note_->SetText("History from this time goes, with");
+    space_note_more_->SetText("every cookie and cached file.");
+  } else {
+    space_heading_->SetText("Clear History");
+    space_note_->SetText("Pages visited and tabs closed in this");
+    space_note_more_->SetText("time leave history and the archive.");
+  }
   space_note_->SetVisible(true);
   space_note_more_->SetVisible(true);
   space_profile_->SetVisible(true);
@@ -3373,7 +3416,7 @@ void BrowserWindow::AskClearHistory() {
   space_panel_->SetVisible(true);
   Relayout();
   space_cancel_->RequestFocus();
-  CHECK_TRACE("clear history asked");
+  CHECK_TRACE((everything ? "clear browsing data asked" : "clear history asked"));
 }
 
 void BrowserWindow::RefreshClearChoice() {
@@ -3387,6 +3430,7 @@ void BrowserWindow::ClearChosenHistory() {
     const auto& [period, name] = clear_choices_[chosen_clear_ % clear_choices_.size()];
     const int removed = core::ClearHistory(period);
     CHECK_TRACE("cleared history, " << name << ": " << removed << " pages");
+    if (clear_everything_) ClearCookiesAndCache();
   }
   CloseSpacePanel();
 }

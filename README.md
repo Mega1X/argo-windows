@@ -120,6 +120,9 @@ builds behave the same.
 - **New Blank Window** in the bar opens a window of your own profile whose sidebar is its own
   ("This Window", in a lavender tint), kept nowhere. Its bar's **Switch to** a space moves its tabs
   there and closes it, as the Mac's Move to… does.
+- **Clear Browsing Data…** (Ctrl+Shift+Delete, the Mac's ⇧⌘⌫) clears history from the time you
+  pick, and every cookie and cached file in each profile. **Clear History…** still clears history
+  alone. **Change Profile** opens the space's editor, where its profile is chosen.
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
   wait as a quiet box, and nothing is asked of their site until you click the box or the page has
   settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.
