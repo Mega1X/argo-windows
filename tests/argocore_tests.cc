@@ -388,6 +388,11 @@ int main(int argc, char* argv[]) {
                 "and not when it doesn't");
           Check(UpdateDue(0, 1) == ArgoCoreLoaded(), "Argo checks on its own only with ArgoCore");
         }
+        {
+          const BlankLook blank = BlankWindowLook();
+          Check(blank.title == "This Window" && (blank.sidebar.size() == 7) == ArgoCoreLoaded(),
+                "a Blank Window says This Window, in its own tint with ArgoCore");
+        }
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");
         Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),

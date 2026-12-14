@@ -322,6 +322,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $shot.Dispose()
   Write-Host "incognito: sidebar pixel $($pixel.R),$($pixel.G),$($pixel.B)"
   if ($pixel.R + $pixel.G + $pixel.B -gt 240) { $checks += "incognito: the sidebar shows light ($($pixel.R),$($pixel.G),$($pixel.B))" }
+  # New Blank Window from the bar: its own sidebar ("This Window", in its tint), example.org typed in it, then the
+  # bar's "Switch to Personal" (the row under the search for the text) moves its tab to that space and closes it.
+  $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
+  $blankData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-blank-window"
+  if (-not (Select-String -Path (Join-Path $blankData "argo.log") -Pattern "check: blank window opened, This Window, look #" -SimpleMatch -Quiet)) {
+    $checks += "blank-window: it didn't open as This Window in its own tint"
+  }
+  if (-not ((Test-Path (Join-Path $blankData "sidebar.json")) -and (Select-String -Path (Join-Path $blankData "sidebar.json") -Pattern "example.org" -SimpleMatch -Quiet))) {
+    $checks += "blank-window: example.org didn't move to Personal"
+  }
   # Stop Loading (Ctrl+.): a page on this PC goes on to an address on this PC that takes the
   # connection and never answers, so it's still loading when Ctrl+. is pressed.
   $hang = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0

@@ -337,6 +337,13 @@ struct UpdateDownload {
 UpdateDownload UpdateDownloaded(const std::string& version, const std::string& expected, const std::string& actual);
 // Whether Argo checks for updates on its own now (a day after the last check; ms since 1970). Never without ArgoCore.
 bool UpdateDue(int64_t last_checked, int64_t now);
+// Blank Window: its header and its light tint (#RRGGBB, empty without ArgoCore, which keeps the plain sidebar).
+struct BlankLook {
+  std::string title;
+  std::string sidebar;
+  std::string shown;
+};
+BlankLook BlankWindowLook();
 std::string HeldEmbed(const std::string& address, const std::string& page);
 std::string ReleasedEmbed(const std::string& address);
 std::string ThirdPartiesScript();
