@@ -121,6 +121,9 @@
 #   incognito - example.com, then New Incognito Window from the bar and example.org typed
 #               in it: it loads there in a dark sidebar, and history.json, sidebar.json
 #               and windows.json keep nothing of it
+#   library  - View Media from the bar over a folder of the check's own (ARGO_TEST_MEDIA_FOLDER) with a picture, a
+#               video and a text file: the page lists the two with Windows' small copy of the picture, and Tab, Tab, Tab,
+#               Enter (Hide from Library on the newest) puts its path in settings.json's mediaHidden
 #   stronghold - example.com, then New Stronghold Window from the bar and example.org typed in it: it loads there
 #               in Midnight, shielded (no JIT), and history.json, sidebar.json and windows.json keep nothing of it
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
@@ -332,6 +335,34 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $shot.Dispose()
   Write-Host "incognito: sidebar pixel $($pixel.R),$($pixel.G),$($pixel.B)"
   if ($pixel.R + $pixel.G + $pixel.B -gt 240) { $checks += "incognito: the sidebar shows light ($($pixel.R),$($pixel.G),$($pixel.B))" }
+  # View Media over the check's own folder: a picture, a video and a text file, the video newest.
+  $mediaFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-media"
+  Remove-Item $mediaFolder -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Path $mediaFolder | Out-Null
+  $picture = New-Object System.Drawing.Bitmap 320, 200
+  $paint = [System.Drawing.Graphics]::FromImage($picture)
+  $paint.Clear([System.Drawing.Color]::FromArgb(31, 78, 121))
+  $paint.Dispose()
+  $picture.Save((Join-Path $mediaFolder "shot.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+  $picture.Dispose()
+  (Get-Item (Join-Path $mediaFolder "shot.png")).LastWriteTime = (Get-Date).AddMinutes(-5)
+  Set-Content -Path (Join-Path $mediaFolder "notes.txt") -Value "not media"
+  [System.IO.File]::WriteAllBytes((Join-Path $mediaFolder "clip.mp4"), [byte[]](0, 0, 0, 24))
+  $env:ARGO_TEST_MEDIA_FOLDER = $mediaFolder
+  $checks += Test-Argo "library" "https://example.com/" "{F6}||view media{ENTER}||||{TAB}{TAB}{TAB}{ENTER}" $null $null "loaded 200 https://example.com/" "check: library: hid clip.mp4" '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_TEST_MEDIA_FOLDER
+  $libraryData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-library"
+  $libraryLog = Join-Path $libraryData "argo.log"
+  Select-String -Path $libraryLog -Pattern "library" | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line }
+  if (-not (Select-String -Path $libraryLog -Pattern "check: library opened at media, " -SimpleMatch -Quiet)) {
+    $checks += "library: View Media didn't open the library at Media"
+  } elseif (-not (Select-String -Path $libraryLog -Pattern " 2 media, 1 small copies" -SimpleMatch -Quiet)) {
+    $checks += "library: Media didn't list the picture and the video, with the picture's small copy"
+  }
+  $librarySettings = Join-Path $libraryData "settings.json"
+  if (-not ((Test-Path $librarySettings) -and ((Get-Content -Raw $librarySettings) -match "mediaHidden[^\]]*clip\.mp4"))) {
+    $checks += "library: Hide from Library didn't keep clip.mp4 in settings.json"
+  }
   # New Stronghold Window from the bar, example.org typed in it: it loads shielded in Midnight, and nothing is kept.
   $checks += Test-Argo "stronghold" "https://example.com/" "{F6}||new stronghold window{ENTER}||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: incognito page 200 https://example.org/, kept nowhere" '{"searchSuggestions": false}' $null 20
   $strongholdData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-stronghold"

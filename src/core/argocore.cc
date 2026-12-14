@@ -152,13 +152,16 @@ struct Api {
   char* (*languages_summary)(const char*) = nullptr;
   char* (*stronghold_look)() = nullptr;
   int (*stronghold_shields)(const char*) = nullptr;
+  char* (*library_pages)() = nullptr;
+  char* (*library_folders)(const char*) = nullptr;
+  char* (*library_media)(const char*, const char*, int) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 63;
+constexpr int kAbi = 64;
 
 struct State {
   std::once_flag once;
@@ -423,6 +426,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_languages_summary", &api.languages_summary) &&
                      Bind(library, "argo_core_stronghold_look", &api.stronghold_look) &&
                      Bind(library, "argo_core_stronghold_shields", &api.stronghold_shields) &&
+                     Bind(library, "argo_core_library_pages", &api.library_pages) &&
+                     Bind(library, "argo_core_library_folders", &api.library_folders) &&
+                     Bind(library, "argo_core_library_media", &api.library_media) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2011,6 +2017,84 @@ bool StrongholdShields(const std::string& url) {
   if (!state.loaded) return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
   return state.api.stronghold_shields(url.c_str()) != 0;
 }
+
+std::vector<LibraryPageInfo> LibraryPages() {
+  const State& state = Shared();
+  std::vector<LibraryPageInfo> pages;
+  if (state.loaded) {
+    for (const std::string& line : Split(Take(state.api, state.api.library_pages()), '\n')) {
+      const std::vector<std::string> parts = Split(line, '\t');
+      if (parts.size() == 5) pages.push_back({parts[0], parts[1], parts[2], parts[3], parts[4]});
+    }
+  }
+  if (pages.empty()) {
+    // As ArgoCore's LibraryPage words them.
+    pages = {{"downloads", "Downloads", "download", "downloads", "Search downloads"},
+             {"media", "Media", "file", "files", "Search media"},
+             {"archive", "Archived tabs", "tab", "tabs", "Search archived tabs"},
+             {"spaces", "Spaces", "space", "spaces", "Search spaces"}};
+  }
+  return pages;
+}
+
+std::vector<std::string> LibraryFolders() {
+  const State& state = Shared();
+  const std::vector<std::string> every = {"documents", "desktop", "screenshots", "downloads"};
+  if (!state.loaded) return every;
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  std::vector<std::string> folders;
+  for (const std::string& line : Split(Take(state.api, state.api.library_folders(settings ? settings->c_str() : nullptr)), '\n')) {
+    if (!line.empty()) folders.push_back(line);
+  }
+  return folders;
+}
+
+std::vector<MediaFile> LibraryMedia(const std::vector<MediaFile>& files, int limit) {
+  const State& state = Shared();
+  std::vector<MediaFile> shown;
+  if (!state.loaded) {
+    // Without ArgoCore: pictures and videos by their extension, newest first (nothing is hidden: none can be).
+    auto lower = [](std::string s) {
+      for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      return s;
+    };
+    static const std::vector<std::string> pictures = {"png", "jpg", "jpeg", "gif", "heic", "heif", "webp",
+                                                      "tiff", "tif", "bmp", "avif"};
+    static const std::vector<std::string> videos = {"mov", "mp4", "m4v"};
+    std::set<std::string> seen;
+    for (const MediaFile& file : files) {
+      const size_t slash = file.path.find_last_of("/\\");
+      const std::string name = file.path.substr(slash == std::string::npos ? 0 : slash + 1);
+      const size_t dot = name.rfind('.');
+      if (name.empty() || name[0] == '.' || dot == std::string::npos) continue;
+      const std::string extension = lower(name.substr(dot + 1));
+      const bool video = std::find(videos.begin(), videos.end(), extension) != videos.end();
+      if (!video && std::find(pictures.begin(), pictures.end(), extension) == pictures.end()) continue;
+      if (!seen.insert(file.path).second) continue;
+      shown.push_back({file.path, file.date, video});
+    }
+    std::sort(shown.begin(), shown.end(), [](const MediaFile& a, const MediaFile& b) {
+      return a.date != b.date ? a.date > b.date : a.path < b.path;
+    });
+    if (shown.size() > static_cast<size_t>((std::max)(0, limit))) shown.resize((std::max)(0, limit));
+    return shown;
+  }
+  std::string lines;
+  for (const MediaFile& file : files) {
+    if (file.path.find_first_of("\t\n") != std::string::npos) continue;
+    lines += file.path + '\t' + std::to_string(file.date) + '\n';
+  }
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  for (const std::string& line :
+       Split(Take(state.api, state.api.library_media(lines.c_str(), settings ? settings->c_str() : nullptr, limit)), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() != 3) continue;
+    shown.push_back({parts[0], std::atoll(parts[1].c_str()), parts[2] == "1"});
+  }
+  return shown;
+}
+
+bool HideMedia(const std::string& path) { return !path.empty() && ChangeSetting("mediaHide", path); }
 
 IncognitoLook IncognitoWindowLook() {
   const State& state = Shared();

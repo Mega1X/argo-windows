@@ -66,7 +66,36 @@ bool IsSettingsPage(std::string_view url);
 // nullopt for none, another page or another token.
 std::optional<std::pair<std::string, std::string>> SettingsPageChange(std::string_view url, std::string_view token);
 
-// The start page, the history page, the archive page or the settings page: Argo's own, not a page to save, archive,
+// One of the Library's lists: its page (downloads, media, archive, spaces), its words, and its items.
+struct LibraryItem {
+  std::string title;
+  std::string detail;  // a download's line, an archived tab's site
+  std::string url;     // an archived tab's page, which a click opens (and takes out of the archive)
+  std::string thumb;   // a picture's small copy as a data: address, or empty
+  long long date = 0;  // seconds since 1970
+  bool video = false;
+};
+struct LibraryList {
+  std::string id;
+  std::string title;
+  std::string one;     // "file": the count's noun for one
+  std::string many;    // "files"
+  std::string prompt;  // "Search media"
+  std::vector<LibraryItem> items;
+};
+
+// Open Library… and View Media…: Argo's own page of `lists`, built like the settings page, showing `start` first. What
+// is pressed goes back to Argo as the page's own fragment, "#argo:<token>:<n>:<list><verb>=<index>" (verbs: open,
+// reveal, hide), which only this page knows `token` for.
+std::string LibraryPageUrl(const std::vector<LibraryList>& lists, std::string_view start, std::string_view token);
+
+// True for an address LibraryPageUrl made, with or without a fragment.
+bool IsLibraryPage(std::string_view url);
+
+// What a library page's address asks for `token`: {"mediaopen", 3}, or nullopt for none, another page or token.
+std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view url, std::string_view token);
+
+// The start page, the history page, the archive page, the settings page or the library: Argo's own, not a page to save, archive,
 // show in the address bar or copy.
 bool IsBuiltInPage(std::string_view url);
 

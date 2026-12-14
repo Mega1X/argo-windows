@@ -189,6 +189,8 @@ set(ARGO_SHELL_SRCS
   src/shell/updates.h
   src/shell/share.cc
   src/shell/share.h
+  src/shell/library.cc
+  src/shell/library.h
   src/shell/sign_in_warning.h
 )
 
@@ -212,9 +214,9 @@ if(OS_WINDOWS)
                                          ARGO_UPDATE_FEED="${ARGO_UPDATE_FEED}")
   # shell32 and ole32: the Downloads folder, and opening a download (src/shell/files.cc); advapi32: the registry
   # (src/shell/default_browser.cc); bcrypt: an update's SHA-256 (src/shell/updates.cc); runtimeobject: Windows' Share
-  # window (src/shell/share.cc).
+  # window (src/shell/share.cc); windowscodecs: the Library's small copies of pictures (src/shell/library.cc).
   target_link_libraries(argo argo_core libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32 ole32 advapi32 bcrypt
-                        runtimeobject)
+                        runtimeobject windowscodecs)
   COPY_FILES(argo "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   COPY_FILES(argo "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
   # Argo's icon: on argo.exe, which is bootstrap.exe copied and so can't take it at link time (tools/set_exe_icon.cc),
