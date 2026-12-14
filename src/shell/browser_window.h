@@ -67,6 +67,10 @@ class BrowserWindow : public CefWindowDelegate,
   // New Blank Window (the Mac's File ▸ Blank Window): a window of the person's own profile whose sidebar is its own
   // ("This Window"), kept nowhere. The bar's "Switch to" a space moves its tabs there and closes it.
   static void OpenBlank(bool checking);
+  // New Stronghold Window (the Mac's Stronghold): an incognito window in Midnight, whose profile is its own and apart
+  // from the incognito windows', and in which every site is shielded (no JIT, WebAssembly, WebGPU or device access)
+  // and loads over HTTPS. It keeps nothing.
+  static void OpenStronghold(bool checking);
   // Whether a browser window is open: Argo goes on while one is, or a Little Window.
   static bool AnyOpen();
   // The space of the browser window used last (not an incognito one), or the first
@@ -744,6 +748,9 @@ class BrowserWindow : public CefWindowDelegate,
   bool incognito_ = false;     // New Incognito Window's: keeps nothing, shows no other space
   bool blank_ = false;         // New Blank Window's: its own sidebar, kept nowhere, in the person's own profile
   bool own_space_ = false;     // incognito or blank: a space sidebar.json never has, so its tabs are kept nowhere
+  bool stronghold_ = false;    // New Stronghold Window's: incognito too, in its own profile, every site shielded
+  // An incognito window's look: Stronghold's Midnight or incognito's.
+  core::IncognitoLook WindowLook() const;
 
   IMPLEMENT_REFCOUNTING(BrowserWindow);
 };

@@ -670,3 +670,11 @@ Blank Window (ABI 61): the Mac's File ▸ Blank Window. `argo_core_blank_window_
 but in the person's own profile. Its bar's "Switch to" a space is the Mac's Move to…: its pages go to that space
 (the shown one last) and it closes. Unlike the Mac, a Blank Window isn't reopened at the next launch. Website check:
 `blank-window`.
+
+Stronghold (ABI 63, `StrongholdWindow`) is a window on Windows: the bar's "New Stronghold Window" (`openStronghold`,
+triggers "stronghold", "private window", "locked window") opens an incognito window whose look is the Mac's Midnight
+(`argo_core_stronghold_look`) and whose pages load in a CefRequestContext of its own, in memory and apart from the
+incognito windows' one, released when the last Stronghold window closes. As the Mac's `SiteShield.decide(stronghold:)`,
+every site there is shielded whatever its history (`argo_core_stronghold_shields`): the profile blocks the JIT and the
+device guards for every site, never opened per site, and HTTPS-only is always on in it. It keeps nothing, as an
+incognito window. Not yet: the Mac's space lock (Windows Hello before a locked space shows) and Stronghold's own start page.

@@ -31,6 +31,8 @@ public enum CommandBar {
         // The Mac keeps these in its File menu; Windows has no menu bar, so the bar lists them.
         Command(id: "newWindow", name: "New Window", triggers: ["window"]),
         Command(id: "newIncognitoWindow", name: "New Incognito Window", triggers: ["incognito", "private"]),
+        // The Mac's File ▸ New Stronghold Window, with its triggers.
+        Command(id: "openStronghold", name: "New Stronghold Window", triggers: ["stronghold", "private window", "locked window"]),
         // The Mac's File ▸ Blank Window.
         Command(id: "newBlankWindow", name: "New Blank Window", triggers: ["blank window", "standalone window", "this window"]),
         // The Mac's File ▸ New Little Window (⌥⌘N) and Window ▸ Close Little Windows.

@@ -680,5 +680,9 @@ struct IncognitoLook {
   std::string divider;
 };
 IncognitoLook IncognitoWindowLook();
+// New Stronghold Window: its name and Midnight look, in the incognito look's fields.
+IncognitoLook StrongholdWindowLook();
+// Whether Stronghold shields `url`: every http(s) site (also without ArgoCore).
+bool StrongholdShields(const std::string& url);
 
 }  // namespace argo::core
