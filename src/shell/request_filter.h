@@ -18,6 +18,8 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
  public:
   // `trace`: the build's website check, which logs each block's type.
   explicit RequestFilter(bool trace) : trace_(trace) {}
+  // A window the check opens later (incognito, blank, Stronghold) logs its steps too.
+  void set_trace(bool trace) { trace_ = trace; }
 
   // CefRequestHandler
   // Each frame's navigation: its site's shield settings first (site_shield.h).
@@ -39,7 +41,7 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
  private:
   static constexpr size_t kTypes = 32;
   std::array<std::atomic<int>, kTypes> blocked_{};
-  const bool trace_;
+  bool trace_;
 
   IMPLEMENT_REFCOUNTING(RequestFilter);
 };

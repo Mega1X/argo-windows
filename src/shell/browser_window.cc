@@ -598,6 +598,7 @@ void BrowserWindow::OpenIncognito(bool checking) {
   window->incognito_ = true;
   window->own_space_ = true;
   window->checking_ = checking;
+  window->request_filter_->set_trace(checking);
   // A space of its own that sidebar.json never has, so no other window takes it.
   window->window_id_ = NewItemId();
   window->space_ = "incognito:" + window->window_id_;
@@ -612,6 +613,7 @@ void BrowserWindow::OpenStronghold(bool checking) {
   window->stronghold_ = true;
   window->own_space_ = true;
   window->checking_ = checking;
+  window->request_filter_->set_trace(checking);
   window->window_id_ = NewItemId();
   window->space_ = "stronghold:" + window->window_id_;
   CefWindow::CreateTopLevelWindow(window);
@@ -628,6 +630,7 @@ void BrowserWindow::OpenBlank(bool checking) {
   window->blank_ = true;
   window->own_space_ = true;
   window->checking_ = checking;
+  window->request_filter_->set_trace(checking);
   // A space of its own that sidebar.json never has, as an incognito window's; the profile is the person's own.
   window->window_id_ = NewItemId();
   window->space_ = "blank:" + window->window_id_;
