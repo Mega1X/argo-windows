@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -155,13 +156,14 @@ struct Api {
   char* (*library_pages)() = nullptr;
   char* (*library_folders)(const char*) = nullptr;
   char* (*library_media)(const char*, const char*, int) = nullptr;
+  char* (*task_manager_rows)(const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 64;
+constexpr int kAbi = 65;
 
 struct State {
   std::once_flag once;
@@ -429,6 +431,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_library_pages", &api.library_pages) &&
                      Bind(library, "argo_core_library_folders", &api.library_folders) &&
                      Bind(library, "argo_core_library_media", &api.library_media) &&
+                     Bind(library, "argo_core_task_manager_rows", &api.task_manager_rows) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2092,6 +2095,48 @@ std::vector<MediaFile> LibraryMedia(const std::vector<MediaFile>& files, int lim
     shown.push_back({parts[0], std::atoll(parts[1].c_str()), parts[2] == "1"});
   }
   return shown;
+}
+
+std::pair<std::string, std::vector<TaskRow>> TaskManagerRows(const std::vector<EngineTask>& tasks) {
+  const State& state = Shared();
+  std::pair<std::string, std::vector<TaskRow>> page;
+  auto clean = [](std::string s) {
+    for (char& c : s) {
+      if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    }
+    return s;
+  };
+  if (!state.loaded) {
+    // Without ArgoCore: the engine's own titles, in its order, memory in MB.
+    long long total = 0;
+    for (const EngineTask& task : tasks) {
+      total += (std::max)(0LL, task.memory);
+      char memory[32], cpu[32];
+      std::snprintf(memory, sizeof memory, "%.1f MB", (std::max)(0LL, task.memory) / 1e6);
+      std::snprintf(cpu, sizeof cpu, "%.1f%%", task.cpu);
+      page.second.push_back({task.id, task.type == 1 ? "Browser" : "Process", clean(task.title), memory, cpu,
+                             task.killable && task.type != 1});
+    }
+    char summary[64];
+    std::snprintf(summary, sizeof summary, "%zu %s, %.1f MB", tasks.size(), tasks.size() == 1 ? "process" : "processes",
+                  total / 1e6);
+    page.first = summary;
+    return page;
+  }
+  std::string lines;
+  for (const EngineTask& task : tasks) {
+    lines += std::to_string(task.id) + '\t' + std::to_string(task.type) + '\t' + clean(task.title) + '\t' +
+             std::to_string(task.cpu) + '\t' + std::to_string(task.processors) + '\t' + std::to_string(task.memory) +
+             '\t' + (task.killable ? "1" : "0") + '\n';
+  }
+  const std::vector<std::string> out = Split(Take(state.api, state.api.task_manager_rows(lines.c_str())), '\n');
+  if (!out.empty()) page.first = out[0];
+  for (size_t i = 1; i < out.size(); ++i) {
+    const std::vector<std::string> parts = Split(out[i], '\t');
+    if (parts.size() != 6) continue;
+    page.second.push_back({std::atoll(parts[0].c_str()), parts[1], parts[2], parts[3], parts[4], parts[5] == "1"});
+  }
+  return page;
 }
 
 bool HideMedia(const std::string& path) { return !path.empty() && ChangeSetting("mediaHide", path); }

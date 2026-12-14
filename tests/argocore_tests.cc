@@ -412,6 +412,17 @@ int main(int argc, char* argv[]) {
                 "Media shows pictures and videos once, newest first");
           Check(LibraryMedia({{"/d/a.png", 1}, {"/d/b.png", 2}}, 1).size() == 1, "Media shows at most its limit");
         }
+        // Task Manager: the browser first, then by memory, with or without ArgoCore's words.
+        {
+          const auto [summary, rows] = TaskManagerRows({{7, 5, "Tab: Example Domain", 1.0, 8, 52000000, true},
+                                                        {1, 1, "Browser", 3.0, 8, 120000000, true}});
+          Check(rows.size() == 2 && summary.rfind("2 processes, ", 0) == 0,
+                "Task Manager counts the processes");
+          Check(ArgoCoreLoaded() ? rows[0].id == 1 && rows[1].title == "Example Domain" && rows[1].memory == "52.0 MB"
+                                 : rows[0].id == 7,
+                "Task Manager lists the browser first, by memory");
+          Check(!rows[ArgoCoreLoaded() ? 0 : 1].killable, "the browser can't be ended");
+        }
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");
         Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),

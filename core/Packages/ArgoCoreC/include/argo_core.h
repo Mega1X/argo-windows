@@ -464,6 +464,11 @@ char *argo_core_library_pages(void);
 char *argo_core_library_folders(const char *settings);
 char *argo_core_library_media(const char *files, const char *settings, int limit);
 
+/* Open Task Manager (ABI 65): of the engine's tasks, "id\ttype (cef_task_type_t)\ttitle\tcpu %\tprocessors\tmemory
+ * bytes (-1 unknown)\tkillable (1/0)" lines, the page's summary line ("6 processes, 412.0 MB") then its rows, the
+ * browser first and the rest by memory: "id\tkind\ttitle\tmemory\tcpu\tkillable (1/0)". */
+char *argo_core_task_manager_rows(const char *tasks);
+
 #ifdef __cplusplus
 }
 #endif

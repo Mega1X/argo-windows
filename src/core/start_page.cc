@@ -397,6 +397,81 @@ std::string LibraryPageUrl(const std::vector<LibraryList>& lists, std::string_vi
   return std::string(kLibraryPrefix) + PercentEncode(html);
 }
 
+namespace {
+
+constexpr std::string_view kTaskManagerPrefix = "data:text/html;charset=utf-8,%3C!--argo-tasks--%3E";
+
+constexpr std::string_view kTaskManagerStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Task Manager</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0 auto;max-width:880px;padding:48px 32px;color:#111827;"
+    "font:14px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 40px 'Instrument Serif',Georgia,serif;margin:0 0 4px}"
+    ".summary{color:#4B5563;margin-bottom:20px}"
+    "table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #E5E0D5;border-radius:10px;"
+    "overflow:hidden;font-variant-numeric:tabular-nums}"
+    "th{font-size:12px;font-weight:600;color:#4B5563;text-align:left;padding:8px 12px;border-bottom:1px solid #EEEAE1}"
+    "td{padding:6px 12px;border-top:1px solid #EEEAE1;white-space:nowrap}"
+    "td.title{max-width:360px;overflow:hidden;text-overflow:ellipsis}"
+    "th.n,td.n{text-align:right}td.kind{color:#4B5563}"
+    "button{font:12px 'Segoe UI',system-ui,sans-serif;color:#7A2E2E;background:none;border:0;border-radius:6px;"
+    "padding:4px 8px;cursor:pointer}"
+    "button:hover{background:#F1E7E3}button:focus-visible{outline:2px solid #1F4E79;outline-offset:2px}"
+    "</style></head><body><h1>Task Manager</h1><div class=\"summary\" id=\"summary\">Reading processes\u2026</div>"
+    "<table><thead><tr><th>Process</th><th>Kind</th><th class=\"n\">Memory</th><th class=\"n\">Processor</th>"
+    "<th></th></tr></thead><tbody id=\"rows\"></tbody></table><script>const token=";
+
+constexpr std::string_view kTaskManagerEnd =
+    ";let n=0;const body=document.getElementById('rows');"
+    "function td(c,t){const e=document.createElement('td');if(c)e.className=c;if(t!==undefined)e.textContent=t;return e}"
+    "window.argoTasks=function(summary,rows){document.getElementById('summary').textContent=summary;"
+    "const focused=document.activeElement&&document.activeElement.dataset.id;body.textContent='';"
+    "for(const[id,kind,title,memory,cpu,killable]of rows){const tr=document.createElement('tr');"
+    "tr.append(td('title',title),td('kind',kind),td('n',memory),td('n',cpu));const last=td('n');"
+    "if(killable){const b=document.createElement('button');b.textContent='End Process';b.dataset.id=id;"
+    "b.setAttribute('aria-label','End '+title);"
+    "b.addEventListener('click',()=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':end='+id));"
+    "last.appendChild(b);if(String(id)===focused)setTimeout(()=>b.focus())}"
+    "tr.appendChild(last);body.appendChild(tr)}};"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string TaskManagerPageUrl(std::string_view token) {
+  std::string html(kTaskManagerStart);
+  html += JsonString(token);
+  html += kTaskManagerEnd;
+  return std::string(kTaskManagerPrefix) + PercentEncode(html);
+}
+
+std::string TaskManagerUpdate(std::string_view summary, const std::vector<std::vector<std::string>>& rows) {
+  std::string script = "window.argoTasks&&argoTasks(" + JsonString(summary) + ",[";
+  bool first = true;
+  for (const std::vector<std::string>& row : rows) {
+    if (row.size() != 6) continue;
+    if (!first) script += ',';
+    first = false;
+    script += '[' + JsonString(row[0]) + ',' + JsonString(row[1]) + ',' + JsonString(row[2]) + ',' + JsonString(row[3]) +
+              ',' + JsonString(row[4]) + ',' + (row[5] == "1" ? "true" : "false") + ']';
+  }
+  return script + "])";
+}
+
+bool IsTaskManagerPage(std::string_view url) {
+  return url.substr(0, kTaskManagerPrefix.size()) == kTaskManagerPrefix;
+}
+
+std::optional<long long> TaskManagerEnd(std::string_view url, std::string_view token) {
+  if (!IsTaskManagerPage(url)) return std::nullopt;
+  const auto change = FragmentChange(url, token);
+  if (!change || change->first != "end" || change->second.empty() || change->second.size() > 18) return std::nullopt;
+  for (const char c : change->second) {
+    if (c < '0' || c > '9') return std::nullopt;
+  }
+  return std::atoll(change->second.c_str());
+}
+
 bool IsLibraryPage(std::string_view url) { return url.substr(0, kLibraryPrefix.size()) == kLibraryPrefix; }
 
 std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view url, std::string_view token) {
@@ -410,7 +485,8 @@ std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view ur
 }
 
 bool IsBuiltInPage(std::string_view url) {
-  return IsStartPage(url) || IsHistoryPage(url) || IsArchivePage(url) || IsSettingsPage(url) || IsLibraryPage(url);
+  return IsStartPage(url) || IsHistoryPage(url) || IsArchivePage(url) || IsSettingsPage(url) || IsLibraryPage(url) ||
+         IsTaskManagerPage(url);
 }
 
 }  // namespace argo::core

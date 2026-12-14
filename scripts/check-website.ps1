@@ -124,6 +124,8 @@
 #   library  - View Media from the bar over a folder of the check's own (ARGO_TEST_MEDIA_FOLDER) with a picture, a
 #               video and a text file: the page lists the two with Windows' small copy of the picture, and Tab, Tab, Tab,
 #               Enter (Hide from Library on the newest) puts its path in settings.json's mediaHidden
+#   tasks    - example.com, then Open Task Manager from the bar: the page lists the browser's process first and
+#               example.com's page among the processes
 #   stronghold - example.com, then New Stronghold Window from the bar and example.org typed in it: it loads there
 #               in Midnight, shielded (no JIT), and history.json, sidebar.json and windows.json keep nothing of it
 #   banners   - with "Block cookie banners" on in settings.json, a page on this PC
@@ -362,6 +364,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $librarySettings = Join-Path $libraryData "settings.json"
   if (-not ((Test-Path $librarySettings) -and ((Get-Content -Raw $librarySettings) -match "mediaHidden[^\]]*clip\.mp4"))) {
     $checks += "library: Hide from Library didn't keep clip.mp4 in settings.json"
+  }
+  # Open Task Manager from the bar: the engine's processes, the browser first, example.com's page among them.
+  $checks += Test-Argo "tasks" "https://example.com/" "{F6}||task manager{ENTER}" $null $null "loaded 200 https://example.com/" "check: task manager: " '{"searchSuggestions": false}' $null 20
+  $tasksLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-tasks\argo.log"
+  $tasksLine = Select-String -Path $tasksLog -Pattern "check: task manager: " -SimpleMatch | Select-Object -First 1
+  if ($tasksLine) { Write-Host $tasksLine.Line }
+  if (-not $tasksLine -or $tasksLine.Line -notmatch ": Browser Browser" -or $tasksLine.Line -notmatch "Example Domain") {
+    $checks += "tasks: the task manager didn't list the browser first and example.com's page"
   }
   # New Stronghold Window from the bar, example.org typed in it: it loads shielded in Midnight, and nothing is kept.
   $checks += Test-Argo "stronghold" "https://example.com/" "{F6}||new stronghold window{ENTER}||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: incognito page 200 https://example.org/, kept nowhere" '{"searchSuggestions": false}' $null 20
