@@ -125,6 +125,8 @@ builds behave the same.
   alone. **Change Profile** opens the space's editor, where its profile is chosen.
 - **Language Settings** in the bar shows the languages websites are asked for in the space's
   profile, as codes most wanted first ("fr, en"), with their names. Saving changes them at once.
+- **Share…** in the bar opens Windows' Share window with the page's title and link, to send it to
+  an app, a nearby PC or a contact.
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
   wait as a quiet box, and nothing is asked of their site until you click the box or the page has
   settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.
