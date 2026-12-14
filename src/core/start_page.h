@@ -86,11 +86,15 @@ struct LibraryList {
 
 // Open Library… and View Media…: Argo's own page of `lists`, built like the settings page, showing `start` first. What
 // is pressed goes back to Argo as the page's own fragment, "#argo:<token>:<n>:<list><verb>=<index>" (verbs: open,
-// reveal, hide), which only this page knows `token` for.
+// reveal, hide, and for media preview and copy), which only this page knows `token` for.
 std::string LibraryPageUrl(const std::vector<LibraryList>& lists, std::string_view start, std::string_view token);
 
 // True for an address LibraryPageUrl made, with or without a fragment.
 bool IsLibraryPage(std::string_view url);
+
+// What Argo gives a library page's media preview for the item at `item`: its bigger copy (a data: URL, or "" for none)
+// and the name of the app Open hands it to ("" for none). A script to run in the page.
+std::string LibraryPreviewUpdate(int item, std::string_view picture, std::string_view app);
 
 // What a library page's address asks for `token`: {"mediaopen", 3}, or nullopt for none, another page or token.
 std::optional<std::pair<std::string, int>> LibraryPageAction(std::string_view url, std::string_view token);

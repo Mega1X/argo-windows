@@ -2983,6 +2983,7 @@ void BrowserWindow::OpenSettings() {
 void BrowserWindow::OpenLibrary(const std::string& start) {
   std::vector<core::LibraryList> lists;
   library_media_.clear();
+  library_media_videos_.clear();
   library_downloads_.clear();
   library_spaces_.clear();
   int thumbs = 0;
@@ -3007,6 +3008,7 @@ void BrowserWindow::OpenLibrary(const std::string& start) {
         list.items.push_back({core::PathToUtf8(core::PathFromUtf8(file.path).filename()), "", "", std::move(thumb),
                               file.date, file.video});
         library_media_.push_back(file.path);
+        library_media_videos_.push_back(file.video);
       }
     } else if (page.id == "archive") {
       for (const core::HistoryRow& row : core::ArchivedTabs(1000)) {
@@ -3103,12 +3105,30 @@ void BrowserWindow::TickTaskManager() {
                                             CefRefPtr<BrowserWindow>(this)), 2000);
 }
 
-void BrowserWindow::LibraryAction(const std::string& action, int index) {
+void BrowserWindow::LibraryAction(CefRefPtr<CefBrowser> browser, const std::string& action, int index) {
   auto name = [](const std::string& path) { return core::PathToUtf8(core::PathFromUtf8(path).filename()); };
   const size_t i = static_cast<size_t>(index);
   if (action.rfind("media", 0) == 0 && i < library_media_.size()) {
     const std::string& path = library_media_[i];
-    if (action == "mediahide") {
+    if (action == "mediapreview") {
+      // The preview shows the grid's small copy at once; Windows' bigger one, and the app Open hands the file to,
+      // follow.
+      const std::string picture = MediaThumbnail(path, 1600);
+      const std::string app = MediaAppName(path);
+      CHECK_TRACE("library: preview " << name(path) << ", " << (picture.empty() ? "no bigger copy" : "a bigger copy")
+                                      << ", opens in " << (app.empty() ? "-" : app));
+      if (browser) {
+        CefRefPtr<CefFrame> frame = browser->GetMainFrame();
+        frame->ExecuteJavaScript(core::LibraryPreviewUpdate(index, picture, app), frame->GetURL(), 0);
+      }
+    } else if (action == "mediacopy") {
+      // Only the clipboard: the check tries it too.
+      const bool picture = i < library_media_videos_.size() && !library_media_videos_[i];
+      bool picture_copied = false;
+      const bool copied = CopyMediaToClipboard(path, picture, &picture_copied);
+      CHECK_TRACE("library: copied " << name(path) << (!copied ? ", refused" : picture_copied ? " as a file and a picture"
+                                                                                               : " as a file"));
+    } else if (action == "mediahide") {
       CHECK_TRACE("library: hid " << name(path) << (core::HideMedia(path) ? "" : ", not saved"));
     } else if (checking_) {
       // The check doesn't start other apps.
@@ -5862,7 +5882,7 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   // Something pressed on the library page, which it gives as its own fragment.
   if (core::IsLibraryPage(url.ToString())) {
     if (auto action = core::LibraryPageAction(url.ToString(), library_token_)) {
-      LibraryAction(action->first, action->second);
+      LibraryAction(browser, action->first, action->second);
     }
   }
   // A tab picked on the archive page or the library's archived tabs comes back out of the archive, as the

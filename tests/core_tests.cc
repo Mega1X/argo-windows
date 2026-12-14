@@ -284,10 +284,20 @@ void LibraryPage() {
   CHECK(html.find(R"(const start="media";const token="9c1e")") != std::string::npos);
   CHECK(html.find("history.replaceState(null,'','#argo:'") != std::string::npos);
 
+  // A picked picture opens the preview over the page instead of another app, which its Open button reaches.
+  CHECK(html.find("addEventListener('click',()=>preview(i,m))") != std::string::npos);
+  CHECK(html.find("send('mediaopen',set[at][1])") != std::string::npos);
+  CHECK(html.find("left:11.5%;right:11.5%;top:12.3%;bottom:12.3%") != std::string::npos);  // MediaPreview's insets
+  CHECK(LibraryPreviewUpdate(3, "data:image/png;base64,AA", "Photos") ==
+        R"(window.argoPreview&&argoPreview(3,"data:image/png;base64,AA","Photos"))");
+  CHECK(LibraryPreviewUpdate(0, "", "</script>") == R"(window.argoPreview&&argoPreview(0,"","\u003c/script\u003e"))");
+
   // What's pressed comes back with the page's token: a list's verb and an item's place.
   using Action = std::optional<std::pair<std::string, int>>;
   CHECK(LibraryPageAction(url + "#argo:9c1e:1:mediaopen=0", "9c1e") == Action({"mediaopen", 0}));
   CHECK(LibraryPageAction(url + "#argo:9c1e:4:downloadshide=12", "9c1e") == Action({"downloadshide", 12}));
+  CHECK(LibraryPageAction(url + "#argo:9c1e:5:mediapreview=1", "9c1e") == Action({"mediapreview", 1}));
+  CHECK(LibraryPageAction(url + "#argo:9c1e:6:mediacopy=1", "9c1e") == Action({"mediacopy", 1}));
   CHECK(!LibraryPageAction(url, "9c1e"));
   CHECK(!LibraryPageAction(url + "#argo:0000:1:mediaopen=0", "9c1e"));      // another token
   CHECK(!LibraryPageAction(url + "#argo:9c1e:1:mediaopen=", "9c1e"));       // no item

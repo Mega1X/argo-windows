@@ -131,7 +131,10 @@ builds behave the same.
 - **Open Library…** (Ctrl+Shift+L) opens Argo's Library page: Downloads, Media, Archived tabs
   and Spaces, each with a search field. **View Media…** opens it at Media: the pictures and videos
   at the top of Documents, Desktop, Screenshots and Downloads, newest first, with Windows' own
-  small copies. A click opens the file; Show in folder and Hide from Library are under each one.
+  small copies. Show in folder and Hide from Library are under each one. A click opens the file's
+  preview over the page, with a bigger copy: ‹ › or the arrow keys step through the grid, ⋯ has
+  Copy Image (or Copy Video), Show in folder and Hide from Library, Open hands it to its app, and
+  ✕ or Esc closes it.
 - **Open Task Manager** in the bar shows each of Argo's processes with its memory and processor
   use, updated every two seconds, and End Process for one that can end.
 - **Share…** in the bar opens Windows' Share window with the page's title and link, to send it to

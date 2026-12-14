@@ -534,8 +534,9 @@ class BrowserWindow : public CefWindowDelegate,
   std::string settings_token_ = NewSettingsToken();
   // Open Library… and View Media…: Argo's own page of downloads, media, archived tabs and spaces, at `start`.
   void OpenLibrary(const std::string& start);
-  // What the library page asked for (its fragment): "mediaopen", "downloadshide", "spacesopen", ... on its item `index`.
-  void LibraryAction(const std::string& action, int index);
+  // What the library page asked for (its fragment): "mediaopen", "mediapreview", "downloadshide", "spacesopen", ... on
+  // its item `index`. `browser` is the page's, which a media preview's bigger copy goes back to.
+  void LibraryAction(CefRefPtr<CefBrowser> browser, const std::string& action, int index);
   std::string library_token_ = NewSettingsToken();
   // Open Task Manager: Argo's own page of the engine's processes, given new rows every two seconds while one is open.
   void OpenTaskManager();
@@ -545,6 +546,7 @@ class BrowserWindow : public CefWindowDelegate,
   bool tasks_traced_ = false;
   // What the library page's items stand for, by index: the media's paths, the downloads' ids and paths, the spaces' ids.
   std::vector<std::string> library_media_;
+  std::vector<bool> library_media_videos_;
   std::vector<std::pair<std::string, std::string>> library_downloads_;
   std::vector<std::string> library_spaces_;
   static std::string NewSettingsToken();
