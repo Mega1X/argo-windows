@@ -255,6 +255,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "muted" "https://example.com/" "{F6}||mute tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab muted, engine says muted" '{"searchSuggestions": false}' $null 20
   # Clear Browsing Data… (the Mac's ⇧⌘⌫): history from the time, and every cookie and cached file.
   $checks += Test-Argo "cleared-all" "https://example.com/" "{F6}||clear browsing{ENTER}||chord:10+09||chord:20" $null $seen "loaded 200 https://example.com/" "check: cleared browsing data: cookies in 1 profiles, cache through 1 windows" '{"searchSuggestions": false}' $null 20
+  # Language Settings: the codes typed become the profile's intl.accept_languages.
+  $checks += Test-Argo "languages" "https://example.com/" "{F6}||language settings{ENTER}||fr; en{ENTER}" $null $null "loaded 200 https://example.com/" "check: languages: set fr,en (French, English)" '{"searchSuggestions": false}' $null 15
   # Change Profile: the space's editor, where its profile is chosen.
   $checks += Test-Argo "change-profile" "https://example.com/" "{F6}||change profile{ENTER}" $null $null "loaded 200 https://example.com/" "check: change profile: the space's editor" '{"searchSuggestions": false}' $null 15
   $checks += Test-Argo "cookies" "https://example.com/" "{F6}||clear cookies{ENTER}" $null $null "loaded 200 https://example.com/" "site data: cleared cookies of https://example.com, reloading" '{"searchSuggestions": false}' $null 20

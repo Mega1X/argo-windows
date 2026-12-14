@@ -392,6 +392,7 @@ int main(int argc, char* argv[]) {
           const BlankLook blank = BlankWindowLook();
           Check(blank.title == "This Window" && (blank.sidebar.size() == 7) == ArgoCoreLoaded(),
                 "a Blank Window says This Window, in its own tint with ArgoCore");
+          Check(CleanLanguages("da; en-GB") == (ArgoCoreLoaded() ? "da,en-GB" : ""), "typed languages are cleaned");
         }
         // Third parties wait: another site's embed waits, and its box's release key comes off.
         Check(ArgoCoreLoaded() == ThirdPartiesWaitOn("https://news.example/"), "embeds wait only with ArgoCore");

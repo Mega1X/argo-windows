@@ -123,6 +123,8 @@ builds behave the same.
 - **Clear Browsing Data…** (Ctrl+Shift+Delete, the Mac's ⇧⌘⌫) clears history from the time you
   pick, and every cookie and cached file in each profile. **Clear History…** still clears history
   alone. **Change Profile** opens the space's editor, where its profile is chosen.
+- **Language Settings** in the bar shows the languages websites are asked for in the space's
+  profile, as codes most wanted first ("fr, en"), with their names. Saving changes them at once.
 - **Load the page first** (Settings ▸ Speed, on by default): videos, maps and posts from other sites
   wait as a quiet box, and nothing is asked of their site until you click the box or the page has
   settled with it on screen. Load the Page First on This Site in the bar turns it off for one site.

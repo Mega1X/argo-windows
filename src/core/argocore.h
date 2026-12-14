@@ -344,6 +344,10 @@ struct BlankLook {
   std::string shown;
 };
 BlankLook BlankWindowLook();
+// Language Settings: typed codes as Chromium keeps intl.accept_languages ("da,en-GB"; empty when none is left, and
+// without ArgoCore, which changes nothing), and the codes' English names (the codes themselves without ArgoCore).
+std::string CleanLanguages(const std::string& typed);
+std::string LanguagesSummary(const std::string& codes);
 std::string HeldEmbed(const std::string& address, const std::string& page);
 std::string ReleasedEmbed(const std::string& address);
 std::string ThirdPartiesScript();
