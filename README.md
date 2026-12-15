@@ -136,6 +136,9 @@ builds behave the same.
   preview over the page, with a bigger copy: ‹ › or the arrow keys step through the grid, ⋯ has
   Copy Image (or Copy Video), Show in folder and Hide from Library, Open hands it to its app, and
   ✕ or Esc closes it.
+- **Toggle Developer Mode for this Site** (Ctrl+Shift+D, the Mac's ⌃D) shows the site's host and
+  port beside its tabs' titles, as Arc's developer mode does. localhost, 127.0.0.1 and `*.localhost`
+  are in it by themselves until turned off.
 - **New Boost** in the bar restyles the site you're on, as the Mac's Boosts do: a tint, inverted
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at

@@ -163,13 +163,14 @@ struct Api {
   char* (*boosts_editor)(const char*, const char*) = nullptr;
   char* (*boosts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*boosts_list)(const char*) = nullptr;
+  char* (*developer_subtitle)(const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 67;
+constexpr int kAbi = 68;
 
 struct State {
   std::once_flag once;
@@ -443,6 +444,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_boosts_editor", &api.boosts_editor) &&
                      Bind(library, "argo_core_boosts_change", &api.boosts_change) &&
                      Bind(library, "argo_core_boosts_list", &api.boosts_list) &&
+                     Bind(library, "argo_core_developer_subtitle", &api.developer_subtitle) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2179,6 +2181,13 @@ std::pair<std::string, std::vector<TaskRow>> TaskManagerRows(const std::vector<E
 }
 
 bool HideMedia(const std::string& path) { return !path.empty() && ChangeSetting("mediaHide", path); }
+
+std::string DeveloperSubtitle(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded || url.rfind("http", 0) != 0) return std::string();
+  return Take(state.api, state.api.developer_subtitle(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                                      url.c_str()));
+}
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {
   const State& state = Shared();

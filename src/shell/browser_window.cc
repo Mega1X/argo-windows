@@ -327,6 +327,7 @@ enum Command {
   kCommandJsConsole,
   kCommandInspectElement,
   kCommandOpenLibrary,
+  kCommandToggleDeveloperMode,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
@@ -441,6 +442,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandInspectElement, 'C', false, true, true},
     // Open Library…, the Mac's ⇧⌘L.
     {kCommandOpenLibrary, 'L', true, true, false},
+    // Toggle Developer Mode for this Site, the Mac's ⌃D (Ctrl+Shift+D: Alt+D is Windows browsers' address field).
+    {kCommandToggleDeveloperMode, 'D', true, true, false},
     // Save Page As, the Mac's ⇧⌘S.
     {kCommandSavePageAs, 'S', true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
@@ -1187,6 +1190,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandOpenLibrary:
       RunCommand("openLibrary");
+      return true;
+    case kCommandToggleDeveloperMode:
+      RunCommand("toggleDeveloperMode");
       return true;
     case kCommandClearHistory:
       AskClearHistory(true);
@@ -2545,6 +2551,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenLibrary("downloads");
   } else if (id == "viewMedia") {
     OpenLibrary("media");
+  } else if (id == "toggleDeveloperMode") {
+    ToggleDeveloperMode();
   } else if (id == "viewBoosts") {
     OpenLibrary("boosts");
   } else if (id == "newBoost") {
@@ -4026,7 +4034,14 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.mute->SetEnabledTextColors(Secondary());
   tab.mute->SetVisible(false);
   tab.close = MakeButton(CloseIcon(), "Close tab", true);
+  // Developer Mode's host and port (the Mac's subtitle), beside the title in the row.
+  tab.developer = MakeButton("", "Developer Mode", false);
+  tab.developer->SetFontList("Segoe UI, 11px");
+  tab.developer->SetEnabledTextColors(Secondary());
+  tab.developer->SetVisible(false);
+  tab.developer->SetFocusable(false);
   tab.row->AddChildView(tab.label);
+  tab.row->AddChildView(tab.developer);
   tab.row->AddChildView(tab.mute);
   tab.row->AddChildView(tab.close);
   LayoutRow(tab.row, tab.label, 0);
@@ -5670,6 +5685,22 @@ void BrowserWindow::ToggleThirdPartiesSite() {
   }
 }
 
+void BrowserWindow::ToggleDeveloperMode() {
+  const Tab* tab = ShownTab();
+  if (!tab || !core::ChangeSetting("developerSite", tab->url)) {
+    CHECK_TRACE("developer mode: not a website");
+    AlertSound();
+    return;
+  }
+  const std::string subtitle = core::DeveloperSubtitle(tab->url);
+  CHECK_TRACE("developer mode " << (subtitle.empty() ? "off" : "on: " + subtitle));
+  ShowNotice(subtitle.empty() ? "Developer Mode off for this site" : "Developer Mode on for this site");
+  // Every tab on the site, in every window, shows the line or loses it.
+  for (BrowserWindow* window : OpenWindows()) {
+    for (const Tab& t : window->tabs_) window->RefreshTabRow(t);
+  }
+}
+
 void BrowserWindow::ToggleLookoutSite() {
   const Tab* tab = ShownTab();
   if (!tab || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
@@ -5851,6 +5882,15 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
   if (tab.mute && tab.mute->IsVisible() != tab.muted) {
     tab.mute->SetVisible(tab.muted);
     tab.row->Layout();
+  }
+  if (tab.developer) {
+    const std::string subtitle = core::DeveloperSubtitle(tab.url);
+    if (tab.developer->GetText().ToString() != subtitle || tab.developer->IsVisible() == subtitle.empty()) {
+      tab.developer->SetText(subtitle);
+      tab.developer->SetAccessibleName("Developer Mode: " + subtitle);
+      tab.developer->SetVisible(!subtitle.empty());
+      tab.row->Layout();
+    }
   }
   tab.label->SetEnabledTextColors(shown ? Ink() : Secondary());
 }
