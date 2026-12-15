@@ -164,13 +164,16 @@ struct Api {
   char* (*boosts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*boosts_list)(const char*) = nullptr;
   char* (*developer_subtitle)(const char*, const char*) = nullptr;
+  char* (*ask_script)() = nullptr;
+  int (*ask_can_offer)(const char*, int) = nullptr;
+  char* (*ask)(const char*, const char*, const char*, const char*, int) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 68;
+constexpr int kAbi = 69;
 
 struct State {
   std::once_flag once;
@@ -445,6 +448,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_boosts_change", &api.boosts_change) &&
                      Bind(library, "argo_core_boosts_list", &api.boosts_list) &&
                      Bind(library, "argo_core_developer_subtitle", &api.developer_subtitle) &&
+                     Bind(library, "argo_core_ask_script", &api.ask_script) &&
+                     Bind(library, "argo_core_ask_can_offer", &api.ask_can_offer) &&
+                     Bind(library, "argo_core_ask", &api.ask) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2187,6 +2193,26 @@ std::string DeveloperSubtitle(const std::string& url) {
   if (!state.loaded || url.rfind("http", 0) != 0) return std::string();
   return Take(state.api, state.api.developer_subtitle(state.settings_text ? state.settings_text->c_str() : nullptr,
                                                       url.c_str()));
+}
+
+std::string AskScript() {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.ask_script());
+}
+
+bool AskCanOffer(const std::string& url, bool incognito) {
+  const State& state = Shared();
+  return state.loaded && state.api.ask_can_offer(url.c_str(), incognito ? 1 : 0) != 0;
+}
+
+std::string Ask(const std::string& evaluation, const std::string& url, const std::optional<std::string>& question,
+                bool incognito) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.ask(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                       evaluation.empty() ? nullptr : evaluation.c_str(), url.c_str(),
+                                       question ? question->c_str() : nullptr, incognito ? 1 : 0));
 }
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {

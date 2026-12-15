@@ -717,6 +717,16 @@ bool HideMedia(const std::string& path);
 // or without ArgoCore. The bar's switch is ChangeSetting("developerSite", page).
 std::string DeveloperSubtitle(const std::string& url);
 
+// Ask About This Page and Summarize This Page (the Mac's page assistant), answered with the page's own passages:
+// AskScript reads the page (run it with Runtime.evaluate, by value); AskCanOffer says whether `url` can be asked about
+// (a web page outside incognito); Ask gives the answer as JSON for Runtime.evaluate's whole answer, the page's address
+// now and the question (nullopt: a summary): {"state": "ok"|"off"|"notAPage"|"unreadable", "summary", "title",
+// "heading", "passages", "empty", "text"}. Off until settings.json's askOnPage. Empty or false without ArgoCore.
+std::string AskScript();
+bool AskCanOffer(const std::string& url, bool incognito);
+std::string Ask(const std::string& evaluation, const std::string& url, const std::optional<std::string>& question,
+                bool incognito);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {

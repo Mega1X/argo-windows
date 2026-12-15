@@ -528,6 +528,32 @@ int main(int argc, char* argv[]) {
     Check(DeveloperSubtitle("http://localhost:3000/").empty(), "no Developer Mode without ArgoCore");
   }
 
+  // Ask About This Page: off until Settings turns it on, then the page's passages for what it read.
+  {
+    const std::string url = "https://example.org/marsh";
+    const std::string read =
+        "{\"result\":{\"type\":\"object\",\"value\":{\"url\":\"https://example.org/marsh\",\"title\":\"Silver Marsh\","
+        "\"text\":\"Silver Marsh is recovering after a decade of drainage.\\nBird counts doubled across Silver Marsh "
+        "during the first spring.\",\"contentType\":\"text/html\",\"truncated\":false}}}";
+    if (require) {
+      Check(AskCanOffer(url, false) && !AskCanOffer(url, true) && !AskCanOffer("data:text/html,x", false),
+            "the page assistant is offered on web pages outside incognito");
+      Check(AskScript().find("document.contentType") != std::string::npos, "the reading script");
+      Check(Ask(read, url, std::string("bird counts"), false).find("\"state\":\"off\"") != std::string::npos,
+            "off until Settings turns it on");
+      Check(ChangeSetting("askOnPage", "1"), "Settings turns it on");
+      const std::string asked = Ask(read, url, std::string("How did bird counts change?"), false);
+      Check(asked.find("\"state\":\"ok\"") != std::string::npos &&
+                asked.find("Bird counts doubled across Silver Marsh during the first spring.") != std::string::npos &&
+                asked.find("recovering") == std::string::npos,
+            "a question gets its matching passage");
+      Check(Ask(read, url, std::nullopt, false).find("Key passages") != std::string::npos, "a summary");
+      Check(ChangeSetting("askOnPage", "0"), "and off again");
+    } else {
+      Check(!AskCanOffer(url, false) && Ask(read, url, std::nullopt, false).empty(), "no page assistant without ArgoCore");
+    }
+  }
+
   // Boosts: New Boost makes the site's one in boosts.json, the editor's change reaches its pages, delete takes it off.
   {
     std::filesystem::remove(data / "boosts.json");

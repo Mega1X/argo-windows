@@ -104,6 +104,17 @@ bool IsBoostEditorPage(std::string_view url);
 // The editor's change for `token`: {"hue", "180"}, or nullopt.
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token);
 
+// Ask About This Page's own page (the Mac's page assistant card): a question field, Find passages and Summarize, and
+// the answer Argo gives as passages from the page. `summary` asks for the summary as soon as it opens. The page's
+// requests come back as its fragment: ask=<question as hex>, summary=1, find=<passage's start as hex>.
+std::string AskPageUrl(std::string_view token, bool summary);
+bool IsAskPage(std::string_view url);
+// The page's request for `token`: {"ask", "<question>"}, {"summary", "1"} or {"find", "<text>"}, text decoded, or
+// nullopt.
+std::optional<std::pair<std::string, std::string>> AskPageRequest(std::string_view url, std::string_view token);
+// The script that shows `answer` (core::Ask's JSON) on the Ask page.
+std::string AskPageUpdate(std::string_view answer);
+
 // A boost's stylesheet (WindowsBoosts' css) for Argo's own world of a page: the document adopts it, and a later one
 // takes its place; an empty one clears what an earlier one put there.
 std::string BoostSheetScript(std::string_view css);

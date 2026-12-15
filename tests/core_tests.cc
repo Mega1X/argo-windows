@@ -267,6 +267,28 @@ std::string PercentDecode(const std::string& s) {
   return out;
 }
 
+void AskPage() {
+  const std::string url = AskPageUrl("a5k0", false);
+  CHECK(IsAskPage(url) && !IsBuiltInPage(url) && !IsBoostEditorPage(url));
+  const std::string html = PercentDecode(url);
+  CHECK(html.find("<title>Ask About This Page</title>") != std::string::npos);
+  CHECK(html.find("const token=\"a5k0\";const first=\"ask\";let n=0;") != std::string::npos);
+  CHECK(PercentDecode(AskPageUrl("a5k0", true)).find("const first=\"summary\"") != std::string::npos);
+  using Request = std::optional<std::pair<std::string, std::string>>;
+  // "bird counts?" and "Énergie" as the page's hex.
+  CHECK(AskPageRequest(url + "#argo:a5k0:1:ask=6269726420636f756e74733f", "a5k0") == Request({"ask", "bird counts?"}));
+  CHECK(AskPageRequest(url + "#argo:a5k0:2:find=c389", "a5k0") == Request({"find", "\xc3\x89"}));
+  CHECK(AskPageRequest(url + "#argo:a5k0:3:summary=1", "a5k0") == Request({"summary", "1"}));
+  CHECK(!AskPageRequest(url + "#argo:a5k0:4:ask=", "a5k0"));
+  CHECK(!AskPageRequest(url + "#argo:a5k0:5:ask=6g", "a5k0"));
+  CHECK(!AskPageRequest(url + "#argo:a5k0:6:hue=1", "a5k0"));
+  CHECK(!AskPageRequest(url + "#argo:0000:1:summary=1", "a5k0"));
+  CHECK(!AskPageRequest("https://example.com/#argo:a5k0:1:summary=1", "a5k0"));
+  // The answer is read as JSON: a passage can't end or run script.
+  const std::string update = AskPageUpdate(R"x({"passages":["</script><script>alert(1)"]})x");
+  CHECK(update.find("JSON.parse(") != std::string::npos && update.find("</script>") == std::string::npos);
+}
+
 void BoostEditorPage() {
   const std::string state = R"({"name":"</script>","fonts":[],"cases":[]})";
   const std::string url = BoostEditorPageUrl(state, "b00s");
@@ -713,6 +735,7 @@ int main() {
       {"settings page", SettingsPage},
       {"library page", LibraryPage},
       {"boost editor page", BoostEditorPage},
+      {"ask page", AskPage},
       {"task manager page", TaskManagerPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},

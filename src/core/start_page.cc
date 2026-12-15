@@ -666,6 +666,111 @@ std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string
   return FragmentChange(url, token);
 }
 
+namespace {
+
+constexpr std::string_view kAskPrefix = "data:text/html;charset=utf-8,%3C!--argo-ask--%3E";
+
+// The Ask page: a question field with Find passages, Summarize, then the answer's passages, each of which finds itself
+// on the page when pressed. What it asks goes back to Argo as the page's own fragment, text as hex.
+constexpr std::string_view kAskStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Ask About This Page</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.45 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0 0 12px}"
+    "form{display:flex;gap:8px}"
+    "#q{flex:1;min-width:0;font:inherit;color:#111827;border:1px solid #D6D1C4;border-radius:6px;background:#fff;"
+    "padding:6px 8px}"
+    "button{font:inherit;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}"
+    ".go{background:#1F4E79;color:#fff}"
+    ".quiet{background:#ECE8DF;color:#111827}.quiet:hover{background:#E0DACD}"
+    "button:focus-visible,#q:focus-visible{outline:2px solid #1F4E79;outline-offset:2px}"
+    ".row{margin-top:8px}"
+    "#answer{margin-top:16px}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 8px}"
+    ".passage{display:block;width:100%;text-align:left;background:#fff;border:1px solid #E5E0D5;border-radius:10px;"
+    "padding:10px 12px;margin-bottom:8px;color:#111827;line-height:1.5}"
+    ".passage:hover{border-color:#1F4E79}"
+    ".quiet-text{color:#4B5563}"
+    "footer{margin-top:16px;color:#4B5563;font-size:12px}"
+    "</style></head><body>"
+    "<h1>Ask About This Page</h1>"
+    "<form id=\"form\"><input id=\"q\" placeholder=\"Ask a question\u2026\" aria-label=\"Question\" maxlength=\"500\">"
+    "<button class=\"go\" type=\"submit\">Find passages</button></form>"
+    "<div class=\"row\"><button class=\"quiet\" id=\"summary\" type=\"button\">Summarize This Page</button></div>"
+    "<div id=\"answer\" aria-live=\"polite\"></div>"
+    "<footer>Passages come from the page itself. Argo reads it on this PC and sends nothing anywhere.</footer>"
+    "<script>const token=";
+
+constexpr std::string_view kAskEnd =
+    ";let n=0;const $=i=>document.getElementById(i);"
+    "function send(k,v){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v)}"
+    "function hex(t){return Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join('')}"
+    "function reading(){const a=$('answer');a.textContent='';const p=document.createElement('p');"
+    "p.className='quiet-text';p.textContent='Reading the page\u2026';a.append(p)}"
+    "$('form').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;"
+    "reading();send('ask',hex(q))});"
+    "$('summary').addEventListener('click',()=>{reading();send('summary',1)});"
+    "function start(t){if(t.length<=100)return t;const c=t.slice(0,100);const s=c.lastIndexOf(' ');"
+    "return s>40?c.slice(0,s):c}"
+    "window.argoAsk=r=>{const a=$('answer');a.textContent='';"
+    "if(r.state!=='ok'){const p=document.createElement('p');p.className='quiet-text';p.textContent=r.text;a.append(p);"
+    "return}"
+    "const h=document.createElement('h2');h.textContent=r.heading;a.append(h);"
+    "if(!r.passages.length){const p=document.createElement('p');p.className='quiet-text';p.textContent=r.empty;"
+    "a.append(p);return}"
+    "for(const t of r.passages){const b=document.createElement('button');b.className='passage';b.type='button';"
+    "b.textContent=t;b.title='Find on the page';b.addEventListener('click',()=>send('find',hex(start(t))));a.append(b)}};"
+    "if(first==='summary'){reading();send('summary',1)}else $('q').focus();"
+    "</script></body></html>";
+
+std::optional<std::string> FromHex(std::string_view hex) {
+  if (hex.size() % 2 != 0) return std::nullopt;
+  std::string text;
+  text.reserve(hex.size() / 2);
+  auto digit = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  };
+  for (size_t i = 0; i < hex.size(); i += 2) {
+    const int high = digit(hex[i]);
+    const int low = digit(hex[i + 1]);
+    if (high < 0 || low < 0) return std::nullopt;
+    text += static_cast<char>(high * 16 + low);
+  }
+  return text;
+}
+
+}  // namespace
+
+std::string AskPageUrl(std::string_view token, bool summary) {
+  std::string html(kAskStart);
+  html += JsonString(token);
+  html += ";const first=" + JsonString(summary ? "summary" : "ask");
+  html += kAskEnd;
+  return std::string(kAskPrefix) + PercentEncode(html);
+}
+
+bool IsAskPage(std::string_view url) { return url.substr(0, kAskPrefix.size()) == kAskPrefix; }
+
+std::optional<std::pair<std::string, std::string>> AskPageRequest(std::string_view url, std::string_view token) {
+  if (!IsAskPage(url)) return std::nullopt;
+  auto change = FragmentChange(url, token);
+  if (!change) return std::nullopt;
+  if (change->first == "summary") return change;
+  if (change->first != "ask" && change->first != "find") return std::nullopt;
+  std::optional<std::string> text = FromHex(change->second);
+  if (!text || text->empty()) return std::nullopt;
+  return std::make_pair(change->first, *text);
+}
+
+std::string AskPageUpdate(std::string_view answer) {
+  // The answer is core::Ask's JSON, read as JSON by the page, never run as script.
+  return "window.argoAsk&&argoAsk(JSON.parse(" + JsonString(answer) + "))";
+}
+
 std::string BoostSheetScript(std::string_view css) {
   // A stylesheet the document adopts from Argo's own world, kept there so the next one replaces it (the Mac's adopt).
   return "(()=>{let s=window.__argoBoost;if(!s){if(" + std::string(css.empty() ? "true" : "false") +

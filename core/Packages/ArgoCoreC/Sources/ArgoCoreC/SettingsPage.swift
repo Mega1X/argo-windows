@@ -63,6 +63,11 @@ public enum SettingsPage {
                 label: "Website appearance",
                 detail: "Pages that offer light and dark looks show the one picked here; Automatic follows Windows.",
                 options: WebsiteAppearance.allCases.map { ($0.rawValue, $0.title) }),
+            // Settings ▸ Max: off until turned on. Without an on-device model Argo answers with the page's own passages.
+            Row(section: "Max", key: "askOnPage", kind: .toggle, value: bit(s.askOnPage),
+                label: "Ask About This Page",
+                detail: "Ask about a page, or summarize it, from the address bar. Argo shows the passages from the page "
+                    + "that answer it. It reads the page on this PC and sends nothing anywhere."),
             Row(section: "Data", key: "clearHistory", kind: .button, value: "", label: "Clear browsing data",
                 detail: "Delete the pages you visited and the tabs you closed in a time you choose.",
                 options: [("", "Clear…")]),
@@ -94,6 +99,7 @@ public enum SettingsPage {
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "lookout": guard let v = on() else { return nil }; s.lookout = v
         case "thirdPartiesWait": guard let v = on() else { return nil }; s.thirdPartiesWait = v
+        case "askOnPage": guard let v = on() else { return nil }; s.askOnPage = v
         // The bar's Load the Page First on This Site, the Mac's site menu row: `value` is the page, whose host goes
         // into or out of thirdPartiesWaitOffHosts.
         case "thirdPartiesSite":
