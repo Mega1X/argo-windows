@@ -139,11 +139,14 @@ builds behave the same.
 - **Toggle Developer Mode for this Site** (Ctrl+Shift+D, the Mac's ⌃D) shows the site's host and
   port beside its tabs' titles, as Arc's developer mode does. localhost, 127.0.0.1 and `*.localhost`
   are in it by themselves until turned off.
+<<<<<<< HEAD
 - **Ask About This Page** and **Summarize This Page** in the bar open an Ask window beside the
   browser window, as the Mac's page assistant does without Apple Intelligence: the passages from
   the page that answer the question, or its key passages, and a passage pressed is found on the
   page. It is off until Settings ▸ Max turns it on, only reads what the page shows, works on this
   PC and sends nothing anywhere, and never runs in incognito windows.
+=======
+>>>>>>> origin/main
 - **New Boost** in the bar restyles the site you're on, as the Mac's Boosts do: a tint, inverted
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at

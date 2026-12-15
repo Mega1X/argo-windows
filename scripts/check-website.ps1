@@ -129,9 +129,12 @@
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
 #               Ctrl+Shift+D: off again
+<<<<<<< HEAD
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
 #               three, and a passage pressed finds itself on the page
+=======
+>>>>>>> origin/main
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
 #               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
 #   tasks    - example.com, then Open Task Manager from the bar: the page lists the browser's process first and
