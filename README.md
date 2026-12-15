@@ -152,6 +152,9 @@ builds behave the same.
   Once the model is ready, Ask About This Page answers with it, using the Mac's prompt: an answer
   with its key words in bold, the page's own sentences it quotes (any quote not on the page is
   dropped) and how much of the page it read. Without the model it shows passages as before.
+- **Tidy Tab Titles** (Settings ▸ Max) gives a tab you pin a tidier, shorter name from Windows'
+  on-device model, with the Mac's prompt, as Arc Max did. The name is the tab's own, so Rename Tab…
+  changes it and an empty name brings the page's title back.
 - **New Boost** in the bar restyles the site you're on, as the Mac's Boosts do: a tint, inverted
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at

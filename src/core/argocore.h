@@ -738,6 +738,14 @@ std::string AskModelRequest(const std::string& evaluation, const std::string& ur
                             const std::optional<std::string>& form, int input_limit);
 std::string AskModelAnswer(const std::string& request, const std::string& output);
 
+// Tidy Tab Titles with Windows' on-device model: TidyTitleRequest is argo-model.exe's request for a tab just pinned
+// with `title` on `url` ({"state": "ok", "instructions", "prompt", "schema", "shown"}, or {"state": "off"} until
+// settings.json's tidyTabTitles); `compact` is the shorter second try after it didn't fit. TidyTitleName is the name
+// for the model's output that fits `room` characters, empty for none. Empty without ArgoCore.
+std::string TidyTitleRequest(const std::string& title, const std::string& url, const std::string& language,
+                             bool compact);
+std::string TidyTitleName(const std::string& output, const std::string& shown, int room);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {

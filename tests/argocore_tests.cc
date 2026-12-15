@@ -563,6 +563,17 @@ int main(int argc, char* argv[]) {
       Check(AskModelAnswer(request, "not json").find("\"state\":\"invalid\"") != std::string::npos,
             "a broken answer isn't shown");
       Check(ChangeSetting("askOnPage", "0"), "and off again");
+      Check(TidyTitleRequest("Climate - BBC News", "https://www.bbc.com/news", "English", false).find("\"off\"") !=
+                std::string::npos,
+            "Tidy Tab Titles is off until Settings turns it on");
+      Check(ChangeSetting("tidyTabTitles", "1"), "Settings turns Tidy Tab Titles on");
+      Check(TidyTitleRequest("Climate - BBC News", "https://www.bbc.com/news", "English", false).find("(site: bbc.com)") !=
+                std::string::npos,
+            "a pinned tab's request has the Mac's prompt");
+      Check(TidyTitleName(R"({"filtered":"Climate news","rewritten":"Climate"})", "Climate - BBC News", 30) ==
+                "Climate news",
+            "the longest name that fits");
+      Check(ChangeSetting("tidyTabTitles", "0"), "and off again");
       Check(AskModelRequest(read, url, std::string("x"), false, std::nullopt, 3072).find("\"state\":\"off\"") !=
                 std::string::npos,
             "and the model isn't asked");

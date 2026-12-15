@@ -853,7 +853,9 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     model_asked = true;
     const std::vector<core::SettingRow> rows = core::SettingsRows();
     if (std::any_of(rows.begin(), rows.end(),
-                    [](const core::SettingRow& row) { return row.key == "askOnPage" && row.value == "1"; })) {
+                    [](const core::SettingRow& row) {
+                      return (row.key == "askOnPage" || row.key == "tidyTabTitles") && row.value == "1";
+                    })) {
       ModelBridge::Refresh([self = CefRefPtr<BrowserWindow>(this)]() {
         if (self->checking_) LOG(WARNING) << "check: model: state " << ModelBridge::State().state;
       });
@@ -3456,7 +3458,7 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     }
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
-  } else if (key == "askOnPage" && value == "1") {
+  } else if ((key == "askOnPage" || key == "tidyTabTitles") && value == "1") {
     // Max on: Windows' on-device model is set up for Argo (Windows asks once), and Settings says how it went.
     CHECK_TRACE("model: setting up");
     RefreshSettingsPages();
@@ -4329,6 +4331,7 @@ void BrowserWindow::MoveToSection(int id, const std::string& section, const std:
   auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
   if (it == tabs_.end() || (it->section == section && it->parent == folder)) return;
   Tab tab = *it;
+  const bool pinning = section == "pinned" && tab.section != "pinned";
   tabs_.erase(it);
   tab.section = section;
   tab.parent = folder;
@@ -4353,6 +4356,98 @@ void BrowserWindow::MoveToSection(int id, const std::string& section, const std:
   Relayout();
   SaveTabs();
   CHECK_TRACE("tab moved to " << section << folder_name);
+  if (pinning) TidyTitle(id, false);
+}
+
+namespace {
+// The language Windows shows, named in English as the Mac names it for its model ("French").
+std::string DisplayLanguage() {
+#if defined(_WIN32)
+  wchar_t name[LOCALE_NAME_MAX_LENGTH];
+  wchar_t language[128];
+  if (GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) &&
+      GetLocaleInfoEx(name, LOCALE_SENGLISHLANGUAGENAME, language, 128)) {
+    return CefString(language).ToString();
+  }
+#endif
+  return "English";
+}
+
+// ARGO_TIDY_FAKE_MODEL=1 in the website check, as on the Mac: the title up to its first separator, as the model's
+// answer, so a runner without the model renames ("Example Domain - Test" -> "Example Domain").
+std::string FakeTidyAnswer(const std::string& title) {
+  const char* value = std::getenv("ARGO_TIDY_FAKE_MODEL");
+  if (!value || std::string(value) != "1") return std::string();
+  const size_t cut = title.find_first_of("|-:");
+  std::string name = core::Trim(title.substr(0, cut));
+  CefRefPtr<CefDictionaryValue> answer = CefDictionaryValue::Create();
+  answer->SetString("filtered", name);
+  answer->SetString("rewritten", name);
+  CefRefPtr<CefValue> text = CefValue::Create();
+  text->SetDictionary(answer);
+  // As argo-model.exe --ask says it.
+  CefRefPtr<CefDictionaryValue> line = CefDictionaryValue::Create();
+  line->SetBool("ok", true);
+  line->SetString("status", "complete");
+  line->SetString("text", CefWriteJSON(text, JSON_WRITER_DEFAULT));
+  CefRefPtr<CefValue> said = CefValue::Create();
+  said->SetDictionary(line);
+  return CefWriteJSON(said, JSON_WRITER_DEFAULT).ToString();
+}
+}  // namespace
+
+void BrowserWindow::TidyTitle(int id, bool compact) {
+  Tab* tab = FindTab(id);
+  if (!tab || tab->section != "pinned" || !tab->name.empty() || tab->url.empty() || core::IsBuiltInPage(tab->url)) {
+    return;
+  }
+  const std::string fake = checking_ ? FakeTidyAnswer(tab->title) : std::string();
+  if (fake.empty() && !core::ModelReady(ModelBridge::State())) return;
+  const std::string request = core::TidyTitleRequest(tab->title, tab->url, DisplayLanguage(), compact);
+  CefRefPtr<CefValue> read = CefParseJSON(request, JSON_PARSER_RFC);
+  if (!read || read->GetType() != VTYPE_DICTIONARY) return;
+  CefRefPtr<CefDictionaryValue> object = read->GetDictionary()->Copy(false);
+  if (object->GetString("state").ToString() != "ok") return;
+  const std::string shown = object->GetString("shown").ToString();
+  const std::string url = tab->url;
+  CHECK_TRACE("tidy title: asking for '" << tab->title << "'");
+  CefRefPtr<BrowserWindow> self(this);
+  auto named = [self, id, shown, url, compact](const std::string& line) {
+    std::string status;
+    std::string text;
+    if (CefRefPtr<CefValue> said = CefParseJSON(line, JSON_PARSER_RFC); said && said->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> answer = said->GetDictionary()->Copy(false);
+      status = answer->GetString("status").ToString();
+      text = answer->GetString("text").ToString();
+    }
+    // The Mac's one retry, shorter, when the prompt didn't fit.
+    if (status == "tooLong" && !compact) {
+      self->TidyTitle(id, true);
+      return;
+    }
+    Tab* now = self->FindTab(id);
+    // Only while it is still pinned on the same page with no name of its own (the Mac's canApply).
+    if (status != "complete" || !now || now->section != "pinned" || !now->name.empty() || now->url != url) {
+      CHECK_TRACE_OF(self, "tidy title: not renamed (" << (status.empty() ? "no answer" : status) << ")");
+      return;
+    }
+    const int width = now->label ? now->label->GetBounds().width : 0;
+    const int room = width > 0 ? width / 7 : 24;  // about 7 pixels a character in the sidebar's font
+    const std::string name = core::TidyTitleName(text, shown, room);
+    if (name.empty()) {
+      CHECK_TRACE_OF(self, "tidy title: kept the title");
+      return;
+    }
+    now->name = name;
+    self->RefreshTabRow(*now);
+    self->SaveTabs();
+    CHECK_TRACE_OF(self, "tidy title: named '" << name << "'");
+  };
+  if (!fake.empty()) {
+    named(fake);
+    return;
+  }
+  ModelBridge::Ask(request, named);
 }
 
 BrowserWindow::Folder* BrowserWindow::FindFolder(const std::string& id) {

@@ -129,6 +129,7 @@
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
 #               Ctrl+Shift+D: off again
+#   tidy-title - a tab pinned with Tidy Tab Titles on gets a shorter name (a stand-in for the model)
 #   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
@@ -648,6 +649,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # F6 rather than Ctrl+L: the runner's typed Ctrl can come up before the L reaches the page.
   # Pin/Unpin Tab from the bar, then a launch that keeps the pinned tab without loading it.
   $checks += Test-Argo "pinned" $null "example.com{ENTER}||{F6}||pin tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" $null $null 20
+  # Tidy Tab Titles (Settings ▸ Max): a tab pinned gets a shorter name. The runner has no model, so the check's own
+  # stand-in answers as the Mac's test copies do (ARGO_TIDY_FAKE_MODEL): the title up to its first separator.
+  $tidyPage = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-tidy.html"
+  [System.IO.File]::WriteAllText($tidyPage, '<!doctype html><title>Marsh Birds - Wetland Weekly</title><p>Birds.</p>')
+  $env:ARGO_TIDY_FAKE_MODEL = "1"
+  $checks += Test-Argo "tidy-title" ([System.Uri]$tidyPage).AbsoluteUri "{F6}||pin tab{ENTER}" $null $null "loaded * file:*" "check: tidy title: named 'Marsh Birds'" '{"searchSuggestions": false, "tidyTabTitles": true}' $null 20
+  Remove-Item Env:ARGO_TIDY_FAKE_MODEL
   $checks += Test-Argo "kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: restored the pinned tab https://example.com/, not loaded"
   # Go to Tab 1 (Ctrl+1, pressed key by key) after F6, so the keys reach the window, not a page.
   $checks += Test-Argo "numbered" "https://example.org/" "{F6}||chord:11+31" "pinned" $null "loaded * https://example.org/" "check: go to tab 1, https://example.com/" $null $null 20

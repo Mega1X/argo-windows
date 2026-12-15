@@ -569,6 +569,9 @@ class BrowserWindow : public CefWindowDelegate,
   // back to ShowAskPassages when the model gives no usable answer.
   void AskModel(const std::string& evaluation, const std::string& url, const std::optional<std::string>& question,
                 bool incognito, const std::optional<std::string>& form, int input_limit, int tries);
+  // Tidy Tab Titles: a tab just pinned gets a shorter name from Windows' on-device model (the Mac's
+  // TidyTitlesService); `compact` is the shorter second try.
+  void TidyTitle(int id, bool compact);
   // Ask answered with the page's own passages.
   void ShowAskPassages(const std::string& evaluation, const std::string& url,
                        const std::optional<std::string>& question, bool incognito);

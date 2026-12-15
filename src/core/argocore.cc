@@ -169,13 +169,15 @@ struct Api {
   char* (*ask)(const char*, const char*, const char*, const char*, int) = nullptr;
   char* (*ask_model_request)(const char*, const char*, const char*, const char*, int, const char*, int) = nullptr;
   char* (*ask_model_answer)(const char*, const char*) = nullptr;
+  char* (*tidy_title_request)(const char*, const char*, const char*, const char*, int) = nullptr;
+  char* (*tidy_title_name)(const char*, const char*, int) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 70;
+constexpr int kAbi = 71;
 
 struct State {
   std::once_flag once;
@@ -455,6 +457,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ask", &api.ask) &&
                      Bind(library, "argo_core_ask_model_request", &api.ask_model_request) &&
                      Bind(library, "argo_core_ask_model_answer", &api.ask_model_answer) &&
+                     Bind(library, "argo_core_tidy_title_request", &api.tidy_title_request) &&
+                     Bind(library, "argo_core_tidy_title_name", &api.tidy_title_name) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2234,6 +2238,20 @@ std::string AskModelAnswer(const std::string& request, const std::string& output
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.ask_model_answer(request.c_str(), output.c_str()));
+}
+
+std::string TidyTitleRequest(const std::string& title, const std::string& url, const std::string& language,
+                             bool compact) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.tidy_title_request(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                                      title.c_str(), url.c_str(), language.c_str(), compact ? 1 : 0));
+}
+
+std::string TidyTitleName(const std::string& output, const std::string& shown, int room) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.tidy_title_name(output.c_str(), shown.c_str(), room));
 }
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {
