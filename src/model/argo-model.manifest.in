@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- argo-model.exe runs with the identity of Argo's package with external location (packaging/AppxManifest.xml),
+     once argo-model.exe has set it up: these three must match its Publisher, Name and Application Id. -->
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="@ARGO_PACKAGE_VERSION@" name="Argo.Model" type="win32"/>
+  <msix xmlns="urn:schemas-microsoft-com:msix.v1"
+        publisher="CN=Argo Local Package"
+        packageName="ArgoWindows"
+        applicationId="ArgoModel"/>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+</assembly>

@@ -15,6 +15,19 @@ jobs:
       - run: cmake --build build-core
       - run: ctest --test-dir build-core --output-on-failure
 
+  model:
+    name: Argo model (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S src/model -B build-model -A x64
+      - name: Build
+        run: cmake --build build-model --config Release
+      - name: Set up, use and remove the package identity
+        shell: pwsh
+        run: scripts/check-model.ps1 build-model/Release
+
   windows:
     name: Argo for Windows (x64)
     runs-on: windows-latest
