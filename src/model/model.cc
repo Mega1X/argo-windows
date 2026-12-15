@@ -130,6 +130,9 @@ std::string StateName(winrt::Microsoft::Windows::AI::AIFeatureReadyState state, 
     case AIFeatureReadyState::NotReady: return "notReady";
     case AIFeatureReadyState::NotSupportedOnCurrentSystem: return "notSupported";
     case AIFeatureReadyState::DisabledByUser: return "disabledByUser";
+    case AIFeatureReadyState::CapabilityMissing: return "capabilityMissing";
+    case AIFeatureReadyState::NotCompatibleWithSystemHardware: return "notSupported";
+    case AIFeatureReadyState::OSUpdateNeeded: return "osUpdateNeeded";
     default:
       *error = "ready state " + std::to_string(static_cast<int>(state));
       return "unavailable";

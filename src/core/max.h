@@ -8,7 +8,8 @@
 namespace argo::core {
 
 // What argo-model.exe last said: whether it has its package identity, Windows' state for the model ("ready",
-// "notReady", "notSupported", "disabledByUser", "unavailable"), and the last setup's error.
+// "notReady", "notSupported", "disabledByUser", "osUpdateNeeded", "capabilityMissing", "unavailable"), and the last
+// setup's error.
 struct ModelState {
   bool checked = false;   // asked at least once
   bool setting_up = false;

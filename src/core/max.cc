@@ -29,6 +29,13 @@ std::string MaxExplanation(const ModelState& model) {
     return "Max features run on Windows' on-device model, which is off in Windows Settings, Privacy & security, "
            "Text and image generation." + without;
   }
+  if (model.state == "osUpdateNeeded") {
+    return "Max features run on Windows' on-device model, which needs a newer Windows. Windows Update has it." +
+           without;
+  }
+  if (model.state == "capabilityMissing") {
+    return "Windows hasn't given Argo its on-device model on this PC." + without;
+  }
   return "Windows' on-device model isn't available right now." + without;
 }
 

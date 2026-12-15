@@ -288,7 +288,8 @@ void MaxExplains() {
   model.setting_up = true;
   CHECK(MaxExplanation(model) == "Setting up Windows' on-device model for Argo.");
   // No word of a cloud service, a key or an account, in any case.
-  for (const char* state : {"ready", "notReady", "notSupported", "disabledByUser", "unavailable"}) {
+  for (const char* state :
+       {"ready", "notReady", "notSupported", "disabledByUser", "osUpdateNeeded", "capabilityMissing", "unavailable"}) {
     ModelState m;
     m.checked = m.identity = true;
     m.state = state;
