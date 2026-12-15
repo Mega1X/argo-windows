@@ -115,14 +115,16 @@ std::wstring OwnFamily() {
   return family;
 }
 
-std::string StateName(winrt::Microsoft::Windows::AI::AIFeatureReadyState state) {
+std::string StateName(winrt::Microsoft::Windows::AI::AIFeatureReadyState state, std::string* error) {
   using winrt::Microsoft::Windows::AI::AIFeatureReadyState;
   switch (state) {
     case AIFeatureReadyState::Ready: return "ready";
     case AIFeatureReadyState::NotReady: return "notReady";
     case AIFeatureReadyState::NotSupportedOnCurrentSystem: return "notSupported";
     case AIFeatureReadyState::DisabledByUser: return "disabledByUser";
-    default: return "unavailable";
+    default:
+      *error = "ready state " + std::to_string(static_cast<int>(state));
+      return "unavailable";
   }
 }
 
@@ -134,7 +136,7 @@ int Status() {
     error = "no package identity";
   } else {
     try {
-      state = StateName(winrt::Microsoft::Windows::AI::Text::LanguageModel::GetReadyState());
+      state = StateName(winrt::Microsoft::Windows::AI::Text::LanguageModel::GetReadyState(), &error);
     } catch (const winrt::hresult_error& e) {
       error = Error(e);
     }

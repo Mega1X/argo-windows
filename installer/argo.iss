@@ -83,6 +83,10 @@ Filename: "{app}\argo.exe"; Description: "Open Argo"; Flags: nowait postinstall 
 ; An update Restart to Update started opens Argo again once it has installed.
 Filename: "{app}\argo.exe"; Flags: nowait; Check: Relaunch
 
+[UninstallRun]
+; Max's package identity and this PC's key for it, if Max was ever turned on.
+Filename: "{app}\argo-model.exe"; Parameters: "--remove"; Flags: runhidden waituntilterminated; RunOnceId: "ArgoModelRemove"
+
 [Code]
 function Relaunch: Boolean;
 begin

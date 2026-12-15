@@ -144,6 +144,11 @@ builds behave the same.
   the page that answer the question, or its key passages, and a passage pressed is found on the
   page. It is off until Settings ▸ Max turns it on, only reads what the page shows, works on this
   PC and sends nothing anywhere, and never runs in incognito windows.
+- **Settings ▸ Max** runs Max features only on Windows' own on-device model (Phi Silica, on a
+  Copilot+ PC), never a cloud service or an API key. Turning Ask About This Page on sets it up:
+  `argo-model.exe` gets a package identity of its own, signed with a key this PC makes and
+  trusted only here (Windows asks once, as administrator), so Windows lends it the model.
+  Settings says what the model can do on this PC. Uninstalling Argo removes the package and key.
 - **New Boost** in the bar restyles the site you're on, as the Mac's Boosts do: a tint, inverted
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at

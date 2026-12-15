@@ -42,6 +42,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
 #include "shell/ask_window.h"
+#include "shell/model_bridge.h"
 #include "shell/boost_window.h"
 #include "shell/block_lists.h"
 #include "shell/clipboard.h"
@@ -846,6 +847,18 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   SetArgoIcon(window);
   window_ = window;
   OpenWindows().push_back(this);
+  // With Max on, what Windows' on-device model can do now, once a run.
+  static bool model_asked = false;
+  if (!model_asked) {
+    model_asked = true;
+    const std::vector<core::SettingRow> rows = core::SettingsRows();
+    if (std::any_of(rows.begin(), rows.end(),
+                    [](const core::SettingRow& row) { return row.key == "askOnPage" && row.value == "1"; })) {
+      ModelBridge::Refresh([self = CefRefPtr<BrowserWindow>(this)]() {
+        if (self->checking_) LOG(WARNING) << "check: model: state " << ModelBridge::State().state;
+      });
+    }
+  }
   window->SetTitle("Argo");
   TakeIncognitoLook();
   DarkenFields(window, true);
@@ -2984,9 +2997,31 @@ void BrowserWindow::ClearSiteDataAndReload(bool cookies) {
   CHECK_TRACE("clearing " << (cookies ? "cookies" : "cache") << (sent ? "" : ": the engine refused"));
 }
 
+// static
+std::vector<core::SettingRow> BrowserWindow::SettingsRowsWithModel() {
+  std::vector<core::SettingRow> rows = core::SettingsRows();
+  for (core::SettingRow& row : rows) {
+    if (row.key == "askOnPage") row.detail += " " + core::MaxExplanation(ModelBridge::State());
+  }
+  return rows;
+}
+
+// static
+void BrowserWindow::RefreshSettingsPages() {
+  CEF_REQUIRE_UI_THREAD();
+  for (BrowserWindow* window : OpenWindows()) {
+    for (const Tab& tab : window->tabs_) {
+      if (!core::IsSettingsPage(tab.url) || !tab.view) continue;
+      if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+        browser->GetMainFrame()->LoadURL(core::SettingsPageUrl(SettingsRowsWithModel(), window->settings_token_));
+      }
+    }
+  }
+}
+
 void BrowserWindow::OpenSettings() {
   // One settings page: a tab already showing it comes to the front with today's values.
-  const std::string url = core::SettingsPageUrl(core::SettingsRows(), settings_token_);
+  const std::string url = core::SettingsPageUrl(SettingsRowsWithModel(), settings_token_);
   for (const Tab& tab : tabs_) {
     if (!core::IsSettingsPage(tab.url)) continue;
     ShowTab(tab.id);
@@ -3362,6 +3397,18 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     }
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
+  } else if (key == "askOnPage" && value == "1") {
+    // Max on: Windows' on-device model is set up for Argo (Windows asks once), and Settings says how it went.
+    CHECK_TRACE("model: setting up");
+    RefreshSettingsPages();
+    ModelBridge::SetUp([self = CefRefPtr<BrowserWindow>(this)]() {
+      const core::ModelState& model = ModelBridge::State();
+      if (self->checking_) {
+        LOG(WARNING) << "check: model: setup " << (model.setup_error.empty() ? "done" : model.setup_error)
+                     << ", identity " << (model.identity ? "yes" : "no") << ", state " << model.state;
+      }
+      RefreshSettingsPages();
+    });
   } else if (key == "blockAdsAndTrackers") {
     // Loading the lists takes seconds: off this thread, then the pages get the new rules.
     CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce([]() {

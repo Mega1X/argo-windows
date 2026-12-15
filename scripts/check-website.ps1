@@ -129,6 +129,7 @@
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
 #               Ctrl+Shift+D: off again
+#   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
 #               three, and a passage pressed finds itself on the page
@@ -560,6 +561,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Ask About This Page: off until settings.json turns it on; then a question finds its passage, Summarize This Page
   # (Tab, Tab, Enter in the Ask window) the page's key passages, and a passage (Tab, Enter) finds itself on the page.
   $marshPage = "http://127.0.0.1:$port/marsh"
+  # Settings ▸ Max: turning Ask About This Page on (the tenth control) sets up Windows' on-device model for Argo:
+  # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
+  # Windows for the model, which a runner can't run.
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 90
+  & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
   $askLog = Join-Path $out "ask.log"

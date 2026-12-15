@@ -533,6 +533,10 @@ class BrowserWindow : public CefWindowDelegate,
   // Settings… (Ctrl+,): Argo's own page in a tab, or the tab that has it. A change
   // on it comes back through its address (OnAddressChange) with this window's token.
   void OpenSettings();
+  // The settings rows, with Settings ▸ Max's line on Windows' on-device model under its switch.
+  static std::vector<core::SettingRow> SettingsRowsWithModel();
+  // Every open settings page shows today's values again (the model's state changed).
+  static void RefreshSettingsPages();
   void ApplySetting(const std::string& key, const std::string& value);
   std::string settings_token_ = NewSettingsToken();
   // Open Library… and View Media…: Argo's own page of downloads, media, archived tabs and spaces, at `start`.
