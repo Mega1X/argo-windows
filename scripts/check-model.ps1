@@ -11,7 +11,11 @@ $model = Join-Path $Folder "argo-model.exe"
 $failures = @()
 
 function Invoke-Model([string[]]$arguments) {
-  $line = & $model @arguments | Select-Object -Last 1
+  # Windows may still be finishing a registration for a few seconds ("currently updating").
+  $line = $null
+  for ($try = 0; $try -lt 10 -and -not $line; $try++) {
+    try { $line = & $model @arguments | Select-Object -Last 1 } catch { Write-Host "try $($try + 1): $_"; Start-Sleep 3 }
+  }
   Write-Host "argo-model $($arguments -join ' '): $line"
   return ($line | ConvertFrom-Json)
 }
@@ -28,9 +32,9 @@ $after = Invoke-Model @("--status")
 if (-not $after.identity) { $failures += "argo-model had no identity after setup: $($after.error)" }
 Write-Host "model state on this PC: $($after.state) $($after.error)"
 
-# Again, as an update would: the earlier registration gives way.
+# Again, as each turn of Max on does: nothing to do.
 $again = Invoke-Model @("--setup", $Folder)
-if (-not $again.ok) { $failures += "setup again failed at $($again.step): $($again.error)" }
+if (-not $again.ok -or $again.step -ne "already") { $failures += "setup again didn't find it set up: $($again.step) $($again.error)" }
 
 $removed = Invoke-Model @("--remove")
 if (-not $removed.ok) { $failures += "remove failed: $($removed.error)" }

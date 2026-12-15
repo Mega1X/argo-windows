@@ -189,8 +189,31 @@ std::filesystem::path ModelDataFolder() {
   return folder / L"Argo" / L"Model";
 }
 
+// Whether Argo's package of this version is registered with `folder` as its external location already.
+bool AlreadySetUp(deployment::PackageManager& manager, const std::filesystem::path& folder) {
+  try {
+    for (const auto& package : manager.FindPackagesForUser(L"")) {
+      if (package.Id().Name() != kPackageName) continue;
+      const auto v = package.Id().Version();
+      const std::wstring version = std::to_wstring(v.Major) + L"." + std::to_wstring(v.Minor) + L"." +
+                                   std::to_wstring(v.Build) + L"." + std::to_wstring(v.Revision);
+      if (version != ARGO_PACKAGE_VERSION) return false;
+      std::error_code io;
+      const auto external = std::filesystem::weakly_canonical(std::wstring(package.EffectiveExternalPath()), io);
+      const auto ours = std::filesystem::weakly_canonical(folder, io);
+      return _wcsicmp(external.wstring().c_str(), ours.wstring().c_str()) == 0;
+    }
+  } catch (const winrt::hresult_error&) {
+  }
+  return false;
+}
+
 int Setup(const std::filesystem::path& folder) {
   deployment::PackageManager manager;
+  if (AlreadySetUp(manager, folder)) {
+    Print("{\"ok\":true,\"step\":\"already\",\"error\":\"\"}");
+    return 0;
+  }
   // 1. The Windows App Runtime's framework, which Windows signs, when no copy as new is installed.
   bool has_framework = false;
   try {
@@ -235,9 +258,14 @@ int Setup(const std::filesystem::path& folder) {
   CertFreeCertificateContext(certificate);
   if (!signed_ok) return Fail("sign", error);
 
-  // 4. Registered with Argo's folder as its external location, in place of any earlier one.
-  for (const winrt::hstring& earlier : RegisteredPackages(manager)) {
-    Deployed(manager.RemovePackageAsync(earlier));
+  // 4. Registered with Argo's folder as its external location. A newer version updates the one there; the same
+  // version somewhere else (Argo moved) replaces it.
+  for (const auto& package : manager.FindPackagesForUser(L"")) {
+    if (package.Id().Name() != kPackageName) continue;
+    const auto v = package.Id().Version();
+    const std::wstring version = std::to_wstring(v.Major) + L"." + std::to_wstring(v.Minor) + L"." +
+                                 std::to_wstring(v.Build) + L"." + std::to_wstring(v.Revision);
+    if (version == ARGO_PACKAGE_VERSION) Deployed(manager.RemovePackageAsync(package.Id().FullName()));
   }
   deployment::AddPackageOptions options;
   options.ExternalLocationUri(FileUri(folder));
