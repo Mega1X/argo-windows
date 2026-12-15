@@ -41,6 +41,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
+#include "shell/ask_window.h"
 #include "shell/boost_window.h"
 #include "shell/block_lists.h"
 #include "shell/clipboard.h"
@@ -2553,6 +2554,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenLibrary("media");
   } else if (id == "toggleDeveloperMode") {
     ToggleDeveloperMode();
+  } else if (id == "argoAskPage" || id == "argoSummarizePage") {
+    OpenAskPage(id == "argoSummarizePage");
   } else if (id == "viewBoosts") {
     OpenLibrary("boosts");
   } else if (id == "newBoost") {
@@ -3085,6 +3088,85 @@ void BrowserWindow::OpenBoostEditor(const std::string& boost) {
                     [self = CefRefPtr<BrowserWindow>(this), id, host](const std::string& key, const std::string& value) {
                       self->BoostChanged(id, host, key, value);
                     });
+}
+
+void BrowserWindow::OpenAskPage(bool summary) {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  const std::string url = browser ? browser->GetMainFrame()->GetURL().ToString() : std::string();
+  if (!browser || !core::AskCanOffer(url, incognito_)) {
+    // The Mac's toasts.
+    ShowNotice("Open a regular web page to use the page assistant");
+    CHECK_TRACE("ask: not a web page");
+    return;
+  }
+  if (core::Ask(std::string(), url, std::nullopt, incognito_).find("\"state\":\"off\"") != std::string::npos) {
+    ShowNotice("Turn on Ask About This Page in Settings to use it here");
+    CHECK_TRACE("ask: off in Settings");
+    return;
+  }
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  CHECK_TRACE("ask opened for " << core::HostOf(url) << (summary ? ", summary" : ""));
+  AskWindow::Open(core::AskPageUrl(ask_token_, summary), ask_token_, beside,
+                  [self = CefRefPtr<BrowserWindow>(this), browser](const std::string& key, const std::string& value) {
+                    self->AskRequest(browser, key, value);
+                  });
+}
+
+void BrowserWindow::AskRequest(CefRefPtr<CefBrowser> browser, const std::string& key, const std::string& value) {
+  if (key == "find") {
+    // The passage on its page, with the find bar, while that page is still in front.
+    CefRefPtr<CefBrowser> shown = ShownBrowser();
+    if (!shown || !shown->IsSame(browser) || !find_field_) {
+      CHECK_TRACE("ask: find skipped, the page isn't in front");
+      return;
+    }
+    CHECK_TRACE("ask: find " << value.substr(0, 40));
+    find_query_ = value;
+    find_field_->SetText(value);
+    if (find_visible_) {
+      FindOnShownPage(true);
+    } else {
+      ShowFindBar(false);
+    }
+    return;
+  }
+  std::optional<std::string> question;
+  if (key == "ask") question = value;
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", core::AskScript());
+  params->SetBool("returnByValue", true);
+  const bool incognito = incognito_;
+  CefRefPtr<BrowserWindow> self(this);
+  // Only what the page shows, read in the page by value: Runtime.evaluate's whole answer goes to ArgoCore, which
+  // takes it only for the address the page has now.
+  SendDevTools(browser, "Runtime.evaluate", params,
+               [self, browser, question, incognito](CefRefPtr<CefDictionaryValue> answer) {
+    std::string evaluation;
+    if (answer) {
+      CefRefPtr<CefValue> value = CefValue::Create();
+      value->SetDictionary(answer);
+      evaluation = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+    }
+    const std::string url = browser->GetMainFrame()->GetURL().ToString();
+    const std::string result = core::Ask(evaluation, url, question, incognito);
+    if (self->checking_) {
+      int count = 0;
+      std::string first;
+      std::string state;
+      if (CefRefPtr<CefValue> read = CefParseJSON(result, JSON_PARSER_RFC);
+          read && read->GetType() == VTYPE_DICTIONARY) {
+        CefRefPtr<CefDictionaryValue> object = read->GetDictionary()->Copy(false);
+        state = object->GetString("state").ToString();
+        if (CefRefPtr<CefListValue> list = object->GetList("passages")) {
+          count = static_cast<int>(list->GetSize());
+          if (count > 0) first = list->GetString(0).ToString().substr(0, 40);
+        }
+      }
+      LOG(WARNING) << "check: ask " << (question ? "question" : "summary") << ": " << state << ", " << count
+                   << " passages" << (first.empty() ? "" : ": " + first);
+    }
+    AskWindow::Run(core::AskPageUpdate(result.empty() ? "{\"state\":\"unreadable\",\"text\":\"\"}" : result));
+  });
 }
 
 void BrowserWindow::BoostChanged(const std::string& id, const std::string& host, const std::string& key,

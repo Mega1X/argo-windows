@@ -171,6 +171,8 @@ set(ARGO_SHELL_SRCS
   src/shell/request_filter.cc
   src/shell/request_filter.h
   src/shell/little_window.cc
+  src/shell/ask_window.cc
+  src/shell/ask_window.h
   src/shell/boost_window.cc
   src/shell/boost_window.h
   src/shell/little_window.h

@@ -129,6 +129,9 @@
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
 #               Ctrl+Shift+D: off again
+#   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
+#   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
+#               three, and a passage pressed finds itself on the page
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
 #               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
 #   tasks    - example.com, then Open Task Manager from the bar: the page lists the browser's process first and
@@ -500,7 +503,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
@@ -553,6 +556,18 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $embedLog = Join-Path $out "page-first.log"
   if ((Test-Path $embedLog) -and -not (Select-String -Path $embedLog -SimpleMatch "check: embed waits: YouTube" -Quiet)) {
     $checks += "page-first: the embed didn't wait"
+  }
+  # Ask About This Page: off until settings.json turns it on; then a question finds its passage, Summarize This Page
+  # (Tab, Tab, Enter in the Ask window) the page's key passages, and a passage (Tab, Enter) finds itself on the page.
+  $marshPage = "http://127.0.0.1:$port/marsh"
+  $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
+  $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
+  $askLog = Join-Path $out "ask.log"
+  if ((Test-Path $askLog) -and -not (Select-String -Path $askLog -SimpleMatch "check: ask question: ok, 1 passages: Bird counts doubled across Silver Mars" -Quiet)) {
+    $checks += "ask: the question didn't find its passage"
+  }
+  if ((Test-Path $askLog) -and -not (Select-String -Path $askLog -SimpleMatch "check: ask summary: ok, 3 passages" -Quiet)) {
+    $checks += "ask: Summarize This Page didn't give three passages"
   }
   # Check for Updates, from the bar, against this PC's feeds (ARGO_UPDATE_FEED and ARGO_UPDATE_VERSION are the
   # website check's alone). A newer release's installer downloads and is kept when its SHA-256 matches, and Restart to

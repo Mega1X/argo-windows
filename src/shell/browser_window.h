@@ -555,6 +555,13 @@ class BrowserWindow : public CefWindowDelegate,
   // window. Its changes are saved and go to every page on the site, in every window; `run_script` runs its script
   // again there (Apply code, on, delete).
   void OpenBoostEditor(const std::string& boost);
+  // Ask About This Page / Summarize This Page (the Mac's page assistant): the Ask window beside this one, for the
+  // shown page. Off until Settings turns it on; only on web pages, never in incognito.
+  void OpenAskPage(bool summary);
+  // The Ask page's request for `browser`'s page: a question or a summary (read the page, answer with its passages),
+  // or a passage to find on it.
+  void AskRequest(CefRefPtr<CefBrowser> browser, const std::string& key, const std::string& value);
+  std::string ask_token_ = NewSettingsToken();
   void BoostChanged(const std::string& id, const std::string& host, const std::string& key, const std::string& value);
   static void ReapplyBoosts(const std::string& host, bool run_script);
   std::string boost_token_ = NewSettingsToken();
