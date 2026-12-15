@@ -2,6 +2,7 @@
 
 #include <ncrypt.h>
 #include <objbase.h>
+#include <shellapi.h>
 
 #include <cstdio>
 #include <vector>
@@ -92,6 +93,41 @@ using SignerFreeSignerContextFn = HRESULT(WINAPI*)(SIGNER_CONTEXT*);
 
 HCERTSTORE OpenStore(const wchar_t* name) {
   return CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, 0, CERT_SYSTEM_STORE_CURRENT_USER, name);
+}
+
+HCERTSTORE OpenMachineStore(const wchar_t* name, bool write) {
+  return CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, 0,
+                       CERT_SYSTEM_STORE_LOCAL_MACHINE | (write ? 0 : CERT_STORE_READONLY_FLAG), name);
+}
+
+bool Elevated() {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+  TOKEN_ELEVATION elevation{};
+  DWORD size = 0;
+  const bool elevated =
+      GetTokenInformation(token, TokenElevation, &elevation, sizeof elevation, &size) && elevation.TokenIsElevated;
+  CloseHandle(token);
+  return elevated;
+}
+
+bool MachineTrusts(PCCERT_CONTEXT certificate) {
+  HCERTSTORE store = OpenMachineStore(L"TrustedPeople", false);
+  if (!store) return false;
+  PCCERT_CONTEXT found = CertFindCertificateInStore(store, X509_ASN_ENCODING, 0, CERT_FIND_EXISTING, certificate,
+                                                    nullptr);
+  if (found) CertFreeCertificateContext(found);
+  CertCloseStore(store, 0);
+  return found != nullptr;
+}
+
+bool AddToMachine(const BYTE* bytes, DWORD size) {
+  HCERTSTORE store = OpenMachineStore(L"TrustedPeople", true);
+  if (!store) return false;
+  const bool added = CertAddEncodedCertificateToStore(store, X509_ASN_ENCODING, bytes, size,
+                                                      CERT_STORE_ADD_USE_EXISTING, nullptr);
+  CertCloseStore(store, 0);
+  return added;
 }
 
 // Whether `certificate` is one of Argo's: its subject is exactly the package's publisher.
@@ -289,6 +325,75 @@ PCCERT_CONTEXT LocalCertificate(std::string* error) {
   return found;
 }
 
+bool TrustForPackages(PCCERT_CONTEXT certificate, std::string* error) {
+  if (MachineTrusts(certificate)) return true;
+  if (Elevated()) {
+    if (AddToMachine(certificate->pbCertEncoded, certificate->cbCertEncoded)) return true;
+    *error = "trust: " + Describe(HRESULT_FROM_WIN32(GetLastError()));
+    return false;
+  }
+  // Windows asks the person, once: argo-model.exe again, as administrator, with only the public certificate.
+  wchar_t temp[MAX_PATH];
+  if (!GetTempPathW(MAX_PATH, temp)) {
+    *error = "trust: no temporary folder";
+    return false;
+  }
+  const std::wstring file = std::wstring(temp) + L"argo-local-package.cer";
+  HANDLE out = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  DWORD written = 0;
+  const bool saved = out != INVALID_HANDLE_VALUE &&
+                     WriteFile(out, certificate->pbCertEncoded, certificate->cbCertEncoded, &written, nullptr) &&
+                     written == certificate->cbCertEncoded;
+  if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
+  if (!saved) {
+    *error = "trust: couldn't write " + std::string(file.begin(), file.end());
+    return false;
+  }
+  wchar_t self[MAX_PATH];
+  GetModuleFileNameW(nullptr, self, MAX_PATH);
+  const std::wstring arguments = L"--trust \"" + file + L"\"";
+  SHELLEXECUTEINFOW run{};
+  run.cbSize = sizeof run;
+  run.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NO_CONSOLE;
+  run.lpVerb = L"runas";
+  run.lpFile = self;
+  run.lpParameters = arguments.c_str();
+  run.nShow = SW_HIDE;
+  if (!ShellExecuteExW(&run) || !run.hProcess) {
+    const DWORD failed = GetLastError();
+    DeleteFileW(file.c_str());
+    *error = failed == ERROR_CANCELLED ? "trust: declined" : "trust: " + Describe(HRESULT_FROM_WIN32(failed));
+    return false;
+  }
+  WaitForSingleObject(run.hProcess, INFINITE);
+  DWORD code = 1;
+  GetExitCodeProcess(run.hProcess, &code);
+  CloseHandle(run.hProcess);
+  DeleteFileW(file.c_str());
+  if (code != 0 || !MachineTrusts(certificate)) {
+    *error = "trust: not added (" + std::to_string(code) + ")";
+    return false;
+  }
+  return true;
+}
+
+int TrustCertificateFile(const std::wstring& path) {
+  HANDLE in = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (in == INVALID_HANDLE_VALUE) return 3;
+  std::vector<BYTE> bytes(16384);
+  DWORD read = 0;
+  const bool ok = ReadFile(in, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr);
+  CloseHandle(in);
+  if (!ok || read == 0) return 3;
+  PCCERT_CONTEXT certificate = CertCreateCertificateContext(X509_ASN_ENCODING, bytes.data(), read);
+  if (!certificate) return 4;
+  // Only Argo's own certificate: this can't be used to trust anything else.
+  const bool argos = IsArgos(certificate);
+  const bool added = argos && AddToMachine(certificate->pbCertEncoded, certificate->cbCertEncoded);
+  CertFreeCertificateContext(certificate);
+  return !argos ? 5 : added ? 0 : 6;
+}
+
 bool SignPackage(const std::wstring& path, PCCERT_CONTEXT certificate, std::string* error) {
   HMODULE signer = LoadLibraryExW(L"mssign32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
   if (!signer) {
@@ -344,6 +449,15 @@ bool SignPackage(const std::wstring& path, PCCERT_CONTEXT certificate, std::stri
 }
 
 void RemoveCertificates() {
+  // The PC's copy, when this process may change it (an administrator's); a public certificate alone signs nothing.
+  if (Elevated()) {
+    if (HCERTSTORE machine = OpenMachineStore(L"TrustedPeople", true)) {
+      for (PCCERT_CONTEXT c = nullptr; (c = CertEnumCertificatesInStore(machine, c)) != nullptr;) {
+        if (IsArgos(c)) CertDeleteCertificateFromStore(CertDuplicateCertificateContext(c));
+      }
+      CertCloseStore(machine, 0);
+    }
+  }
   for (const wchar_t* name : {L"My", L"TrustedPeople"}) {
     HCERTSTORE store = OpenStore(name);
     if (!store) continue;

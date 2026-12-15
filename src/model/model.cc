@@ -4,10 +4,13 @@
 //   argo-model.exe --status           one line of JSON: {"identity", "package", "state", "error"}
 //   argo-model.exe --setup <folder>   gives argo-model.exe in <folder> its package identity: installs the Windows
 //                                     App Runtime's framework package (model\Microsoft.WindowsAppRuntime.2.msix)
-//                                     when it's missing, signs a copy of model\argo-identity.msix with the PC's own
+//                                     when it's missing, makes the PC's own key (Windows asks once, as
+//                                     administrator, to trust it for packages), signs a copy of model\argo-identity.msix with the PC's own
 //                                     key and registers it with <folder> as its external location. One line of
 //                                     JSON: {"ok", "step", "error"}
 //   argo-model.exe --remove           unregisters the package and deletes the PC's key for it
+//   argo-model.exe --trust <file>     (run as administrator by --setup, once) trusts Argo's certificate in <file>
+//                                     for packages on this PC
 //
 // "state" is Windows' answer for its language model: ready, notReady (Windows can still fetch it), notSupported
 // (this PC can't run it), disabledByUser (off in Windows' privacy settings) or unavailable (no identity yet, no
@@ -212,6 +215,10 @@ int Setup(const std::filesystem::path& folder) {
   std::string error;
   PCCERT_CONTEXT certificate = argo::model::LocalCertificate(&error);
   if (!certificate) return Fail("certificate", error);
+  if (!argo::model::TrustForPackages(certificate, &error)) {
+    CertFreeCertificateContext(certificate);
+    return Fail("trust", error);
+  }
 
   // 3. A copy of the identity package, signed with it.
   const std::filesystem::path source = folder / L"model" / L"argo-identity.msix";
@@ -268,6 +275,7 @@ int wmain(int argc, wchar_t** argv) {
     if (mode == L"--status") return Status();
     if (mode == L"--setup" && argc > 2) return Setup(std::filesystem::path(argv[2]));
     if (mode == L"--remove") return Remove();
+    if (mode == L"--trust" && argc > 2) return argo::model::TrustCertificateFile(argv[2]);
   } catch (const winrt::hresult_error& e) {
     return Fail("error", Error(e));
   } catch (const std::exception& e) {
