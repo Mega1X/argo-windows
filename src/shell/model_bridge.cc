@@ -32,8 +32,9 @@ std::wstring Folder() {
   return slash == std::wstring::npos ? std::wstring() : folder.substr(0, slash);
 }
 
-// argo-model.exe with `arguments`, its last line of output; empty when it couldn't run.
-std::string RunModel(const std::wstring& arguments) {
+// argo-model.exe with `arguments` and `input` on its standard input, its last line of output; empty when it couldn't
+// run.
+std::string RunModel(const std::wstring& arguments, const std::string& input = std::string()) {
   const std::wstring exe = Folder() + L"\\argo-model.exe";
   std::wstring command = L"\"" + exe + L"\" " + arguments;
   // Windows may still be finishing a registration for a moment ("currently updating"): a few tries.
@@ -43,21 +44,39 @@ std::string RunModel(const std::wstring& arguments) {
     HANDLE write = nullptr;
     if (!CreatePipe(&read, &write, &inherit, 0)) return std::string();
     SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0);
+    HANDLE input_read = nullptr;
+    HANDLE input_write = nullptr;
+    if (!input.empty()) {
+      if (!CreatePipe(&input_read, &input_write, &inherit, static_cast<DWORD>(input.size() + 1))) {
+        CloseHandle(read);
+        CloseHandle(write);
+        return std::string();
+      }
+      SetHandleInformation(input_write, HANDLE_FLAG_INHERIT, 0);
+    }
     STARTUPINFOW startup{};
     startup.cb = sizeof startup;
     startup.dwFlags = STARTF_USESTDHANDLES;
     startup.hStdOutput = write;
     startup.hStdError = write;
-    startup.hStdInput = nullptr;
+    startup.hStdInput = input_read;
     PROCESS_INFORMATION process{};
     std::wstring line = command;
     const BOOL started = CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
                                         Folder().c_str(), &startup, &process);
     CloseHandle(write);
+    if (input_read) CloseHandle(input_read);
     if (!started) {
       CloseHandle(read);
+      if (input_write) CloseHandle(input_write);
       Sleep(2000);
       continue;
+    }
+    if (input_write) {
+      // The child reads all of its input before it writes, so this can't wait on a full output pipe.
+      DWORD wrote = 0;
+      WriteFile(input_write, input.data(), static_cast<DWORD>(input.size()), &wrote, nullptr);
+      CloseHandle(input_write);
     }
     std::string output;
     char buffer[4096];
@@ -75,7 +94,7 @@ std::string RunModel(const std::wstring& arguments) {
   return std::string();
 }
 #else
-std::string RunModel(const std::wstring&) { return std::string(); }
+std::string RunModel(const std::wstring&, const std::string& = std::string()) { return std::string(); }
 #endif
 
 CefRefPtr<CefDictionaryValue> Parsed(const std::string& line) {
@@ -120,6 +139,16 @@ void ModelBridge::Refresh(std::function<void()> done) {
     });
   };
   // A thread of its own: setup can wait minutes on Windows' permission prompt.
+  std::thread(std::move(work)).detach();
+}
+
+// static
+void ModelBridge::Ask(const std::string& request, std::function<void(const std::string&)> done) {
+  std::function<void()> work = [request, done]() {
+    const std::string line = RunModel(L"--ask", request);
+    OnUi([line, done]() { done(line); });
+  };
+  // A thread of its own: an answer takes seconds.
   std::thread(std::move(work)).detach();
 }
 

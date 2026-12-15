@@ -54,6 +54,7 @@ jobs:
         run: scripts/build-installer.ps1 build/Release build/installer ${{ github.sha }}
       - name: Open a website, typed and as an argument
         shell: pwsh
+        timeout-minutes: 75
         run: scripts/check-website.ps1 build/Release
       - name: Install, register as a browser, uninstall
         shell: pwsh

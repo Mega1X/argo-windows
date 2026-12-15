@@ -3141,7 +3141,8 @@ void BrowserWindow::OpenAskPage(bool summary) {
   }
   const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
   CHECK_TRACE("ask opened for " << core::HostOf(url) << (summary ? ", summary" : ""));
-  AskWindow::Open(core::AskPageUrl(ask_token_, summary), ask_token_, beside,
+  const bool model = core::ModelReady(ModelBridge::State());
+  AskWindow::Open(core::AskPageUrl(ask_token_, summary, model), ask_token_, beside,
                   [self = CefRefPtr<BrowserWindow>(this), browser](const std::string& key, const std::string& value) {
                     self->AskRequest(browser, key, value);
                   });
@@ -3183,25 +3184,83 @@ void BrowserWindow::AskRequest(CefRefPtr<CefBrowser> browser, const std::string&
       evaluation = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
     }
     const std::string url = browser->GetMainFrame()->GetURL().ToString();
-    const std::string result = core::Ask(evaluation, url, question, incognito);
-    if (self->checking_) {
-      int count = 0;
-      std::string first;
-      std::string state;
-      if (CefRefPtr<CefValue> read = CefParseJSON(result, JSON_PARSER_RFC);
-          read && read->GetType() == VTYPE_DICTIONARY) {
-        CefRefPtr<CefDictionaryValue> object = read->GetDictionary()->Copy(false);
-        state = object->GetString("state").ToString();
-        if (CefRefPtr<CefListValue> list = object->GetList("passages")) {
-          count = static_cast<int>(list->GetSize());
-          if (count > 0) first = list->GetString(0).ToString().substr(0, 40);
-        }
-      }
-      LOG(WARNING) << "check: ask " << (question ? "question" : "summary") << ": " << state << ", " << count
-                   << " passages" << (first.empty() ? "" : ": " + first);
+    if (core::ModelReady(ModelBridge::State())) {
+      self->AskModel(evaluation, url, question, incognito, std::nullopt, 3072, 0);
+      return;
     }
-    AskWindow::Run(core::AskPageUpdate(result.empty() ? "{\"state\":\"unreadable\",\"text\":\"\"}" : result));
+    self->ShowAskPassages(evaluation, url, question, incognito);
   });
+}
+
+void BrowserWindow::AskModel(const std::string& evaluation, const std::string& url,
+                             const std::optional<std::string>& question, bool incognito,
+                             const std::optional<std::string>& form, int input_limit, int tries) {
+  const std::string request = core::AskModelRequest(evaluation, url, question, incognito, form, input_limit);
+  CefRefPtr<CefValue> read = CefParseJSON(request, JSON_PARSER_RFC);
+  const std::string state =
+      read && read->GetType() == VTYPE_DICTIONARY ? read->GetDictionary()->GetString("state").ToString() : "";
+  if (state != "ok") {
+    // Off, not a page, unreadable or too long: said as it is, as without the model.
+    CHECK_TRACE("ask: model request " << (state.empty() ? "missing" : state));
+    if (state.empty()) {
+      ShowAskPassages(evaluation, url, question, incognito);
+    } else {
+      AskWindow::Run(core::AskPageUpdate(request));
+    }
+    return;
+  }
+  AskWindow::Run(core::AskPageUpdate("{\"state\":\"thinking\",\"text\":\"Thinking\u2026\"}"));
+  CefRefPtr<BrowserWindow> self(this);
+  ModelBridge::Ask(request, [self, request, evaluation, url, question, incognito, input_limit,
+                             tries](const std::string& line) {
+    std::string status;
+    std::string text;
+    if (CefRefPtr<CefValue> said = CefParseJSON(line, JSON_PARSER_RFC); said && said->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> object = said->GetDictionary()->Copy(false);
+      status = object->GetString("status").ToString();
+      text = object->GetString("text").ToString();
+      if (!object->GetString("error").empty()) LOG(WARNING) << "model: ask " << object->GetString("error").ToString();
+    }
+    CHECK_TRACE_OF(self, "ask: model " << (status.empty() ? "didn't answer" : status));
+    // The Mac's retries: less of the page when it didn't fit, the plain form after a refusal, once each.
+    if (status == "tooLong" && tries < 2) {
+      self->AskModel(evaluation, url, question, incognito, std::nullopt, input_limit / 2, tries + 1);
+      return;
+    }
+    if (status == "refused" && tries < 2) {
+      self->AskModel(evaluation, url, question, incognito, std::string("plain"), input_limit, 2);
+      return;
+    }
+    const std::string answer = status == "complete" ? core::AskModelAnswer(request, text) : std::string();
+    if (answer.find("\"state\":\"ok\"") == std::string::npos) {
+      // No usable answer: the page's own passages, as without the model.
+      self->ShowAskPassages(evaluation, url, question, incognito);
+      return;
+    }
+    AskWindow::Run(core::AskPageUpdate(answer));
+  });
+}
+
+void BrowserWindow::ShowAskPassages(const std::string& evaluation, const std::string& url,
+                                    const std::optional<std::string>& question, bool incognito) {
+  const std::string result = core::Ask(evaluation, url, question, incognito);
+  if (checking_) {
+    int count = 0;
+    std::string first;
+    std::string state;
+    if (CefRefPtr<CefValue> read = CefParseJSON(result, JSON_PARSER_RFC);
+        read && read->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> object = read->GetDictionary()->Copy(false);
+      state = object->GetString("state").ToString();
+      if (CefRefPtr<CefListValue> list = object->GetList("passages")) {
+        count = static_cast<int>(list->GetSize());
+        if (count > 0) first = list->GetString(0).ToString().substr(0, 40);
+      }
+    }
+    LOG(WARNING) << "check: ask " << (question ? "question" : "summary") << ": " << state << ", " << count
+                 << " passages" << (first.empty() ? "" : ": " + first);
+  }
+  AskWindow::Run(core::AskPageUpdate(result.empty() ? "{\"state\":\"unreadable\",\"text\":\"\"}" : result));
 }
 
 void BrowserWindow::BoostChanged(const std::string& id, const std::string& host, const std::string& key,
@@ -6365,7 +6424,9 @@ void BrowserWindow::CloseAfterCheck(int waited_ms) {
   if (settled_at_ms_ < 0 && BlockListsSettled()) settled_at_ms_ = waited_ms;
   const bool lists_in = settled_at_ms_ >= 0 && waited_ms - settled_at_ms_ >= 3000;
   static const int linger_ms = CheckLingerMs();
-  if (waited_ms >= 5000 && waited_ms >= linger_ms && (lists_in || waited_ms >= 25000)) {
+  // The model's setup, started by a key the check typed, finishes first (Windows' package registration).
+  const bool model_busy = ModelBridge::State().setting_up && waited_ms < 200000;
+  if (waited_ms >= 5000 && waited_ms >= linger_ms && (lists_in || waited_ms >= 25000) && !model_busy) {
     // Every window the check opened, so Argo ends, as Quit Argo does: they open again next time.
     Quit();
     return;

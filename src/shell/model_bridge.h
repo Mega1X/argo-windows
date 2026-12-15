@@ -3,6 +3,7 @@
 #pragma once
 
 #include <functional>
+#include <string>
 
 #include "core/max.h"
 
@@ -16,6 +17,9 @@ class ModelBridge {
   static void Refresh(std::function<void()> done);
   // Gives argo-model.exe its package identity (Windows may ask once, as administrator), then asks for the state.
   static void SetUp(std::function<void()> done);
+  // Asks the model `request` (ArgoCore's AskModelRequest); `done` gets argo-model.exe's line ({"ok", "status",
+  // "text", "error"}, empty when it didn't run) on the UI thread.
+  static void Ask(const std::string& request, std::function<void(const std::string&)> done);
 };
 
 }  // namespace argo

@@ -565,6 +565,13 @@ class BrowserWindow : public CefWindowDelegate,
   // The Ask page's request for `browser`'s page: a question or a summary (read the page, answer with its passages),
   // or a passage to find on it.
   void AskRequest(CefRefPtr<CefBrowser> browser, const std::string& key, const std::string& value);
+  // Ask with Windows' on-device model; `tries` counts the retries with less of the page or the plain form. Falls
+  // back to ShowAskPassages when the model gives no usable answer.
+  void AskModel(const std::string& evaluation, const std::string& url, const std::optional<std::string>& question,
+                bool incognito, const std::optional<std::string>& form, int input_limit, int tries);
+  // Ask answered with the page's own passages.
+  void ShowAskPassages(const std::string& evaluation, const std::string& url,
+                       const std::optional<std::string>& question, bool incognito);
   std::string ask_token_ = NewSettingsToken();
   void BoostChanged(const std::string& id, const std::string& host, const std::string& key, const std::string& value);
   static void ReapplyBoosts(const std::string& host, bool run_script);

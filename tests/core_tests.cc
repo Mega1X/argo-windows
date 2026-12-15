@@ -305,6 +305,10 @@ void AskPage() {
   CHECK(html.find("<title>Ask About This Page</title>") != std::string::npos);
   CHECK(html.find("const token=\"a5k0\";const first=\"ask\";let n=0;") != std::string::npos);
   CHECK(PercentDecode(AskPageUrl("a5k0", true)).find("const first=\"summary\"") != std::string::npos);
+  CHECK(html.find(">Find passages</button>") != std::string::npos && html.find("@ASK@") == std::string::npos);
+  const std::string model = PercentDecode(AskPageUrl("a5k0", false, true));
+  CHECK(model.find(">Ask</button>") != std::string::npos && model.find("own model on this PC") != std::string::npos);
+  CHECK(model.find("@FOOTER@") == std::string::npos);
   using Request = std::optional<std::pair<std::string, std::string>>;
   // "bird counts?" and "Énergie" as the page's hex.
   CHECK(AskPageRequest(url + "#argo:a5k0:1:ask=6269726420636f756e74733f", "a5k0") == Request({"ask", "bird counts?"}));

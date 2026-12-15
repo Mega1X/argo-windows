@@ -548,9 +548,27 @@ int main(int argc, char* argv[]) {
                 asked.find("recovering") == std::string::npos,
             "a question gets its matching passage");
       Check(Ask(read, url, std::nullopt, false).find("Key passages") != std::string::npos, "a summary");
+      // With Windows' model: the Mac's prompt goes to argo-model.exe, and only the page's own quotes come back.
+      const std::string request = AskModelRequest(read, url, std::string("How did bird counts change?"), false,
+                                                  std::nullopt, 3072);
+      Check(request.find("\"state\":\"ok\"") != std::string::npos && request.find("CURRENT QUESTION:") != std::string::npos &&
+                request.find("\"schema\"") != std::string::npos,
+            "the model's request has the Mac's prompt and a schema");
+      const std::string answered = AskModelAnswer(
+          request, R"({"excerpts":["Bird counts doubled across Silver Marsh during the first spring.","Made up."],)"
+                   R"("answer":"They doubled.","keyAnswer":"doubled"})");
+      Check(answered.find("\"model\":true") != std::string::npos && answered.find("Made up.") == std::string::npos &&
+                answered.find("Bird counts doubled across Silver Marsh") != std::string::npos,
+            "the model's answer keeps only quotes from the page");
+      Check(AskModelAnswer(request, "not json").find("\"state\":\"invalid\"") != std::string::npos,
+            "a broken answer isn't shown");
       Check(ChangeSetting("askOnPage", "0"), "and off again");
+      Check(AskModelRequest(read, url, std::string("x"), false, std::nullopt, 3072).find("\"state\":\"off\"") !=
+                std::string::npos,
+            "and the model isn't asked");
     } else {
       Check(!AskCanOffer(url, false) && Ask(read, url, std::nullopt, false).empty(), "no page assistant without ArgoCore");
+      Check(AskModelRequest(read, url, std::nullopt, false, std::nullopt, 3072).empty(), "nor the model");
     }
   }
 

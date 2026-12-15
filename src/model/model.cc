@@ -11,6 +11,11 @@
 //   argo-model.exe --remove           unregisters the package and deletes the PC's key for it
 //   argo-model.exe --trust <file>     (run as administrator by --setup, once) trusts Argo's certificate in <file>
 //                                     for packages on this PC
+//   argo-model.exe --ask              reads one request as JSON on its input ({"instructions", "prompt", "schema"},
+//                                     made by ArgoCore's AskModel) and answers with Windows' model, on this PC.
+//                                     One line of JSON: {"ok", "status", "text", "error"}; "status" is complete,
+//                                     tooLong (ask again with less of the page), refused (moderation or a broken
+//                                     structure: ask again in plain form), notReady or error
 //
 // "state" is Windows' answer for its language model: ready, notReady (Windows can still fetch it), notSupported
 // (this PC can't run it), disabledByUser (off in Windows' privacy settings) or unavailable (no identity yet, no
@@ -24,11 +29,14 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Management.Deployment.h>
 #include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.System.h>
 #include <winrt/Microsoft.Windows.AI.h>
 #include <winrt/Microsoft.Windows.AI.Text.h>
 
 #include <cstdio>
+#include <iostream>
+#include <iterator>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -296,6 +304,96 @@ int Remove() {
   return error.empty() ? 0 : 1;
 }
 
+std::wstring Wide(std::string_view text) {
+  if (text.empty()) return std::wstring();
+  const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+  std::wstring result(size, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(), size);
+  return result;
+}
+
+int Answer(const char* status, const std::string& text, const std::string& error) {
+  const bool ok = std::string_view(status) == "complete";
+  Print(std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"status\":" + Json(status) + ",\"text\":" +
+        Json(text) + ",\"error\":" + Json(error) + "}");
+  return ok ? 0 : 1;
+}
+
+int Generate(const winrt::hstring& instructions, const winrt::hstring& prompt, const winrt::hstring& schema);
+
+// One question to Windows' language model. Everything stays on this PC: the model runs here, and argo-model.exe
+// opens no connection.
+int Ask() {
+  using namespace winrt::Microsoft::Windows::AI::Text;
+  using winrt::Microsoft::Windows::AI::AIFeatureReadyState;
+  std::ios::sync_with_stdio(false);
+  std::string input((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
+  winrt::Windows::Data::Json::JsonObject request{nullptr};
+  if (!winrt::Windows::Data::Json::JsonObject::TryParse(Wide(input), request)) {
+    return Answer("error", "", "the request isn't JSON");
+  }
+  const winrt::hstring instructions = request.GetNamedString(L"instructions", L"");
+  const winrt::hstring prompt = request.GetNamedString(L"prompt", L"");
+  const winrt::hstring schema = request.GetNamedString(L"schema", L"");
+  if (prompt.empty()) return Answer("error", "", "no prompt");
+  if (OwnFamily().empty()) return Answer("notReady", "", "no package identity");
+  try {
+    AIFeatureReadyState ready = LanguageModel::GetReadyState();
+    if (ready == AIFeatureReadyState::NotReady) {
+      // Windows fetches its own model through Windows Update; Argo sends nothing.
+      LanguageModel::EnsureReadyAsync().get();
+      ready = LanguageModel::GetReadyState();
+    }
+    if (ready != AIFeatureReadyState::Ready) {
+      std::string error;
+      const std::string state = StateName(ready, &error);
+      return Answer("notReady", "", error.empty() ? state : error);
+    }
+  } catch (const winrt::hresult_error& e) {
+    return Answer("notReady", "", Error(e));
+  }
+  try {
+    return Generate(instructions, prompt, schema);
+  } catch (const winrt::hresult_error& e) {
+    return Answer("error", "", Error(e));
+  }
+}
+
+int Generate(const winrt::hstring& instructions, const winrt::hstring& prompt, const winrt::hstring& schema) {
+  using namespace winrt::Microsoft::Windows::AI::Text;
+  const LanguageModel model = LanguageModel::CreateAsync().get();
+  LanguageModelOptions options;
+  options.Temperature(0.2f);
+  if (!schema.empty()) {
+    const winrt::hstring whole = instructions + L"\n\n" + prompt;
+    const GenerateStructuredJsonResponseResult result =
+        model.GenerateStructuredJsonResponseAsync(whole, schema, options).get();
+    switch (result.Status()) {
+      case GenerateStructuredJsonResponseStatus::Complete: return Answer("complete", Utf8(result.Text()), "");
+      case GenerateStructuredJsonResponseStatus::PromptLargerThanContext: return Answer("tooLong", "", "");
+      case GenerateStructuredJsonResponseStatus::CompleteWithInvalidStructure:
+      case GenerateStructuredJsonResponseStatus::PromptBlockedByContentModeration:
+      case GenerateStructuredJsonResponseStatus::ResponseBlockedByContentModeration:
+        return Answer("refused", "", "structured status " + std::to_string(static_cast<int>(result.Status())));
+      default:
+        return Answer("error", "", "structured status " + std::to_string(static_cast<int>(result.Status())) + ", " +
+                                       argo::model::Describe(result.ExtendedError()));
+    }
+  }
+  const LanguageModelContext context = model.CreateContext(instructions);
+  const LanguageModelResponseResult result = model.GenerateResponseAsync(context, prompt, options).get();
+  switch (result.Status()) {
+    case LanguageModelResponseStatus::Complete: return Answer("complete", Utf8(result.Text()), "");
+    case LanguageModelResponseStatus::PromptLargerThanContext: return Answer("tooLong", "", "");
+    case LanguageModelResponseStatus::PromptBlockedByContentModeration:
+    case LanguageModelResponseStatus::ResponseBlockedByContentModeration:
+      return Answer("refused", "", "status " + std::to_string(static_cast<int>(result.Status())));
+    default:
+      return Answer("error", "", "status " + std::to_string(static_cast<int>(result.Status())) + ", " +
+                                     argo::model::Describe(result.ExtendedError()));
+  }
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -306,11 +404,12 @@ int wmain(int argc, wchar_t** argv) {
     if (mode == L"--setup" && argc > 2) return Setup(std::filesystem::path(argv[2]));
     if (mode == L"--remove") return Remove();
     if (mode == L"--trust" && argc > 2) return argo::model::TrustCertificateFile(argv[2]);
+    if (mode == L"--ask") return Ask();
   } catch (const winrt::hresult_error& e) {
     return Fail("error", Error(e));
   } catch (const std::exception& e) {
     return Fail("error", e.what());
   }
-  std::fputs("argo-model.exe --status | --setup <folder> | --remove\n", stderr);
+  std::fputs("argo-model.exe --status | --setup <folder> | --remove | --ask\n", stderr);
   return 2;
 }

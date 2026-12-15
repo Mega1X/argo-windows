@@ -32,6 +32,18 @@ $after = Invoke-Model @("--status")
 if (-not $after.identity) { $failures += "argo-model had no identity after setup: $($after.error)" }
 Write-Host "model state on this PC: $($after.state) $($after.error)"
 
+# A question on its input: answered where Windows has the model, otherwise notReady with the state; never a crash or
+# silence. A broken request is an error of its own.
+$request = '{"instructions":"You answer from the page.","prompt":"PAGE: Bird counts doubled.\nCURRENT QUESTION: How did bird counts change?","schema":"{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"]}"}'
+$asked = $request | & $model --ask | Select-Object -Last 1
+Write-Host "argo-model --ask: $asked"
+$answer = $asked | ConvertFrom-Json
+if ($after.state -eq "ready") {
+  if ($answer.status -ne "complete" -or -not $answer.text) { $failures += "the model didn't answer: $asked" }
+} elseif ($answer.status -ne "notReady") { $failures += "--ask without a ready model: $asked" }
+$broken = "not json" | & $model --ask | Select-Object -Last 1
+if (($broken | ConvertFrom-Json).status -ne "error") { $failures += "--ask took a broken request: $broken" }
+
 # Again, as each turn of Max on does: nothing to do.
 $again = Invoke-Model @("--setup", $Folder)
 if (-not $again.ok -or $again.step -ne "already") { $failures += "setup again didn't find it set up: $($again.step) $($again.error)" }

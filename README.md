@@ -149,6 +149,9 @@ builds behave the same.
   `argo-model.exe` gets a package identity of its own, signed with a key this PC makes and
   trusted only here (Windows asks once, as administrator), so Windows lends it the model.
   Settings says what the model can do on this PC. Uninstalling Argo removes the package and key.
+  Once the model is ready, Ask About This Page answers with it, using the Mac's prompt: an answer
+  with its key words in bold, the page's own sentences it quotes (any quote not on the page is
+  dropped) and how much of the page it read. Without the model it shows passages as before.
 - **New Boost** in the bar restyles the site you're on, as the Mac's Boosts do: a tint, inverted
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at
