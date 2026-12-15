@@ -22,7 +22,7 @@ else()
   set(ARGO_PACKAGE_VERSION "0.0.1.0")
 endif()
 
-# The Windows App SDK pieces, from NuGet: the AI and Foundation APIs' metadata, the runtime's framework package
+# The Windows App SDK pieces, from NuGet: the AI APIs' metadata, the runtime's framework package
 # (which the identity package depends on and argo-model.exe installs), and C++/WinRT to project the APIs.
 set(ARGO_WINAPPSDK_VERSION "2.7.2")
 set(ARGO_CPPWINRT_VERSION "2.0.250303.1")
@@ -44,11 +44,10 @@ function(argo_nuget name version)
   set(${name}_DIR "${dir}" PARENT_SCOPE)
 endfunction()
 argo_nuget(Microsoft.WindowsAppSDK.AI ${ARGO_WINAPPSDK_VERSION})
-argo_nuget(Microsoft.WindowsAppSDK.Foundation ${ARGO_WINAPPSDK_VERSION})
 argo_nuget(Microsoft.WindowsAppSDK.Runtime ${ARGO_WINAPPSDK_VERSION})
 argo_nuget(Microsoft.Windows.CppWinRT ${ARGO_CPPWINRT_VERSION})
 
-# C++/WinRT headers for Windows (the SDK this build uses) and the two Windows App SDK parts.
+# C++/WinRT headers for Windows (the SDK this build uses) and the Windows App SDK's AI APIs.
 set(ARGO_WINRT_DIR "${CMAKE_BINARY_DIR}/winrt")
 if(CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
   set(ARGO_WINRT_SDK "${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}")
@@ -60,7 +59,6 @@ if(NOT EXISTS "${ARGO_WINRT_DIR}/winrt/Microsoft.Windows.AI.Text.h")
     COMMAND "${Microsoft.Windows.CppWinRT_DIR}/bin/cppwinrt.exe"
             -input "${ARGO_WINRT_SDK}"
             -input "${Microsoft.WindowsAppSDK.AI_DIR}/metadata"
-            -input "${Microsoft.WindowsAppSDK.Foundation_DIR}/metadata"
             -output "${ARGO_WINRT_DIR}"
     RESULT_VARIABLE projected)
   if(NOT projected EQUAL 0)
