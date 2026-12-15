@@ -164,23 +164,16 @@ struct Api {
   char* (*boosts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*boosts_list)(const char*) = nullptr;
   char* (*developer_subtitle)(const char*, const char*) = nullptr;
-<<<<<<< HEAD
   char* (*ask_script)() = nullptr;
   int (*ask_can_offer)(const char*, int) = nullptr;
   char* (*ask)(const char*, const char*, const char*, const char*, int) = nullptr;
-=======
->>>>>>> origin/main
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-<<<<<<< HEAD
 constexpr int kAbi = 69;
-=======
-constexpr int kAbi = 68;
->>>>>>> origin/main
 
 struct State {
   std::once_flag once;
@@ -455,12 +448,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_boosts_change", &api.boosts_change) &&
                      Bind(library, "argo_core_boosts_list", &api.boosts_list) &&
                      Bind(library, "argo_core_developer_subtitle", &api.developer_subtitle) &&
-<<<<<<< HEAD
                      Bind(library, "argo_core_ask_script", &api.ask_script) &&
                      Bind(library, "argo_core_ask_can_offer", &api.ask_can_offer) &&
                      Bind(library, "argo_core_ask", &api.ask) &&
-=======
->>>>>>> origin/main
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2205,7 +2195,6 @@ std::string DeveloperSubtitle(const std::string& url) {
                                                       url.c_str()));
 }
 
-<<<<<<< HEAD
 std::string AskScript() {
   const State& state = Shared();
   if (!state.loaded) return std::string();
@@ -2226,8 +2215,6 @@ std::string Ask(const std::string& evaluation, const std::string& url, const std
                                        question ? question->c_str() : nullptr, incognito ? 1 : 0));
 }
 
-=======
->>>>>>> origin/main
 std::optional<BoostPage> BoostsForPage(const std::string& url) {
   const State& state = Shared();
   if (!state.loaded || url.rfind("http", 0) != 0) return std::nullopt;

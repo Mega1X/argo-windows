@@ -2554,11 +2554,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenLibrary("media");
   } else if (id == "toggleDeveloperMode") {
     ToggleDeveloperMode();
-<<<<<<< HEAD
   } else if (id == "argoAskPage" || id == "argoSummarizePage") {
     OpenAskPage(id == "argoSummarizePage");
-=======
->>>>>>> origin/main
   } else if (id == "viewBoosts") {
     OpenLibrary("boosts");
   } else if (id == "newBoost") {

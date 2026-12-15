@@ -150,12 +150,9 @@ public enum CommandBar {
         Command(id: "zoomIn", name: "Zoom In"),
         Command(id: "zoomOut", name: "Zoom Out"),
         Command(id: "viewSource", name: "View Source"),
-<<<<<<< HEAD
         // View ▸ Ask About This Page and Summarize This Page (the Mac's argoAskPage, argoSummarizePage).
         Command(id: "argoAskPage", name: "Ask About This Page", triggers: ["ask page", "ask about this page", "question", "matching passages"]),
         Command(id: "argoSummarizePage", name: "Summarize This Page", triggers: ["summarize", "summary", "key passages"]),
-=======
->>>>>>> origin/main
         Command(id: "toggleDeveloperMode", name: "Toggle Developer Mode for this Site", triggers: ["developer mode", "dev mode"]),
         Command(id: "devTools", name: "Developer Tools", triggers: ["devtools", "inspect", "console"]),
         // View ▸ Picture in Picture, and the bar's Pause All Media (every page, every window), as the Mac lists them.
