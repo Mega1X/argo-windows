@@ -769,6 +769,18 @@ std::string TidyTabsRequest(const std::vector<std::string>& tabs, const std::vec
                             const std::optional<std::vector<std::string>>& tidied);
 std::string TidyTabsPlan(const std::string& request, const std::string& output);
 
+// Instant Links (Shift+Enter on a search in the bar) with Windows' on-device model. InstantLinksRequest:
+// argo-model.exe's request for what was typed, {"state": "ok", ...}, "off" or "empty". InstantLinksPlan: what to
+// open for the model's output ("" for none: the phrase as typed), {"state": "ok", "title", "format" (tab, folder or
+// split), "searches": [{"query", "count"}], "fellBack"}. InstantLinksPage: Google's results page for a search;
+// InstantLinksScript: what a hidden page runs there; InstantLinksResults: its answer as {"links": [...], "blocked"}.
+// Empty without ArgoCore.
+std::string InstantLinksRequest(const std::string& phrase);
+std::string InstantLinksPlan(const std::string& output, const std::string& phrase);
+std::string InstantLinksPage(const std::string& query);
+std::string InstantLinksScript(int limit);
+std::string InstantLinksResults(const std::string& json, int limit);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {

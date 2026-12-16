@@ -42,6 +42,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
+#include "shell/search_page.h"
 #include "shell/ask_window.h"
 #include "shell/model_bridge.h"
 #include "shell/boost_window.h"
@@ -507,6 +508,15 @@ std::string ChevronUpGlyph() { return "\xE2\x86\x91"; }    // ↑ U+2191
 std::string ChevronDownGlyph() { return "\xE2\x86\x93"; }  // ↓ U+2193
 
 // A new folder's id, a random UUID as sidebar.json's ids are.
+// ARGO_TIDY_FAKE_MODEL=1 in the website check, honoured only there.
+bool FakeModel() {
+  const char* value = std::getenv("ARGO_TIDY_FAKE_MODEL");
+  return value && std::string(value) == "1";
+}
+
+// Instant Links' row while it works, as Arc words it.
+std::string InstantLinksSearching() { return "Searching the web for you\xE2\x80\xA6"; }
+
 std::string NewItemId() {
   static std::mt19937_64 random{std::random_device{}()};
   const uint64_t high = (random() & ~0xF000ULL) | 0x4000ULL;
@@ -856,7 +866,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     if (std::any_of(rows.begin(), rows.end(),
                     [](const core::SettingRow& row) {
                       return (row.key == "askOnPage" || row.key == "tidyTabTitles" || row.key == "tidyDownloads" ||
-                              row.key == "tidyTabs") &&
+                              row.key == "tidyTabs" || row.key == "instantLinks") &&
                              row.value == "1";
                     })) {
       ModelBridge::Refresh([self = CefRefPtr<BrowserWindow>(this)]() {
@@ -1013,6 +1023,8 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   tab_divider_ = nullptr;
   tidy_row_ = nullptr;
   tidy_ = nullptr;
+  instant_row_ = nullptr;
+  instant_label_ = nullptr;
   content_ = nullptr;
   address_ = nullptr;
   back_ = forward_ = reload_ = new_tab_ = nullptr;
@@ -1481,6 +1493,13 @@ void BrowserWindow::BuildSidebar() {
   tidy_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_RIGHT);
   tidy_row_->AddChildView(tidy_);
   LayoutRow(tidy_row_, tidy_, 0);
+  // Instant Links' row while it searches, at the top of Today.
+  instant_row_ = CefPanel::CreatePanel(nullptr);
+  instant_label_ = MakeButton(InstantLinksSearching(), "Instant Links", false);
+  instant_label_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  instant_label_->SetEnabledTextColors(Secondary());
+  instant_row_->AddChildView(instant_label_);
+  LayoutRow(instant_row_, instant_label_, 0);
   // The scroll view reports its size changes to OnLayoutChanged.
   tab_scroll_ = CefScrollView::CreateScrollView(static_cast<CefPanelDelegate*>(this));
   tab_scroll_->SetContentView(tab_list_);
@@ -1787,6 +1806,18 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
     return false;
   }
   const bool bar_open = bar_ && bar_->IsVisible() && !bar_rows_.empty();
+  // Instant Links: Shift+Enter on a search opens its top results.
+  if (event.windows_key_code == kKeyReturn && (event.modifiers & EVENTFLAG_SHIFT_DOWN) && address_ &&
+      textfield->IsSame(address_) && InstantLinksAvailable()) {
+    const std::string typed = core::Trim(bar_open ? bar_typed_ : textfield->GetText().ToString());
+    if (!typed.empty() && !core::LooksLikeUrl(typed)) {
+      HideBar();
+      const Tab* tab = ShownTab();
+      textfield->SetText(tab ? ShownAddress(tab->url) : std::string());
+      InstantLinks(typed);
+      return true;
+    }
+  }
   if (event.windows_key_code == kKeyReturn) {
     if (bar_open) {
       OpenBarRow(bar_selected_);
@@ -3505,7 +3536,8 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     }
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
-  } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads" || key == "tidyTabs") &&
+  } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads" || key == "tidyTabs" ||
+              key == "instantLinks") &&
              value == "1") {
     // Max on: Windows' on-device model is set up for Argo (Windows asks once), and Settings says how it went.
     CHECK_TRACE("model: setting up");
@@ -4364,6 +4396,12 @@ void BrowserWindow::RebuildTabRows() {
     tidy_row_->SetBackgroundColor(SidebarColor());
     tab_list_->AddChildView(tidy_row_);
   }
+  if (instant_row_ && (instant_running_ > 0 || instant_failed_)) {
+    instant_label_->SetText(instant_running_ > 0 ? InstantLinksSearching() : std::string("Oops, something went wrong."));
+    instant_label_->SetEnabledTextColors(Secondary());
+    instant_row_->SetBackgroundColor(SidebarColor());
+    tab_list_->AddChildView(instant_row_);
+  }
   // A group holds Today tabs outside splits; one left with none goes.
   for (Tab& tab : tabs_) {
     if (tab.section != "today" || tab.split || !FindGroup(tab.group)) tab.group = 0;
@@ -4660,6 +4698,179 @@ void BrowserWindow::TidyTitle(int id, bool compact) {
   ModelBridge::Ask(request, named);
 }
 
+bool BrowserWindow::InstantLinksAvailable() {
+  if (!core::ArgoCoreLoaded()) return false;
+  CefRefPtr<CefValue> read = CefParseJSON(core::InstantLinksRequest("x"), JSON_PARSER_RFC);
+  if (!read || read->GetType() != VTYPE_DICTIONARY || read->GetDictionary()->GetString("state").ToString() != "ok") {
+    return false;
+  }
+  return (checking_ && FakeModel()) || core::ModelReady(ModelBridge::State());
+}
+
+void BrowserWindow::InstantLinks(const std::string& phrase) {
+  const std::string request = core::InstantLinksRequest(phrase);
+  CefRefPtr<CefValue> read = CefParseJSON(request, JSON_PARSER_RFC);
+  if (!read || read->GetType() != VTYPE_DICTIONARY || read->GetDictionary()->GetString("state").ToString() != "ok") {
+    return;
+  }
+  ++instant_running_;
+  instant_failed_ = false;
+  RebuildTabRows();
+  Relayout();
+  CHECK_TRACE("instant links: planning");
+  CefRefPtr<BrowserWindow> self(this);
+  const std::string space = space_;
+  const int shown_at_start = shown_;
+  // The run ends: the row goes, or says it failed for a few seconds.
+  auto end = [self](bool failed) {
+    self->instant_running_ = (std::max)(0, self->instant_running_ - 1);
+    if (failed) {
+      self->instant_failed_ = true;
+      CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+        self->instant_failed_ = false;
+        if (self->tab_list_) {
+          self->RebuildTabRows();
+          self->Relayout();
+        }
+      }, self), 5000);
+    }
+    if (self->tab_list_) {
+      self->RebuildTabRows();
+      self->Relayout();
+    }
+  };
+  auto planned = [self, phrase, space, shown_at_start, end](const std::string& line) {
+    std::string text;
+    if (CefRefPtr<CefValue> said = CefParseJSON(line, JSON_PARSER_RFC); said && said->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> answer = said->GetDictionary()->Copy(false);
+      if (answer->GetString("status").ToString() == "complete") text = answer->GetString("text").ToString();
+    }
+    // Without the model's answer the phrase is searched as typed, as the Mac falls back.
+    CefRefPtr<CefValue> plan_value = CefParseJSON(core::InstantLinksPlan(text, phrase), JSON_PARSER_RFC);
+    CefRefPtr<CefDictionaryValue> plan = plan_value && plan_value->GetType() == VTYPE_DICTIONARY
+                                             ? plan_value->GetDictionary()->Copy(false)
+                                             : nullptr;
+    if (!plan || plan->GetString("state").ToString() != "ok" || !self->tab_list_) {
+      CHECK_TRACE_OF(self, "instant links: no plan");
+      end(true);
+      return;
+    }
+    const std::string format = plan->GetString("format").ToString();
+    const std::string title = plan->GetString("title").ToString();
+    CefRefPtr<CefListValue> searches = plan->GetList("searches");
+    const size_t count = searches ? searches->GetSize() : 0;
+    CHECK_TRACE_OF(self, "instant links: " << format << " of " << count << " searches"
+                                            << (plan->GetBool("fellBack") ? ", the phrase as typed" : ""));
+    if (count == 0) {
+      end(true);
+      return;
+    }
+    // Each search's pages, kept in the plan's order.
+    auto found = std::make_shared<std::vector<std::vector<std::string>>>(count);
+    auto left = std::make_shared<size_t>(count);
+    auto finish = [self, found, format, title, space, shown_at_start, end]() {
+      std::vector<std::string> urls;
+      std::set<std::string> seen;
+      for (const auto& pages : *found) {
+        for (const std::string& url : pages) {
+          if (seen.insert(url).second) urls.push_back(url);
+        }
+      }
+      // The space was left meanwhile: its results would land in another.
+      if (urls.empty() || self->space_ != space || !self->tab_list_) {
+        CHECK_TRACE_OF(self, "instant links: opened nothing");
+        end(true);
+        return;
+      }
+      end(false);
+      self->OpenInstantLinks(urls, format, title, self->shown_ == shown_at_start);
+    };
+    const char* test_page = self->checking_ ? std::getenv("ARGO_INSTANT_LINKS_SEARCH") : nullptr;
+    for (size_t i = 0; i < count; ++i) {
+      CefRefPtr<CefDictionaryValue> search = searches->GetDictionary(i);
+      const std::string query = search->GetString("query").ToString();
+      const int wanted = (std::max)(1, search->GetInt("count"));
+      // Arc reads Google's results only; another engine, or an incognito window, opens its own results page.
+      const std::string engine_page = core::NavigationForTyped(query);
+      std::string page;
+      if (test_page && std::string(test_page).find("{searchTerms}") != std::string::npos) {
+        page = test_page;
+        CefString encoded = CefURIEncode(query, true);
+        page.replace(page.find("{searchTerms}"), 13, encoded.ToString());
+      } else if (!self->incognito_ && engine_page.rfind("https://www.google.com/", 0) == 0) {
+        page = core::InstantLinksPage(query);
+      }
+      if (page.empty()) {
+        (*found)[i] = {engine_page};
+        if (--*left == 0) finish();
+        continue;
+      }
+      const std::string fallback = page;
+      SearchPage::Read(self->content_, page, core::InstantLinksScript(wanted), self->SpaceContext(), 10000,
+                       [self, found, left, finish, i, wanted, fallback](const std::string& answer) {
+                         CefRefPtr<CefValue> results =
+                             CefParseJSON(core::InstantLinksResults(answer, wanted), JSON_PARSER_RFC);
+                         std::vector<std::string> pages;
+                         if (results && results->GetType() == VTYPE_DICTIONARY) {
+                           CefRefPtr<CefListValue> links = results->GetDictionary()->GetList("links");
+                           for (size_t j = 0; links && j < links->GetSize(); ++j) {
+                             pages.push_back(links->GetString(j).ToString());
+                           }
+                         }
+                         CHECK_TRACE_OF(self, "instant links: a search read " << pages.size() << " links");
+                         // A page that couldn't be read (a captcha, nothing in time) opens as it is.
+                         (*found)[i] = pages.empty() ? std::vector<std::string>{fallback} : pages;
+                         if (--*left == 0) finish();
+                       });
+    }
+  };
+  if (checking_ && FakeModel()) {
+    planned(std::string());
+    return;
+  }
+  ModelBridge::Ask(request, planned);
+}
+
+void BrowserWindow::OpenInstantLinks(const std::vector<std::string>& urls, const std::string& format,
+                                     const std::string& title, bool show) {
+  std::vector<int> ids;
+  for (const std::string& url : urls) {
+    CefBrowserSettings settings;
+    CefRefPtr<CefBrowserView> view =
+        CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this);
+    const int id = AddTab(view);
+    FindTab(id)->url = url;
+    ids.push_back(id);
+  }
+  if (ids.empty()) return;
+  int first = ids.front();
+  if (format == "split" && ids.size() > 1 && !own_space_) {
+    // One split of the results, as many panes as a split takes.
+    SplitView split;
+    split.id = next_split_++;
+    split.saved_id = NewItemId();
+    split.row = CefPanel::CreatePanel(nullptr);
+    split.label = MakeButton("Split View", "Show split view", false);
+    split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    split.row->AddChildView(split.label);
+    split.focus = first;
+    const size_t panes = (std::min)(ids.size(), static_cast<size_t>((std::max)(2, core::SplitPaneLimit())));
+    for (size_t i = 0; i < panes; ++i) FindTab(ids[i])->split = split.id;
+    splits_.push_back(std::move(split));
+  } else if (format == "folder" && !own_space_ && core::ArgoCoreLoaded()) {
+    // A pinned folder named for the results, as the Mac makes it.
+    const std::string folder = AddFolder(std::string(), title.empty() ? std::string("Untitled") : title, "pinned",
+                                         std::string());
+    SetFolderOpen(*FindFolder(folder), true);
+    for (int id : ids) MoveToSection(id, "pinned", folder);
+  }
+  RebuildTabRows();
+  Relayout();
+  if (show) ShowTab(first);
+  SaveTabs();
+  CHECK_TRACE("instant links: opened " << ids.size() << " tabs as " << format);
+}
+
 BrowserWindow::TodayGroup* BrowserWindow::FindGroup(int id) {
   if (!id) return nullptr;
   for (TodayGroup& group : groups_) {
@@ -4697,14 +4908,6 @@ std::vector<std::string> BrowserWindow::LooseTodayKeys() const {
   }
   return keys;
 }
-
-namespace {
-// ARGO_TIDY_FAKE_MODEL=1 in the website check, honoured only there.
-bool FakeModel() {
-  const char* value = std::getenv("ARGO_TIDY_FAKE_MODEL");
-  return value && std::string(value) == "1";
-}
-}  // namespace
 
 bool BrowserWindow::TidyTabsOffered() {
   if (own_space_ || !core::ArgoCoreLoaded()) return false;

@@ -177,13 +177,18 @@ struct Api {
   int (*tidy_tabs_offers)(const char*, int, const char*, const char*) = nullptr;
   char* (*tidy_tabs_request)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*tidy_tabs_plan)(const char*, const char*) = nullptr;
+  char* (*instant_links_request)(const char*, const char*) = nullptr;
+  char* (*instant_links_plan)(const char*, const char*) = nullptr;
+  char* (*instant_links_page)(const char*) = nullptr;
+  char* (*instant_links_script)(int) = nullptr;
+  char* (*instant_links_results)(const char*, int) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 73;
+constexpr int kAbi = 74;
 
 struct State {
   std::once_flag once;
@@ -471,6 +476,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_tidy_tabs_offers", &api.tidy_tabs_offers) &&
                      Bind(library, "argo_core_tidy_tabs_request", &api.tidy_tabs_request) &&
                      Bind(library, "argo_core_tidy_tabs_plan", &api.tidy_tabs_plan) &&
+                     Bind(library, "argo_core_instant_links_request", &api.instant_links_request) &&
+                     Bind(library, "argo_core_instant_links_plan", &api.instant_links_plan) &&
+                     Bind(library, "argo_core_instant_links_page", &api.instant_links_page) &&
+                     Bind(library, "argo_core_instant_links_script", &api.instant_links_script) &&
+                     Bind(library, "argo_core_instant_links_results", &api.instant_links_results) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2323,6 +2333,37 @@ std::string TidyTabsPlan(const std::string& request, const std::string& output) 
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.tidy_tabs_plan(request.c_str(), output.c_str()));
+}
+
+std::string InstantLinksRequest(const std::string& phrase) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.instant_links_request(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                                         phrase.c_str()));
+}
+
+std::string InstantLinksPlan(const std::string& output, const std::string& phrase) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.instant_links_plan(output.c_str(), phrase.c_str()));
+}
+
+std::string InstantLinksPage(const std::string& query) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.instant_links_page(query.c_str()));
+}
+
+std::string InstantLinksScript(int limit) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.instant_links_script(limit));
+}
+
+std::string InstantLinksResults(const std::string& json, int limit) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.instant_links_results(json.c_str(), limit));
 }
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {

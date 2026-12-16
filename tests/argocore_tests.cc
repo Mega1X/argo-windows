@@ -601,6 +601,20 @@ int main(int argc, char* argv[]) {
             "a group Today has takes the tabs its name gets");
       Check(TidyTabsPlan(tidy, "not json").find("\"invalid\"") != std::string::npos, "a broken answer makes no plan");
       Check(ChangeSetting("tidyTabs", "0"), "and off again");
+      // Instant Links: off until Settings turns it on; the model's plan, or the phrase as typed without one.
+      Check(InstantLinksRequest("barbie trailer").find("\"off\"") != std::string::npos, "Instant Links is off at first");
+      Check(ChangeSetting("instantLinks", "1"), "Settings turns Instant Links on");
+      Check(InstantLinksRequest("barbie trailer").find("\"prompt\":\"barbie trailer\"") != std::string::npos,
+            "the request is what was typed");
+      Check(InstantLinksPlan("", "a few lasagna recipes").find("\"fellBack\":true") != std::string::npos,
+            "without an answer the phrase is searched");
+      Check(InstantLinksPage("pizza").rfind("https://www.google.com/search?q=pizza", 0) == 0 &&
+                InstantLinksScript(2).find("#main") != std::string::npos,
+            "Google's page and the script that reads it");
+      Check(InstantLinksResults(R"({"links":["https://a.example/","https://maps.google.com/"],"blocked":false})", 3)
+                    .find("maps.google") == std::string::npos,
+            "Google's own links are left out");
+      Check(ChangeSetting("instantLinks", "0"), "and off again");
       Check(TidyTabsRequest({"t1\tOwl\thttps://owls.example/"}, {}, std::nullopt).find("\"off\"") != std::string::npos &&
                 !TidyTabsOffers(6, six, std::nullopt),
             "off, it is neither offered nor asked");
@@ -612,6 +626,7 @@ int main(int argc, char* argv[]) {
       Check(AskModelRequest(read, url, std::nullopt, false, std::nullopt, 3072).empty(), "nor the model");
       Check(!TidyTabsOffers(6, {"t1"}, std::nullopt) && TidyTabsRequest({"t1\tA\thttps://a.example/"}, {}, std::nullopt).empty(),
             "nor Tidy Tabs");
+      Check(InstantLinksRequest("x").empty() && InstantLinksPlan("", "x").empty(), "nor Instant Links");
     }
   }
 
