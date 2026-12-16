@@ -569,6 +569,14 @@ class BrowserWindow : public CefWindowDelegate,
   // back to ShowAskPassages when the model gives no usable answer.
   void AskModel(const std::string& evaluation, const std::string& url, const std::optional<std::string>& question,
                 bool incognito, const std::optional<std::string>& form, int input_limit, int tries);
+  // Tidy Tab Titles: a tab just pinned gets a shorter name from Windows' on-device model (the Mac's
+  // TidyTitlesService); `compact` is the shorter second try.
+  void TidyTitle(int id, bool compact);
+  // Tidy Downloads: a finished download kept at `path` gets a readable name from Windows' on-device model (the
+  // Mac's TidyDownloadsService), and the notice says so with a way back.
+  void TidyDownload(const std::string& path, const std::string& title, const std::string& url,
+                    const std::string& download_url);
+  void RevertTidyDownload();
   // Ask answered with the page's own passages.
   void ShowAskPassages(const std::string& evaluation, const std::string& url,
                        const std::optional<std::string>& question, bool incognito);
@@ -757,6 +765,8 @@ class BrowserWindow : public CefWindowDelegate,
     long long speed = 0;          // bytes a second, as Chromium measures it
     core::DownloadState state = core::DownloadState::kRunning;
     CefRefPtr<CefDownloadItemCallback> control;  // cancels it while it runs
+    std::string source_title;     // the tab it started in, for Tidy Downloads (the Mac's noteSource)
+    std::string source_url;
   };
   std::vector<LiveDownload> live_downloads_;  // oldest first
   // A row of the list: a finished file (`finished` its entry) or a live download.
@@ -776,6 +786,8 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> notice_;  // after tabs were archived
   int archived_pending_ = 0;          // archived since the notice last showed
   int notice_shown_ = 0;
+  // The rename the notice shows (Tidy Downloads' "Download renamed to"): pressing the notice takes the old name back.
+  std::optional<std::pair<std::string, std::string>> tidy_rename_;  // from, to
 
   struct Parked {
     std::vector<Tab> tabs;

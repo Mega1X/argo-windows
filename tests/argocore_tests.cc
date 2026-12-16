@@ -563,6 +563,24 @@ int main(int argc, char* argv[]) {
       Check(AskModelAnswer(request, "not json").find("\"state\":\"invalid\"") != std::string::npos,
             "a broken answer isn't shown");
       Check(ChangeSetting("askOnPage", "0"), "and off again");
+      Check(TidyTitleRequest("Climate - BBC News", "https://www.bbc.com/news", "English", false).find("\"off\"") !=
+                std::string::npos,
+            "Tidy Tab Titles is off until Settings turns it on");
+      Check(ChangeSetting("tidyTabTitles", "1"), "Settings turns Tidy Tab Titles on");
+      Check(TidyTitleRequest("Climate - BBC News", "https://www.bbc.com/news", "English", false).find("(site: bbc.com)") !=
+                std::string::npos,
+            "a pinned tab's request has the Mac's prompt");
+      Check(TidyTitleName(R"({"filtered":"Climate news","rewritten":"Climate"})", "Climate - BBC News", 30) ==
+                "Climate news",
+            "the longest name that fits");
+      Check(ChangeSetting("tidyTabTitles", "0"), "and off again");
+      Check(ChangeSetting("tidyDownloads", "1"), "Settings turns Tidy Downloads on");
+      Check(TidyDownloadRequest("image.png", "Card feedback - Gmail", "https://mail.google.com/", "", "English")
+                    .find("Source domain: 'mail.google.com'") != std::string::npos,
+            "a download's request has Arc's prompt");
+      Check(TidyDownloadName(R"({"newName":"Card feedback"})", "image.png") == "Card feedback.png",
+            "its new name keeps the extension");
+      Check(ChangeSetting("tidyDownloads", "0"), "and off again");
       Check(AskModelRequest(read, url, std::string("x"), false, std::nullopt, 3072).find("\"state\":\"off\"") !=
                 std::string::npos,
             "and the model isn't asked");
@@ -884,8 +902,19 @@ int main(int argc, char* argv[]) {
     Check(require ? tray.size() == 1 && tray[0].path == file.string() && !tray[0].subtitle.empty() : tray.empty(),
           "the tray lists it");
     if (require) {
+      // Tidy Downloads renamed it: the tray follows the file.
+      const std::filesystem::path tidied = data / "Downloaded file.txt";
+      std::filesystem::rename(file, tidied);
+      const bool moved = MoveDownload(file.string(), tidied.string());
+      const std::vector<FinishedDownload> after = DownloadTray(5);
+      Check(moved && after.size() == 1 && after[0].path == tidied.string(), "a renamed download moves with it");
+      Check(!MoveDownload(file.string(), tidied.string()), "and an address no entry has moves nothing");
+      std::filesystem::rename(tidied, file);
+      Check(MoveDownload(tidied.string(), file.string()), "and back");
       Check(HideDownload(tray[0].id) && DownloadTray(5).empty() && std::filesystem::exists(file),
             "hiding it keeps the file");
+    } else {
+      Check(!MoveDownload(file.string(), "x"), "nothing moves without ArgoCore");
     }
     Check(DownloadSubtitle(DownloadState::kRunning, 1200000, 3000000, 400000) == "1.2 MB of 3 MB \xE2\x80\x94 400 KB/s",
           "a running download says how far it is, with or without ArgoCore");
