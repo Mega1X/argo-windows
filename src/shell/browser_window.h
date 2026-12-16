@@ -598,6 +598,16 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> tidy_row_;         // under the divider while Tidy is offered
   CefRefPtr<CefLabelButton> tidy_;       // runs Tidy Tabs
   bool tidying_ = false;
+  // Instant Links (the Mac's InstantLinksService): Shift+Enter on a search in the bar asks Windows' on-device model
+  // for a plan and opens the top results as tabs, a split or a folder; a row in Today says it is searching.
+  bool InstantLinksAvailable();
+  void InstantLinks(const std::string& phrase);
+  void OpenInstantLinks(const std::vector<std::string>& urls, const std::string& format, const std::string& title,
+                        bool show);
+  CefRefPtr<CefPanel> instant_row_;
+  CefRefPtr<CefLabelButton> instant_label_;
+  int instant_running_ = 0;
+  bool instant_failed_ = false;
   // The loose Today tabs' keys the last Tidy saw, by space (the Mac's tidied set); none before any run.
   std::map<std::string, std::vector<std::string>> tidied_;
   // Tidy Downloads: a finished download kept at `path` gets a readable name from Windows' on-device model (the

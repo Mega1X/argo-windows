@@ -158,6 +158,10 @@ builds behave the same.
 - **Tidy Downloads** (Settings ▸ Max) renames a finished download to something readable, from its
   file name, the tab it came from and the site, with Arc's prompt on Windows' on-device model.
   The notice says the new name for eight seconds; clicking it takes the old name back.
+- **Instant Links** (Settings ▸ Max): Shift+Enter on a search in the bar asks Windows' on-device model
+  for a plan, with the Mac's prompt and rules, and opens the top results as tabs, a split or a pinned
+  folder, as Arc Max did. Results are read from Google's page in a hidden page; with another search
+  engine, or in an incognito window, the engine's own results page opens instead.
 - **Tidy Tabs** (Settings ▸ Max) puts Today's loose tabs into groups with Windows' on-device model,
   as Arc Max did, once you have six or more: press Tidy under the divider, or Tidy Tabs in the bar.
   New groups go after the loose tabs and a tab whose group Today has joins it. A group's row opens

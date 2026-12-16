@@ -196,6 +196,8 @@ set(ARGO_SHELL_SRCS
   src/shell/updates.h
   src/shell/share.cc
   src/shell/share.h
+  src/shell/search_page.cc
+  src/shell/search_page.h
   src/shell/library.cc
   src/shell/library.h
   src/shell/sign_in_warning.h
