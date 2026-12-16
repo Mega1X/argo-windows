@@ -5,8 +5,9 @@ import Foundation
 /// pinned tabs and its Today tabs, each top to bottom, with the plain folders among them and the tabs inside those.
 /// Pin Tab moves a tab to the end of the pinned tabs and makes its page the pinned page (SidebarStore.pinTab); Unpin
 /// puts it first in Today (unpinTab); Add to Favorites moves it to the end of the favorites (addToFavorites). A tab
-/// or folder keeps its item, and so its creation time, icon and name, when it moves. Live folders, Today's groups
-/// stay as they are, after the rest. A Today split (Arc's SidebarSplitViewData) is a `.split` entry followed by its panes,
+/// or folder keeps its item, and so its creation time, icon and name, when it moves. Today's groups (Arc's tab groups,
+/// as Tidy Tabs makes them) are Today's folders, each followed by its tabs. Live folders stay as they are, after the
+/// rest. A Today split (Arc's SidebarSplitViewData) is a `.split` entry followed by its panes,
 /// which name it as `folder`; favorites' and pinned splits stay as they are.
 public enum SidebarTabs {
     public enum Section: String, Sendable, CaseIterable {
@@ -112,6 +113,9 @@ public enum SidebarTabs {
                 } else if plainFolder(item), section != .today {
                     out.append(.folder(section, id: item.id, name: item.displayTitle, in: folder))
                     walk(item.children, section, item.id)
+                } else if item.isTabGroup, section == .today, folder == nil {
+                    out.append(.folder(.today, id: item.id, name: item.displayTitle))
+                    walk(item.children.filter { byID[$0]?.isTab == true }, section, item.id)
                 } else if let split = item.split, section == .today, folder == nil {
                     let panes = item.children.filter { byID[$0]?.isTab == true }
                     out.append(.split(id: item.id, name: item.title, vertical: split.orientation == .vertical,
@@ -141,6 +145,7 @@ public enum SidebarTabs {
         var old: [UUID: Section] = [:]
         var oldFolders = Set<UUID>()
         var oldSplits = Set<UUID>()
+        var oldGroups = Set<UUID>()
         func walk(_ parent: UUID, _ section: Section) {
             guard let p = index(parent) else { return }
             for child in document.items[p].children {
@@ -151,6 +156,13 @@ public enum SidebarTabs {
                     old[child] = section
                     oldFolders.insert(child)
                     walk(child, section)
+                } else if document.items[i].isTabGroup, section == .today, parent == container(space, .today) {
+                    old[child] = section
+                    oldGroups.insert(child)
+                    // Only its tabs are the window's; anything else in it stays.
+                    for tab in document.items[i].children where old[tab] == nil {
+                        if let t = index(tab), document.items[t].isTab { old[tab] = section }
+                    }
                 } else if document.items[i].isSplit, section == .today, parent == container(space, .today) {
                     old[child] = section
                     oldSplits.insert(child)
@@ -200,7 +212,20 @@ public enum SidebarTabs {
                 splits.append((item.id, tab.focus, tab.widths))
                 order[parent, default: []].append(item.id)
             case .folder where tab.section == .today:
-                continue
+                // One of Today's groups, at Today's top level.
+                guard tab.folder == nil else { continue }
+                if let id = tab.id, oldGroups.contains(id), !kept.contains(id), let i = index(id) {
+                    document.items[i].title = tab.title
+                    kept.insert(id)
+                    folders[id] = .today
+                    order[parent, default: []].append(id)
+                } else {
+                    var item = SidebarItem.tabGroup(tab.title, parent: parent)
+                    if let id = tab.id, index(id) == nil { item.id = id }
+                    document.items.append(item)
+                    folders[item.id] = .today
+                    order[parent, default: []].append(item.id)
+                }
             case .folder:
                 if let id = tab.id, oldFolders.contains(id), !kept.contains(id), let i = index(id) {
                     document.items[i].title = tab.title
@@ -217,7 +242,8 @@ public enum SidebarTabs {
                 }
             case .tab:
                 let pinned = tab.section != .today
-                if let id = tab.id, let was = old[id], !oldFolders.contains(id), !kept.contains(id), let i = index(id),
+                if let id = tab.id, let was = old[id], !oldFolders.contains(id), !oldGroups.contains(id), !kept.contains(id),
+                   let i = index(id),
                    case .tab(var data) = document.items[i].data {
                     if data.url != tab.url { data.url = tab.url }
                     if tab.section == .pinned && was != .pinned { data.makeCurrentPageHome() }
@@ -245,7 +271,7 @@ public enum SidebarTabs {
         }
         // What left, with everything a folder that left held.
         var gone = Set(old.keys).subtracting(kept)
-        var queue = Array(gone.filter { oldFolders.contains($0) || oldSplits.contains($0) })
+        var queue = Array(gone.filter { oldFolders.contains($0) || oldSplits.contains($0) || oldGroups.contains($0) })
         while let f = queue.popLast() {
             guard let i = index(f) else { continue }
             for child in document.items[i].children where !kept.contains(child) && gone.insert(child).inserted {

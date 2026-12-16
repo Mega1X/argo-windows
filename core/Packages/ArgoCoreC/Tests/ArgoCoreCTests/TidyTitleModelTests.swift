@@ -96,3 +96,62 @@ struct TidyDownloadModelTests {
         #expect(Downloads.moving(from: "C:\\elsewhere", to: "x", in: json) == Downloads.text(Downloads.entries(json)))
     }
 }
+
+/// Tidy Tabs with Windows' on-device model: when Today offers it, the Mac's request, and the groups from the answer.
+struct TidyTabsModelTests {
+    func object(_ text: String) throws -> [String: Any] {
+        try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    }
+
+    @Test func theBarRunsIt() {
+        // The website check types "tidy tabs".
+        for typed in ["tidy tabs", "group tabs", "organize tabs"] {
+            #expect(CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "tidyTabs",
+                    "\(typed)")
+        }
+    }
+
+    var on: AppSettings {
+        var s = AppSettings()
+        s.tidyTabs = true
+        return s
+    }
+
+    @Test func todayOffersTidyFromSixTabsAndNotAgainUntilANewOne() {
+        let loose = ["1", "2", "3", "4", "5", "6"]
+        #expect(TidyTabsModel.offers(settings: on, today: 6, loose: loose, tidied: nil))
+        #expect(!TidyTabsModel.offers(settings: on, today: 5, loose: Array(loose.prefix(5)), tidied: nil))
+        #expect(!TidyTabsModel.offers(settings: on, today: 6, loose: loose, tidied: loose))
+        #expect(TidyTabsModel.offers(settings: on, today: 7, loose: loose + ["7"], tidied: loose))
+        var off = on
+        off.tidyTabs = false
+        #expect(!TidyTabsModel.offers(settings: off, today: 6, loose: loose, tidied: nil))
+    }
+
+    @Test func theRequestListsUnseenTabsFirstWithTheMacsWords() throws {
+        let tabs = "1\tToaster reviews\thttps://www.nytimes.com/wirecutter/toasters\n2\tBuying a toaster\thttps://a.example/\n3\tBarbie | Pavilion\thttps://b.example/"
+        let r = try object(TidyTabsModel.request(settings: on, tabs: tabs, groups: "g1\tMovies", tidied: "1"))
+        #expect(r["state"] as? String == "ok")
+        #expect(r["keys"] as? [String] == ["2", "3", "1"])
+        #expect(r["prompt"] as? String == "Here are my tabs, in the format 'id: title':\n0: Buying a toaster\n1: Barbie | Pavilion\n2: Toaster reviews")
+        #expect((r["instructions"] as? String)?.hasPrefix("You sort a person's open browser tabs") == true)
+        #expect((r["schema"] as? String)?.contains("assignments") == true)
+        var off = on
+        off.tidyTabs = false
+        #expect(try object(TidyTabsModel.request(settings: off, tabs: tabs, groups: "", tidied: nil))["state"] as? String == "off")
+        #expect(try object(TidyTabsModel.request(settings: on, tabs: "", groups: "", tidied: nil))["state"] as? String == "empty")
+    }
+
+    @Test func theAnswerMakesGroupsAndJoinsOnesTodayHas() throws {
+        let tabs = (1...6).map { "\($0)\tTab \($0)\thttps://e\($0).example/" }.joined(separator: "\n")
+        let request = TidyTabsModel.request(settings: on, tabs: tabs, groups: "g1\tMovies", tidied: nil)
+        let output = #"{"assignments":[{"tab":0,"group":"Toasters"},{"tab":1,"group":"movies"},{"tab":2,"group":"Toasters"},{"tab":3,"group":"Calendar"},{"tab":4,"group":"Toasters"},{"tab":9,"group":"Nowhere"},{"tab":0,"group":"Again"}]}"#
+        let plan = try object(TidyTabsModel.plan(request: request, output: output))
+        let groups = try #require(plan["newGroups"] as? [[String: Any]])
+        #expect(groups.map { $0["name"] as? String } == ["Toasters", "Calendar"])
+        #expect(groups.first?["tabs"] as? [String] == ["1", "3", "5"])
+        let joins = try #require(plan["joins"] as? [[String: Any]])
+        #expect(joins.count == 1 && joins[0]["group"] as? String == "g1" && joins[0]["tabs"] as? [String] == ["2"])
+        #expect(try object(TidyTabsModel.plan(request: request, output: "nope"))["state"] as? String == "invalid")
+    }
+}

@@ -68,6 +68,10 @@ public enum SettingsPage {
                 label: "Ask About This Page",
                 detail: "Ask about a page, or summarize it, from the address bar. Argo shows the passages from the page "
                     + "that answer it. It reads the page on this PC and sends nothing anywhere."),
+            Row(section: "Max", key: "tidyTabs", kind: .toggle, value: bit(s.tidyTabs),
+                label: "Tidy Tabs",
+                detail: "Press Tidy under your pinned tabs to let your Sidebar organize itself whenever you have six or "
+                    + "more Today Tabs."),
             Row(section: "Max", key: "tidyTabTitles", kind: .toggle, value: bit(s.tidyTabTitles),
                 label: "Tidy Tab Titles",
                 detail: "Have your tabs automatically renamed with tidier, shorter titles when you Pin them."),
@@ -107,6 +111,7 @@ public enum SettingsPage {
         case "lookout": guard let v = on() else { return nil }; s.lookout = v
         case "thirdPartiesWait": guard let v = on() else { return nil }; s.thirdPartiesWait = v
         case "askOnPage": guard let v = on() else { return nil }; s.askOnPage = v
+        case "tidyTabs": guard let v = on() else { return nil }; s.tidyTabs = v
         case "tidyTabTitles": guard let v = on() else { return nil }; s.tidyTabTitles = v
         case "tidyDownloads": guard let v = on() else { return nil }; s.tidyDownloads = v
         // The bar's Load the Page First on This Site, the Mac's site menu row: `value` is the page, whose host goes

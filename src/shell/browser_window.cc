@@ -13,6 +13,7 @@
 #include <iterator>
 #include <random>
 #include <set>
+#include <sstream>
 #include <utility>
 
 #include "core/about.h"
@@ -854,7 +855,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     const std::vector<core::SettingRow> rows = core::SettingsRows();
     if (std::any_of(rows.begin(), rows.end(),
                     [](const core::SettingRow& row) {
-                      return (row.key == "askOnPage" || row.key == "tidyTabTitles" || row.key == "tidyDownloads") &&
+                      return (row.key == "askOnPage" || row.key == "tidyTabTitles" || row.key == "tidyDownloads" ||
+                              row.key == "tidyTabs") &&
                              row.value == "1";
                     })) {
       ModelBridge::Refresh([self = CefRefPtr<BrowserWindow>(this)]() {
@@ -938,6 +940,13 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   ArchiveUnusedTabs(first_window);
   const std::optional<int> restored = RestoreTabs();
   CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
+  // The website check's Today tabs ("|" between them), opened before its own page.
+  if (const char* more = checking_ ? std::getenv("ARGO_TEST_TABS") : nullptr) {
+    std::stringstream urls(more);
+    for (std::string url; std::getline(urls, url, '|');) {
+      if (!url.empty()) OpenTab(url);
+    }
+  }
   if (restored && first_.empty()) {
     ShowTab(*restored);
   } else {
@@ -1002,6 +1011,8 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   tab_scroll_ = nullptr;
   tab_list_ = nullptr;
   tab_divider_ = nullptr;
+  tidy_row_ = nullptr;
+  tidy_ = nullptr;
   content_ = nullptr;
   address_ = nullptr;
   back_ = forward_ = reload_ = new_tab_ = nullptr;
@@ -1028,6 +1039,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   swatch_buttons_.clear();
   tabs_.clear();
   splits_.clear();
+  groups_.clear();
   parked_.clear();
   // Argo ends with its last window, unless a Little Window is still open.
   if (OpenWindows().empty() && LittleWindow::Count() == 0) CefQuitMessageLoop();
@@ -1307,6 +1319,8 @@ void BrowserWindow::Recolor() {
   for (const Tab& tab : tabs_) RefreshTabRow(tab);
   for (const Folder& folder : folders_) RefreshFolderRow(folder);
   for (const SplitView& split : splits_) RefreshSplitRow(split);
+  for (const TodayGroup& group : groups_) RefreshGroupRow(group);
+  if (tidy_row_) tidy_row_->SetBackgroundColor(SidebarColor());
   CHECK_TRACE("sidebar colours set again, " << (incognito_ ? "dark" : "light"));
 }
 
@@ -1459,6 +1473,14 @@ void BrowserWindow::BuildSidebar() {
   tab_list_->SetToBoxLayout(list);
   tab_divider_ = CefPanel::CreatePanel(this);
   tab_divider_->SetBackgroundColor(DividerColor());
+  // Tidy Tabs' offer under the divider, at its right end, as the Mac's divider has it.
+  tidy_row_ = CefPanel::CreatePanel(nullptr);
+  tidy_ = MakeButton("Tidy", "Tidy Today's tabs into groups", false);
+  tidy_->SetFontList("Segoe UI, 11px");
+  tidy_->SetEnabledTextColors(Secondary());
+  tidy_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_RIGHT);
+  tidy_row_->AddChildView(tidy_);
+  LayoutRow(tidy_row_, tidy_, 0);
   // The scroll view reports its size changes to OnLayoutChanged.
   tab_scroll_ = CefScrollView::CreateScrollView(static_cast<CefPanelDelegate*>(this));
   tab_scroll_->SetContentView(tab_list_);
@@ -1697,6 +1719,18 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
         const std::vector<int> panes = PanesOf(split.id);
         if (panes.empty()) return;
         ShowTab(std::find(panes.begin(), panes.end(), split.focus) != panes.end() ? split.focus : panes.front());
+        return;
+      }
+    }
+    if (tidy_ && button->IsSame(tidy_)) {
+      TidyTabs();
+      return;
+    }
+    for (TodayGroup& group : groups_) {
+      if (button->IsSame(group.label)) {
+        group.open = !group.open;
+        RebuildTabRows();
+        Relayout();
         return;
       }
     }
@@ -2527,6 +2561,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (page) CapturePage(id == "capturePortrait");
   } else if (id == "resetTab") {
     ResetPinnedTab();
+  } else if (id == "tidyTabs") {
+    TidyTabs();
   } else if (id == "collapsePinned") {
     TogglePinnedCollapsed();
   } else if (id == "collapseAllFolders" || id == "expandAllFolders") {
@@ -3469,7 +3505,8 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     }
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
-  } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads") && value == "1") {
+  } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads" || key == "tidyTabs") &&
+             value == "1") {
     // Max on: Windows' on-device model is set up for Argo (Windows asks once), and Settings says how it went.
     CHECK_TRACE("model: setting up");
     RefreshSettingsPages();
@@ -3589,6 +3626,8 @@ void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   leaving.shown = shown_;
   leaving.splits = std::move(splits_);
   splits_.clear();
+  leaving.groups = std::move(groups_);
+  groups_.clear();
   leaving.folders = std::move(folders_);
   leaving.order = std::move(order_);
   folders_.clear();
@@ -3605,6 +3644,7 @@ void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   if (auto it = parked_.find(space); it != parked_.end()) {
     tabs_ = std::move(it->second.tabs);
     splits_ = std::move(it->second.splits);
+    groups_ = std::move(it->second.groups);
     folders_ = std::move(it->second.folders);
     order_ = std::move(it->second.order);
     first = it->second.shown;
@@ -4318,10 +4358,63 @@ void BrowserWindow::RebuildTabRows() {
     }
   }
   if (!order_.empty()) tab_list_->AddChildView(tab_divider_);
-  // A split's row comes before its panes, which sit under it.
+  if (tidy_row_ && TidyTabsOffered()) {
+    tidy_->SetText(tidying_ ? "Tidying\xE2\x80\xA6" : "Tidy");
+    tidy_->SetEnabled(!tidying_);
+    tidy_row_->SetBackgroundColor(SidebarColor());
+    tab_list_->AddChildView(tidy_row_);
+  }
+  // A group holds Today tabs outside splits; one left with none goes.
+  for (Tab& tab : tabs_) {
+    if (tab.section != "today" || tab.split || !FindGroup(tab.group)) tab.group = 0;
+  }
+  std::erase_if(groups_, [&](TodayGroup& group) {
+    if (std::any_of(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.group == group.id; })) {
+      group.held = true;
+      return false;
+    }
+    return group.held;
+  });
+  // A group's tabs sit together, where its first one is (tabs_ changes only when they don't).
+  if (!groups_.empty()) {
+    std::vector<Tab> ordered;
+    std::set<int> placed;
+    ordered.reserve(tabs_.size());
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+      if (!tabs_[i].group) {
+        ordered.push_back(tabs_[i]);
+      } else if (placed.insert(tabs_[i].group).second) {
+        for (size_t j = i; j < tabs_.size(); ++j) {
+          if (tabs_[j].group == tabs_[i].group) ordered.push_back(tabs_[j]);
+        }
+      }
+    }
+    if (!std::equal(ordered.begin(), ordered.end(), tabs_.begin(),
+                    [](const Tab& a, const Tab& b) { return a.id == b.id; })) {
+      tabs_ = std::move(ordered);
+    }
+  }
+  // A split's row comes before its panes, which sit under it; a group's before its tabs, which a closed group
+  // hides but for the one shown.
   int last_split = 0;
+  int last_group = 0;
   for (const Tab& tab : tabs_) {
     if (tab.section != "today") continue;
+    if (tab.group && tab.group != last_group) {
+      if (const TodayGroup* group = FindGroup(tab.group)) {
+        LayoutRow(group->row, group->label, 0);
+        RefreshGroupRow(*group);
+        tab_list_->AddChildView(group->row);
+      }
+    }
+    last_group = tab.group;
+    if (tab.group) {
+      const TodayGroup* group = FindGroup(tab.group);
+      if (group && !group->open && tab.id != shown_) continue;
+      LayoutRow(tab.row, tab.label, 1);
+      tab_list_->AddChildView(tab.row);
+      continue;
+    }
     if (tab.split && tab.split != last_split) {
       if (SplitView* split = FindSplit(tab.split)) {
         LayoutRow(split->row, split->label, 0);
@@ -4565,6 +4658,214 @@ void BrowserWindow::TidyTitle(int id, bool compact) {
     return;
   }
   ModelBridge::Ask(request, named);
+}
+
+BrowserWindow::TodayGroup* BrowserWindow::FindGroup(int id) {
+  if (!id) return nullptr;
+  for (TodayGroup& group : groups_) {
+    if (group.id == id) return &group;
+  }
+  return nullptr;
+}
+
+int BrowserWindow::AddTodayGroup(const std::string& saved_id, const std::string& name) {
+  TodayGroup group;
+  group.id = next_group_++;
+  group.saved_id = saved_id.empty() ? NewItemId() : saved_id;
+  group.name = name;
+  group.row = CefPanel::CreatePanel(nullptr);
+  group.label = MakeButton(name, "Open or close the group", false);
+  group.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  group.row->AddChildView(group.label);
+  const int id = group.id;
+  groups_.push_back(std::move(group));
+  return id;
+}
+
+void BrowserWindow::RefreshGroupRow(const TodayGroup& group) {
+  // ▾ open, ▸ closed (U+25BE, U+25B8), then the name, as a folder shows.
+  group.label->SetText(std::string(group.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
+                       (group.name.empty() ? std::string("Untitled") : group.name));
+  group.label->SetEnabledTextColors(Secondary());
+  group.row->SetBackgroundColor(SidebarColor());
+}
+
+std::vector<std::string> BrowserWindow::LooseTodayKeys() const {
+  std::vector<std::string> keys;
+  for (const Tab& tab : tabs_) {
+    if (tab.section == "today" && !tab.group && !tab.split) keys.push_back("t" + std::to_string(tab.id));
+  }
+  return keys;
+}
+
+namespace {
+// ARGO_TIDY_FAKE_MODEL=1 in the website check, honoured only there.
+bool FakeModel() {
+  const char* value = std::getenv("ARGO_TIDY_FAKE_MODEL");
+  return value && std::string(value) == "1";
+}
+}  // namespace
+
+bool BrowserWindow::TidyTabsOffered() {
+  if (own_space_ || !core::ArgoCoreLoaded()) return false;
+  if (!(checking_ && FakeModel()) && !core::ModelReady(ModelBridge::State())) return false;
+  if (tidying_) return true;
+  const int today = static_cast<int>(
+      std::count_if(tabs_.begin(), tabs_.end(), [](const Tab& tab) { return tab.section == "today"; }));
+  const auto tidied = tidied_.find(space_);
+  return core::TidyTabsOffers(today, LooseTodayKeys(),
+                              tidied == tidied_.end() ? std::nullopt : std::make_optional(tidied->second));
+}
+
+void BrowserWindow::TidyTabs() {
+  if (tidying_ || own_space_ || !core::ArgoCoreLoaded()) return;
+  const bool fake = checking_ && FakeModel();
+  if (!fake && !core::ModelReady(ModelBridge::State())) {
+    CHECK_TRACE("tidy tabs: the model isn't ready");
+    return;
+  }
+  // Today's loose tabs with pages, and Today's groups, each by a key of this window's.
+  std::vector<std::string> lines;
+  for (const Tab& tab : tabs_) {
+    if (tab.section != "today" || tab.group || tab.split || tab.url.empty() || core::IsBuiltInPage(tab.url)) continue;
+    std::string title = tab.name.empty() ? core::Trim(tab.title) : tab.name;
+    std::replace(title.begin(), title.end(), '\t', ' ');
+    std::replace(title.begin(), title.end(), '\n', ' ');
+    lines.push_back("t" + std::to_string(tab.id) + "\t" + (title.empty() ? tab.url : title) + "\t" + tab.url);
+  }
+  std::vector<std::string> groups;
+  for (const TodayGroup& group : groups_) {
+    std::string name = group.name;
+    std::replace(name.begin(), name.end(), '\n', ' ');
+    groups.push_back("g" + std::to_string(group.id) + "\t" + name);
+  }
+  const auto seen = tidied_.find(space_);
+  const std::string request = core::TidyTabsRequest(
+      lines, groups, seen == tidied_.end() ? std::nullopt : std::make_optional(seen->second));
+  CefRefPtr<CefValue> read = CefParseJSON(request, JSON_PARSER_RFC);
+  if (!read || read->GetType() != VTYPE_DICTIONARY) return;
+  CefRefPtr<CefDictionaryValue> object = read->GetDictionary()->Copy(false);
+  const std::string state = object->GetString("state").ToString();
+  if (state != "ok") {
+    CHECK_TRACE("tidy tabs: not asked (" << state << ")");
+    return;
+  }
+  tidied_[space_] = LooseTodayKeys();
+  tidying_ = true;
+  RebuildTabRows();
+  Relayout();
+  CHECK_TRACE("tidy tabs: asking about " << lines.size() << " tabs");
+  CefRefPtr<BrowserWindow> self(this);
+  const std::string space = space_;
+  auto answered = [self, request, space](const std::string& line) {
+    self->tidying_ = false;
+    std::string status;
+    std::string text;
+    if (CefRefPtr<CefValue> said = CefParseJSON(line, JSON_PARSER_RFC); said && said->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> answer = said->GetDictionary()->Copy(false);
+      status = answer->GetString("status").ToString();
+      text = answer->GetString("text").ToString();
+    }
+    if (status != "complete" || self->space_ != space || !self->tab_list_) {
+      CHECK_TRACE_OF(self, "tidy tabs: nothing tidied (" << (status.empty() ? "no answer" : status) << ")");
+      self->RebuildTabRows();
+      self->Relayout();
+      return;
+    }
+    self->ApplyTidyPlan(core::TidyTabsPlan(request, text));
+  };
+  if (fake) {
+    // The check's stand-in for the model: each tab in a group named by its title's first word.
+    CefRefPtr<CefListValue> assignments = CefListValue::Create();
+    CefRefPtr<CefListValue> keys = object->GetList("keys");
+    for (size_t i = 0; keys && i < keys->GetSize(); ++i) {
+      const std::string key = keys->GetString(i).ToString();
+      const Tab* tab = key.size() > 1 ? FindTab(std::atoi(key.c_str() + 1)) : nullptr;
+      const std::string title = tab ? core::Trim(tab->title) : std::string();
+      CefRefPtr<CefDictionaryValue> one = CefDictionaryValue::Create();
+      one->SetInt("tab", static_cast<int>(i));
+      one->SetString("group", title.substr(0, title.find_first_of(" |-:")));
+      assignments->SetDictionary(assignments->GetSize(), one);
+    }
+    CefRefPtr<CefDictionaryValue> output = CefDictionaryValue::Create();
+    output->SetList("assignments", assignments);
+    CefRefPtr<CefValue> text = CefValue::Create();
+    text->SetDictionary(output);
+    CefRefPtr<CefDictionaryValue> line = CefDictionaryValue::Create();
+    line->SetBool("ok", true);
+    line->SetString("status", "complete");
+    line->SetString("text", CefWriteJSON(text, JSON_WRITER_DEFAULT));
+    CefRefPtr<CefValue> said = CefValue::Create();
+    said->SetDictionary(line);
+    answered(CefWriteJSON(said, JSON_WRITER_DEFAULT).ToString());
+    return;
+  }
+  ModelBridge::Ask(request, answered);
+}
+
+void BrowserWindow::ApplyTidyPlan(const std::string& plan) {
+  CefRefPtr<CefValue> read = CefParseJSON(plan, JSON_PARSER_RFC);
+  CefRefPtr<CefDictionaryValue> object =
+      read && read->GetType() == VTYPE_DICTIONARY ? read->GetDictionary()->Copy(false) : nullptr;
+  if (!object || object->GetString("state").ToString() != "ok") {
+    CHECK_TRACE("tidy tabs: the answer made no plan");
+    RebuildTabRows();
+    Relayout();
+    return;
+  }
+  // A tab still loose in Today, by its key.
+  auto loose = [this](const std::string& key) -> Tab* {
+    Tab* tab = key.size() > 1 && key[0] == 't' ? FindTab(std::atoi(key.c_str() + 1)) : nullptr;
+    return tab && tab->section == "today" && !tab->group && !tab->split ? tab : nullptr;
+  };
+  int made = 0;
+  int joined = 0;
+  // Tabs joining a group Today has go after its last tab.
+  CefRefPtr<CefListValue> joins = object->GetList("joins");
+  for (size_t i = 0; joins && i < joins->GetSize(); ++i) {
+    CefRefPtr<CefDictionaryValue> join = joins->GetDictionary(i);
+    const std::string key = join->GetString("group").ToString();
+    TodayGroup* group = key.size() > 1 ? FindGroup(std::atoi(key.c_str() + 1)) : nullptr;
+    CefRefPtr<CefListValue> keys = join->GetList("tabs");
+    for (size_t j = 0; group && keys && j < keys->GetSize(); ++j) {
+      Tab* tab = loose(keys->GetString(j).ToString());
+      if (!tab) continue;
+      int last = 0;
+      for (const Tab& t : tabs_) {
+        if (t.group == group->id) last = t.id;
+      }
+      const int id = tab->id;
+      tab->group = group->id;
+      PlaceTabAfter(id, last);
+      ++joined;
+    }
+  }
+  // New groups go after the loose tabs, in the plan's order.
+  CefRefPtr<CefListValue> made_groups = object->GetList("newGroups");
+  for (size_t i = 0; made_groups && i < made_groups->GetSize(); ++i) {
+    CefRefPtr<CefDictionaryValue> made_group = made_groups->GetDictionary(i);
+    CefRefPtr<CefListValue> keys = made_group->GetList("tabs");
+    std::vector<int> members;
+    for (size_t j = 0; keys && j < keys->GetSize(); ++j) {
+      if (Tab* tab = loose(keys->GetString(j).ToString())) members.push_back(tab->id);
+    }
+    if (members.empty()) continue;
+    const int group = AddTodayGroup(std::string(), made_group->GetString("name").ToString());
+    for (int id : members) {
+      auto at = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
+      Tab tab = *at;
+      tab.group = group;
+      tabs_.erase(at);
+      tabs_.push_back(tab);
+    }
+    ++made;
+    CHECK_TRACE("tidy tabs: group " << groups_.back().name << " with " << members.size() << " tabs");
+  }
+  tidied_[space_] = LooseTodayKeys();
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("tidy tabs: " << made << " new groups, " << joined << " tabs joined");
 }
 
 BrowserWindow::Folder* BrowserWindow::FindFolder(const std::string& id) {
@@ -5211,6 +5512,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
   std::optional<int> first;
   std::map<std::string, std::pair<int, int>> splits;  // saved id: the split here, its focused pane's place
   std::map<int, std::vector<double>> split_widths;  // the split here: its panes' widths, in pane order
+  std::map<std::string, int> today_groups;           // saved id: Today's group here
   for (const core::SavedTab& saved : core::LoadSidebarTabs(space_)) {
     if (saved.split) {
       SplitView split;
@@ -5225,6 +5527,11 @@ std::optional<int> BrowserWindow::RestoreTabs() {
       splits.emplace(saved.id, std::make_pair(split.id, saved.focus));
       split_widths[split.id] = saved.widths;
       splits_.push_back(std::move(split));
+      continue;
+    }
+    if (saved.folder && saved.section == "today") {
+      // One of Today's groups; its tabs follow, naming it.
+      today_groups.emplace(saved.id, AddTodayGroup(saved.id, saved.title));
       continue;
     }
     if (saved.folder) {
@@ -5253,6 +5560,12 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     }
     if (auto split = splits.find(saved.parent); saved.section == "today" && split != splits.end()) {
       tab->split = split->second.first;
+    }
+    if (auto group = today_groups.find(saved.parent); saved.section == "today" && group != today_groups.end()) {
+      tab->group = group->second;
+      if (const TodayGroup* held = FindGroup(group->second)) {
+        CHECK_TRACE("restored a tab in the group " << held->name);
+      }
     }
     RefreshTabRow(*tab);
     if (!view) CHECK_TRACE("restored the " << saved.section << " tab " << saved.url.substr(0, 80) << ", not loaded");
@@ -5308,10 +5621,29 @@ void BrowserWindow::SaveTabs() {
     }
   }
   // Today; a split goes before its panes while two of them have pages to keep.
+  // A group goes before its tabs while one of them has a page to keep.
   int split_line = 0;
   std::string split_parent;
+  int group_line = 0;
+  std::string group_parent;
   for (Tab& tab : tabs_) {
     if (tab.section != "today") continue;
+    if (tab.group != group_line) {
+      group_line = tab.group;
+      group_parent.clear();
+      if (const TodayGroup* group = FindGroup(tab.group)) {
+        if (std::any_of(tabs_.begin(), tabs_.end(),
+                        [&](const Tab& t) { return t.group == group->id && !t.split && savable(t); })) {
+          saved.push_back({group->saved_id, std::string(), group->name, "today", true, std::string()});
+          kept.push_back(nullptr);
+          group_parent = group->saved_id;
+        }
+      }
+    }
+    if (tab.group && !tab.split) {
+      save_tab(tab, group_parent);
+      continue;
+    }
     if (tab.split != split_line) {
       split_line = tab.split;
       split_parent.clear();
@@ -5447,7 +5779,8 @@ void BrowserWindow::ShowTab(int id) {
   for (const SplitView& s : splits_) RefreshSplitRow(s);
   LayoutContent();
   // A closed folder, or a collapsed pinned section, keeps only the shown tab in sight.
-  if (collapsed_pinned || std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; })) {
+  if (collapsed_pinned || std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; }) ||
+      std::any_of(groups_.begin(), groups_.end(), [](const TodayGroup& g) { return !g.open; })) {
     RebuildTabRows();
   }
   RefreshToolbar();

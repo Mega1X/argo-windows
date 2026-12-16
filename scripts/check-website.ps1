@@ -131,6 +131,9 @@
 #               Ctrl+Shift+D: off again
 #   tidy-download - a finished download with Tidy Downloads on gets a readable name (a stand-in for the model)
 #   tidy-title - a tab pinned with Tidy Tab Titles on gets a shorter name (a stand-in for the model)
+#   tidy-tabs - six Today tabs and Tidy Tabs from the bar: two groups (a stand-in for the model), which sidebar.json
+#               keeps as the Mac's tab groups
+#   tidy-groups - the same data folder again: the groups come back with their tabs
 #   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
@@ -657,6 +660,24 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TIDY_FAKE_MODEL = "1"
   $checks += Test-Argo "tidy-title" ([System.Uri]$tidyPage).AbsoluteUri "{F6}||pin tab{ENTER}" $null $null "loaded * file:*" "check: tidy title: named 'Marsh Birds'" '{"searchSuggestions": false, "tidyTabTitles": true}' $null 20
   Remove-Item Env:ARGO_TIDY_FAKE_MODEL
+  # Tidy Tabs (Settings ▸ Max): six Today tabs, three on birds and three on trains, and Tidy Tabs from the bar. The
+  # check's stand-in for the model names each tab's group by its title's first word.
+  $tidyTabs = @()
+  foreach ($title in @("Birds - Owls", "Birds - Herons", "Birds - Gulls", "Trains - Steam", "Trains - Diesel", "Trains - Electric")) {
+    $tidyTab = Join-Path ([System.IO.Path]::GetTempPath()) ("argo-check-tidy-" + ($title -replace '[^A-Za-z]', '') + ".html")
+    [System.IO.File]::WriteAllText($tidyTab, "<!doctype html><title>$title</title><p>$title.</p>")
+    $tidyTabs += ([System.Uri]$tidyTab).AbsoluteUri
+  }
+  $env:ARGO_TIDY_FAKE_MODEL = "1"
+  $env:ARGO_TEST_TABS = ($tidyTabs[0..4] -join "|")
+  $checks += Test-Argo "tidy-tabs" $tidyTabs[5] "{F6}||tidy tabs{ENTER}" $null $null "loaded * file:*" "check: tidy tabs: 2 new groups, 0 tabs joined" '{"searchSuggestions": false, "tidyTabs": true}' $null 20
+  Remove-Item Env:ARGO_TEST_TABS
+  Remove-Item Env:ARGO_TIDY_FAKE_MODEL
+  $tidySidebar = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-tidy-tabs\sidebar.json"
+  if (-not ((Test-Path $tidySidebar) -and ((Get-Content -Raw $tidySidebar) -match '"tabGroup"\s*:\s*true'))) {
+    $checks += "tidy-tabs: sidebar.json has no tab group"
+  }
+  $checks += Test-Argo "tidy-groups" $null $null "tidy-tabs" $null "loaded * file:*" "check: restored a tab in the group Trains"
   $checks += Test-Argo "kept" "https://example.org/" $null "pinned" $null "loaded * https://example.org/" "check: restored the pinned tab https://example.com/, not loaded"
   # Go to Tab 1 (Ctrl+1, pressed key by key) after F6, so the keys reach the window, not a page.
   $checks += Test-Argo "numbered" "https://example.org/" "{F6}||chord:11+31" "pinned" $null "loaded * https://example.org/" "check: go to tab 1, https://example.com/" $null $null 20

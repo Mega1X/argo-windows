@@ -70,6 +70,8 @@ public enum CommandBar {
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         // The Mac's Tabs ▸ Reset Pinned Tab: a pinned tab or favorite goes back to the page it was pinned on.
         Command(id: "resetTab", name: "Reset Pinned Tab", triggers: ["reset", "home"]),
+        // Tidy Tabs (Settings ▸ Max), as the Tidy button under the divider runs it.
+        Command(id: "tidyTabs", name: "Tidy Tabs", triggers: ["tidy tabs", "group tabs", "organize tabs"]),
         Command(id: "resetSpaceTabs", name: "Reset all tabs in this Space", triggers: ["reset all", "reset pinned"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),

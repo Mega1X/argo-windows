@@ -158,6 +158,10 @@ builds behave the same.
 - **Tidy Downloads** (Settings ▸ Max) renames a finished download to something readable, from its
   file name, the tab it came from and the site, with Arc's prompt on Windows' on-device model.
   The notice says the new name for eight seconds; clicking it takes the old name back.
+- **Tidy Tabs** (Settings ▸ Max) puts Today's loose tabs into groups with Windows' on-device model,
+  as Arc Max did, once you have six or more: press Tidy under the divider, or Tidy Tabs in the bar.
+  New groups go after the loose tabs and a tab whose group Today has joins it. A group's row opens
+  and closes it, and `sidebar.json` keeps groups as the Mac's tab groups.
 - **New Boost** in the bar restyles the site you're on, as the Mac's Boosts do: a tint, inverted
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at

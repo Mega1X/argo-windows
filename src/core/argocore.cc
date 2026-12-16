@@ -174,13 +174,16 @@ struct Api {
   char* (*tidy_download_request)(const char*, const char*, const char*, const char*, const char*, const char*) = nullptr;
   char* (*tidy_download_name)(const char*, const char*) = nullptr;
   char* (*downloads_move)(const char*, const char*, const char*) = nullptr;
+  int (*tidy_tabs_offers)(const char*, int, const char*, const char*) = nullptr;
+  char* (*tidy_tabs_request)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*tidy_tabs_plan)(const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 72;
+constexpr int kAbi = 73;
 
 struct State {
   std::once_flag once;
@@ -465,6 +468,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_tidy_download_request", &api.tidy_download_request) &&
                      Bind(library, "argo_core_tidy_download_name", &api.tidy_download_name) &&
                      Bind(library, "argo_core_downloads_move", &api.downloads_move) &&
+                     Bind(library, "argo_core_tidy_tabs_offers", &api.tidy_tabs_offers) &&
+                     Bind(library, "argo_core_tidy_tabs_request", &api.tidy_tabs_request) &&
+                     Bind(library, "argo_core_tidy_tabs_plan", &api.tidy_tabs_plan) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2284,6 +2290,39 @@ std::string TidyDownloadName(const std::string& output, const std::string& origi
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.tidy_download_name(output.c_str(), original.c_str()));
+}
+
+namespace {
+std::string Lines(const std::vector<std::string>& lines) {
+  std::string text;
+  for (const std::string& line : lines) text += line + "\n";
+  return text;
+}
+}  // namespace
+
+bool TidyTabsOffers(int today, const std::vector<std::string>& loose,
+                    const std::optional<std::vector<std::string>>& tidied) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::string tidied_text = tidied ? Lines(*tidied) : std::string();
+  return state.api.tidy_tabs_offers(state.settings_text ? state.settings_text->c_str() : nullptr, today,
+                                    Lines(loose).c_str(), tidied ? tidied_text.c_str() : nullptr) != 0;
+}
+
+std::string TidyTabsRequest(const std::vector<std::string>& tabs, const std::vector<std::string>& groups,
+                            const std::optional<std::vector<std::string>>& tidied) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::string tidied_text = tidied ? Lines(*tidied) : std::string();
+  return Take(state.api, state.api.tidy_tabs_request(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                                     Lines(tabs).c_str(), Lines(groups).c_str(),
+                                                     tidied ? tidied_text.c_str() : nullptr));
+}
+
+std::string TidyTabsPlan(const std::string& request, const std::string& output) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.tidy_tabs_plan(request.c_str(), output.c_str()));
 }
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {
