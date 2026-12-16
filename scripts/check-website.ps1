@@ -134,6 +134,8 @@
 #   tidy-tabs - six Today tabs and Tidy Tabs from the bar: two groups (a stand-in for the model), which sidebar.json
 #               keeps as the Mac's tab groups
 #   tidy-groups - the same data folder again: the groups come back with their tabs
+#   preview  - a rest on a link to example.com with Shift held and 5-Second Previews on: its card opens and is
+#               answered (a stand-in for the model)
 #   instant-links - Shift+Enter on a search with Instant Links on: its top two results from a stand-in results page
 #               open as tabs (a stand-in for the model)
 #   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
@@ -512,7 +514,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
@@ -558,6 +560,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_INSTANT_LINKS_SEARCH = "http://127.0.0.1:$port/results?q={searchTerms}"
   $checks += Test-Argo "instant-links" "http://127.0.0.1:$port/marsh" "{F6}||top 2 marsh birds||chord:10+0D" $null $null "loaded 200 http://127.0.0.1:$port/marsh" "check: instant links: opened 2 tabs as tab" '{"searchSuggestions": false, "httpsOnly": false, "instantLinks": true}' $null 25
   Remove-Item Env:ARGO_INSTANT_LINKS_SEARCH
+  Remove-Item Env:ARGO_TIDY_FAKE_MODEL
+  # 5-Second Previews (Settings ▸ Max): the pointer rests on a link to example.com with Shift held (the check holds it
+  # with ARGO_TEST_PREVIEW_SHIFT); the card opens, example.com is read without cookies, and the check's stand-in for
+  # the model answers.
+  $env:ARGO_TIDY_FAKE_MODEL = "1"
+  $env:ARGO_TEST_PREVIEW_SHIFT = "1"
+  $checks += Test-Argo "preview" "http://127.0.0.1:$port/preview" "mouse:-200||mouse:-80||mouse:-60" $null $null "loaded 200 http://127.0.0.1:$port/preview" "check: preview: answered (" '{"searchSuggestions": false, "httpsOnly": false, "fiveSecondPreviews": true}' $null 25
+  Remove-Item Env:ARGO_TEST_PREVIEW_SHIFT
   Remove-Item Env:ARGO_TIDY_FAKE_MODEL
   # Set as Default Browser from a copy that isn't installed: Windows doesn't list it, so Argo says to install it.
   $checks += Test-Argo "default-browser" "https://example.com/" "{F6}||default browser{ENTER}" $null $null "loaded 200 https://example.com/" "check: default browser: install, not registered" '{"searchSuggestions": false}' $null 15

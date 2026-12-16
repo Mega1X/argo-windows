@@ -781,6 +781,23 @@ std::string InstantLinksPage(const std::string& query);
 std::string InstantLinksScript(int limit);
 std::string InstantLinksResults(const std::string& json, int limit);
 
+// 5-Second Previews (Arc Max's hover cards) with Windows' on-device model. LinkPreviewMayOpen: whether a rest on a
+// link on `page` may open a card (the setting on, and Shift held or a site Arc previews on). LinkPreviewHoverScript:
+// the page script for a rest at x, y (fractions of the view), answering {x, y, width, height, arc, href} or null.
+// LinkPreviewKind: "summary", "link" (the small card) or "". LinkPreviewTarget: the address a fetch hop may ask for,
+// "" when it may not (this PC, the local network). LinkPreviewRequest: argo-model.exe's request for the fetched
+// page; LinkPreviewFake: the check's stand-in answer; LinkPreviewCard: the card for an answer, {"state": "ok" |
+// "none", ...}; LinkPreviewPage: the card as HTML for "loading", "link", "none" or "ok". Empty without ArgoCore.
+bool LinkPreviewMayOpen(const std::string& page, bool shift);
+std::string LinkPreviewHoverScript(double x, double y, const std::string& page);
+std::string LinkPreviewKind(const std::string& link, const std::string& page, bool shift, bool arc);
+std::string LinkPreviewTarget(const std::string& raw, const std::string& base, bool https_only);
+std::string LinkPreviewRequest(const std::string& url, const std::string& html, const std::string& page,
+                               const std::string& language, bool compact);
+std::string LinkPreviewFake(const std::string& html);
+std::string LinkPreviewCard(const std::string& link, const std::string& title, const std::string& output);
+std::string LinkPreviewPage(const std::string& page_state, const std::string& link, const std::string& card);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {
