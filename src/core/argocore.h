@@ -757,6 +757,18 @@ std::string TidyDownloadRequest(const std::string& file, const std::string& titl
                                 const std::string& download_url, const std::string& language);
 std::string TidyDownloadName(const std::string& output, const std::string& original);
 
+// Tidy Tabs with Windows' on-device model. TidyTabsOffers: whether Today's divider offers Tidy, for `today` tabs in
+// all, the keys of the `loose` ones (in no group or split) and the loose keys the last run saw (nullopt before any).
+// TidyTabsRequest: argo-model.exe's request for `tabs` ("key\ttitle\turl" lines, Today's order) and Today's
+// `groups` ("key\tname" lines): {"state": "ok", "instructions", "prompt", "schema", "keys", "groups"}, "off" or
+// "empty". TidyTabsPlan: the groups the model's output makes, {"newGroups": [{"name", "tabs": [keys]}], "joins":
+// [{"group": key, "tabs": [keys]}], "proposed"}, or {"state": "invalid"}. False or empty without ArgoCore.
+bool TidyTabsOffers(int today, const std::vector<std::string>& loose,
+                    const std::optional<std::vector<std::string>>& tidied);
+std::string TidyTabsRequest(const std::vector<std::string>& tabs, const std::vector<std::string>& groups,
+                            const std::optional<std::vector<std::string>>& tidied);
+std::string TidyTabsPlan(const std::string& request, const std::string& output);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {

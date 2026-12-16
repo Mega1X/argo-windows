@@ -204,6 +204,17 @@ class BrowserWindow : public CefWindowDelegate,
     bool can_go_back = false;
     bool can_go_forward = false;
     int split = 0;                        // the split it is a pane of (a SplitView's id), 0 for none
+    int group = 0;                        // the Today group it is in (a TodayGroup's id), 0 for none
+  };
+  // One of Today's groups (Arc's tab groups, as Tidy Tabs makes them): a folder in Today of tabs that sit
+  // next to each other in tabs_, under a row that opens and closes it.
+  struct TodayGroup {
+    int id = 0;
+    std::string saved_id;  // its item in sidebar.json, made here so its tabs can name it
+    std::string name;
+    bool open = true;
+    CefRefPtr<CefPanel> row;
+    CefRefPtr<CefLabelButton> label;  // opens and closes it
   };
   // Split View (the Mac's, Arc's): Today tabs shown side by side, or stacked, as panes
   // of one item in sidebar.json. Its panes are next to each other in tabs_.
@@ -572,6 +583,22 @@ class BrowserWindow : public CefWindowDelegate,
   // Tidy Tab Titles: a tab just pinned gets a shorter name from Windows' on-device model (the Mac's
   // TidyTitlesService); `compact` is the shorter second try.
   void TidyTitle(int id, bool compact);
+  // Tidy Tabs (the Mac's TidyTabsService): Windows' on-device model puts Today's loose tabs into groups, new ones
+  // after the loose tabs and the rest into the groups Today has. Offered under the divider with six or more tabs.
+  void TidyTabs();
+  bool TidyTabsOffered();
+  std::vector<std::string> LooseTodayKeys() const;
+  void ApplyTidyPlan(const std::string& plan);
+  TodayGroup* FindGroup(int id);
+  int AddTodayGroup(const std::string& saved_id, const std::string& name);
+  void RefreshGroupRow(const TodayGroup& group);
+  std::vector<TodayGroup> groups_;
+  int next_group_ = 1;
+  CefRefPtr<CefPanel> tidy_row_;         // under the divider while Tidy is offered
+  CefRefPtr<CefLabelButton> tidy_;       // runs Tidy Tabs
+  bool tidying_ = false;
+  // The loose Today tabs' keys the last Tidy saw, by space (the Mac's tidied set); none before any run.
+  std::map<std::string, std::vector<std::string>> tidied_;
   // Tidy Downloads: a finished download kept at `path` gets a readable name from Windows' on-device model (the
   // Mac's TidyDownloadsService), and the notice says so with a way back.
   void TidyDownload(const std::string& path, const std::string& title, const std::string& url,
@@ -792,6 +819,7 @@ class BrowserWindow : public CefWindowDelegate,
   struct Parked {
     std::vector<Tab> tabs;
     std::vector<SplitView> splits;
+    std::vector<TodayGroup> groups;
     int shown = 0;
     std::vector<Folder> folders;
     std::vector<std::string> order;

@@ -581,12 +581,37 @@ int main(int argc, char* argv[]) {
       Check(TidyDownloadName(R"({"newName":"Card feedback"})", "image.png") == "Card feedback.png",
             "its new name keeps the extension");
       Check(ChangeSetting("tidyDownloads", "0"), "and off again");
+      // Tidy Tabs: offered with six Today tabs, asked about the loose ones, and the answer makes groups.
+      Check(ChangeSetting("tidyTabs", "1"), "Settings turns Tidy Tabs on");
+      const std::vector<std::string> six = {"t1", "t2", "t3", "t4", "t5", "t6"};
+      Check(TidyTabsOffers(6, six, std::nullopt) && !TidyTabsOffers(5, {"t1"}, std::nullopt),
+            "Tidy is offered from six Today tabs");
+      Check(!TidyTabsOffers(6, {"t1", "t2"}, std::vector<std::string>{"t1", "t2"}) &&
+                TidyTabsOffers(6, {"t1", "t9"}, std::vector<std::string>{"t1", "t2"}),
+            "and again only for a tab the last run didn't see");
+      const std::string tidy = TidyTabsRequest(
+          {"t1\tOwl facts\thttps://owls.example/", "t2\tHeron facts\thttps://herons.example/"}, {"g1\tBirds"},
+          std::nullopt);
+      Check(tidy.find("\"state\":\"ok\"") != std::string::npos && tidy.find("\"schema\"") != std::string::npos &&
+                tidy.find("Owl facts") != std::string::npos,
+            "the request names Today's loose tabs");
+      const std::string tidy_plan =
+          TidyTabsPlan(tidy, R"({"assignments":[{"tab":0,"group":"Birds"},{"tab":1,"group":"Birds"}]})");
+      Check(tidy_plan.find("\"joins\"") != std::string::npos && tidy_plan.find("\"g1\"") != std::string::npos,
+            "a group Today has takes the tabs its name gets");
+      Check(TidyTabsPlan(tidy, "not json").find("\"invalid\"") != std::string::npos, "a broken answer makes no plan");
+      Check(ChangeSetting("tidyTabs", "0"), "and off again");
+      Check(TidyTabsRequest({"t1\tOwl\thttps://owls.example/"}, {}, std::nullopt).find("\"off\"") != std::string::npos &&
+                !TidyTabsOffers(6, six, std::nullopt),
+            "off, it is neither offered nor asked");
       Check(AskModelRequest(read, url, std::string("x"), false, std::nullopt, 3072).find("\"state\":\"off\"") !=
                 std::string::npos,
             "and the model isn't asked");
     } else {
       Check(!AskCanOffer(url, false) && Ask(read, url, std::nullopt, false).empty(), "no page assistant without ArgoCore");
       Check(AskModelRequest(read, url, std::nullopt, false, std::nullopt, 3072).empty(), "nor the model");
+      Check(!TidyTabsOffers(6, {"t1"}, std::nullopt) && TidyTabsRequest({"t1\tA\thttps://a.example/"}, {}, std::nullopt).empty(),
+            "nor Tidy Tabs");
     }
   }
 
@@ -792,6 +817,26 @@ int main(int argc, char* argv[]) {
         Check(SaveSidebarTabs(expanded, added) && LoadSidebarTabs(added)[4].widths == std::vector<double>({-1, -1}),
               "and equal shares again keep none");
         Check(SaveSidebarTabs(rest, added) && LoadSidebarTabs(added).size() == 4, "a split closed takes its panes");
+      }
+      // Tidy Tabs' groups: one of Today's folders before its tabs, which name it, as the Mac keeps tab groups.
+      {
+        std::vector<SavedTab> rest = LoadSidebarTabs(added);
+        std::vector<SavedTab> grouped = rest;
+        const std::string group_id = "6C000000-0000-0000-0000-000000000001";
+        grouped.push_back({"", "https://loose.example/", "Loose", "today"});
+        grouped.push_back({group_id, "", "Birds", "today", true, ""});
+        grouped.push_back({"", "https://owl.example/", "Owl", "today", false, group_id});
+        grouped.push_back({"", "https://heron.example/", "Heron", "today", false, group_id});
+        Check(SaveSidebarTabs(grouped, added), "a Today group is saved");
+        const std::vector<SavedTab> back_grouped = LoadSidebarTabs(added);
+        Check(back_grouped.size() == 8 && back_grouped[5].folder && back_grouped[5].section == "today" &&
+                  back_grouped[5].id == group_id && back_grouped[5].title == "Birds" &&
+                  back_grouped[6].parent == group_id && back_grouped[7].parent == group_id &&
+                  back_grouped[4].parent.empty() && !grouped[7].id.empty(),
+              "and comes back before its tabs, which name it");
+        grouped.erase(grouped.begin() + 5, grouped.end());
+        Check(SaveSidebarTabs(grouped, added) && LoadSidebarTabs(added).size() == 5, "a group gone takes its tabs");
+        Check(SaveSidebarTabs(rest, added) && LoadSidebarTabs(added).size() == 4, "and the loose tab goes too");
       }
       Check(AutoArchiveNotice(2) == "Auto archived 2 tabs" && AutoArchiveNotice(0).empty(), "the notice says how many");
       // The editor names it; Delete Space hands its tabs to the archive and removes it.

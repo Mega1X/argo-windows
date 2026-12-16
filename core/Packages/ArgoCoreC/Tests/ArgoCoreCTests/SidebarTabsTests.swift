@@ -102,7 +102,7 @@ struct SidebarTabsTests {
         #expect(!left.items.contains { $0.id == work || $0.isTab })
     }
 
-    @Test func liveFoldersAndGroupsStayOutOfTheWindowsHands() throws {
+    @Test func todaysGroupsAreReadWithTheirTabs() throws {
         var d = SidebarDocument.fresh()
         let space = try #require(d.spaces.first)
         let group = SidebarItem.tabGroup("Group", parent: space.todayContainerID)
@@ -110,9 +110,44 @@ struct SidebarTabsTests {
         d.items += [group, tab]
         if let g = d.items.firstIndex(where: { $0.id == group.id }) { d.items[g].children = [tab.id] }
         if let c = d.items.firstIndex(where: { $0.id == space.todayContainerID }) { d.items[c].children.append(group.id) }
-        #expect(SidebarTabs.read(d).isEmpty)
+        let read = SidebarTabs.read(d)
+        #expect(read.map(\.kind) == [.folder, .tab])
+        #expect(read.map(\.section) == [.today, .today])
+        #expect(read[0].title == "Group" && read[1].folder == group.id)
+        // Written back as read, nothing changes; closed, the group goes with its tab.
+        #expect(SidebarTabs.write(read, into: d) == d)
         let written = SidebarTabs.write([], into: d)
-        #expect(written.items.contains { $0.id == tab.id })
+        #expect(!written.items.contains { $0.id == tab.id || $0.id == group.id })
+    }
+
+    @Test func aNewGroupIsATabGroupAndATabLeavesIt() throws {
+        let group = UUID()
+        let d = SidebarTabs.write([Tab(section: .today, id: nil, url: "https://a.example/", title: "A"),
+                                   .folder(.today, id: group, name: "Toasters"),
+                                   Tab(section: .today, id: nil, url: "https://t1.example/", title: "T1", folder: group),
+                                   Tab(section: .today, id: nil, url: "https://t2.example/", title: "T2", folder: group)],
+                                  into: SidebarDocument.fresh())
+        let item = try #require(d.items.first { $0.id == group })
+        #expect(item.isTabGroup && item.title == "Toasters" && item.children.count == 2)
+        var read = SidebarTabs.read(d)
+        #expect(read.map(\.folder) == [nil, nil, group, group])
+        // Today's tabs aren't pinned: no home page.
+        #expect(d.items.first { $0.tab?.url == "https://t1.example/" }?.tab?.timeLastActiveAt == nil)
+        read[3].folder = nil
+        let left = SidebarTabs.write(read, into: d)
+        #expect(left.items.first { $0.id == group }?.children.count == 1)
+        #expect(SidebarTabs.read(left).last?.folder == nil)
+    }
+
+    @Test func todaysOtherFoldersStayOutOfTheWindowsHands() throws {
+        var d = SidebarDocument.fresh()
+        let space = try #require(d.spaces.first)
+        // A plain folder in Today (the Mac's live folders are folders there too) isn't one of Today's groups.
+        let live = SidebarItem.folder("Pulls", parent: space.todayContainerID)
+        d.items.append(live)
+        if let c = d.items.firstIndex(where: { $0.id == space.todayContainerID }) { d.items[c].children.append(live.id) }
+        #expect(SidebarTabs.read(d).isEmpty)
+        #expect(SidebarTabs.write([], into: d).items.contains { $0.id == live.id })
     }
 
     @Test func aRenamedTabKeepsItsNameAsTheMacDoes() throws {
