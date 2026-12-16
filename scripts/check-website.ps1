@@ -129,6 +129,7 @@
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
 #               Ctrl+Shift+D: off again
+#   tidy-download - a finished download with Tidy Downloads on gets a readable name (a stand-in for the model)
 #   tidy-title - a tab pinned with Tidy Tab Titles on gets a shorter name (a stand-in for the model)
 #   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
@@ -795,6 +796,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $download = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-download.html"
   [System.IO.File]::WriteAllText($download, '<!doctype html><title>Download</title><a id="d" href="data:text/plain,Argo" download="argo-check.txt">Download</a><script>document.getElementById("d").click()</script>')
   $checks += Test-Argo "downloaded" ([System.Uri]$download).AbsoluteUri $null $null $null "loaded * file:*" "check: download finished, kept: argo-check"
+  # Tidy Downloads (Settings ▸ Max): the finished file gets a readable name, here from the check's stand-in for the
+  # model (ARGO_TIDY_FAKE_MODEL, as on the Mac): "report_2026_884.txt" becomes "Report.txt".
+  $tidyDownload = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-tidy-download.html"
+  [System.IO.File]::WriteAllText($tidyDownload, '<!doctype html><title>Quarterly report</title><a id="d" href="data:text/plain,Argo" download="report_2026_884.txt">Download</a><script>document.getElementById("d").click()</script>')
+  $env:ARGO_TIDY_FAKE_MODEL = "1"
+  $checks += Test-Argo "tidy-download" ([System.Uri]$tidyDownload).AbsoluteUri $null $null $null "loaded * file:*" "check: tidy download: renamed to Report" '{"tidyDownloads": true}'
+  Remove-Item Env:ARGO_TIDY_FAKE_MODEL
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }

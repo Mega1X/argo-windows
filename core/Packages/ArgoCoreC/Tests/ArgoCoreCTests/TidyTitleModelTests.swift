@@ -48,3 +48,51 @@ struct TidyTitleModelTests {
         #expect(saved.map { settingsLoaded($0).settings.tidyTabTitles } == true)
     }
 }
+
+/// Tidy Downloads with Windows' on-device model: Arc's prompt for a finished download, and the file's new name.
+struct TidyDownloadModelTests {
+    func object(_ text: String) throws -> [String: Any] {
+        try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    }
+
+    @Test func offUntilSettingsTurnsItOn() throws {
+        let r = try object(TidyDownloadModel.request(settings: AppSettings(), file: "image.png", title: "", url: "",
+                                                     downloadURL: "https://example.com/image.png", language: "English"))
+        #expect(r["state"] as? String == "off")
+    }
+
+    @Test func aDownloadGetsArcsPrompt() throws {
+        var s = AppSettings()
+        s.tidyDownloads = true
+        let r = try object(TidyDownloadModel.request(settings: s, file: "folio_option3_6691488.PDF",
+                                                     title: "Your Guest Stay Folio\nfrom the LINE LA",
+                                                     url: "https://mail.google.com/mail/u/0/#inbox/123",
+                                                     downloadURL: "https://cdn.example.com/x.pdf", language: "German"))
+        #expect(r["state"] as? String == "ok")
+        #expect(r["prompt"] as? String == "Original filename: 'folio_option3_6691488.PDF'\nSource tab title: 'Your Guest Stay Folio from the LINE LA'\nSource domain: 'mail.google.com'")
+        #expect((r["instructions"] as? String)?.hasSuffix("Write responses (but not JSON keys) in German") == true)
+        #expect((r["schema"] as? String)?.contains("newName") == true)
+        // Without its tab: the download's own site.
+        let bare = try object(TidyDownloadModel.request(settings: s, file: "a.zip", title: "", url: "",
+                                                        downloadURL: "https://files.example.org/a.zip", language: "English"))
+        #expect((bare["prompt"] as? String)?.hasSuffix("Source domain: 'files.example.org'") == true)
+    }
+
+    @Test func theNewNameKeepsTheExtensionAndNeverAPath() {
+        #expect(TidyDownloadModel.name(output: #"{"newName":"Line LA Folio, Aug 14.pdf"}"#, original: "folio_6691488.PDF") == "Line LA Folio, Aug 14.PDF")
+        #expect(TidyDownloadModel.name(output: #"{"newName":"Card feedback"}"#, original: "image.png") == "Card feedback.png")
+        #expect(TidyDownloadModel.name(output: #"{"newName":"../../evil"}"#, original: "a.txt") != "../../evil.txt")
+        #expect(TidyDownloadModel.name(output: #"{"newName":".hidden"}"#, original: "a.txt") == "")
+        #expect(TidyDownloadModel.name(output: #"{"newName":"a.txt"}"#, original: "a.txt") == "")
+        #expect(TidyDownloadModel.name(output: "nope", original: "a.txt") == "")
+        #expect(TidyDownloadModel.unique("Report.pdf") { $0 == "Report.pdf" } == "Report (1).pdf")
+    }
+
+    @Test func aMovedDownloadKeepsItsEntry() {
+        let json = Downloads.adding(path: "C:\\Downloads\\image.png", profile: "Default", to: nil)
+        let moved = Downloads.moving(from: "C:\\Downloads\\image.png", to: "C:\\Downloads\\Card feedback.png", in: json)
+        #expect(Downloads.entries(moved).map(\.path) == ["C:\\Downloads\\Card feedback.png"])
+        #expect(Downloads.entries(moved).first?.id == Downloads.entries(json).first?.id)
+        #expect(Downloads.moving(from: "C:\\elsewhere", to: "x", in: json) == Downloads.text(Downloads.entries(json)))
+    }
+}

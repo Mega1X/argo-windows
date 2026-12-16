@@ -155,6 +155,9 @@ builds behave the same.
 - **Tidy Tab Titles** (Settings ▸ Max) gives a tab you pin a tidier, shorter name from Windows'
   on-device model, with the Mac's prompt, as Arc Max did. The name is the tab's own, so Rename Tab…
   changes it and an empty name brings the page's title back.
+- **Tidy Downloads** (Settings ▸ Max) renames a finished download to something readable, from its
+  file name, the tab it came from and the site, with Arc's prompt on Windows' on-device model.
+  The notice says the new name for eight seconds; clicking it takes the old name back.
 - **New Boost** in the bar restyles the site you're on, as the Mac's Boosts do: a tint, inverted
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at

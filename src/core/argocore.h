@@ -625,6 +625,9 @@ const char* ArgoCoreLibraryName();
 // A finished download at `path`, from the profile in Chromium's folder `profile`
 // ("Default" when empty).
 bool AddDownload(const std::string& path, const std::string& profile);
+// Tidy Downloads moved a kept download's file (renamed it, or took its old name back): its entry follows. False
+// when no entry was at `from` or without ArgoCore.
+bool MoveDownload(const std::string& from, const std::string& to);
 // Hide from Library: the entry leaves the list, the file stays.
 bool HideDownload(const std::string& id);
 // A finished download the tray lists.
@@ -745,6 +748,14 @@ std::string AskModelAnswer(const std::string& request, const std::string& output
 std::string TidyTitleRequest(const std::string& title, const std::string& url, const std::string& language,
                              bool compact);
 std::string TidyTitleName(const std::string& output, const std::string& shown, int room);
+
+// Tidy Downloads with Windows' on-device model: TidyDownloadRequest is argo-model.exe's request for a download that
+// finished as `file`, from a tab with `title` on `url` (empty when unknown), downloaded from `download_url`
+// ({"state": "ok", "instructions", "prompt", "schema"}, or {"state": "off"} until settings.json's tidyDownloads).
+// TidyDownloadName is the file's new name for the model's output, with `original`'s extension, empty for none.
+std::string TidyDownloadRequest(const std::string& file, const std::string& title, const std::string& url,
+                                const std::string& download_url, const std::string& language);
+std::string TidyDownloadName(const std::string& output, const std::string& original);
 
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.

@@ -171,13 +171,16 @@ struct Api {
   char* (*ask_model_answer)(const char*, const char*) = nullptr;
   char* (*tidy_title_request)(const char*, const char*, const char*, const char*, int) = nullptr;
   char* (*tidy_title_name)(const char*, const char*, int) = nullptr;
+  char* (*tidy_download_request)(const char*, const char*, const char*, const char*, const char*, const char*) = nullptr;
+  char* (*tidy_download_name)(const char*, const char*) = nullptr;
+  char* (*downloads_move)(const char*, const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 71;
+constexpr int kAbi = 72;
 
 struct State {
   std::once_flag once;
@@ -459,6 +462,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ask_model_answer", &api.ask_model_answer) &&
                      Bind(library, "argo_core_tidy_title_request", &api.tidy_title_request) &&
                      Bind(library, "argo_core_tidy_title_name", &api.tidy_title_name) &&
+                     Bind(library, "argo_core_tidy_download_request", &api.tidy_download_request) &&
+                     Bind(library, "argo_core_tidy_download_name", &api.tidy_download_name) &&
+                     Bind(library, "argo_core_downloads_move", &api.downloads_move) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -1427,6 +1433,17 @@ bool AddDownload(const std::string& path, const std::string& profile) {
   return !written.empty() && WriteAtomically(file, written, &note);
 }
 
+bool MoveDownload(const std::string& from, const std::string& to) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path file = state.data_dir / "downloads.json";
+  const std::optional<std::string> json = ReadFile(file);
+  if (!json) return false;
+  const std::string written = Take(state.api, state.api.downloads_move(json->c_str(), from.c_str(), to.c_str()));
+  std::string note;
+  return !written.empty() && written != *json && WriteAtomically(file, written, &note);
+}
+
 bool HideDownload(const std::string& id) {
   const State& state = Shared();
   if (!state.loaded) return false;
@@ -2252,6 +2269,21 @@ std::string TidyTitleName(const std::string& output, const std::string& shown, i
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.tidy_title_name(output.c_str(), shown.c_str(), room));
+}
+
+std::string TidyDownloadRequest(const std::string& file, const std::string& title, const std::string& url,
+                                const std::string& download_url, const std::string& language) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.tidy_download_request(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                                         file.c_str(), title.c_str(), url.c_str(), download_url.c_str(),
+                                                         language.c_str()));
+}
+
+std::string TidyDownloadName(const std::string& output, const std::string& original) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.tidy_download_name(output.c_str(), original.c_str()));
 }
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {

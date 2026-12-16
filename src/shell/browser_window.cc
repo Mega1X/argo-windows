@@ -854,7 +854,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     const std::vector<core::SettingRow> rows = core::SettingsRows();
     if (std::any_of(rows.begin(), rows.end(),
                     [](const core::SettingRow& row) {
-                      return (row.key == "askOnPage" || row.key == "tidyTabTitles") && row.value == "1";
+                      return (row.key == "askOnPage" || row.key == "tidyTabTitles" || row.key == "tidyDownloads") &&
+                             row.value == "1";
                     })) {
       ModelBridge::Refresh([self = CefRefPtr<BrowserWindow>(this)]() {
         if (self->checking_) LOG(WARNING) << "check: model: state " << ModelBridge::State().state;
@@ -1554,6 +1555,7 @@ void BrowserWindow::ShowArchiveNotice() {
 
 void BrowserWindow::ShowNotice(const std::string& text) {
   if (!notice_) return;
+  tidy_rename_.reset();
   notice_->SetText(text);
   notice_->SetVisible(true);
   Relayout();
@@ -1561,6 +1563,7 @@ void BrowserWindow::ShowNotice(const std::string& text) {
   const int shown = ++notice_shown_;
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int shown) {
     if (self->notice_ && self->notice_shown_ == shown) {
+      self->tidy_rename_.reset();
       self->notice_->SetVisible(false);
       self->Relayout();
     }
@@ -1653,6 +1656,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   } else if (notice_ && button->IsSame(notice_)) {
     notice_->SetVisible(false);
     Relayout();
+    if (tidy_rename_) RevertTidyDownload();
   } else {
     for (size_t i = 0; i < download_rows_.size(); ++i) {
       if (button->IsSame(download_rows_[i].name)) {
@@ -1970,6 +1974,10 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<Ce
   }
   it->path = core::PathToUtf8(path);
   it->name = core::PathToUtf8(path.filename());
+  if (const Tab* source = FindTab(browser)) {
+    it->source_title = source->title;
+    it->source_url = source->url;
+  }
   CHECK_TRACE("download starts as " << it->name);
   callback->Continue(it->path, false);
   ShowDownloads(true);
@@ -2006,7 +2014,10 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<C
     const std::string path = it->path;
     const bool kept = !incognito_ && core::AddDownload(path, profile);
     CHECK_TRACE("download finished" << (kept ? ", kept" : "") << ": " << it->name);
+    const std::string title = it->source_title;
+    const std::string source = it->source_url;
     live_downloads_.erase(it);
+    if (kept) TidyDownload(path, title, source, download_item->GetURL().ToString());
   } else if (download_item->IsCanceled()) {
     it->state = core::DownloadState::kCancelled;
     it->control = nullptr;
@@ -3458,7 +3469,7 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     }
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
-  } else if ((key == "askOnPage" || key == "tidyTabTitles") && value == "1") {
+  } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads") && value == "1") {
     // Max on: Windows' on-device model is set up for Argo (Windows asks once), and Settings says how it went.
     CHECK_TRACE("model: setting up");
     RefreshSettingsPages();
@@ -4395,6 +4406,112 @@ std::string FakeTidyAnswer(const std::string& title) {
   return CefWriteJSON(said, JSON_WRITER_DEFAULT).ToString();
 }
 }  // namespace
+
+namespace {
+// ARGO_TIDY_FAKE_MODEL=1 in the website check: the file's name tidied by hand, as the Mac's test copies do
+// ("report_2026-12_884.pdf" -> "Report.pdf"), in argo-model.exe's words.
+std::string FakeTidyDownloadAnswer(const std::string& file) {
+  const char* value = std::getenv("ARGO_TIDY_FAKE_MODEL");
+  if (!value || std::string(value) != "1") return std::string();
+  const size_t dot = file.rfind('.');
+  std::string stem = dot == std::string::npos ? file : file.substr(0, dot);
+  std::string words;
+  bool start = true;
+  for (char c : stem) {
+    if (c == '_' || c == '-' || c == ' ') {
+      if (!words.empty() && words.back() != ' ') words += ' ';
+      start = true;
+    } else if (c < '0' || c > '9') {
+      words += start ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
+      start = false;
+    }
+  }
+  words = core::Trim(words);
+  CefRefPtr<CefDictionaryValue> answer = CefDictionaryValue::Create();
+  answer->SetString("newName", dot == std::string::npos ? words : words + file.substr(dot));
+  CefRefPtr<CefValue> text = CefValue::Create();
+  text->SetDictionary(answer);
+  CefRefPtr<CefDictionaryValue> line = CefDictionaryValue::Create();
+  line->SetBool("ok", true);
+  line->SetString("status", "complete");
+  line->SetString("text", CefWriteJSON(text, JSON_WRITER_DEFAULT));
+  CefRefPtr<CefValue> said = CefValue::Create();
+  said->SetDictionary(line);
+  return CefWriteJSON(said, JSON_WRITER_DEFAULT).ToString();
+}
+
+// `path` moved to a free name `name` beside it ("Report (1).pdf" when taken); the new path, empty when it couldn't.
+std::filesystem::path MoveBeside(const std::filesystem::path& path, const std::string& name) {
+  std::error_code error;
+  if (!std::filesystem::exists(path, error)) return {};
+  const std::filesystem::path folder = path.parent_path();
+  std::string free = name;
+  for (int n = 1; std::filesystem::exists(folder / core::PathFromUtf8(free), error); ++n) {
+    if (n > 100) return {};
+    const size_t dot = name.rfind('.');
+    free = dot == std::string::npos ? name + " (" + std::to_string(n) + ")"
+                                    : name.substr(0, dot) + " (" + std::to_string(n) + ")" + name.substr(dot);
+  }
+  const std::filesystem::path to = folder / core::PathFromUtf8(free);
+  std::filesystem::rename(path, to, error);
+  return error ? std::filesystem::path() : to;
+}
+}  // namespace
+
+void BrowserWindow::TidyDownload(const std::string& path, const std::string& title, const std::string& url,
+                                 const std::string& download_url) {
+  const std::string original = core::PathToUtf8(core::PathFromUtf8(path).filename());
+  const std::string fake = checking_ ? FakeTidyDownloadAnswer(original) : std::string();
+  if (fake.empty() && !core::ModelReady(ModelBridge::State())) return;
+  const std::string request = core::TidyDownloadRequest(original, title, url, download_url, DisplayLanguage());
+  if (request.find("\"state\":\"ok\"") == std::string::npos) return;
+  CHECK_TRACE("tidy download: asking for " << original);
+  CefRefPtr<BrowserWindow> self(this);
+  auto named = [self, path, original](const std::string& line) {
+    std::string status;
+    std::string text;
+    if (CefRefPtr<CefValue> said = CefParseJSON(line, JSON_PARSER_RFC); said && said->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> answer = said->GetDictionary()->Copy(false);
+      status = answer->GetString("status").ToString();
+      text = answer->GetString("text").ToString();
+    }
+    const std::string name = status == "complete" ? core::TidyDownloadName(text, original) : std::string();
+    if (name.empty()) {
+      CHECK_TRACE_OF(self, "tidy download: kept " << original << " (" << (status.empty() ? "no answer" : status) << ")");
+      return;
+    }
+    const std::filesystem::path to = MoveBeside(core::PathFromUtf8(path), name);
+    if (to.empty()) {
+      CHECK_TRACE_OF(self, "tidy download: couldn't rename " << original);
+      return;
+    }
+    const std::string moved = core::PathToUtf8(to);
+    core::MoveDownload(path, moved);
+    self->RefreshDownloads();
+    // Arc's card: "Download renamed to:" with a way back, for 8 seconds.
+    self->ShowNotice("Download renamed to " + core::PathToUtf8(to.filename()) + ". Click to revert");
+    self->tidy_rename_ = std::make_pair(path, moved);
+    CHECK_TRACE_OF(self, "tidy download: renamed to " << core::PathToUtf8(to.filename()));
+  };
+  if (!fake.empty()) {
+    named(fake);
+    return;
+  }
+  ModelBridge::Ask(request, named);
+}
+
+void BrowserWindow::RevertTidyDownload() {
+  if (!tidy_rename_) return;
+  const auto [from, to] = *tidy_rename_;
+  tidy_rename_.reset();
+  const std::filesystem::path back =
+      MoveBeside(core::PathFromUtf8(to), core::PathToUtf8(core::PathFromUtf8(from).filename()));
+  if (back.empty()) return;
+  core::MoveDownload(to, core::PathToUtf8(back));
+  RefreshDownloads();
+  ShowNotice("Download name reverted");
+  CHECK_TRACE("tidy download: reverted to " << core::PathToUtf8(back.filename()));
+}
 
 void BrowserWindow::TidyTitle(int id, bool compact) {
   Tab* tab = FindTab(id);

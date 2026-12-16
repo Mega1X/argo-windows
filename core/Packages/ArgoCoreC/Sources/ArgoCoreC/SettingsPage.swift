@@ -71,6 +71,10 @@ public enum SettingsPage {
             Row(section: "Max", key: "tidyTabTitles", kind: .toggle, value: bit(s.tidyTabTitles),
                 label: "Tidy Tab Titles",
                 detail: "Have your tabs automatically renamed with tidier, shorter titles when you Pin them."),
+            Row(section: "Max", key: "tidyDownloads", kind: .toggle, value: bit(s.tidyDownloads),
+                label: "Tidy Downloads",
+                detail: "Keep your many files more organized with smartly renamed downloads, and make them a little "
+                    + "easier to find later."),
             Row(section: "Data", key: "clearHistory", kind: .button, value: "", label: "Clear browsing data",
                 detail: "Delete the pages you visited and the tabs you closed in a time you choose.",
                 options: [("", "Clear…")]),
@@ -104,6 +108,7 @@ public enum SettingsPage {
         case "thirdPartiesWait": guard let v = on() else { return nil }; s.thirdPartiesWait = v
         case "askOnPage": guard let v = on() else { return nil }; s.askOnPage = v
         case "tidyTabTitles": guard let v = on() else { return nil }; s.tidyTabTitles = v
+        case "tidyDownloads": guard let v = on() else { return nil }; s.tidyDownloads = v
         // The bar's Load the Page First on This Site, the Mac's site menu row: `value` is the page, whose host goes
         // into or out of thirdPartiesWaitOffHosts.
         case "thirdPartiesSite":

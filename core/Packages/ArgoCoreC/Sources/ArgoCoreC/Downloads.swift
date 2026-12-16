@@ -28,6 +28,16 @@ public enum Downloads {
         return text(list)
     }
 
+    /// Tidy Downloads renamed a file, or took its old name back: the newest entry at `from` is at `to` now, as
+    /// DownloadHistory.move does. Unchanged when no entry is at `from`.
+    public static func moving(from: String, to: String, in json: String?) -> String {
+        var list = entries(json)
+        if let index = list.lastIndex(where: { $0.path == from }) {
+            list[index].path = to
+        }
+        return text(list)
+    }
+
     /// Hide from Library: the entry leaves the list, the file stays.
     public static func hiding(_ id: UUID, in json: String?) -> String {
         text(entries(json).filter { $0.id != id })
@@ -62,6 +72,13 @@ public func argo_core_downloads_add(_ json: UnsafePointer<CChar>?, _ path: Unsaf
     let folder = string(profile)
     return returned(Downloads.adding(path: string(path), profile: folder.isEmpty ? "Default" : folder,
                                      to: json.map { String(cString: $0) }))
+}
+
+/// Tidy Downloads (ABI 72): downloads.json with the entry at `from` moved to `to` (Downloads.moving).
+@_cdecl("argo_core_downloads_move")
+public func argo_core_downloads_move(_ json: UnsafePointer<CChar>?, _ from: UnsafePointer<CChar>?,
+                                     _ to: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(Downloads.moving(from: string(from), to: string(to), in: json.map { String(cString: $0) }))
 }
 
 @_cdecl("argo_core_downloads_hide")
