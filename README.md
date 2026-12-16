@@ -158,6 +158,10 @@ builds behave the same.
 - **Tidy Downloads** (Settings ▸ Max) renames a finished download to something readable, from its
   file name, the tab it came from and the site, with Arc's prompt on Windows' on-device model.
   The notice says the new name for eight seconds; clicking it takes the old name back.
+- **5-Second Previews** (Settings ▸ Max): rest the pointer on a link for a second on Google, X or
+  Hacker News, or on any link with Shift held, and a card summarizes the page behind it with Windows'
+  on-device model and the Mac's prompt, as Arc Max did. The page is fetched without your cookies, and
+  never from this PC or your local network; a link within the same site gets a small card instead.
 - **Instant Links** (Settings ▸ Max): Shift+Enter on a search in the bar asks Windows' on-device model
   for a plan, with the Mac's prompt and rules, and opens the top results as tabs, a split or a pinned
   folder, as Arc Max did. Results are read from Google's page in a hidden page; with another search

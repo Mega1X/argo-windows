@@ -598,6 +598,20 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> tidy_row_;         // under the divider while Tidy is offered
   CefRefPtr<CefLabelButton> tidy_;       // runs Tidy Tabs
   bool tidying_ = false;
+  // 5-Second Previews (Arc Max's hover cards, the Mac's LinkSummaryService): a rest of a second on a link, with Shift
+  // held or on a site Arc previews on, opens a card over the page; Windows' on-device model summarizes the linked
+  // page, fetched without the profile's cookies. The card goes once the pointer leaves the link and the card.
+  void PreviewHover(CefRefPtr<CefBrowser> browser, const std::string& link);
+  void FetchPreview(const std::string& link, const std::string& page, int serial);
+  void ShowPreview(const std::string& state, const std::string& link, const std::string& card);
+  void PreviewWatch(int serial);
+  void ClosePreview();
+  int preview_serial_ = 0;
+  std::string preview_link_;    // the link under the pointer
+  std::string preview_shown_;   // the link whose card shows
+  double preview_rect_[4] = {0, 0, 0, 0};  // its link's rect, as fractions of the page's view
+  CefRefPtr<CefBrowserView> preview_view_;
+  CefRefPtr<CefOverlayController> preview_overlay_;
   // Instant Links (the Mac's InstantLinksService): Shift+Enter on a search in the bar asks Windows' on-device model
   // for a plan and opens the top results as tabs, a split or a folder; a row in Today says it is searching.
   bool InstantLinksAvailable();

@@ -182,13 +182,21 @@ struct Api {
   char* (*instant_links_page)(const char*) = nullptr;
   char* (*instant_links_script)(int) = nullptr;
   char* (*instant_links_results)(const char*, int) = nullptr;
+  int (*link_preview_may_open)(const char*, const char*, int) = nullptr;
+  char* (*link_preview_hover_script)(double, double, const char*) = nullptr;
+  char* (*link_preview_kind)(const char*, const char*, int, int) = nullptr;
+  char* (*link_preview_target)(const char*, const char*, int) = nullptr;
+  char* (*link_preview_request)(const char*, const char*, const char*, const char*, const char*, int) = nullptr;
+  char* (*link_preview_fake)(const char*) = nullptr;
+  char* (*link_preview_card)(const char*, const char*, const char*) = nullptr;
+  char* (*link_preview_page)(const char*, const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 74;
+constexpr int kAbi = 75;
 
 struct State {
   std::once_flag once;
@@ -481,6 +489,14 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_instant_links_page", &api.instant_links_page) &&
                      Bind(library, "argo_core_instant_links_script", &api.instant_links_script) &&
                      Bind(library, "argo_core_instant_links_results", &api.instant_links_results) &&
+                     Bind(library, "argo_core_link_preview_may_open", &api.link_preview_may_open) &&
+                     Bind(library, "argo_core_link_preview_hover_script", &api.link_preview_hover_script) &&
+                     Bind(library, "argo_core_link_preview_kind", &api.link_preview_kind) &&
+                     Bind(library, "argo_core_link_preview_target", &api.link_preview_target) &&
+                     Bind(library, "argo_core_link_preview_request", &api.link_preview_request) &&
+                     Bind(library, "argo_core_link_preview_fake", &api.link_preview_fake) &&
+                     Bind(library, "argo_core_link_preview_card", &api.link_preview_card) &&
+                     Bind(library, "argo_core_link_preview_page", &api.link_preview_page) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2364,6 +2380,58 @@ std::string InstantLinksResults(const std::string& json, int limit) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.instant_links_results(json.c_str(), limit));
+}
+
+bool LinkPreviewMayOpen(const std::string& page, bool shift) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  return state.api.link_preview_may_open(state.settings_text ? state.settings_text->c_str() : nullptr, page.c_str(),
+                                         shift ? 1 : 0) != 0;
+}
+
+std::string LinkPreviewHoverScript(double x, double y, const std::string& page) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.link_preview_hover_script(x, y, page.c_str()));
+}
+
+std::string LinkPreviewKind(const std::string& link, const std::string& page, bool shift, bool arc) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.link_preview_kind(link.c_str(), page.c_str(), shift ? 1 : 0, arc ? 1 : 0));
+}
+
+std::string LinkPreviewTarget(const std::string& raw, const std::string& base, bool https_only) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.link_preview_target(raw.c_str(), base.c_str(), https_only ? 1 : 0));
+}
+
+std::string LinkPreviewRequest(const std::string& url, const std::string& html, const std::string& page,
+                               const std::string& language, bool compact) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.link_preview_request(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                                        url.c_str(), html.c_str(), page.c_str(), language.c_str(),
+                                                        compact ? 1 : 0));
+}
+
+std::string LinkPreviewFake(const std::string& html) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.link_preview_fake(html.c_str()));
+}
+
+std::string LinkPreviewCard(const std::string& link, const std::string& title, const std::string& output) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.link_preview_card(link.c_str(), title.c_str(), output.c_str()));
+}
+
+std::string LinkPreviewPage(const std::string& page_state, const std::string& link, const std::string& card) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.link_preview_page(page_state.c_str(), link.c_str(), card.c_str()));
 }
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {

@@ -70,6 +70,10 @@ public enum SettingsPage {
                     + "that answer it. It reads the page on this PC and sends nothing anywhere."),
             Row(section: "Max", key: "instantLinks", kind: .toggle, value: bit(s.instantLinks),
                 label: InstantLinks.settingsTitle, detail: InstantLinks.settingsDetail),
+            Row(section: "Max", key: "fiveSecondPreviews", kind: .toggle, value: bit(s.fiveSecondPreviews),
+                label: "5-Second Previews",
+                detail: "Instant summaries appear when you hover over links on certain websites. Or hold Shift while "
+                    + "hovering to preview any link."),
             Row(section: "Max", key: "tidyTabs", kind: .toggle, value: bit(s.tidyTabs),
                 label: "Tidy Tabs",
                 detail: "Press Tidy under your pinned tabs to let your Sidebar organize itself whenever you have six or "
@@ -115,6 +119,7 @@ public enum SettingsPage {
         case "askOnPage": guard let v = on() else { return nil }; s.askOnPage = v
         case "tidyTabs": guard let v = on() else { return nil }; s.tidyTabs = v
         case "instantLinks": guard let v = on() else { return nil }; s.instantLinks = v
+        case "fiveSecondPreviews": guard let v = on() else { return nil }; s.fiveSecondPreviews = v
         case "tidyTabTitles": guard let v = on() else { return nil }; s.tidyTabTitles = v
         case "tidyDownloads": guard let v = on() else { return nil }; s.tidyDownloads = v
         // The bar's Load the Page First on This Site, the Mac's site menu row: `value` is the page, whose host goes

@@ -615,6 +615,29 @@ int main(int argc, char* argv[]) {
                     .find("maps.google") == std::string::npos,
             "Google's own links are left out");
       Check(ChangeSetting("instantLinks", "0"), "and off again");
+      // 5-Second Previews: off until Settings turns it on; Shift or Arc's sites open a card; never this PC.
+      Check(!LinkPreviewMayOpen("https://example.com/", true), "5-Second Previews is off at first");
+      Check(ChangeSetting("fiveSecondPreviews", "1"), "Settings turns 5-Second Previews on");
+      Check(LinkPreviewMayOpen("https://example.com/", true) && !LinkPreviewMayOpen("https://example.com/", false) &&
+                LinkPreviewMayOpen("https://news.ycombinator.com/", false),
+            "a card opens with Shift, or on Arc's sites");
+      Check(LinkPreviewKind("https://marsh.example/", "https://example.com/", true, false) == "summary" &&
+                LinkPreviewKind("http://192.168.1.1/", "https://example.com/", true, false).empty(),
+            "a link elsewhere gets the summary, the local network none");
+      Check(LinkPreviewTarget("http://127.0.0.1/", "", false).empty() &&
+                LinkPreviewTarget("/b", "https://marsh.example/a", false) == "https://marsh.example/b",
+            "each fetch hop is checked");
+      const std::string marsh = "<title>Silver Marsh</title><p>Bird counts doubled across Silver Marsh during spring.</p>"
+                                "<p>The team restored the flow of water and planted rushes.</p>";
+      Check(LinkPreviewRequest("https://marsh.example/", marsh, "", "English", false).find("Bird counts") !=
+                std::string::npos,
+            "the request has the page's text");
+      Check(LinkPreviewCard("https://marsh.example/", "Silver Marsh", LinkPreviewFake(marsh)).find("\"ok\"") !=
+                std::string::npos,
+            "an answer makes a card");
+      Check(LinkPreviewPage("none", "https://marsh.example/", "").find("No preview available") != std::string::npos,
+            "no answer says so");
+      Check(ChangeSetting("fiveSecondPreviews", "0"), "and off again");
       Check(TidyTabsRequest({"t1\tOwl\thttps://owls.example/"}, {}, std::nullopt).find("\"off\"") != std::string::npos &&
                 !TidyTabsOffers(6, six, std::nullopt),
             "off, it is neither offered nor asked");
@@ -627,6 +650,8 @@ int main(int argc, char* argv[]) {
       Check(!TidyTabsOffers(6, {"t1"}, std::nullopt) && TidyTabsRequest({"t1\tA\thttps://a.example/"}, {}, std::nullopt).empty(),
             "nor Tidy Tabs");
       Check(InstantLinksRequest("x").empty() && InstantLinksPlan("", "x").empty(), "nor Instant Links");
+      Check(!LinkPreviewMayOpen("https://example.com/", true) && LinkPreviewKind("https://a.example/", "", true, false).empty(),
+            "nor 5-Second Previews");
     }
   }
 

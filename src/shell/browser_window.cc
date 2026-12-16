@@ -42,6 +42,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
+#include "shell/link_preview.h"
 #include "shell/search_page.h"
 #include "shell/ask_window.h"
 #include "shell/model_bridge.h"
@@ -866,7 +867,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     if (std::any_of(rows.begin(), rows.end(),
                     [](const core::SettingRow& row) {
                       return (row.key == "askOnPage" || row.key == "tidyTabTitles" || row.key == "tidyDownloads" ||
-                              row.key == "tidyTabs" || row.key == "instantLinks") &&
+                              row.key == "tidyTabs" || row.key == "instantLinks" ||
+                              row.key == "fiveSecondPreviews") &&
                              row.value == "1";
                     })) {
       ModelBridge::Refresh([self = CefRefPtr<BrowserWindow>(this)]() {
@@ -1033,6 +1035,8 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   notice_ = nullptr;
   find_panel_ = nullptr;
   find_overlay_ = nullptr;
+  preview_overlay_ = nullptr;
+  preview_view_ = nullptr;
   find_field_ = nullptr;
   find_count_ = find_previous_ = find_next_ = find_close_ = nullptr;
   find_browser_ = nullptr;
@@ -3537,7 +3541,7 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
   } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads" || key == "tidyTabs" ||
-              key == "instantLinks") &&
+              key == "instantLinks" || key == "fiveSecondPreviews") &&
              value == "1") {
     // Max on: Windows' on-device model is set up for Argo (Windows asks once), and Settings says how it went.
     CHECK_TRACE("model: setting up");
@@ -4696,6 +4700,216 @@ void BrowserWindow::TidyTitle(int id, bool compact) {
     return;
   }
   ModelBridge::Ask(request, named);
+}
+
+namespace {
+// Shift as the pointer reaches a link; the website check holds it with ARGO_TEST_PREVIEW_SHIFT=1.
+bool ShiftHeld(bool checking) {
+  if (checking) {
+    if (const char* held = std::getenv("ARGO_TEST_PREVIEW_SHIFT"); held && std::string(held) == "1") return true;
+  }
+#if defined(_WIN32)
+  return (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+#else
+  return false;
+#endif
+}
+
+// The card's height for what it shows: its rows and lines, roughly, at the card's 300 pixel width.
+int CardHeight(const std::string& state, const std::string& card) {
+  if (state == "link") return 52;
+  if (state == "loading") return 104;
+  if (state != "ok") return 78;
+  int height = 32 + 20 + 22;
+  CefRefPtr<CefValue> read = CefParseJSON(card, JSON_PARSER_RFC);
+  if (read && read->GetType() == VTYPE_DICTIONARY) {
+    CefRefPtr<CefDictionaryValue> object = read->GetDictionary();
+    const size_t quick = object->GetString("quickSummary").ToString().size();
+    if (quick) height += 12 + 19 * static_cast<int>(1 + quick / 40);
+    CefRefPtr<CefListValue> details = object->GetList("details");
+    for (size_t i = 0; details && i < details->GetSize(); ++i) {
+      CefRefPtr<CefDictionaryValue> d = details->GetDictionary(i);
+      const size_t length = d->GetString("label").ToString().size() + d->GetString("info").ToString().size();
+      height += 6 + 19 * static_cast<int>(1 + length / 36);
+    }
+  }
+  return (std::min)(height, 360);
+}
+}  // namespace
+
+void BrowserWindow::PreviewHover(CefRefPtr<CefBrowser> browser, const std::string& link) {
+  if (link == preview_link_) return;
+  preview_link_ = link;
+  const int serial = ++preview_serial_;
+  if (link.empty()) return;  // the card stays while the pointer is on it (PreviewWatch)
+  if (!preview_shown_.empty() && preview_shown_ != link) ClosePreview();
+  CefRefPtr<CefFrame> frame = browser->GetMainFrame();
+  const std::string page = frame ? frame->GetURL().ToString() : std::string();
+  const bool shift = ShiftHeld(checking_);
+  if (incognito_ || !core::LinkPreviewMayOpen(page, shift)) return;
+  // Arc's rest: about a second on the link before its card opens.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int serial, int browser_id,
+                                               std::string page, bool shift) {
+    if (self->preview_serial_ != serial) return;
+    const Tab* tab = self->ShownTab();
+    CefRefPtr<CefBrowser> shown = self->ShownBrowser();
+    if (!tab || !tab->view || !shown || shown->GetIdentifier() != browser_id) return;
+    // Where the pointer rests, as fractions of the page's view.
+    double x = 0.5, y = 0.5;
+#if defined(_WIN32)
+    POINT cursor;
+    const CefRect bounds = tab->view->GetBoundsInScreen();
+    if (GetCursorPos(&cursor) && bounds.width > 0 && bounds.height > 0) {
+      // Screen bounds are in DIPs; the cursor is in pixels.
+      const float scale = self->window_ ? self->window_->GetDisplay()->GetDeviceScaleFactor() : 1.0f;
+      x = (cursor.x / scale - bounds.x) / bounds.width;
+      y = (cursor.y / scale - bounds.y) / bounds.height;
+    }
+#endif
+    self->EvaluateInPage(shown, core::LinkPreviewHoverScript(x, y, page),
+                         [self, serial, page, shift, browser_id](CefRefPtr<CefValue> value) {
+      if (self->preview_serial_ != serial || !value || value->GetType() != VTYPE_DICTIONARY) return;
+      CefRefPtr<CefDictionaryValue> hit = value->GetDictionary();
+      const std::string href = hit->GetString("href").ToString();
+      const std::string kind = core::LinkPreviewKind(href, page, shift, hit->GetBool("arc"));
+      CHECK_TRACE_OF(self, "preview: rest on " << href.substr(0, 80) << ", card '" << kind << "'");
+      if (kind.empty()) return;
+      auto fraction = [&](const char* key) {
+        return hit->GetType(key) == VTYPE_INT ? hit->GetInt(key) : hit->GetDouble(key);
+      };
+      self->preview_rect_[0] = fraction("x");
+      self->preview_rect_[1] = fraction("y");
+      self->preview_rect_[2] = fraction("width");
+      self->preview_rect_[3] = fraction("height");
+      if (kind == "link") {
+        self->ShowPreview("link", href, std::string());
+        return;
+      }
+      self->ShowPreview("loading", href, std::string());
+      self->FetchPreview(href, page, serial);
+    });
+  }, CefRefPtr<BrowserWindow>(this), serial, browser->GetIdentifier(), page, shift), 1000);
+}
+
+void BrowserWindow::FetchPreview(const std::string& link, const std::string& page, int serial) {
+  const bool https_only = core::HttpsOnly();
+  CefRefPtr<BrowserWindow> self(this);
+  auto answered = [self, link, serial](const std::string& title, const std::string& line) {
+    if (self->preview_shown_ != link) return;
+    std::string text;
+    if (CefRefPtr<CefValue> said = CefParseJSON(line, JSON_PARSER_RFC); said && said->GetType() == VTYPE_DICTIONARY) {
+      CefRefPtr<CefDictionaryValue> answer = said->GetDictionary()->Copy(false);
+      if (answer->GetString("status").ToString() == "complete") text = answer->GetString("text").ToString();
+    }
+    const std::string card = text.empty() ? std::string() : core::LinkPreviewCard(link, title, text);
+    const bool ok = card.find("\"state\":\"ok\"") != std::string::npos;
+    self->ShowPreview(ok ? "ok" : "none", link, card);
+    CHECK_TRACE_OF(self, "preview: answered (" << (ok ? "ok" : "none") << ") for " << link.substr(0, 80));
+  };
+  FetchPreviewPage(
+      link, [https_only](const std::string& raw, const std::string& base) {
+        return core::LinkPreviewTarget(raw, base, https_only);
+      },
+      5, 1048576, [self, link, page, serial, answered](const std::string& url, const std::string& html) {
+        if (self->preview_shown_ != link) return;
+        if (url.empty()) {
+          CHECK_TRACE_OF(self, "preview: the page couldn't be read");
+          answered(std::string(), std::string());
+          return;
+        }
+        const std::string request = core::LinkPreviewRequest(url, html, page, DisplayLanguage(), false);
+        CefRefPtr<CefValue> read = CefParseJSON(request, JSON_PARSER_RFC);
+        if (!read || read->GetType() != VTYPE_DICTIONARY ||
+            read->GetDictionary()->GetString("state").ToString() != "ok") {
+          answered(std::string(), std::string());
+          return;
+        }
+        const std::string title = read->GetDictionary()->GetString("title").ToString();
+        if (self->checking_ && FakeModel()) {
+          // As argo-model.exe --ask says it.
+          CefRefPtr<CefDictionaryValue> line = CefDictionaryValue::Create();
+          line->SetBool("ok", true);
+          line->SetString("status", "complete");
+          line->SetString("text", core::LinkPreviewFake(html));
+          CefRefPtr<CefValue> said = CefValue::Create();
+          said->SetDictionary(line);
+          answered(title, CefWriteJSON(said, JSON_WRITER_DEFAULT).ToString());
+          return;
+        }
+        if (!core::ModelReady(ModelBridge::State())) {
+          answered(title, std::string());
+          return;
+        }
+        ModelBridge::Ask(request, [answered, title](const std::string& line) { answered(title, line); });
+      });
+}
+
+void BrowserWindow::ShowPreview(const std::string& state, const std::string& link, const std::string& card) {
+  const Tab* tab = ShownTab();
+  if (!window_ || !tab || !tab->view) return;
+  const std::string html = core::LinkPreviewPage(state, link, card);
+  if (html.empty()) return;
+  const std::string url = "data:text/html;charset=utf-8," + CefURIEncode(html, false).ToString();
+  // Under the link, 6 pixels down and 7 to the left of its start, as Arc hangs it; kept inside the page.
+  const CefRect page = tab->view->GetBounds();
+  const int width = 302;
+  const int height = CardHeight(state, card);
+  int x = static_cast<int>(preview_rect_[0] * page.width) - 7;
+  int y = static_cast<int>((preview_rect_[1] + preview_rect_[3]) * page.height) + 6;
+  if (y + height > page.height) y = static_cast<int>(preview_rect_[1] * page.height) - height - 6;
+  x = (std::max)(0, (std::min)(x, page.width - width));
+  y = (std::max)(0, y);
+  CefPoint origin(x, y);
+  tab->view->ConvertPointToWindow(origin);
+  if (!preview_view_ || preview_shown_ != link) {
+    ClosePreview();
+    CefBrowserSettings settings;
+    settings.background_color = CefColorSetARGB(255, 255, 255, 255);
+    CefRefPtr<CardPage> client(new CardPage());
+    preview_view_ = CefBrowserView::CreateBrowserView(client, url, settings, nullptr, nullptr, client);
+    preview_overlay_ = window_->AddOverlayView(preview_view_, CEF_DOCKING_MODE_CUSTOM, false);
+    preview_shown_ = link;
+    PreviewWatch(preview_serial_);
+  } else if (CefRefPtr<CefBrowser> browser = preview_view_->GetBrowser()) {
+    browser->GetMainFrame()->LoadURL(url);
+  }
+  preview_overlay_->SetBounds(CefRect(origin.x, origin.y, width, height));
+  preview_overlay_->SetVisible(true);
+  CHECK_TRACE("preview: " << state << " card for " << link.substr(0, 80));
+}
+
+void BrowserWindow::PreviewWatch(int serial) {
+  // While the card shows: it goes once the pointer is neither on its link nor on the card.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int serial) {
+    if (self->preview_shown_.empty() || !self->preview_overlay_) return;
+    bool on_card = false;
+#if defined(_WIN32)
+    POINT cursor;
+    if (GetCursorPos(&cursor) && self->window_) {
+      const float scale = self->window_->GetDisplay()->GetDeviceScaleFactor();
+      CefRect card = self->preview_overlay_->GetBounds();
+      CefPoint corner(card.x, card.y);
+      self->window_->ConvertPointToScreen(corner);
+      const double cx = cursor.x / scale, cy = cursor.y / scale;
+      on_card = cx >= corner.x && cx < corner.x + card.width && cy >= corner.y && cy < corner.y + card.height;
+    }
+#endif
+    if (!on_card && self->preview_link_ != self->preview_shown_ && !self->checking_) {
+      self->ClosePreview();
+      return;
+    }
+    self->PreviewWatch(serial);
+  }, CefRefPtr<BrowserWindow>(this), serial), 400);
+}
+
+void BrowserWindow::ClosePreview() {
+  if (preview_overlay_) preview_overlay_->Destroy();
+  preview_overlay_ = nullptr;
+  if (preview_view_) {
+    if (CefRefPtr<CefBrowser> browser = preview_view_->GetBrowser()) browser->GetHost()->CloseBrowser(true);
+  }
+  preview_view_ = nullptr;
+  preview_shown_.clear();
 }
 
 bool BrowserWindow::InstantLinksAvailable() {
@@ -5949,6 +6163,7 @@ void BrowserWindow::ArchiveUnusedTabsLater() {
 }
 
 void BrowserWindow::ShowTab(int id) {
+  ClosePreview();
   Tab* tab = FindTab(id);
   if (!tab) return;
   if (!tab->view) {
@@ -6387,6 +6602,7 @@ void BrowserWindow::OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefStri
   const Tab* tab = FindTab(browser);
   if (!tab || !tab->view || !tab->view->IsVisible()) return;
   LookoutHover(browser, value.ToString());
+  PreviewHover(browser, value.ToString());
 }
 
 void BrowserWindow::LookoutHover(CefRefPtr<CefBrowser> browser, const std::string& link) {
