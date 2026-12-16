@@ -213,6 +213,7 @@ class BrowserWindow : public CefWindowDelegate,
     std::string saved_id;  // its item in sidebar.json, made here so its tabs can name it
     std::string name;
     bool open = true;
+    bool held = false;     // a tab has been in it; one restored waits for its tabs, which follow it
     CefRefPtr<CefPanel> row;
     CefRefPtr<CefLabelButton> label;  // opens and closes it
   };

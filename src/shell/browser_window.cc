@@ -4368,8 +4368,12 @@ void BrowserWindow::RebuildTabRows() {
   for (Tab& tab : tabs_) {
     if (tab.section != "today" || tab.split || !FindGroup(tab.group)) tab.group = 0;
   }
-  std::erase_if(groups_, [&](const TodayGroup& group) {
-    return std::none_of(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.group == group.id; });
+  std::erase_if(groups_, [&](TodayGroup& group) {
+    if (std::any_of(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.group == group.id; })) {
+      group.held = true;
+      return false;
+    }
+    return group.held;
   });
   // A group's tabs sit together, where its first one is (tabs_ changes only when they don't).
   if (!groups_.empty()) {
