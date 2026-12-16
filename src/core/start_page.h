@@ -106,8 +106,9 @@ std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string
 
 // Ask About This Page's own page (the Mac's page assistant card): a question field, Find passages and Summarize, and
 // the answer Argo gives as passages from the page. `summary` asks for the summary as soon as it opens. The page's
-// requests come back as its fragment: ask=<question as hex>, summary=1, find=<passage's start as hex>.
-std::string AskPageUrl(std::string_view token, bool summary);
+// requests come back as its fragment: ask=<question as hex>, summary=1, find=<passage's start as hex>. `model`: Windows'
+// on-device model answers (Ask, and the model's answer with its quotes from the page), otherwise passages.
+std::string AskPageUrl(std::string_view token, bool summary, bool model = false);
 bool IsAskPage(std::string_view url);
 // The page's request for `token`: {"ask", "<question>"}, {"summary", "1"} or {"find", "<text>"}, text decoded, or
 // nullopt.

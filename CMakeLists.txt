@@ -46,6 +46,7 @@ add_library(argo_core STATIC
   src/core/about.cc
   src/core/little.cc
   src/core/essentials.cc
+  src/core/max.cc
 )
 target_include_directories(argo_core PUBLIC src)
 target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})
@@ -172,6 +173,8 @@ set(ARGO_SHELL_SRCS
   src/shell/request_filter.h
   src/shell/little_window.cc
   src/shell/ask_window.cc
+  src/shell/model_bridge.cc
+  src/shell/model_bridge.h
   src/shell/ask_window.h
   src/shell/boost_window.cc
   src/shell/boost_window.h
@@ -232,6 +235,10 @@ if(OS_WINDOWS)
     COMMAND set_exe_icon "${CEF_TARGET_OUT_DIR}/argo.exe" "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.ico"
     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.png" "${CEF_TARGET_OUT_DIR}/argo.png"
     VERBATIM)
+  # argo-model.exe and its packages, beside argo.exe: Windows' on-device model for Max (src/model).
+  add_subdirectory(src/model)
+  set_target_properties(argo-model PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+  add_dependencies(argo argo-model)
   # Argo's ad and tracker lists, which ArgoCore's blocker reads at launch.
   add_custom_command(TARGET argo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/core/resources/blocklist"

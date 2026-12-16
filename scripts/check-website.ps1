@@ -129,6 +129,7 @@
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
 #               Ctrl+Shift+D: off again
+#   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
 #               three, and a passage pressed finds itself on the page
@@ -177,7 +178,7 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
-function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings, $archive, $linger) {
+function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings, $archive, $linger, $closes) {
   $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
   Remove-Item $result -Force -ErrorAction SilentlyContinue
@@ -226,7 +227,8 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   while (-not (Test-Path $result) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
   Start-Sleep 2
   Save-Screen $name
-  if (-not $argo.WaitForExit(30000)) { $argo.Kill(); Write-Host "$name`: Argo was still running" }
+  # Seconds Argo gets to close by itself after that ($closes: longer for work that goes on after the keys).
+  if (-not $argo.WaitForExit(1000 * $(if ($closes) { $closes } else { 30 }))) { $argo.Kill(); Write-Host "$name`: Argo was still running" }
   $log = Join-Path $data "argo.log"
   if (Test-Path $log) {
     Copy-Item $log (Join-Path $out "$name.log")
@@ -560,6 +562,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Ask About This Page: off until settings.json turns it on; then a question finds its passage, Summarize This Page
   # (Tab, Tab, Enter in the Ask window) the page's key passages, and a passage (Tab, Enter) finds itself on the page.
   $marshPage = "http://127.0.0.1:$port/marsh"
+  # Settings ▸ Max: turning Ask About This Page on (the tenth control) sets up Windows' on-device model for Argo:
+  # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
+  # Windows for the model, which a runner can't run.
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
   $askLog = Join-Path $out "ask.log"
@@ -783,6 +790,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }
-icacls $copy | Select-Object -First 2
+# All of icacls's lines first: a pipeline cut short stops it with an exit code the step would take as a failure
+# (Windows' package for argo-model.exe adds its own lines to the folder's access list).
+$access = icacls $copy
+$access | Select-Object -First 2
 if ($failures) { throw ($failures -join "; ") }
 Write-Host "Every check loaded example.com"

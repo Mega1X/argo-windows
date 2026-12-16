@@ -533,6 +533,10 @@ class BrowserWindow : public CefWindowDelegate,
   // Settings… (Ctrl+,): Argo's own page in a tab, or the tab that has it. A change
   // on it comes back through its address (OnAddressChange) with this window's token.
   void OpenSettings();
+  // The settings rows, with Settings ▸ Max's line on Windows' on-device model under its switch.
+  static std::vector<core::SettingRow> SettingsRowsWithModel();
+  // Every open settings page shows today's values again (the model's state changed).
+  static void RefreshSettingsPages();
   void ApplySetting(const std::string& key, const std::string& value);
   std::string settings_token_ = NewSettingsToken();
   // Open Library… and View Media…: Argo's own page of downloads, media, archived tabs and spaces, at `start`.
@@ -561,6 +565,13 @@ class BrowserWindow : public CefWindowDelegate,
   // The Ask page's request for `browser`'s page: a question or a summary (read the page, answer with its passages),
   // or a passage to find on it.
   void AskRequest(CefRefPtr<CefBrowser> browser, const std::string& key, const std::string& value);
+  // Ask with Windows' on-device model; `tries` counts the retries with less of the page or the plain form. Falls
+  // back to ShowAskPassages when the model gives no usable answer.
+  void AskModel(const std::string& evaluation, const std::string& url, const std::optional<std::string>& question,
+                bool incognito, const std::optional<std::string>& form, int input_limit, int tries);
+  // Ask answered with the page's own passages.
+  void ShowAskPassages(const std::string& evaluation, const std::string& url,
+                       const std::optional<std::string>& question, bool incognito);
   std::string ask_token_ = NewSettingsToken();
   void BoostChanged(const std::string& id, const std::string& host, const std::string& key, const std::string& value);
   static void ReapplyBoosts(const std::string& host, bool run_script);

@@ -692,14 +692,15 @@ constexpr std::string_view kAskStart =
     "padding:10px 12px;margin-bottom:8px;color:#111827;line-height:1.5}"
     ".passage:hover{border-color:#1F4E79}"
     ".quiet-text{color:#4B5563}"
+    ".said{white-space:pre-wrap;margin:0 0 12px;line-height:1.5}"
     "footer{margin-top:16px;color:#4B5563;font-size:12px}"
     "</style></head><body>"
     "<h1>Ask About This Page</h1>"
     "<form id=\"form\"><input id=\"q\" placeholder=\"Ask a question\u2026\" aria-label=\"Question\" maxlength=\"500\">"
-    "<button class=\"go\" type=\"submit\">Find passages</button></form>"
+    "<button class=\"go\" type=\"submit\">@ASK@</button></form>"
     "<div class=\"row\"><button class=\"quiet\" id=\"summary\" type=\"button\">Summarize This Page</button></div>"
     "<div id=\"answer\" aria-live=\"polite\"></div>"
-    "<footer>Passages come from the page itself. Argo reads it on this PC and sends nothing anywhere.</footer>"
+    "<footer>@FOOTER@</footer>"
     "<script>const token=";
 
 constexpr std::string_view kAskEnd =
@@ -717,6 +718,15 @@ constexpr std::string_view kAskEnd =
     "if(r.state!=='ok'){const p=document.createElement('p');p.className='quiet-text';p.textContent=r.text;a.append(p);"
     "return}"
     "const h=document.createElement('h2');h.textContent=r.heading;a.append(h);"
+    // The model's answer: its text with the key answer in bold, then only the quotes found on the page.
+    "if(r.model){const p=document.createElement('p');p.className='said';const k=r.keyAnswer||'';"
+    "const i=k?r.answer.indexOf(k):-1;if(i<0)p.textContent=r.answer;else{const b=document.createElement('strong');"
+    "b.textContent=k;p.append(r.answer.slice(0,i),b,r.answer.slice(i+k.length))}a.append(p);"
+    "for(const q of r.quotes){const b=document.createElement('button');b.className='passage';b.type='button';"
+    "b.textContent='\u201c'+q.text+'\u201d';b.title='Find on the page';"
+    "b.addEventListener('click',()=>send('find',hex(q.find||start(q.text))));a.append(b)}"
+    "if(r.fraction){const f=document.createElement('p');f.className='quiet-text';f.textContent=r.fraction;a.append(f)}"
+    "return}"
     "if(!r.passages.length){const p=document.createElement('p');p.className='quiet-text';p.textContent=r.empty;"
     "a.append(p);return}"
     "for(const t of r.passages){const b=document.createElement('button');b.className='passage';b.type='button';"
@@ -745,8 +755,12 @@ std::optional<std::string> FromHex(std::string_view hex) {
 
 }  // namespace
 
-std::string AskPageUrl(std::string_view token, bool summary) {
+std::string AskPageUrl(std::string_view token, bool summary, bool model) {
   std::string html(kAskStart);
+  auto put = [&html](std::string_view mark, std::string_view text) { html.replace(html.find(mark), mark.size(), text); };
+  put("@ASK@", model ? "Ask" : "Find passages");
+  put("@FOOTER@", model ? "Answers come from Windows\u2019 own model on this PC. Nothing is sent anywhere."
+                        : "Passages come from the page itself. Argo reads it on this PC and sends nothing anywhere.");
   html += JsonString(token);
   html += ";const first=" + JsonString(summary ? "summary" : "ask");
   html += kAskEnd;

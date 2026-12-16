@@ -167,13 +167,15 @@ struct Api {
   char* (*ask_script)() = nullptr;
   int (*ask_can_offer)(const char*, int) = nullptr;
   char* (*ask)(const char*, const char*, const char*, const char*, int) = nullptr;
+  char* (*ask_model_request)(const char*, const char*, const char*, const char*, int, const char*, int) = nullptr;
+  char* (*ask_model_answer)(const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 69;
+constexpr int kAbi = 70;
 
 struct State {
   std::once_flag once;
@@ -451,6 +453,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ask_script", &api.ask_script) &&
                      Bind(library, "argo_core_ask_can_offer", &api.ask_can_offer) &&
                      Bind(library, "argo_core_ask", &api.ask) &&
+                     Bind(library, "argo_core_ask_model_request", &api.ask_model_request) &&
+                     Bind(library, "argo_core_ask_model_answer", &api.ask_model_answer) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2213,6 +2217,23 @@ std::string Ask(const std::string& evaluation, const std::string& url, const std
   return Take(state.api, state.api.ask(state.settings_text ? state.settings_text->c_str() : nullptr,
                                        evaluation.empty() ? nullptr : evaluation.c_str(), url.c_str(),
                                        question ? question->c_str() : nullptr, incognito ? 1 : 0));
+}
+
+std::string AskModelRequest(const std::string& evaluation, const std::string& url,
+                            const std::optional<std::string>& question, bool incognito,
+                            const std::optional<std::string>& form, int input_limit) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.ask_model_request(state.settings_text ? state.settings_text->c_str() : nullptr,
+                                                     evaluation.empty() ? nullptr : evaluation.c_str(), url.c_str(),
+                                                     question ? question->c_str() : nullptr, incognito ? 1 : 0,
+                                                     form ? form->c_str() : nullptr, input_limit));
+}
+
+std::string AskModelAnswer(const std::string& request, const std::string& output) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.ask_model_answer(request.c_str(), output.c_str()));
 }
 
 std::optional<BoostPage> BoostsForPage(const std::string& url) {

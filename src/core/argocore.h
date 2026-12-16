@@ -727,6 +727,17 @@ bool AskCanOffer(const std::string& url, bool incognito);
 std::string Ask(const std::string& evaluation, const std::string& url, const std::optional<std::string>& question,
                 bool incognito);
 
+// Ask with Windows' on-device model (argo-model.exe --ask): AskModelRequest gives the request to write to its input,
+// with the Mac's instructions and prompt, as JSON {"state": "ok", "form", "instructions", "prompt", "schema", ...}, or
+// Ask's off/notAPage/unreadable states, or "tooLong". `form` asks again in another form ("plain" after a refusal) and
+// `input_limit` is the model's prompt budget. AskModelAnswer turns the model's text into what the Ask page shows:
+// {"state": "ok", "model": true, "answer", "keyAnswer", "quotes": [{"text", "find"}], "heading", "fraction"}, or
+// {"state": "invalid"}. Empty without ArgoCore.
+std::string AskModelRequest(const std::string& evaluation, const std::string& url,
+                            const std::optional<std::string>& question, bool incognito,
+                            const std::optional<std::string>& form, int input_limit);
+std::string AskModelAnswer(const std::string& request, const std::string& output);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {

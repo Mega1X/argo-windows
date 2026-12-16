@@ -17,6 +17,7 @@
 #include "core/profile.h"
 #include "core/save_page.h"
 #include "core/shield.h"
+#include "core/max.h"
 #include "core/start_page.h"
 #include "core/about.h"
 #include "core/essentials.h"
@@ -267,6 +268,37 @@ std::string PercentDecode(const std::string& s) {
   return out;
 }
 
+void MaxExplains() {
+  ModelState model;
+  CHECK(MaxExplanation(model).find("nothing is sent anywhere") != std::string::npos);
+  model.checked = true;
+  CHECK(MaxExplanation(model).find("Windows asks once") != std::string::npos);
+  model.identity = true;
+  model.state = "ready";
+  CHECK(ModelReady(model) && MaxExplanation(model).find("sends nothing anywhere") != std::string::npos);
+  model.state = "notSupported";
+  CHECK(!ModelReady(model) && MaxExplanation(model).find("Copilot+ PC") != std::string::npos);
+  CHECK(MaxExplanation(model).find("shows passages from the page") != std::string::npos);
+  model.state = "disabledByUser";
+  CHECK(MaxExplanation(model).find("Text and image generation") != std::string::npos);
+  model.setup_error = "trust: declined";
+  CHECK(MaxExplanation(model).find("permission once") != std::string::npos);
+  model.setup_error = "register: 0x80073CF0";
+  CHECK(MaxExplanation(model).find("(register: 0x80073CF0)") != std::string::npos);
+  model.setting_up = true;
+  CHECK(MaxExplanation(model) == "Setting up Windows' on-device model for Argo.");
+  // No word of a cloud service, a key or an account, in any case.
+  for (const char* state :
+       {"ready", "notReady", "notSupported", "disabledByUser", "osUpdateNeeded", "capabilityMissing", "unavailable"}) {
+    ModelState m;
+    m.checked = m.identity = true;
+    m.state = state;
+    const std::string text = MaxExplanation(m);
+    CHECK(text.find("key") == std::string::npos && text.find("cloud") == std::string::npos &&
+          text.find("account") == std::string::npos && text.find('!') == std::string::npos);
+  }
+}
+
 void AskPage() {
   const std::string url = AskPageUrl("a5k0", false);
   CHECK(IsAskPage(url) && !IsBuiltInPage(url) && !IsBoostEditorPage(url));
@@ -274,6 +306,10 @@ void AskPage() {
   CHECK(html.find("<title>Ask About This Page</title>") != std::string::npos);
   CHECK(html.find("const token=\"a5k0\";const first=\"ask\";let n=0;") != std::string::npos);
   CHECK(PercentDecode(AskPageUrl("a5k0", true)).find("const first=\"summary\"") != std::string::npos);
+  CHECK(html.find(">Find passages</button>") != std::string::npos && html.find("@ASK@") == std::string::npos);
+  const std::string model = PercentDecode(AskPageUrl("a5k0", false, true));
+  CHECK(model.find(">Ask</button>") != std::string::npos && model.find("own model on this PC") != std::string::npos);
+  CHECK(model.find("@FOOTER@") == std::string::npos);
   using Request = std::optional<std::pair<std::string, std::string>>;
   // "bird counts?" and "Énergie" as the page's hex.
   CHECK(AskPageRequest(url + "#argo:a5k0:1:ask=6269726420636f756e74733f", "a5k0") == Request({"ask", "bird counts?"}));
@@ -736,6 +772,7 @@ int main() {
       {"library page", LibraryPage},
       {"boost editor page", BoostEditorPage},
       {"ask page", AskPage},
+      {"max explains", MaxExplains},
       {"task manager page", TaskManagerPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
