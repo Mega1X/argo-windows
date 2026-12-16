@@ -790,6 +790,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
 $failures = $checks | Where-Object { $_ }
-icacls $copy | Select-Object -First 2
+# All of icacls's lines first: a pipeline cut short stops it with an exit code the step would take as a failure
+# (Windows' package for argo-model.exe adds its own lines to the folder's access list).
+$access = icacls $copy
+$access | Select-Object -First 2
 if ($failures) { throw ($failures -join "; ") }
 Write-Host "Every check loaded example.com"
