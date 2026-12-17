@@ -198,6 +198,8 @@ set(ARGO_SHELL_SRCS
   src/shell/share.h
   src/shell/link_preview.cc
   src/shell/link_preview.h
+  src/shell/page_lens.cc
+  src/shell/page_lens.h
   src/shell/search_page.cc
   src/shell/search_page.h
   src/shell/library.cc

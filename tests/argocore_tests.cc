@@ -671,6 +671,24 @@ int main(int argc, char* argv[]) {
     Check(EngineSettingsRows(EngineSettings{}).empty() && !SecureDNSChange("off"), "no engine rows without ArgoCore");
   }
 
+  // Page Lens: the lens in the middle of the page, moved by a key, and the capture for it.
+  if (require) {
+    const std::optional<LensRect> lens = PageLensPlace(400, 300, 800, 600);
+    Check(lens && lens->x == 288 && lens->y == 248 && lens->width == 224 && lens->height == 104, "the lens in the middle");
+    const std::optional<LensRect> left = lens ? PageLensKey(*lens, "ArrowLeft", false, 800, 600) : std::nullopt;
+    Check(left && left->x == 276 && !PageLensKey(*lens, "Enter", false, 800, 600), "an arrow key moves it");
+    const std::optional<LensCapture> capture = PageLensCapture(*lens, 800, 600, "[0,200,800,600,1.5]", 1.5);
+    Check(capture && capture->sample.x == 256 && capture->clip.y == 416 && capture->scale == 1.75 &&
+              !PageLensCapture(*lens, 800, 600, "null", 1),
+          "the capture is the sample in document pixels");
+    Check(PageLensAllows("https://example.com/", false) && !PageLensAllows("https://example.com/", true) &&
+              PageLensPage(224, 104, "m1").find("argoLens") != std::string::npos &&
+              PageLensMetricsScript().find("visualViewport") != std::string::npos,
+          "its page and script");
+  } else {
+    Check(!PageLensAllows("https://example.com/", false) && !PageLensPlace(1, 1, 800, 600), "no Page Lens without ArgoCore");
+  }
+
   // The pop-up blocker: no click, held back; the menu lists each address once; opening takes them off the list.
   {
     Check(PopupBlocked(false, 5, false) && !PopupBlocked(true, 5, false) && !PopupBlocked(false, 5, true) &&

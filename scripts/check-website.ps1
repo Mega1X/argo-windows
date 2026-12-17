@@ -137,6 +137,8 @@
 #   secure-dns - Settings from the bar, then Down on Secure DNS (the sixteenth control): the engine's Local State
 #               turns it off
 #   spell-check - Settings from the bar, then Space on Check spelling while typing (the seventeenth): off in the profile
+#   page-lens - example.com, then Page Lens from the bar: the lens shows the page magnified in the middle, Right moves it
+#               12 points and Escape closes it
 #   tidy-download - a finished download with Tidy Downloads on gets a readable name (a stand-in for the model)
 #   tidy-title - a tab pinned with Tidy Tab Titles on gets a shorter name (a stand-in for the model)
 #   tidy-tabs - six Today tabs and Tidy Tabs from the bar: two groups (a stand-in for the model), which sidebar.json
@@ -426,6 +428,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $tabs15 = "{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}"
   $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$tabs15||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "spell-check" "https://example.com/" "{F6}||settings{ENTER}||$tabs15{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: spell check set: off" '{"searchSuggestions": false}' $null 25
+  # Page Lens from the bar: its first picture drawn in the middle of the page, Right moves it, Escape closes it.
+  $checks += Test-Argo "page-lens" "https://example.com/" "{F6}||page lens{ENTER}||{RIGHT}||{ESC}" $null $null "loaded 200 https://example.com/" "check: page lens: closed" '{"searchSuggestions": false}' $null 20
+  $lensLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-page-lens\argo.log"
+  foreach ($line in @("check: page lens: ready center", "check: page lens: moved to")) {
+    if (-not (Select-String -Path $lensLog -Pattern $line -SimpleMatch -Quiet)) { $checks += "page-lens: no '$line'" }
+  }
   # Toggle Developer Mode for this Site from the bar: example.com's tabs show its host, settings.json keeps it, and
   # Ctrl+Shift+D turns it off again.
   $checks += Test-Argo "developer" "https://example.com/" "{F6}||developer mode{ENTER}||chord:11+10+44" $null $null "loaded 200 https://example.com/" "check: developer mode off" '{"searchSuggestions": false}' $null 15
