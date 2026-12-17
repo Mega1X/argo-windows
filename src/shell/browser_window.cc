@@ -27,6 +27,7 @@
 #include "core/tabs.h"
 #include "core/zoom.h"
 #include "shell/app.h"
+#include "include/cef_preference.h"
 #include "include/cef_version.h"
 #include "include/cef_app.h"
 #include "include/cef_image.h"
@@ -3093,13 +3094,74 @@ void BrowserWindow::ClearSiteDataAndReload(bool cookies) {
   CHECK_TRACE("clearing " << (cookies ? "cookies" : "cache") << (sent ? "" : ": the engine refused"));
 }
 
+namespace {
+
+std::string StringPreference(CefRefPtr<CefPreferenceManager> prefs, const char* name) {
+  CefRefPtr<CefValue> value = prefs ? prefs->GetPreference(name) : nullptr;
+  return value && value->GetType() == VTYPE_STRING ? value->GetString().ToString() : std::string();
+}
+
+// What the engine holds now: Local State's Secure DNS and the profile's spell check.
+core::EngineSettings EngineNow(CefRefPtr<CefRequestContext> context) {
+  core::EngineSettings engine;
+  if (CefRefPtr<CefPreferenceManager> global = CefPreferenceManager::GetGlobalPreferenceManager()) {
+    engine.dns_mode = StringPreference(global, "dns_over_https.mode");
+    engine.dns_templates = StringPreference(global, "dns_over_https.templates");
+    engine.dns_managed = global->HasPreference("dns_over_https.mode") && !global->CanSetPreference("dns_over_https.mode");
+  }
+  if (!context) context = CefRequestContext::GetGlobalContext();
+  CefRefPtr<CefValue> spell = context ? context->GetPreference("browser.enable_spellchecking") : nullptr;
+  if (spell && spell->GetType() == VTYPE_BOOL) engine.spell_check = spell->GetBool();
+  return engine;
+}
+
+}  // namespace
+
 // static
-std::vector<core::SettingRow> BrowserWindow::SettingsRowsWithModel() {
+std::vector<core::SettingRow> BrowserWindow::SettingsRowsWithModel(CefRefPtr<CefRequestContext> context) {
   std::vector<core::SettingRow> rows = core::SettingsRows();
   for (core::SettingRow& row : rows) {
     if (row.key == "askOnPage") row.detail += " " + core::MaxExplanation(ModelBridge::State());
   }
+  // Secure DNS and spell check go before Data, after every row the page had before them.
+  const std::vector<core::SettingRow> engine = core::EngineSettingsRows(EngineNow(context));
+  auto data = std::find_if(rows.begin(), rows.end(), [](const core::SettingRow& row) { return row.key == "clearHistory"; });
+  rows.insert(data, engine.begin(), engine.end());
   return rows;
+}
+
+void BrowserWindow::ApplyEngineSetting(const std::string& key, const std::string& value) {
+  CefString error;
+  bool set = false;
+  if (key == "secureDNS") {
+    const std::optional<std::pair<std::string, std::string>> change = core::SecureDNSChange(value);
+    CefRefPtr<CefPreferenceManager> global = CefPreferenceManager::GetGlobalPreferenceManager();
+    if (change && global && global->CanSetPreference("dns_over_https.mode")) {
+      CefRefPtr<CefValue> mode = CefValue::Create();
+      mode->SetString(change->first);
+      CefRefPtr<CefValue> templates = CefValue::Create();
+      templates->SetString(change->second);
+      // The servers first, so the mode never applies to the last choice's.
+      set = global->SetPreference("dns_over_https.templates", templates, error) &&
+            global->SetPreference("dns_over_https.mode", mode, error);
+    }
+    const core::EngineSettings now = EngineNow(nullptr);
+    CHECK_TRACE("secure dns " << (set ? "set: " : "not set: ") << core::SecureDNSLine(now.dns_mode, now.dns_templates)
+                              << (error.empty() ? std::string() : ", " + error.ToString()));
+  } else if (key == "spellCheck") {
+    const std::optional<bool> on = core::SpellCheckChange(value);
+    CefRefPtr<CefRequestContext> context = SpaceContext();
+    if (!context) context = CefRequestContext::GetGlobalContext();
+    if (on && context) {
+      CefRefPtr<CefValue> pref = CefValue::Create();
+      pref->SetBool(*on);
+      set = context->SetPreference("browser.enable_spellchecking", pref, error);
+    }
+    CHECK_TRACE("spell check " << (set ? "set: " : "not set: ") << (EngineNow(context).spell_check ? "on" : "off")
+                               << (error.empty() ? std::string() : ", " + error.ToString()));
+  }
+  if (!set) ShowNotice("Couldn\xE2\x80\x99t change this setting");
+  RefreshSettingsPages();
 }
 
 // static
@@ -3109,7 +3171,8 @@ void BrowserWindow::RefreshSettingsPages() {
     for (const Tab& tab : window->tabs_) {
       if (!core::IsSettingsPage(tab.url) || !tab.view) continue;
       if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
-        browser->GetMainFrame()->LoadURL(core::SettingsPageUrl(SettingsRowsWithModel(), window->settings_token_));
+        browser->GetMainFrame()->LoadURL(
+            core::SettingsPageUrl(SettingsRowsWithModel(window->SpaceContext()), window->settings_token_));
       }
     }
   }
@@ -3117,7 +3180,7 @@ void BrowserWindow::RefreshSettingsPages() {
 
 void BrowserWindow::OpenSettings() {
   // One settings page: a tab already showing it comes to the front with today's values.
-  const std::string url = core::SettingsPageUrl(SettingsRowsWithModel(), settings_token_);
+  const std::string url = core::SettingsPageUrl(SettingsRowsWithModel(SpaceContext()), settings_token_);
   for (const Tab& tab : tabs_) {
     if (!core::IsSettingsPage(tab.url)) continue;
     ShowTab(tab.id);
@@ -3525,6 +3588,10 @@ void BrowserWindow::LibraryAction(CefRefPtr<CefBrowser> browser, const std::stri
 void BrowserWindow::ApplySetting(const std::string& key, const std::string& value) {
   if (key == "clearHistory") {
     AskClearHistory();
+    return;
+  }
+  if (key == "secureDNS" || key == "spellCheck") {
+    ApplyEngineSetting(key, value);
     return;
   }
   if (key == "sharedFavorites") SaveTabs();

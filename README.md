@@ -136,6 +136,9 @@ builds behave the same.
   preview over the page, with a bigger copy: ‹ › or the arrow keys step through the grid, ⋯ has
   Copy Image (or Copy Video), Show in folder and Hide from Library, Open hands it to its app, and
   ✕ or Esc closes it.
+- **Secure DNS** and **Check spelling while typing** are on the settings page, as in the Mac's
+  Settings. Secure DNS is Automatic (the network's own resolver) until you pick Off or a provider
+  such as Cloudflare or Quad9; spell check is set for the shown space's profile.
 - **Pop-ups** a page opens without a click are held back, as on the Mac. A button by Reload shows
   while the page has some; its menu opens one or all of them as tabs, or always allows the site.
   The bar's Open Blocked Pop-ups and Allow Pop-ups on This Site do the same.

@@ -134,6 +134,9 @@
 #   popups   - the local server's /popup, whose script opens /popped without a click: the pop-up is held back, and
 #               Open Blocked Pop-ups from the bar opens it as a tab
 #   popups-allow - the same page, then Allow Pop-ups on This Site from the bar and Refresh the Page: it opens
+#   secure-dns - Settings from the bar, then Down on Secure DNS (the sixteenth control): the engine's Local State
+#               turns it off
+#   spell-check - Settings from the bar, then Space on Check spelling while typing (the seventeenth): off in the profile
 #   tidy-download - a finished download with Tidy Downloads on gets a readable name (a stand-in for the model)
 #   tidy-title - a tab pinned with Tidy Tab Titles on gets a shorter name (a stand-in for the model)
 #   tidy-tabs - six Today tabs and Tidy Tabs from the bar: two groups (a stand-in for the model), which sidebar.json
@@ -418,6 +421,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not ((Test-Path $librarySettings) -and ((Get-Content -Raw $librarySettings) -match "mediaHidden[^\]]*clip\.mp4"))) {
     $checks += "library: Hide from Library didn't keep clip.mp4 in settings.json"
   }
+  # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
+  # Off, Space on Check spelling while typing turns it off.
+  $tabs15 = "{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}{TAB}"
+  $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$tabs15||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "spell-check" "https://example.com/" "{F6}||settings{ENTER}||$tabs15{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: spell check set: off" '{"searchSuggestions": false}' $null 25
   # Toggle Developer Mode for this Site from the bar: example.com's tabs show its host, settings.json keeps it, and
   # Ctrl+Shift+D turns it off again.
   $checks += Test-Argo "developer" "https://example.com/" "{F6}||developer mode{ENTER}||chord:11+10+44" $null $null "loaded 200 https://example.com/" "check: developer mode off" '{"searchSuggestions": false}' $null 15
