@@ -5,14 +5,20 @@
 #include <functional>
 #include <string>
 
+#include "include/cef_keyboard_handler.h"
+
 #include "include/cef_client.h"
 #include "include/views/cef_browser_view.h"
 
 namespace argo {
 
+// The arrow key's name for a Windows key code ("ArrowLeft"), empty for another key.
+std::string LensKeyName(int code);
+
 class LensPage : public CefBrowserViewDelegate,
                  public CefClient,
                  public CefDisplayHandler,
+                 public CefKeyboardHandler,
                  public CefLifeSpanHandler,
                  public CefLoadHandler {
  public:
@@ -23,12 +29,16 @@ class LensPage : public CefBrowserViewDelegate,
 
   cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
 
   bool OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message,
                         const CefString& source, int line) override;
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) override;
+  // The arrow keys and Escape, taken before the page: said as "key ArrowLeft [shift]" and "close".
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event,
+                     bool* is_keyboard_shortcut) override;
   bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
                      const CefString& target_url, const CefString& target_frame_name,
                      CefLifeSpanHandler::WindowOpenDisposition target_disposition, bool user_gesture,

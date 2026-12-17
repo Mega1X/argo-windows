@@ -1096,6 +1096,7 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
                                   CefEventHandle os_event, bool* is_keyboard_shortcut) {
   if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
+  if (LensTakesKey(event)) return true;
   const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
@@ -1799,6 +1800,9 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  // With Page Lens open the address field doesn't keep its keys: the arrows and Escape are the lens's, as on the Mac,
+  // where the lens is first responder.
+  if (address_ && textfield->IsSame(address_) && !(bar_ && bar_->IsVisible()) && LensTakesKey(event)) return true;
   if (find_field_ && textfield->IsSame(find_field_)) {
     // Enter finds the next match and Shift+Enter the one before; Esc closes the bar.
     const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
@@ -7131,6 +7135,22 @@ void BrowserWindow::LensSaid(int serial, const std::string& line) {
                                          << static_cast<int>(moved->y + moved->height / 2));
     }
   }
+}
+
+bool BrowserWindow::LensTakesKey(const CefKeyEvent& event) {
+  if (!lens_ || event.type != KEYEVENT_RAWKEYDOWN) return false;
+  const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
+  const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
+  if (ctrl || alt) return false;
+  const int serial = lens_->serial;
+  if (event.windows_key_code == 0x1B) {
+    LensSaid(serial, "close");
+    return true;
+  }
+  const std::string key = LensKeyName(event.windows_key_code);
+  if (key.empty()) return false;
+  LensSaid(serial, "key " + key + ((event.modifiers & EVENTFLAG_SHIFT_DOWN) ? " shift" : ""));
+  return true;
 }
 
 void BrowserWindow::ClosePageLens(bool refocus) {

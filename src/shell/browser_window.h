@@ -668,6 +668,8 @@ class BrowserWindow : public CefWindowDelegate,
   void LensTick(int serial);
   void LensSample();
   void LensSaid(int serial, const std::string& line);
+  // An arrow key or Escape typed elsewhere in the window while the lens is open: the lens's.
+  bool LensTakesKey(const CefKeyEvent& event);
   // Instant Links (the Mac's InstantLinksService): Shift+Enter on a search in the bar asks Windows' on-device model
   // for a plan and opens the top results as tabs, a split or a folder; a row in Today says it is searching.
   bool InstantLinksAvailable();
