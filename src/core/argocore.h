@@ -819,6 +819,10 @@ bool PopupBlocked(bool user_gesture, int disposition, bool allowed);
 PopupMenu PopupsMenu(const std::vector<BlockedPopup>& list, const std::string& page);
 std::vector<std::string> OpenPopups(std::vector<BlockedPopup>& list, std::optional<int> id);
 bool PopupOpened(std::vector<BlockedPopup>& list, const std::string& url);
+// Always Allow: whether `page`'s site opens its pop-ups (settings.json's popupsAllowedSites, which
+// ChangeSetting("popupsSite", page) toggles). Argo sets the engine's own pop-up setting to allow everywhere, so every
+// pop-up reaches OnBeforePopup to be decided here.
+bool PopupsAllowed(const std::string& page);
 
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.

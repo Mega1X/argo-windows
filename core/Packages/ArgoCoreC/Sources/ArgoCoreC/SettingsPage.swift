@@ -98,6 +98,8 @@ public enum SettingsPage {
     /// other key kept; nil for a key or value the page doesn't have. sharedFavorites also reshapes sidebar.json,
     /// which SharedFavorites does.
     public static func setting(_ key: String, to value: String, in json: String?) -> String? {
+        // The bar's Allow Pop-ups on This Site and the pop-up menu's Always Allow: `value` is the page.
+        if key == "popupsSite" { return PopupBlocker.toggled(page: value, settings: json) }
         var s = settingsLoaded(json).settings
         let before = encoded(s)
         func on() -> Bool? { value == "1" ? true : value == "0" ? false : nil }

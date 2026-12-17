@@ -673,6 +673,12 @@ int main(int argc, char* argv[]) {
     const std::vector<std::string> opened = OpenPopups(list, 2);
     Check(opened.size() == 1 && opened[0] == "https://b.example/x" && list.size() == 2, "Open takes one off the list");
     Check(PopupOpened(list, "https://a.example/") && list.empty(), "a clicked link takes its pop-ups off");
+    if (require) {
+      Check(!PopupsAllowed("https://example.com/") && ChangeSetting("popupsSite", "https://example.com/") &&
+                PopupsAllowed("https://example.com/x") && ChangeSetting("popupsSite", "https://example.com/") &&
+                !PopupsAllowed("https://example.com/"),
+            "Always Allow puts a site in settings.json and takes it out");
+    }
     std::vector<BlockedPopup> all = {{4, "https://c.example/"}, {5, "https://d.example/"}};
     const std::vector<std::string> every = OpenPopups(all, std::nullopt);
     Check(every.size() == 2 && every[0] == "https://c.example/" && all.empty() &&

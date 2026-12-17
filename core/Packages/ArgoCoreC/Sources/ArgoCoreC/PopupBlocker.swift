@@ -16,6 +16,34 @@ public enum PopupBlocker {
         !userGesture && !allowed && newTabOrWindow.contains(disposition)
     }
 
+    /// The key in settings.json for the sites whose pop-ups always open: the Mac keeps Chromium's own pop-up setting,
+    /// which Windows can't read apart from its default (Argo sets that to allow, so every pop-up reaches Argo to be
+    /// decided here), so the sites go in settings.json, which the Mac's Argo reads past.
+    public static let allowedKey = "popupsAllowedSites"
+
+    static func object(_ json: String?) -> [String: Any] {
+        guard let json, let read = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return [:] }
+        return read
+    }
+
+    /// Whether `page`'s site always opens its pop-ups, by settings.json's text.
+    public static func allowed(page: String, settings json: String?) -> Bool {
+        guard let site = BlockedPopups.site(of: page) else { return false }
+        return (object(json)[allowedKey] as? [String])?.contains(site) ?? false
+    }
+
+    /// settings.json's text with `page`'s site put in or taken out of the allowed sites, every other key kept; nil for
+    /// a page without a site.
+    public static func toggled(page: String, settings json: String?) -> String? {
+        guard let site = BlockedPopups.site(of: page) else { return nil }
+        var o = object(json)
+        var sites = (o[allowedKey] as? [String]) ?? []
+        if let i = sites.firstIndex(of: site) { sites.remove(at: i) } else { sites.append(site) }
+        if sites.isEmpty { o.removeValue(forKey: allowedKey) } else { o[allowedKey] = sites.sorted() }
+        guard let data = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// The shell's list: "id\turl" a line, oldest first.
     static func list(_ text: String) -> BlockedPopups {
         var ids: [Int] = [], urls: [String] = []
@@ -87,3 +115,9 @@ public func argo_core_popups_opened(_ list: UnsafePointer<CChar>?, _ url: Unsafe
     returned(PopupBlocker.opened(list: string(list), url: string(url)))
 }
 
+
+/// Pop-up blocker (ABI 76): 1 when `page`'s site always opens its pop-ups, by settings.json's text (NULL: none).
+@_cdecl("argo_core_popups_allowed")
+public func argo_core_popups_allowed(_ settings: UnsafePointer<CChar>?, _ page: UnsafePointer<CChar>?) -> Int32 {
+    PopupBlocker.allowed(page: string(page), settings: settings.map { String(cString: $0) }) ? 1 : 0
+}

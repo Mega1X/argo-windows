@@ -194,6 +194,7 @@ struct Api {
   char* (*popups_menu)(const char*, const char*) = nullptr;
   char* (*popups_open)(const char*, int) = nullptr;
   char* (*popups_opened)(const char*, const char*) = nullptr;
+  int (*popups_allowed)(const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
@@ -505,6 +506,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_popups_menu", &api.popups_menu) &&
                      Bind(library, "argo_core_popups_open", &api.popups_open) &&
                      Bind(library, "argo_core_popups_opened", &api.popups_opened) &&
+                     Bind(library, "argo_core_popups_allowed", &api.popups_allowed) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2477,6 +2479,12 @@ std::vector<std::string> OpenPopups(std::vector<BlockedPopup>& list, std::option
   }
   list = left;
   return open;
+}
+
+bool PopupsAllowed(const std::string& page) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  return state.api.popups_allowed(state.settings_text ? state.settings_text->c_str() : nullptr, page.c_str()) != 0;
 }
 
 bool PopupOpened(std::vector<BlockedPopup>& list, const std::string& url) {

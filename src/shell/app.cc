@@ -60,6 +60,13 @@ void ApplyWebsiteAppearance(CefRefPtr<CefRequestContext> context) {
 
 namespace {
 
+// The engine's own pop-up setting allows every site, so each pop-up reaches BrowserWindow::OnBeforePopup, which
+// blocks and lists it as the Mac's engine does.
+void HandPopupsToArgo(CefRefPtr<CefRequestContext> context) {
+  if (!context) return;
+  context->SetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_POPUPS, CEF_CONTENT_SETTING_VALUE_ALLOW);
+}
+
 // Sets a profile's preferences once its context is ready.
 class ProfileContextHandler : public CefRequestContextHandler {
  public:
@@ -67,6 +74,7 @@ class ProfileContextHandler : public CefRequestContextHandler {
     ApplyHttpsOnly(context);
     ApplyWebsiteAppearance(context);
     ShieldContext(context);
+    HandPopupsToArgo(context);
   }
 
  private:
@@ -111,6 +119,7 @@ class StrongholdContextHandler : public CefRequestContextHandler {
     ApplyHttpsOnly(context);
     ApplyWebsiteAppearance(context);
     ShieldContext(context);
+    HandPopupsToArgo(context);
   }
 
  private:
@@ -196,6 +205,9 @@ void ArgoApp::OnContextInitialized() {
   ApplyWebsiteAppearance(CefRequestContext::GetGlobalContext());
   // The shield for new sites, as the Mac's engine keeps it.
   ShieldContext(CefRequestContext::GetGlobalContext());
+  // The pop-up blocker is Argo's (OnBeforePopup), which lists what it holds back; the engine's own would drop them
+  // unseen.
+  HandPopupsToArgo(CefRequestContext::GetGlobalContext());
   // Settings > Privacy's downloaded lists: kept copies, then fetches, off this thread.
   StartBlockLists();
   // Check for Updates: Argo's own check, once a day (src/shell/updates.cc).

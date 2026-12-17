@@ -6851,10 +6851,8 @@ void BrowserWindow::ToggleThirdPartiesSite() {
 // ---- Pop-up blocker ----------------------------------------------------------
 
 bool BrowserWindow::PopupsAllowed(CefRefPtr<CefBrowser> browser, const std::string& page) {
-  if (!browser || page.rfind("http", 0) != 0) return false;
-  CefRefPtr<CefRequestContext> context = browser->GetHost()->GetRequestContext();
-  return context &&
-         context->GetContentSetting(page, page, CEF_CONTENT_SETTING_TYPE_POPUPS) == CEF_CONTENT_SETTING_VALUE_ALLOW;
+  // settings.json's sites: the engine's own setting allows every pop-up, so they all reach OnBeforePopup.
+  return browser && page.rfind("http", 0) == 0 && core::PopupsAllowed(page);
 }
 
 bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
@@ -6971,16 +6969,13 @@ void BrowserWindow::OpenBlockedPopups(int tab_id, std::optional<int> popup) {
 
 void BrowserWindow::TogglePopupsSite() {
   const Tab* tab = ShownTab();
-  CefRefPtr<CefBrowser> browser = ShownBrowser();
-  CefRefPtr<CefRequestContext> context = browser ? browser->GetHost()->GetRequestContext() : nullptr;
-  if (!tab || !context || tab->url.rfind("http", 0) != 0 || core::IsBuiltInPage(tab->url)) {
+  if (!tab || tab->url.rfind("http", 0) != 0 || core::IsBuiltInPage(tab->url) ||
+      !core::ChangeSetting("popupsSite", tab->url)) {
     CHECK_TRACE("pop-ups: not a website");
     AlertSound();
     return;
   }
-  const bool allowed = !PopupsAllowed(browser, tab->url);
-  context->SetContentSetting(tab->url, tab->url, CEF_CONTENT_SETTING_TYPE_POPUPS,
-                             allowed ? CEF_CONTENT_SETTING_VALUE_ALLOW : CEF_CONTENT_SETTING_VALUE_DEFAULT);
+  const bool allowed = core::PopupsAllowed(tab->url);
   CHECK_TRACE("pop-ups " << (allowed ? "always allowed on " : "blocked again on ") << core::OriginOf(tab->url));
   ShowNotice(allowed ? "Pop-ups always allowed on this site" : "Pop-ups blocked on this site again");
 }

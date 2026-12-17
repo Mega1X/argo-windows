@@ -91,6 +91,19 @@ struct PopupBlockerTests {
         #expect(take(argo_core_popups_opened(list, "https://c.example/")) == list)
     }
 
+    @Test func alwaysAllowIsKeptInSettingsPerSite() {
+        let on = take(argo_core_settings_set(#"{"searchEngine": "bing", "futureKey": 3}"#, "popupsSite", "https://www.example.com/a"))
+        #expect(on.contains("\"popupsAllowedSites\" : [\n    \"example.com\"\n  ]") && on.contains("bing") && on.contains("futureKey"))
+        #expect(argo_core_popups_allowed(on, "https://example.com/b") == 1)
+        #expect(argo_core_popups_allowed(on, "https://other.example/") == 0)
+        #expect(argo_core_popups_allowed(nil, "https://example.com/") == 0)
+        // The Mac's settings still load from it.
+        #expect(settingsLoaded(on).ok && settingsLoaded(on).settings.searchEngine == .bing)
+        let off = take(argo_core_settings_set(on, "popupsSite", "https://example.com/"))
+        #expect(!off.contains("popupsAllowedSites") && argo_core_popups_allowed(off, "https://example.com/") == 0)
+        #expect(take(argo_core_settings_set(nil, "popupsSite", "file:///C:/a.html")) == "")
+    }
+
     @Test func theBarHasThem() {
         for (typed, id) in [("popups", "openBlockedPopups"), ("open blocked pop-ups", "openBlockedPopups"),
                             ("allow pop-ups", "popupsSite"), ("allow popups", "popupsSite")] {
