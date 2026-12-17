@@ -6968,6 +6968,11 @@ void BrowserWindow::TogglePageLens() {
       [self, serial]() {
         if (!self->lens_ || self->lens_->serial != serial) return;
         self->lens_->loaded = true;
+        // The keys go to the lens once its page is there (the arrow keys move it, Escape closes it), as the Mac's
+        // lens becomes first responder; asked for before then, the address field keeps them.
+        self->lens_->view->RequestFocus();
+        if (CefRefPtr<CefBrowser> lens = self->lens_->view->GetBrowser()) lens->GetHost()->SetFocus(true);
+        CHECK_TRACE_OF(self, "page lens: has the keys");
         self->LensSample();
       });
   const std::string html = core::PageLensPage(static_cast<int>(rect->width), static_cast<int>(rect->height), mark);
