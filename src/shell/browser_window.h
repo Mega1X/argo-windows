@@ -572,7 +572,11 @@ class BrowserWindow : public CefWindowDelegate,
   // on it comes back through its address (OnAddressChange) with this window's token.
   void OpenSettings();
   // The settings rows, with Settings ▸ Max's line on Windows' on-device model under its switch.
-  static std::vector<core::SettingRow> SettingsRowsWithModel();
+  // The settings page's rows, with Max's model state and the engine's own Secure DNS and spell check (for
+  // `context`, the space's profile; null: the default one).
+  static std::vector<core::SettingRow> SettingsRowsWithModel(CefRefPtr<CefRequestContext> context);
+  // Secure DNS ("secureDNS") and spell check ("spellCheck") from the settings page, written to the engine.
+  void ApplyEngineSetting(const std::string& key, const std::string& value);
   // Every open settings page shows today's values again (the model's state changed).
   static void RefreshSettingsPages();
   void ApplySetting(const std::string& key, const std::string& value);

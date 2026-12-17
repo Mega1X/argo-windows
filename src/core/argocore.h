@@ -73,6 +73,23 @@ std::vector<SettingRow> SettingsRows();
 // The shell applies the change to the engine: HTTPS-Only Mode, the blocker.
 bool ChangeSetting(const std::string& key, const std::string& value);
 
+// Settings ▸ Privacy ▸ Secure DNS and Settings ▸ Profiles ▸ "Check spelling while typing", which live in the engine
+// (Local State's dns_over_https.mode and .templates, each profile's browser.enable_spellchecking), as on the Mac.
+// EngineSettingsRows: their two rows for the settings page (empty without ArgoCore). SecureDNSChange: the mode and
+// templates to write for the page's value; SpellCheckChange: the pref's value; nullopt for a value the page doesn't
+// have. SecureDNSLine: the log's line for what is in effect.
+struct EngineSettings {
+  std::string dns_mode;       // "" when nothing set it
+  std::string dns_templates;
+  bool dns_managed = false;   // a policy sets it
+  bool spell_check = true;
+};
+std::vector<SettingRow> EngineSettingsRows(const EngineSettings& engine);
+std::optional<std::pair<std::string, std::string>> SecureDNSChange(const std::string& value);
+std::optional<bool> SpellCheckChange(const std::string& value);
+std::string SecureDNSLine(const std::string& mode, const std::string& templates);
+
+
 // Paste and Go (the Mac's ⌥⌘V, Ctrl+Alt+V here): what to do with the clipboard's
 // text (nullopt: none on it), `typing` when a text field has the keys. In a field
 // it pastes; else a link opens in a new tab and other text is searched there.

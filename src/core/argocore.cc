@@ -195,13 +195,16 @@ struct Api {
   char* (*popups_open)(const char*, int) = nullptr;
   char* (*popups_opened)(const char*, const char*) = nullptr;
   int (*popups_allowed)(const char*, const char*) = nullptr;
+  char* (*engine_settings_rows)(const char*, const char*, int, int) = nullptr;
+  char* (*engine_setting)(const char*, const char*) = nullptr;
+  char* (*secure_dns_line)(const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 76;
+constexpr int kAbi = 77;
 
 struct State {
   std::once_flag once;
@@ -507,6 +510,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_popups_open", &api.popups_open) &&
                      Bind(library, "argo_core_popups_opened", &api.popups_opened) &&
                      Bind(library, "argo_core_popups_allowed", &api.popups_allowed) &&
+                     Bind(library, "argo_core_engine_settings_rows", &api.engine_settings_rows) &&
+                     Bind(library, "argo_core_engine_setting", &api.engine_setting) &&
+                     Bind(library, "argo_core_secure_dns_line", &api.secure_dns_line) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2056,6 +2062,50 @@ std::vector<SettingRow> SettingsRows() {
     rows.push_back(std::move(row));
   }
   return rows;
+}
+
+std::vector<SettingRow> EngineSettingsRows(const EngineSettings& engine) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<SettingRow> rows;
+  for (const std::string& line :
+       Split(Take(state.api, state.api.engine_settings_rows(engine.dns_mode.c_str(), engine.dns_templates.c_str(),
+                                                            engine.dns_managed ? 1 : 0, engine.spell_check ? 1 : 0)),
+             '\n')) {
+    const std::vector<std::string> f = Split(line, '\t');
+    if (f.size() < 7 || f[1].empty()) continue;
+    SettingRow row{f[0], f[1], f[2], f[3], f[4], f[5], {}};
+    for (const std::string& option : Split(f[6], '|')) {
+      const size_t equals = option.find('=');
+      if (equals != std::string::npos) row.options.emplace_back(option.substr(0, equals), option.substr(equals + 1));
+    }
+    rows.push_back(std::move(row));
+  }
+  return rows;
+}
+
+std::optional<std::pair<std::string, std::string>> SecureDNSChange(const std::string& value) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::string text = Take(state.api, state.api.engine_setting("secureDNS", value.c_str()));
+  const size_t tab = text.find('\t');
+  if (text.empty() || tab == std::string::npos) return std::nullopt;
+  return std::make_pair(text.substr(0, tab), text.substr(tab + 1));
+}
+
+std::optional<bool> SpellCheckChange(const std::string& value) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::string text = Take(state.api, state.api.engine_setting("spellCheck", value.c_str()));
+  if (text == "true") return true;
+  if (text == "false") return false;
+  return std::nullopt;
+}
+
+std::string SecureDNSLine(const std::string& mode, const std::string& templates) {
+  const State& state = Shared();
+  if (!state.loaded) return mode.empty() ? std::string("unset") : mode;
+  return Take(state.api, state.api.secure_dns_line(mode.c_str(), templates.c_str()));
 }
 
 bool ChangeSetting(const std::string& key, const std::string& value) {

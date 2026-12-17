@@ -655,6 +655,22 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Secure DNS and spell check: the engine's own settings as two rows of the page, and what each change writes.
+  if (require) {
+    const std::vector<SettingRow> engine = EngineSettingsRows(EngineSettings{"secure", "https://dns.quad9.net/dns-query", false, false});
+    Check(engine.size() == 2 && engine[0].key == "secureDNS" && engine[0].value == "p2" && engine[1].key == "spellCheck" &&
+              engine[1].value == "0" && engine[0].options.size() == 8,
+          "Secure DNS and spell check rows");
+    const auto google = SecureDNSChange("p0");
+    Check(google && google->first == "secure" && google->second == "https://dns.google/dns-query{?dns}" &&
+              SecureDNSChange("automatic")->first == "automatic" && !SecureDNSChange("custom"),
+          "Secure DNS changes");
+    Check(SpellCheckChange("0") == false && SpellCheckChange("1") == true && !SpellCheckChange("x"), "spell check changes");
+    Check(SecureDNSLine("automatic", "") == "automatic, no provider (system resolver)", "the log's Secure DNS line");
+  } else {
+    Check(EngineSettingsRows(EngineSettings{}).empty() && !SecureDNSChange("off"), "no engine rows without ArgoCore");
+  }
+
   // The pop-up blocker: no click, held back; the menu lists each address once; opening takes them off the list.
   {
     Check(PopupBlocked(false, 5, false) && !PopupBlocked(true, 5, false) && !PopupBlocked(false, 5, true) &&
