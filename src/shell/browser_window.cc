@@ -6972,11 +6972,6 @@ void BrowserWindow::TogglePageLens() {
       [self, serial]() {
         if (!self->lens_ || self->lens_->serial != serial) return;
         self->lens_->loaded = true;
-        // The keys go to the lens once its page is there (the arrow keys move it, Escape closes it), as the Mac's
-        // lens becomes first responder; asked for before then, the address field keeps them.
-        self->lens_->view->RequestFocus();
-        if (CefRefPtr<CefBrowser> lens = self->lens_->view->GetBrowser()) lens->GetHost()->SetFocus(true);
-        CHECK_TRACE_OF(self, "page lens: has the keys");
         self->LensSample();
       });
   const std::string html = core::PageLensPage(static_cast<int>(rect->width), static_cast<int>(rect->height), mark);
@@ -6984,11 +6979,12 @@ void BrowserWindow::TogglePageLens() {
   settings.background_color = CefColorSetARGB(255, 255, 255, 255);
   lens.view = CefBrowserView::CreateBrowserView(lens.page, "data:text/html;charset=utf-8," + CefURIEncode(html, false).ToString(),
                                                 settings, nullptr, nullptr, lens.page);
-  lens.overlay = window_->AddOverlayView(lens.view, CEF_DOCKING_MODE_CUSTOM, true);
+  // Not activatable: the keys stay with the window, which hands the arrows and Escape to the lens (LensTakesKey).
+  lens.overlay = window_->AddOverlayView(lens.view, CEF_DOCKING_MODE_CUSTOM, false);
   lens_ = std::move(lens);
   PlaceLens(*rect);
   lens_->overlay->SetVisible(true);
-  lens_->view->RequestFocus();
+  tab->view->RequestFocus();
   // The metrics script runs in a world of Argo's own in the top frame, which the page can't see or reach.
   SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(), [self, browser, serial](CefRefPtr<CefDictionaryValue> tree) {
     CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
@@ -7147,8 +7143,9 @@ bool BrowserWindow::LensTakesKey(const CefKeyEvent& event) {
     LensSaid(serial, "close");
     return true;
   }
-  const std::string key = LensKeyName(event.windows_key_code);
+ const std::string key = LensKeyName(event.windows_key_code);
   if (key.empty()) return false;
+  CHECK_TRACE("page lens: key " << key);
   LensSaid(serial, "key " + key + ((event.modifiers & EVENTFLAG_SHIFT_DOWN) ? " shift" : ""));
   return true;
 }
