@@ -93,8 +93,8 @@ cef_color_t ColorOf(const std::string& hex) {
   const unsigned long rgb = std::strtoul(hex.c_str() + 1, nullptr, 16);
   return CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
 }
-// Windows' icon font, for a space's symbol: Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10.
-constexpr char kSymbolFonts[] = "Segoe Fluent Icons, Segoe MDL2 Assets, 14px";
+// A space's symbol is an emoji (ArgoCore's SpaceIcons): Windows' icon fonts draw as boxes in Argo's controls.
+constexpr char kSymbolFonts[] = "Segoe UI Emoji, Segoe UI Symbol, 16px";
 
 // A command bar row: its title, then its address or what it does.
 // Loads a page once the engine has answered the DevTools call that added the
@@ -501,8 +501,9 @@ std::string ForwardIcon() { return "\xE2\x86\x92"; } // → U+2192
 std::string ReloadIcon() { return "\xE2\x86\xBB"; }  // ↻ U+21BB
 std::string StopIcon() { return "\xC3\x97"; }         // × U+00D7
 std::string CloseIcon() { return "\xC3\x97"; }        // × U+00D7
-// A muted tab's mark, the Mac's speaker.slash: Windows' icon font's Mute (U+E74F).
-std::string MutedGlyph() { return "\xEE\x9D\x8F"; }
+// A muted tab's mark, the Mac's speaker.slash: the muted speaker emoji (U+1F507), as
+// Windows' icon fonts draw as boxes in Argo's controls.
+std::string MutedGlyph() { return "\xF0\x9F\x94\x87"; }
 // The find bar's, as ordinary Unicode like the buttons above: Windows' icon fonts
 // aren't on every Windows (the build's Windows Server draws them as boxes).
 std::string ChevronUpGlyph() { return "\xE2\x86\x91"; }    // ↑ U+2191
@@ -1422,7 +1423,7 @@ void BrowserWindow::BuildSidebar() {
     space_swatches_->AddChildView(swatch);
   }
   space_panel_->AddChildView(space_swatches_);
-  // Symbols in Windows' icon font, and a picture from a PNG file.
+  // Symbols as emoji, and a picture from a PNG file.
   space_symbols_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings symbol_rows;
   symbol_rows.horizontal = false;
@@ -3729,9 +3730,7 @@ void BrowserWindow::RefreshSpaceLabel() {
     CHECK_TRACE("pinned tabs collapsed in this space");
   }
   space_label_->SetText(mark.empty() ? title : mark + "  " + title);
-  space_label_->SetFontList(shown && shown->emoji.empty() && !shown->glyph.empty()
-                                ? "Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets, Bold 12px"
-                                : "Segoe UI, Bold 12px");
+  space_label_->SetFontList("Segoe UI, Segoe UI Emoji, Bold 12px");
   CefRefPtr<CefImage> picture;
   if (shown && shown->picture) {
     const std::string base64 = core::SpacePicture(shown->id);
@@ -6968,6 +6967,7 @@ void BrowserWindow::RemoveTab(int id) {
   }
   Relayout();
   SaveTabs();
+  if (const Tab* now = ShownTab()) CHECK_TRACE("closed tab, " << tabs_.size() << " left, showing " << now->url);
 
   // The last page closes the window, as does a close that waited for the pages;
   // favorites and pinned tabs without one don't keep it open.
@@ -7014,7 +7014,11 @@ BrowserWindow::Tab* BrowserWindow::FindTab(int id) {
 }
 
 BrowserWindow::Tab* BrowserWindow::FindTab(CefRefPtr<CefBrowser> browser) {
-  const int browser_id = browser->GetIdentifier();
+  return FindTabByBrowser(browser->GetIdentifier());
+}
+
+BrowserWindow::Tab* BrowserWindow::FindTabByBrowser(int browser_id) {
+  if (browser_id == 0) return nullptr;
   for (Tab& tab : tabs_) {
     if (tab.browser_id == browser_id) return &tab;
   }
@@ -7404,7 +7408,61 @@ bool BrowserWindow::DoClose(CefRefPtr<CefBrowser> browser) {
   // window open; CEF's default would close the window with it. While the
   // window closes, the default goes on: it closes once every page has gone.
   CHECK_TRACE("page " << browser->GetIdentifier() << " closes" << (window_closing_ ? " with the window" : ""));
-  return !window_closing_;
+  if (window_closing_) return false;
+  // A page in a view closes only once its view has left the window and been let
+  // go; until then it waits half closed, and its tab never leaves the sidebar.
+  // That happens next, outside the engine's call.
+  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::LetClosedPageGo, CefRefPtr<BrowserWindow>(this),
+                                     browser->GetIdentifier()));
+  return true;
+}
+
+void BrowserWindow::LetClosedPageGo(int browser_id) {
+  if (window_closing_ || browser_id == 0) return;
+  // Held here until the end, so the page goes after the lists below are done changing.
+  CefRefPtr<CefBrowserView> view;
+  auto leave = [&](CefRefPtr<CefBrowserView> gone) {
+    if (!gone) return;
+    view = gone;
+    if (CefRefPtr<CefView> parent = gone->GetParentView()) {
+      if (CefRefPtr<CefPanel> panel = parent->AsPanel()) panel->RemoveChildView(gone);
+    }
+  };
+  if (Tab* tab = FindTabByBrowser(browser_id)) {
+    if (tab->unloading) {
+      // A favorite or pinned tab's page goes: the tab stays, without it.
+      leave(tab->view);
+      tab->view = nullptr;
+      tab->browser_id = 0;
+      tab->unloading = false;
+      tab->loading = false;
+      RefreshTabRow(*tab);
+      Relayout();
+    } else {
+      view = tab->view;
+      RemoveTab(tab->id);  // takes its view out of the window, if it's still there
+      leave(view);
+    }
+  }
+  for (auto it = retiring_.begin(); it != retiring_.end(); ++it) {
+    if (it->first != browser_id) continue;
+    leave(it->second);
+    retiring_.erase(it);
+    break;
+  }
+  for (auto& [space, parked] : parked_) {
+    auto& tabs = parked.tabs;
+    auto it = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& t) { return t.browser_id == browser_id; });
+    if (it == tabs.end()) continue;
+    leave(it->view);
+    tabs.erase(it);
+    break;
+  }
+  if (ahead_ && ahead_->browser_id == browser_id) {
+    leave(ahead_->view);
+    ahead_.reset();
+  }
+  if (view) CHECK_TRACE("page " << browser_id << " let go");
 }
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
@@ -7415,14 +7473,14 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   // A page of the profile its space left.
   for (auto it = retiring_.begin(); it != retiring_.end(); ++it) {
     if (it->first != browser->GetIdentifier()) continue;
-    if (content_) content_->RemoveChildView(it->second);
+    if (content_ && it->second) content_->RemoveChildView(it->second);
     retiring_.erase(it);
     break;  // the window may be waiting for its last page
   }
   if (Tab* tab = FindTab(browser)) {
     if (tab->unloading && !window_closing_) {
       // A favorite or pinned tab's page went: the tab stays, without it.
-      if (content_) content_->RemoveChildView(tab->view);
+      if (content_ && tab->view) content_->RemoveChildView(tab->view);
       tab->view = nullptr;
       tab->browser_id = 0;
       tab->unloading = false;

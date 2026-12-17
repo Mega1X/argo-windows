@@ -196,7 +196,7 @@ struct SpaceInfo {
   std::string engine;   // the space's own search engine (google, duckduckgo, bing, kagi), empty for the default
   std::string profile;  // its profile's Chromium folder ("Profile <id>"), empty for Default
   std::string symbol;   // the Mac's SF Symbol for its icon, or empty
-  std::string glyph;    // Windows' icon-font character for that symbol, empty when there's none
+  std::string glyph;    // the emoji Windows shows for that symbol, empty when there's none
   bool picture = false; // it has a picture (SpacePicture) as its icon
 };
 

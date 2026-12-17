@@ -903,10 +903,10 @@ int main(int argc, char* argv[]) {
       Check(SetSpaceEngine(added, "") && LoadSpaces().back().engine.empty(), "and the default comes back");
       // A symbol, then a picture, as the space's icon.
       const auto symbols = SpaceSymbols();
-      Check(symbols.size() == 24 && symbols[0].first == "star.fill" && symbols[0].second == "\xEE\x9C\xB5",
-            "the editor offers symbols with Windows' glyphs");
+      Check(symbols.size() == 24 && symbols[0].first == "star.fill" && symbols[0].second == "\xE2\xAD\x90",
+            "the editor offers symbols as emoji (star.fill is a star), never the icon font");
       Check(SetSpaceSymbol(added, "star.fill") && LoadSpaces().back().symbol == "star.fill" &&
-                LoadSpaces().back().glyph == "\xEE\x9C\xB5" && LoadSpaces().back().emoji.empty(),
+                LoadSpaces().back().glyph == "\xE2\xAD\x90" && LoadSpaces().back().emoji.empty(),
             "a symbol takes the emoji's place");
       const std::string png =
           "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

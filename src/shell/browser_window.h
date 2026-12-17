@@ -531,6 +531,9 @@ class BrowserWindow : public CefWindowDelegate,
   BrowserWindow* HolderOf(const std::string& space, bool shown_only);
   // Lets go of a parked space another window will show: its pages here close.
   void ReleaseParked(const std::string& space);
+  // A page that has agreed to close (DoClose) leaves the window: its view goes and,
+  // let go, takes the page with it, so OnBeforeClose follows.
+  void LetClosedPageGo(int browser_id);
   // The spaces changed (added, renamed, deleted): every window's list again.
   void SpacesChanged();
   void Activate();
@@ -672,6 +675,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   Tab* FindTab(int id);
   Tab* FindTab(CefRefPtr<CefBrowser> browser);
+  Tab* FindTabByBrowser(int browser_id);
   Tab* ShownTab() { return FindTab(shown_); }
   CefRefPtr<CefBrowser> ShownBrowser();
 
