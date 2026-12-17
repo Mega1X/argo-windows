@@ -99,6 +99,8 @@
 #               Ctrl+.: Stop Loading stops it
 #   recent    - example.com, then example.org in a new tab and Ctrl+Tab: Next Recent Tab
 #               goes back to example.com
+#   tab-closed - example.com, then example.org in a new tab and Ctrl+W: the tab goes from the
+#               sidebar and example.com is shown again (a page's close had waited forever)
 #   reset     - example.com pinned, example.org typed in its tab, then Reset Pinned Tab from the
 #               bar: it goes back to example.com
 #   reset-all - the same, with Reset all tabs in this Space from the bar
@@ -482,6 +484,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $hang.Stop()
   # Next Recent Tab (Ctrl+Tab): example.com, then example.org in a new tab; Ctrl+Tab goes back to example.com.
   $checks += Test-Argo "recent" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+09" $null $null "loaded 200 https://example.com/" "check: next recent tab, https://example.com/" '{"searchSuggestions": false}' $null 25
+  # Close Tab (Ctrl+W, as the sidebar's x does): example.org's tab goes, and example.com is shown again.
+  $checks += Test-Argo "tab-closed" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+57" $null $null "loaded 200 https://example.com/" "check: closed tab, 1 left, showing https://example.com/" '{"searchSuggestions": false}' $null 25
   # Lookout: a page from a small server on this PC whose link fills it; the pointer rests on it and
   # nothing is pressed. The server must be asked for the linked page ahead (Sec-Purpose: prefetch),
   # and Argo must log the speculation.

@@ -6968,6 +6968,7 @@ void BrowserWindow::RemoveTab(int id) {
   }
   Relayout();
   SaveTabs();
+  if (const Tab* now = ShownTab()) CHECK_TRACE("closed tab, " << tabs_.size() << " left, showing " << now->url);
 
   // The last page closes the window, as does a close that waited for the pages;
   // favorites and pinned tabs without one don't keep it open.
