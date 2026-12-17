@@ -3,9 +3,17 @@ name: Release
 # A tag like v0.1.0 builds that version, checks it as every build is checked, and publishes a GitHub release with
 # ArgoSetup.exe and argo-update.json, the feed Check for Updates reads
 # (releases/latest/download/argo-update.json). The feed names the installer of the same release and its SHA-256.
+# A release drafted on GitHub with a new v* tag runs it too: the files are added to that release.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
+
+# Publishing a release with a new tag fires both events; the second run only replaces the same files.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -52,4 +60,12 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" build/installer/ArgoSetup.exe build/installer/argo-update.json --title "Argo ${{ steps.version.outputs.version }}" --generate-notes
+        run: |
+          $files = "build/installer/ArgoSetup.exe", "build/installer/argo-update.json"
+          gh release view "${{ github.ref_name }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "${{ github.ref_name }}" @files --clobber
+          } else {
+            gh release create "${{ github.ref_name }}" @files --title "Argo ${{ steps.version.outputs.version }}" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "publishing the release failed" }
