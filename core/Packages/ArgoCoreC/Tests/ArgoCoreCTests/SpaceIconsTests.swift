@@ -24,6 +24,20 @@ struct SpaceIconsTests {
         #expect(take(argo_core_space_symbols()).split(separator: "\n").count == SpaceIcons.offered)
     }
 
+    /// The space editor's picker showed a box with a question mark for every symbol: Argo's controls can't draw
+    /// Windows' icon font, so what they're given is an emoji, never a private-use code point.
+    @Test func thePickerAndTheSidebarShowEmojiNotTheIconFont() {
+        let privateUse = 0xE000...0xF8FF
+        for row in take(argo_core_space_symbols()).split(separator: "\n") {
+            let fields = row.split(separator: "\t", omittingEmptySubsequences: false)
+            #expect(fields.count == 2 && !fields[1].isEmpty)
+            #expect(fields[1].unicodeScalars.allSatisfy { !privateUse.contains(Int($0.value)) }, "\(row)")
+            #expect(fields[1].unicodeScalars.contains { $0.properties.isEmoji && $0.value > 0xFF }, "\(row)")
+        }
+        #expect(SpaceIcons.glyphs.allSatisfy { SpaceIcons.emoji(for: $0.symbol) == $0.emoji })
+        #expect(SpaceIcons.emoji(for: "house.fill") == "\u{1F3E0}" && SpaceIcons.emoji(for: "theatermasks.fill") == nil)
+    }
+
     @Test func aSymbolOrAPictureTakesThePlaceOfTheEmoji() throws {
         var d = Spaces.adding(to: SidebarDocument.fresh()).document
         let id = try #require(Spaces.ordered(d).last?.id)
@@ -32,7 +46,7 @@ struct SpaceIconsTests {
         #expect(space.symbol == "house.fill" && space.emoji.isEmpty)
         let fields = try #require(Spaces.lines(d).split(separator: "\n").last)
             .split(separator: "\t", omittingEmptySubsequences: false)
-        #expect(fields[8] == "house.fill" && fields[9] == "\u{E80F}" && fields[10] == "0")
+        #expect(fields[8] == "house.fill" && fields[9] == "\u{1F3E0}" && fields[10] == "0")
         // A symbol Windows has no glyph for isn't offered, so it isn't taken.
         #expect(SpaceIcons.settingSymbol(id, to: "theatermasks.fill", in: d) == d)
         d = SpaceIcons.settingPicture(id, to: Self.png, in: d)
@@ -53,7 +67,7 @@ struct SpaceIconsTests {
         let json = take(argo_core_sidebar_add_space(nil))
         let second = String(take(argo_core_sidebar_spaces(json)).split(separator: "\n")[1].prefix(36))
         let symbol = take(argo_core_sidebar_space_symbol(json, second, "star.fill"))
-        #expect(take(argo_core_sidebar_spaces(symbol)).split(separator: "\n")[1].contains("\tstar.fill\t\u{E735}\t0"))
+        #expect(take(argo_core_sidebar_spaces(symbol)).split(separator: "\n")[1].contains("\tstar.fill\t\u{2B50}\t0"))
         let picture = take(argo_core_sidebar_set_space_picture(symbol, second, Self.png.base64EncodedString()))
         #expect(take(argo_core_sidebar_space_picture(picture, second)) == Self.png.base64EncodedString())
         #expect(take(argo_core_sidebar_space_picture(json, second)).isEmpty)

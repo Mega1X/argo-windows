@@ -67,11 +67,10 @@ void SpacesWindow::Fill(const std::string& focus, Act act) {
     line.between_child_spacing = 4;
     CefRefPtr<CefBoxLayout> layout = row->SetToBoxLayout(line);
     row->SetBackgroundColor(kRows);
-    // The icon as the sidebar shows it: an emoji, else the symbol's glyph.
-    const bool glyph = space.emoji.empty() && !space.glyph.empty();
+    // The icon as the sidebar shows it: an emoji, else the symbol's (an emoji too).
     const std::string icon = space.emoji.empty() ? space.glyph : space.emoji;
     CefRefPtr<CefLabelButton> mark = CefLabelButton::CreateLabelButton(this, icon.empty() ? std::string(" ") : icon);
-    mark->SetFontList(glyph ? "Segoe Fluent Icons, Segoe MDL2 Assets, 14px" : "Segoe UI Emoji, 14px");
+    mark->SetFontList("Segoe UI Emoji, 14px");
     mark->SetEnabledTextColors(kSecondary);
     mark->SetFocusable(false);
     mark->SetInkDropEnabled(false);
