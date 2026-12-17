@@ -139,6 +139,9 @@ public enum CommandBar {
                 triggers: ["page first", "load embeds", "third parties", "embeds"]),
         // The Mac's site menu row "Turn off extra protection" / "Turn on extra protection" (SiteShield).
         Command(id: "siteShieldSite", name: "Extra Protection on This Site", triggers: ["extra protection", "shield", "protection"]),
+        // The Mac's pop-up button menu (BlockedPopups): Open All and Always Allow, from the bar too.
+        Command(id: "openBlockedPopups", name: "Open Blocked Pop-ups", triggers: ["blocked pop-ups", "blocked popups", "popups"]),
+        Command(id: "popupsSite", name: "Allow Pop-ups on This Site", triggers: ["allow pop-ups", "allow popups"]),
         Command(id: "print", name: "Print"),
         Command(id: "reload", name: "Refresh the Page", triggers: ["refresh", "reload"]),
         // The Mac's History ▸ Go Back and Go Forward (Alt+Left and Alt+Right here too).

@@ -136,6 +136,9 @@ builds behave the same.
   preview over the page, with a bigger copy: ‹ › or the arrow keys step through the grid, ⋯ has
   Copy Image (or Copy Video), Show in folder and Hide from Library, Open hands it to its app, and
   ✕ or Esc closes it.
+- **Pop-ups** a page opens without a click are held back, as on the Mac. A button by Reload shows
+  while the page has some; its menu opens one or all of them as tabs, or always allows the site.
+  The bar's Open Blocked Pop-ups and Allow Pop-ups on This Site do the same.
 - **Toggle Developer Mode for this Site** (Ctrl+Shift+D, the Mac's ⌃D) shows the site's host and
   port beside its tabs' titles, as Arc's developer mode does. localhost, 127.0.0.1 and `*.localhost`
   are in it by themselves until turned off.

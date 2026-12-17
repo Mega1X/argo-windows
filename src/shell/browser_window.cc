@@ -1030,7 +1030,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   instant_label_ = nullptr;
   content_ = nullptr;
   address_ = nullptr;
-  back_ = forward_ = reload_ = new_tab_ = nullptr;
+  back_ = forward_ = reload_ = popups_ = new_tab_ = nullptr;
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
   notice_ = nullptr;
@@ -1362,6 +1362,11 @@ void BrowserWindow::BuildSidebar() {
   nav->AddChildView(back_);
   nav->AddChildView(forward_);
   nav->AddChildView(reload_);
+  // The pop-up blocker's button (the Mac's rectangle.on.rectangle.slash in its toolbar), while the page holds some back.
+  popups_ = MakeButton("\xEE\xA2\xA7", "Pop-up Blocked", true);  // U+E8A7, Segoe's open-in-new-window
+  popups_->SetFontList(kSymbolFonts);
+  popups_->SetVisible(false);
+  nav->AddChildView(popups_);
   sidebar_->AddChildView(nav);
 
   address_ = CefTextfield::CreateTextfield(this);
@@ -1651,6 +1656,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     if (browser) browser->GoBack();
   } else if (button->IsSame(forward_)) {
     if (browser) browser->GoForward();
+  } else if (popups_ && button->IsSame(popups_)) {
+    ShowPopupsMenu();
   } else if (button->IsSame(reload_)) {
     const Tab* tab = ShownTab();
     if (tab && tab->loading) {
@@ -2652,6 +2659,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenLibrary("media");
   } else if (id == "toggleDeveloperMode") {
     ToggleDeveloperMode();
+  } else if (id == "openBlockedPopups") {
+    OpenBlockedPopups(shown_, std::nullopt);
+  } else if (id == "popupsSite") {
+    TogglePopupsSite();
   } else if (id == "argoAskPage" || id == "argoSummarizePage") {
     OpenAskPage(id == "argoSummarizePage");
   } else if (id == "viewBoosts") {
@@ -6836,6 +6847,138 @@ void BrowserWindow::ToggleThirdPartiesSite() {
   }
 }
 
+// ---- Pop-up blocker ----------------------------------------------------------
+
+bool BrowserWindow::PopupsAllowed(CefRefPtr<CefBrowser> browser, const std::string& page) {
+  // settings.json's sites: the engine's own setting allows every pop-up, so they all reach OnBeforePopup.
+  return browser && page.rfind("http", 0) == 0 && core::PopupsAllowed(page);
+}
+
+bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
+                                  const CefString& target_url, const CefString& target_frame_name,
+                                  CefLifeSpanHandler::WindowOpenDisposition target_disposition, bool user_gesture,
+                                  const CefPopupFeatures& popupFeatures, CefWindowInfo& windowInfo,
+                                  CefRefPtr<CefClient>& client, CefBrowserSettings& settings,
+                                  CefRefPtr<CefDictionaryValue>& extra_info, bool* no_javascript_access) {
+  const std::string url = target_url.ToString();
+  // A page loaded ahead of Enter isn't a tab yet: it opens nothing.
+  if (IsAhead(browser)) return true;
+  Tab* tab = FindTab(browser);
+  if (!tab) return false;
+  const std::string page = browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToString() : tab->url;
+  if (!core::PopupBlocked(user_gesture, static_cast<int>(target_disposition), PopupsAllowed(browser, page))) {
+    // Opened with a click: a pop-up of the same address held back earlier is no longer offered.
+    if (core::PopupOpened(tab->popups, url) && tab->id == shown_) RefreshPopupsButton();
+    if (!user_gesture) CHECK_TRACE("pop-up let through " << url.substr(0, 80));
+    return false;
+  }
+  // Only addresses a tab can open are listed (a javascript: or data: pop-up is held back and dropped).
+  if (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0) {
+    tab->popups.push_back({++next_popup_, url});
+  }
+  CHECK_TRACE("pop-up blocked " << url.substr(0, 80));
+  if (tab->id == shown_) RefreshPopupsButton();
+  return true;
+}
+
+void BrowserWindow::RefreshPopupsButton() {
+  if (!popups_) return;
+  const Tab* tab = ShownTab();
+  const core::PopupMenu menu = tab ? core::PopupsMenu(tab->popups, tab->url) : core::PopupMenu();
+  const bool show = !menu.rows.empty();
+  if (show) {
+    popups_->SetAccessibleName(menu.button);
+    popups_->SetTooltipText(menu.button);
+  }
+  if (popups_->IsVisible() != show) {
+    popups_->SetVisible(show);
+    if (sidebar_) sidebar_->Layout();
+  }
+}
+
+void BrowserWindow::ShowPopupsMenu() {
+  const Tab* tab = ShownTab();
+  if (!tab || !window_) return;
+  const core::PopupMenu menu = core::PopupsMenu(tab->popups, tab->url);
+  CefRefPtr<CefMenuModel> model = CefMenuModel::CreateMenuModel(this);
+  popup_menu_.clear();
+  // Commands: 1 on for each pop-up, then Open All and Always Allow at the end, as the Mac's menu.
+  constexpr int kOpenAll = 1000, kAllow = 1001;
+  if (!menu.heading.empty()) {
+    model->AddItem(999, menu.heading);
+    model->SetEnabled(999, false);
+    model->AddSeparator();
+  }
+  for (const auto& [id, title] : menu.rows) {
+    popup_menu_.push_back(id);
+    model->AddItem(static_cast<int>(popup_menu_.size()), title);
+  }
+  if (!menu.open_all.empty()) model->AddItem(kOpenAll, menu.open_all);
+  // Always Allow shows for a page with a site even with nothing held back, ticked once it is allowed.
+  const std::string allow = menu.allow;
+  if (!allow.empty()) {
+    model->AddSeparator();
+    model->AddCheckItem(kAllow, allow);
+    model->SetChecked(kAllow, PopupsAllowed(ShownBrowser(), tab->url));
+  }
+  if (model->GetCount() == 0) return;
+  CefRect bounds = popups_ && popups_->IsVisible() ? popups_->GetBoundsInScreen()
+                   : address_                       ? address_->GetBoundsInScreen()
+                                                    : CefRect();
+  CHECK_TRACE("pop-ups menu: " << menu.rows.size() << " to open");
+  window_->ShowMenu(model, CefPoint(bounds.x, bounds.y + bounds.height), CEF_MENU_ANCHOR_TOPLEFT);
+}
+
+void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
+  if (command_id == 1000) {
+    OpenBlockedPopups(shown_, std::nullopt);
+  } else if (command_id == 1001) {
+    TogglePopupsSite();
+  } else if (command_id >= 1 && command_id <= static_cast<int>(popup_menu_.size())) {
+    OpenBlockedPopups(shown_, popup_menu_[command_id - 1]);
+  }
+}
+
+void BrowserWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
+  // popup_menu_ stays: the engine can report the pick after the menu has closed.
+}
+
+void BrowserWindow::OpenBlockedPopups(int tab_id, std::optional<int> popup) {
+  Tab* tab = FindTab(tab_id);
+  if (!tab || tab->popups.empty()) {
+    CHECK_TRACE("pop-ups: none to open");
+    AlertSound();
+    return;
+  }
+  // Copied out: adding tabs moves the tabs.
+  const std::vector<std::string> urls = core::OpenPopups(tab->popups, popup);
+  RefreshPopupsButton();
+  // Each opens as a tab, as a link from the page opens; the first one is shown.
+  std::optional<int> first;
+  for (const std::string& url : urls) {
+    CefBrowserSettings settings;
+    const int id = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
+    FindTab(id)->url = url;
+    if (!first) first = id;
+  }
+  CHECK_TRACE("pop-ups: opened " << urls.size());
+  if (first) ShowTab(*first);
+  SaveTabs();
+}
+
+void BrowserWindow::TogglePopupsSite() {
+  const Tab* tab = ShownTab();
+  if (!tab || tab->url.rfind("http", 0) != 0 || core::IsBuiltInPage(tab->url) ||
+      !core::ChangeSetting("popupsSite", tab->url)) {
+    CHECK_TRACE("pop-ups: not a website");
+    AlertSound();
+    return;
+  }
+  const bool allowed = core::PopupsAllowed(tab->url);
+  CHECK_TRACE("pop-ups " << (allowed ? "always allowed on " : "blocked again on ") << core::OriginOf(tab->url));
+  ShowNotice(allowed ? "Pop-ups always allowed on this site" : "Pop-ups blocked on this site again");
+}
+
 void BrowserWindow::ToggleDeveloperMode() {
   const Tab* tab = ShownTab();
   if (!tab || !core::ChangeSetting("developerSite", tab->url)) {
@@ -7060,6 +7203,7 @@ void BrowserWindow::RefreshToolbar() {
   reload_->SetAccessibleName(tab->loading ? "Stop" : "Reload");
   reload_->SetTooltipText(tab->loading ? "Stop" : "Reload");
   if (!address_->HasFocus()) address_->SetText(ShownAddress(tab->url));
+  RefreshPopupsButton();
 }
 
 void BrowserWindow::RefreshWindowTitle() {
@@ -7293,6 +7437,11 @@ void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::st
 void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                 TransitionType transition_type) {
   if (!frame->IsMain()) return;
+  // A new page starts without the last one's held-back pop-ups, as Chromium clears its list.
+  if (Tab* tab = FindTab(browser); tab && !tab->popups.empty()) {
+    tab->popups.clear();
+    if (tab->id == shown_) RefreshPopupsButton();
+  }
   ApplyPageFilter(browser, frame->GetURL().ToString(), false);
 }
 
