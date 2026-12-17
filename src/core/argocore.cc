@@ -190,13 +190,17 @@ struct Api {
   char* (*link_preview_fake)(const char*) = nullptr;
   char* (*link_preview_card)(const char*, const char*, const char*) = nullptr;
   char* (*link_preview_page)(const char*, const char*, const char*) = nullptr;
+  int (*popup_blocks)(int, int, int) = nullptr;
+  char* (*popups_menu)(const char*, const char*) = nullptr;
+  char* (*popups_open)(const char*, int) = nullptr;
+  char* (*popups_opened)(const char*, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 75;
+constexpr int kAbi = 76;
 
 struct State {
   std::once_flag once;
@@ -497,6 +501,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_link_preview_fake", &api.link_preview_fake) &&
                      Bind(library, "argo_core_link_preview_card", &api.link_preview_card) &&
                      Bind(library, "argo_core_link_preview_page", &api.link_preview_page) &&
+                     Bind(library, "argo_core_popup_blocks", &api.popup_blocks) &&
+                     Bind(library, "argo_core_popups_menu", &api.popups_menu) &&
+                     Bind(library, "argo_core_popups_open", &api.popups_open) &&
+                     Bind(library, "argo_core_popups_opened", &api.popups_opened) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2380,6 +2388,113 @@ std::string InstantLinksResults(const std::string& json, int limit) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.instant_links_results(json.c_str(), limit));
+}
+
+namespace {
+
+// The shell's list as ArgoCoreC reads it: "id\turl" a line.
+std::string PopupList(const std::vector<BlockedPopup>& list) {
+  std::string text;
+  for (const BlockedPopup& popup : list) {
+    if (popup.url.find_first_of("\t\n") != std::string::npos) continue;
+    text += (text.empty() ? "" : "\n") + std::to_string(popup.id) + "\t" + popup.url;
+  }
+  return text;
+}
+
+std::optional<int> PopupId(const std::string& text) {
+  try {
+    size_t used = 0;
+    const int id = std::stoi(text, &used);
+    if (used == text.size()) return id;
+  } catch (...) {
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+bool PopupBlocked(bool user_gesture, int disposition, bool allowed) {
+  const State& state = Shared();
+  if (state.loaded) return state.api.popup_blocks(user_gesture ? 1 : 0, disposition, allowed ? 1 : 0) != 0;
+  // Without ArgoCore, the same rule: a new tab or window (3 to 6) that no click backs.
+  return !user_gesture && !allowed && disposition >= 3 && disposition <= 6;
+}
+
+PopupMenu PopupsMenu(const std::vector<BlockedPopup>& list, const std::string& page) {
+  PopupMenu menu;
+  const State& state = Shared();
+  if (!state.loaded) {
+    // Without ArgoCore: each address once, as it is.
+    std::set<std::string> seen;
+    for (const BlockedPopup& popup : list) {
+      if (seen.insert(popup.url).second) menu.rows.push_back({popup.id, popup.url});
+    }
+    if (menu.rows.empty()) return menu;
+    const bool one = menu.rows.size() == 1;
+    menu.button = one ? "Pop-up Blocked" : "Pop-ups Blocked";
+    menu.heading = std::to_string(menu.rows.size()) + (one ? " Pop-up" : " Pop-ups") + " Blocked on This Page";
+    if (!one) menu.open_all = "Open All " + std::to_string(menu.rows.size()) + " Pop-ups";
+    return menu;
+  }
+  for (const std::string& line :
+       Split(Take(state.api, state.api.popups_menu(PopupList(list).c_str(), page.c_str())), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() == 2 && parts[0] == "b") menu.button = parts[1];
+    if (parts.size() == 2 && parts[0] == "h") menu.heading = parts[1];
+    if (parts.size() == 2 && parts[0] == "a") menu.open_all = parts[1];
+    if (parts.size() == 2 && parts[0] == "s") menu.allow = parts[1];
+    if (parts.size() == 3 && parts[0] == "p") {
+      if (const std::optional<int> id = PopupId(parts[1])) menu.rows.push_back({*id, parts[2]});
+    }
+  }
+  return menu;
+}
+
+std::vector<std::string> OpenPopups(std::vector<BlockedPopup>& list, std::optional<int> id) {
+  std::vector<std::string> open;
+  const State& state = Shared();
+  if (!state.loaded) {
+    std::vector<BlockedPopup> left;
+    for (const BlockedPopup& popup : list) {
+      const bool picked = !id || popup.id == *id;
+      if (picked && std::find(open.begin(), open.end(), popup.url) == open.end()) open.push_back(popup.url);
+    }
+    for (const BlockedPopup& popup : list) {
+      if (std::find(open.begin(), open.end(), popup.url) == open.end()) left.push_back(popup);
+    }
+    list = left;
+    return open;
+  }
+  std::vector<BlockedPopup> left;
+  for (const std::string& line :
+       Split(Take(state.api, state.api.popups_open(PopupList(list).c_str(), id ? *id : -1)), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() == 2 && parts[0] == "o") open.push_back(parts[1]);
+    if (parts.size() == 3 && parts[0] == "r") {
+      if (const std::optional<int> kept = PopupId(parts[1])) left.push_back({*kept, parts[2]});
+    }
+  }
+  list = left;
+  return open;
+}
+
+bool PopupOpened(std::vector<BlockedPopup>& list, const std::string& url) {
+  const size_t before = list.size();
+  const State& state = Shared();
+  if (!state.loaded) {
+    std::erase_if(list, [&](const BlockedPopup& popup) { return popup.url == url; });
+    return list.size() != before;
+  }
+  std::vector<BlockedPopup> left;
+  for (const std::string& line :
+       Split(Take(state.api, state.api.popups_opened(PopupList(list).c_str(), url.c_str())), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() != 2) continue;
+    if (const std::optional<int> kept = PopupId(parts[0])) left.push_back({*kept, parts[1]});
+  }
+  list = left;
+  return list.size() != before;
 }
 
 bool LinkPreviewMayOpen(const std::string& page, bool shift) {

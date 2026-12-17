@@ -798,6 +798,28 @@ std::string LinkPreviewFake(const std::string& html);
 std::string LinkPreviewCard(const std::string& link, const std::string& title, const std::string& output);
 std::string LinkPreviewPage(const std::string& page_state, const std::string& link, const std::string& card);
 
+// The pop-up blocker (the Mac's Chromium one, ArgoCore BlockedPopups). PopupBlocked: whether a page's request for a
+// new tab or window (CEF's WindowOpenDisposition) is held back: no click backs it and the site isn't always allowed.
+// The shell keeps each page's list, oldest first. PopupsMenu: the button's help, the menu's heading, a row per
+// address still waiting, Open All (two or more) and Always Allow (a web page); no rows when none waits. OpenPopups:
+// the addresses to open as tabs for pop-up `id` (nullopt: all), in the page's order, taken off `list`. PopupOpened:
+// the page opened `url` itself with a click, so its pop-ups leave `list`; true when one did.
+struct BlockedPopup {
+  int id = 0;
+  std::string url;
+};
+struct PopupMenu {
+  std::string button;
+  std::string heading;
+  std::vector<std::pair<int, std::string>> rows;  // a pop-up's id and its title
+  std::string open_all;                           // empty for one
+  std::string allow;                              // empty for a page without a site
+};
+bool PopupBlocked(bool user_gesture, int disposition, bool allowed);
+PopupMenu PopupsMenu(const std::vector<BlockedPopup>& list, const std::string& page);
+std::vector<std::string> OpenPopups(std::vector<BlockedPopup>& list, std::optional<int> id);
+bool PopupOpened(std::vector<BlockedPopup>& list, const std::string& url);
+
 // Boosts (the Mac's per-site restyles, in boosts.json): what a page on `url` gets, its boosts' stylesheet (for Argo's
 // own world) and script (for the page's); nullopt for none, with Boosts off, or without ArgoCore.
 struct BoostPage {

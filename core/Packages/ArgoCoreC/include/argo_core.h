@@ -476,6 +476,16 @@ char *argo_core_task_manager_rows(const char *tasks);
 char *argo_core_import_profile(const char *json, const char *title, const char *local, const char *account,
                                const unsigned char *session, int length, int *count, int *tabs);
 
+/* Pop-up blocker (ABI 76). popup_blocks: 1 when a page's new tab or window (CEF's disposition) is held back: no click
+ * (`user_gesture` 0), a new tab or window, the site not always allowed. `list` is the page's held-back pop-ups,
+ * "id\turl" lines, oldest first. popups_menu: "b\t<button help>", "h\t<heading>", "p\t<id>\t<title>" each, "a\t<Open
+ * All…>" for two or more and "s\t<Always Allow…>" for a web page; "" when none waits. popups_open: pop-up `id` (-1:
+ * all): "o\t<url>" to open, then "r\t<id>\t<url>" left. popups_opened: `list` without `url`, which the page opened. */
+int argo_core_popup_blocks(int user_gesture, int disposition, int allowed);
+char *argo_core_popups_menu(const char *list, const char *page);
+char *argo_core_popups_open(const char *list, int id);
+char *argo_core_popups_opened(const char *list, const char *url);
+
 #ifdef __cplusplus
 }
 #endif

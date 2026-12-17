@@ -129,6 +129,9 @@
 #               video, Right back, and Copy Image from its ⋯ menu puts it on the clipboard as a file and a picture
 #   developer - example.com, then Toggle Developer Mode for this Site from the bar (its tabs show example.com) and
 #               Ctrl+Shift+D: off again
+#   popups   - the local server's /popup, whose script opens /popped without a click: the pop-up is held back, and
+#               Open Blocked Pop-ups from the bar opens it as a tab
+#   popups-allow - the same page, then Allow Pop-ups on This Site from the bar and Refresh the Page: it opens
 #   tidy-download - a finished download with Tidy Downloads on gets a readable name (a stand-in for the model)
 #   tidy-title - a tab pinned with Tidy Tab Titles on gets a shorter name (a stand-in for the model)
 #   tidy-tabs - six Today tabs and Tidy Tabs from the bar: two groups (a stand-in for the model), which sidebar.json
@@ -514,7 +517,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
@@ -586,6 +589,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Ask About This Page: off until settings.json turns it on; then a question finds its passage, Summarize This Page
   # (Tab, Tab, Enter in the Ask window) the page's key passages, and a passage (Tab, Enter) finds itself on the page.
   $marshPage = "http://127.0.0.1:$port/marsh"
+  # The pop-up blocker: /popup's script opens /popped without a click, which is held back until Open Blocked Pop-ups;
+  # Allow Pop-ups on This Site lets it through when the page loads again.
+  $popupPage = "http://127.0.0.1:$port/popup"
+  $checks += Test-Argo "popups" $popupPage "{F6}||open blocked pop-ups{ENTER}" $null $null "loaded 200 $popupPage" "check: pop-ups: opened 1" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
+  $popupsLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-popups\argo.log"
+  if (-not (Select-String -Path $popupsLog -Pattern "check: pop-up blocked http://127.0.0.1:$port/popped" -SimpleMatch -Quiet)) {
+    $checks += "popups: the pop-up without a click wasn't held back"
+  }
+  $checks += Test-Argo "popups-allow" $popupPage "{F6}||allow pop-ups{ENTER}||{F6}||refresh the page{ENTER}" $null $null "loaded 200 $popupPage" "check: pop-up let through http://127.0.0.1:$port/popped" '{"searchSuggestions": false, "httpsOnly": false}' $null 20
   # Settings ▸ Max: turning Ask About This Page on (the tenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.

@@ -16,6 +16,8 @@
 
 #include "include/cef_client.h"
 #include "include/cef_download_handler.h"
+#include "include/cef_menu_model.h"
+#include "include/cef_menu_model_delegate.h"
 #include "include/cef_urlrequest.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/cef_color_ids.h"
@@ -43,7 +45,8 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefDownloadHandler,
                       public CefKeyboardHandler,
                       public CefLifeSpanHandler,
-                      public CefLoadHandler {
+                      public CefLoadHandler,
+                      public CefMenuModelDelegate {
  public:
   // The editor's Choose picture… dialog picked `path`, a PNG to try as the space's icon.
   void PictureChosen(const std::string& path);
@@ -167,8 +170,20 @@ class BrowserWindow : public CefWindowDelegate,
                          CefRefPtr<CefDownloadItemCallback> callback) override;
 
   // CefLifeSpanHandler
+  // The pop-up blocker: a page's new tab or window that no click backs is held back and listed (the Mac's Chromium
+  // pop-up blocker); the rest open as tabs (OnPopupBrowserViewCreated).
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
+                     const CefString& target_url, const CefString& target_frame_name,
+                     CefLifeSpanHandler::WindowOpenDisposition target_disposition, bool user_gesture,
+                     const CefPopupFeatures& popupFeatures, CefWindowInfo& windowInfo,
+                     CefRefPtr<CefClient>& client, CefBrowserSettings& settings,
+                     CefRefPtr<CefDictionaryValue>& extra_info, bool* no_javascript_access) override;
   bool DoClose(CefRefPtr<CefBrowser> browser) override;
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+  // CefMenuModelDelegate: the blocked pop-ups' menu.
+  void ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) override;
+  void MenuClosed(CefRefPtr<CefMenuModel> menu_model) override;
 
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_loading, bool can_go_back,
@@ -205,6 +220,7 @@ class BrowserWindow : public CefWindowDelegate,
     bool can_go_forward = false;
     int split = 0;                        // the split it is a pane of (a SplitView's id), 0 for none
     int group = 0;                        // the Today group it is in (a TodayGroup's id), 0 for none
+    std::vector<core::BlockedPopup> popups;  // the pop-ups its page held back, oldest first; a new page clears it
   };
   // One of Today's groups (Arc's tab groups, as Tidy Tabs makes them): a folder in Today of tabs that sit
   // next to each other in tabs_, under a row that opens and closes it.
@@ -449,6 +465,13 @@ class BrowserWindow : public CefWindowDelegate,
   // Load Pages Early on This Site, from the bar: Lookout off or on again for the shown page's site.
   // Toggle Developer Mode for this Site (Ctrl+Shift+D): the shown site's tabs show its host and port.
   void ToggleDeveloperMode();
+  // The pop-up blocker: the button shows for the shown page's held-back pop-ups; its menu (also Show Blocked
+  // Pop-ups) opens one or all as tabs, or always allows the site (Chromium's own pop-up setting for it).
+  void RefreshPopupsButton();
+  void ShowPopupsMenu();
+  void OpenBlockedPopups(int tab_id, std::optional<int> popup);
+  void TogglePopupsSite();
+  bool PopupsAllowed(CefRefPtr<CefBrowser> browser, const std::string& page);
   void ToggleLookoutSite();
   // The bar's Load the Page First on This Site: the shown page's host into or out of thirdPartiesWaitOffHosts.
   void ToggleThirdPartiesSite();
@@ -695,6 +718,9 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> back_;
   CefRefPtr<CefLabelButton> forward_;
   CefRefPtr<CefLabelButton> reload_;
+  CefRefPtr<CefLabelButton> popups_;  // shown while the shown page has held back pop-ups; opens their menu
+  int next_popup_ = 0;                // the last blocked pop-up's id, unique in the window
+  std::vector<int> popup_menu_;       // the menu's pop-up ids by command (1 on), as it was shown
   CefRefPtr<CefLabelButton> new_tab_;
   CefRefPtr<CefLabelButton> space_label_;     // the shown space's name; opens the editor
   CefRefPtr<CefPanel> space_panel_;           // the editor or Delete Space's question

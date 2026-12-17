@@ -655,6 +655,31 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // The pop-up blocker: no click, held back; the menu lists each address once; opening takes them off the list.
+  {
+    Check(PopupBlocked(false, 5, false) && !PopupBlocked(true, 5, false) && !PopupBlocked(false, 5, true) &&
+              !PopupBlocked(false, 1, false),
+          "a pop-up without a click is held back");
+    std::vector<BlockedPopup> list = {{1, "https://a.example/"}, {2, "https://b.example/x"}, {3, "https://a.example/"}};
+    const PopupMenu menu = PopupsMenu(list, "https://www.example.com/");
+    Check(menu.rows.size() == 2 && menu.rows[0].first == 1 && menu.rows[1].first == 2 &&
+              menu.heading == "2 Pop-ups Blocked on This Page" && menu.open_all == "Open All 2 Pop-ups",
+          "the menu lists each address once");
+    if (require) {
+      Check(menu.allow == "Always Allow Pop-ups from example.com" && menu.rows[0].second == "a.example" &&
+                menu.button == "Pop-ups Blocked",
+            "the menu's words come from ArgoCore");
+    }
+    const std::vector<std::string> opened = OpenPopups(list, 2);
+    Check(opened.size() == 1 && opened[0] == "https://b.example/x" && list.size() == 2, "Open takes one off the list");
+    Check(PopupOpened(list, "https://a.example/") && list.empty(), "a clicked link takes its pop-ups off");
+    std::vector<BlockedPopup> all = {{4, "https://c.example/"}, {5, "https://d.example/"}};
+    const std::vector<std::string> every = OpenPopups(all, std::nullopt);
+    Check(every.size() == 2 && every[0] == "https://c.example/" && all.empty() &&
+              PopupsMenu(all, "https://example.com/").rows.empty(),
+          "Open All opens them in the page's order");
+  }
+
   // Boosts: New Boost makes the site's one in boosts.json, the editor's change reaches its pages, delete takes it off.
   {
     std::filesystem::remove(data / "boosts.json");
