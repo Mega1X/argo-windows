@@ -21,7 +21,7 @@ public enum Spaces {
                     .replacingOccurrences(of: "\r", with: " ")
             }
             let look = style(space.theme)
-            return "\(space.id.uuidString)\t\(clean(space.title))\t\(clean(space.emoji))\t\(look.sidebar)\t\(look.shown)\t\(swatch(of: space.theme) ?? -1)\t\(engine(of: space)?.rawValue ?? "")\t\(Profiles.folder(of: space, in: document))\t\(space.symbol ?? "")\t\(SpaceIcons.glyph(for: space.symbol) ?? "")\t\(space.iconImage?.isEmpty == false ? 1 : 0)"
+            return "\(space.id.uuidString)\t\(clean(space.title))\t\(clean(space.emoji))\t\(look.sidebar)\t\(look.shown)\t\(swatch(of: space.theme) ?? -1)\t\(engine(of: space)?.rawValue ?? "")\t\(Profiles.folder(of: space, in: document))\t\(space.symbol ?? "")\t\(SpaceIcons.emoji(for: space.symbol) ?? "")\t\(space.iconImage?.isEmpty == false ? 1 : 0)"
         }.joined(separator: "\n")
     }
 
