@@ -198,13 +198,19 @@ struct Api {
   char* (*engine_settings_rows)(const char*, const char*, int, int) = nullptr;
   char* (*engine_setting)(const char*, const char*) = nullptr;
   char* (*secure_dns_line)(const char*, const char*) = nullptr;
+  int (*page_lens_allows)(const char*, int) = nullptr;
+  char* (*page_lens_place)(double, double, double, double) = nullptr;
+  char* (*page_lens_key)(const char*, const char*, int, double, double) = nullptr;
+  char* (*page_lens_capture)(const char*, double, double, const char*, double) = nullptr;
+  char* (*page_lens_metrics_script)() = nullptr;
+  char* (*page_lens_page)(int, int, const char*) = nullptr;
   char* (*password_typed)(const char*, const char*, int) = nullptr;
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
 };
 
-constexpr int kAbi = 77;
+constexpr int kAbi = 78;
 
 struct State {
   std::once_flag once;
@@ -513,6 +519,12 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_engine_settings_rows", &api.engine_settings_rows) &&
                      Bind(library, "argo_core_engine_setting", &api.engine_setting) &&
                      Bind(library, "argo_core_secure_dns_line", &api.secure_dns_line) &&
+                     Bind(library, "argo_core_page_lens_allows", &api.page_lens_allows) &&
+                     Bind(library, "argo_core_page_lens_place", &api.page_lens_place) &&
+                     Bind(library, "argo_core_page_lens_key", &api.page_lens_key) &&
+                     Bind(library, "argo_core_page_lens_capture", &api.page_lens_capture) &&
+                     Bind(library, "argo_core_page_lens_metrics_script", &api.page_lens_metrics_script) &&
+                     Bind(library, "argo_core_page_lens_page", &api.page_lens_page) &&
                      Bind(library, "argo_core_password_typed", &api.password_typed) &&
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
@@ -2106,6 +2118,73 @@ std::string SecureDNSLine(const std::string& mode, const std::string& templates)
   const State& state = Shared();
   if (!state.loaded) return mode.empty() ? std::string("unset") : mode;
   return Take(state.api, state.api.secure_dns_line(mode.c_str(), templates.c_str()));
+}
+
+namespace {
+
+std::optional<LensRect> ReadLensRect(const std::vector<std::string>& f, size_t from) {
+  if (f.size() < from + 4) return std::nullopt;
+  try {
+    return LensRect{std::stod(f[from]), std::stod(f[from + 1]), std::stod(f[from + 2]), std::stod(f[from + 3])};
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+std::string LensText(const LensRect& r) {
+  std::ostringstream out;
+  out << r.x << '\t' << r.y << '\t' << r.width << '\t' << r.height;
+  return out.str();
+}
+
+}  // namespace
+
+bool PageLensAllows(const std::string& url, bool is_private) {
+  const State& state = Shared();
+  return state.loaded && state.api.page_lens_allows(url.c_str(), is_private ? 1 : 0) != 0;
+}
+
+std::optional<LensRect> PageLensPlace(double x, double y, double width, double height) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  return ReadLensRect(Split(Take(state.api, state.api.page_lens_place(x, y, width, height)), '\t'), 0);
+}
+
+std::optional<LensRect> PageLensKey(const LensRect& lens, const std::string& key, bool shift, double width,
+                                    double height) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  return ReadLensRect(
+      Split(Take(state.api, state.api.page_lens_key(LensText(lens).c_str(), key.c_str(), shift ? 1 : 0, width, height)),
+            '\t'),
+      0);
+}
+
+std::optional<LensCapture> PageLensCapture(const LensRect& lens, double width, double height,
+                                           const std::string& metrics, double backing_scale) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::vector<std::string> f = Split(
+      Take(state.api, state.api.page_lens_capture(LensText(lens).c_str(), width, height, metrics.c_str(), backing_scale)),
+      '\t');
+  const std::optional<LensRect> sample = ReadLensRect(f, 0);
+  const std::optional<LensRect> clip = ReadLensRect(f, 4);
+  if (!sample || !clip || f.size() < 9) return std::nullopt;
+  try {
+    return LensCapture{*sample, *clip, std::stod(f[8])};
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+std::string PageLensMetricsScript() {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.page_lens_metrics_script()) : std::string();
+}
+
+std::string PageLensPage(int width, int height, const std::string& mark) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.page_lens_page(width, height, mark.c_str())) : std::string();
 }
 
 bool ChangeSetting(const std::string& key, const std::string& value) {

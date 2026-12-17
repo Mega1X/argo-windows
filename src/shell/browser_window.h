@@ -30,6 +30,7 @@
 #include "include/views/cef_window.h"
 #include "core/argocore.h"
 #include "core/zoom.h"
+#include "shell/page_lens.h"
 #include "shell/request_filter.h"
 
 namespace argo {
@@ -642,6 +643,33 @@ class BrowserWindow : public CefWindowDelegate,
   double preview_rect_[4] = {0, 0, 0, 0};  // its link's rect, as fractions of the page's view
   CefRefPtr<CefBrowserView> preview_view_;
   CefRefPtr<CefOverlayController> preview_overlay_;
+  // Page Lens (the Mac's View ▸ Page Lens): a capsule over the shown page magnifying what is under it, fed the engine's
+  // screenshot of that area every 120 ms; dragged or moved with the arrow keys, closed with Escape, by its button, or
+  // when the page, the tab, the space or the window's focus changes.
+  struct Lens {
+    int tab = 0;
+    std::string url;
+    core::LensRect rect;
+    CefRefPtr<LensPage> page;
+    CefRefPtr<CefBrowserView> view;
+    CefRefPtr<CefOverlayController> overlay;
+    int world = 0;          // Argo's isolated world in the page, for the metrics script
+    bool loaded = false;    // the lens page can take pictures
+    bool in_flight = false; // a capture is on its way
+    bool ready = false;     // a picture is drawn
+    int serial = 0;
+  };
+  std::optional<Lens> lens_;
+  int lens_serial_ = 0;
+  void TogglePageLens();
+  void ClosePageLens(bool refocus);
+  bool LensValid();
+  void PlaceLens(const core::LensRect& rect);
+  void LensTick(int serial);
+  void LensSample();
+  void LensSaid(int serial, const std::string& line);
+  // An arrow key or Escape typed elsewhere in the window while the lens is open: the lens's.
+  bool LensTakesKey(const CefKeyEvent& event);
   // Instant Links (the Mac's InstantLinksService): Shift+Enter on a search in the bar asks Windows' on-device model
   // for a plan and opens the top results as tabs, a split or a folder; a row in Today says it is searching.
   bool InstantLinksAvailable();

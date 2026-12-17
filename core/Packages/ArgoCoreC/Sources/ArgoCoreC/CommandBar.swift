@@ -159,6 +159,8 @@ public enum CommandBar {
         Command(id: "argoAskPage", name: "Ask About This Page", triggers: ["ask page", "ask about this page", "question", "matching passages"]),
         Command(id: "argoSummarizePage", name: "Summarize This Page", triggers: ["summarize", "summary", "key passages"]),
         Command(id: "toggleDeveloperMode", name: "Toggle Developer Mode for this Site", triggers: ["developer mode", "dev mode"]),
+        // The Mac's View ▸ Page Lens, with its words.
+        Command(id: "pageLens", name: "Page Lens", triggers: ["page lens", "magnify", "magnifier", "loupe", "reading glass"]),
         Command(id: "devTools", name: "Developer Tools", triggers: ["devtools", "inspect", "console"]),
         // View ▸ Picture in Picture, and the bar's Pause All Media (every page, every window), as the Mac lists them.
         Command(id: "pictureInPicture", name: "Picture in Picture", triggers: ["pip", "picture in picture", "pop out", "popout", "video"]),

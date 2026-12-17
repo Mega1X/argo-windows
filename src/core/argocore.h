@@ -89,6 +89,29 @@ std::optional<std::pair<std::string, std::string>> SecureDNSChange(const std::st
 std::optional<bool> SpellCheckChange(const std::string& value);
 std::string SecureDNSLine(const std::string& mode, const std::string& templates);
 
+// Page Lens (the Mac's View ▸ Page Lens): a capsule over the page magnifying what is under it. PageLensAllows: a
+// website's page outside a private window. PageLensPlace: the lens around (x, y) in a `width` × `height` page;
+// PageLensKey: moved by an arrow key ("ArrowLeft"…), nullopt for another key. PageLensCapture: for the metrics script's
+// answer (JSON), the sample around the lens (page points) and the screenshot clip (document pixels) with its scale;
+// nullopt when the page can't be sampled. PageLensPage: the lens's own HTML, whose console lines start with `mark`.
+// All empty without ArgoCore.
+struct LensRect {
+  double x = 0, y = 0, width = 0, height = 0;
+};
+struct LensCapture {
+  LensRect sample;
+  LensRect clip;
+  double scale = 1;
+};
+bool PageLensAllows(const std::string& url, bool is_private);
+std::optional<LensRect> PageLensPlace(double x, double y, double width, double height);
+std::optional<LensRect> PageLensKey(const LensRect& lens, const std::string& key, bool shift, double width,
+                                    double height);
+std::optional<LensCapture> PageLensCapture(const LensRect& lens, double width, double height,
+                                           const std::string& metrics, double backing_scale);
+std::string PageLensMetricsScript();
+std::string PageLensPage(int width, int height, const std::string& mark);
+
 
 // Paste and Go (the Mac's ⌥⌘V, Ctrl+Alt+V here): what to do with the clipboard's
 // text (nullopt: none on it), `typing` when a text field has the keys. In a field

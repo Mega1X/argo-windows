@@ -1020,6 +1020,10 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   }
   // Counts by type only: what was stopped, never where it was going.
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
+  if (lens_) {
+    if (lens_->page) lens_->page->Detach();
+    lens_.reset();
+  }
   window_ = nullptr;
   sidebar_ = nullptr;
   tab_scroll_ = nullptr;
@@ -1092,6 +1096,7 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
                                   CefEventHandle os_event, bool* is_keyboard_shortcut) {
   if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
+  if (LensTakesKey(event)) return true;
   const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
@@ -1586,6 +1591,8 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
 
 void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
   CHECK_TRACE("window " << (active ? "active" : "inactive"));
+  // Page Lens goes with the window's focus, as the Mac's goes when its window resigns key.
+  if (!active && lens_) ClosePageLens(false);
   if (active && !window_closing_) {
     activated_ = ++g_activations;
     if (OpenWindows().size() > 1) SaveWindows();  // the one in front comes up in front next time
@@ -1793,6 +1800,9 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  // With Page Lens open the address field doesn't keep its keys: the arrows and Escape are the lens's, as on the Mac,
+  // where the lens is first responder.
+  if (address_ && textfield->IsSame(address_) && !(bar_ && bar_->IsVisible()) && LensTakesKey(event)) return true;
   if (find_field_ && textfield->IsSame(find_field_)) {
     // Enter finds the next match and Shift+Enter the one before; Esc closes the bar.
     const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
@@ -2660,6 +2670,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenLibrary("media");
   } else if (id == "toggleDeveloperMode") {
     ToggleDeveloperMode();
+  } else if (id == "pageLens") {
+    // After the bar has given the keys back, as the Mac runs it once the palette yields.
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) { self->TogglePageLens(); },
+                                              CefRefPtr<BrowserWindow>(this)), 100);
   } else if (id == "openBlockedPopups") {
     OpenBlockedPopups(shown_, std::nullopt);
   } else if (id == "popupsSite") {
@@ -6241,6 +6255,7 @@ void BrowserWindow::ArchiveUnusedTabsLater() {
 
 void BrowserWindow::ShowTab(int id) {
   ClosePreview();
+  if (lens_ && lens_->tab != id) ClosePageLens(false);
   Tab* tab = FindTab(id);
   if (!tab) return;
   if (!tab->view) {
@@ -6911,6 +6926,242 @@ void BrowserWindow::ToggleThirdPartiesSite() {
   if (CefRefPtr<CefBrowser> browser = ShownBrowser()) {
     ApplyPageFilter(browser, tab->url, true);
     browser->Reload();
+  }
+}
+
+// ---- Page Lens ----------------------------------------------------------------
+
+namespace {
+constexpr int kLensRefreshMs = 120;
+}  // namespace
+
+void BrowserWindow::TogglePageLens() {
+  if (lens_) {
+    const bool same = lens_->tab == shown_;
+    ClosePageLens(true);
+    if (same) return;
+  }
+  Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  const bool is_private = incognito_ || stronghold_;
+  if (!tab || !tab->view || !browser || !window_ || tab->loading || !core::PageLensAllows(tab->url, is_private)) {
+    CHECK_TRACE("page lens: unavailable");
+    ShowNotice("Page Lens is unavailable on this page");
+    return;
+  }
+  const CefRect page = tab->view->GetBounds();
+  const std::optional<core::LensRect> rect = core::PageLensPlace(page.width / 2.0, page.height / 2.0, page.width, page.height);
+  if (!rect || rect->width < 48 || rect->height < 36) {
+    CHECK_TRACE("page lens: the page is too small");
+    ShowNotice("Page Lens is unavailable on this page");
+    return;
+  }
+  std::string mark = "argolens";
+  for (char c : NewItemId()) {
+    if (std::isalnum(static_cast<unsigned char>(c))) mark += c;
+  }
+  const int serial = ++lens_serial_;
+  Lens lens;
+  lens.tab = tab->id;
+  lens.url = tab->url;
+  lens.rect = *rect;
+  lens.serial = serial;
+  CefRefPtr<BrowserWindow> self(this);
+  lens.page = new LensPage(
+      mark, [self, serial](const std::string& line) { self->LensSaid(serial, line); },
+      [self, serial]() {
+        if (!self->lens_ || self->lens_->serial != serial) return;
+        self->lens_->loaded = true;
+        self->LensSample();
+      });
+  const std::string html = core::PageLensPage(static_cast<int>(rect->width), static_cast<int>(rect->height), mark);
+  CefBrowserSettings settings;
+  settings.background_color = CefColorSetARGB(255, 255, 255, 255);
+  lens.view = CefBrowserView::CreateBrowserView(lens.page, "data:text/html;charset=utf-8," + CefURIEncode(html, false).ToString(),
+                                                settings, nullptr, nullptr, lens.page);
+  // Not activatable: the keys stay with the window, which hands the arrows and Escape to the lens (LensTakesKey).
+  lens.overlay = window_->AddOverlayView(lens.view, CEF_DOCKING_MODE_CUSTOM, false);
+  lens_ = std::move(lens);
+  PlaceLens(*rect);
+  lens_->overlay->SetVisible(true);
+  tab->view->RequestFocus();
+  // The metrics script runs in a world of Argo's own in the top frame, which the page can't see or reach.
+  SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(), [self, browser, serial](CefRefPtr<CefDictionaryValue> tree) {
+    CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
+    CefRefPtr<CefDictionaryValue> frame = frame_tree ? frame_tree->GetDictionary("frame") : nullptr;
+    if (!frame || !self->lens_ || self->lens_->serial != serial) return;
+    CefRefPtr<CefDictionaryValue> world = CefDictionaryValue::Create();
+    world->SetString("frameId", frame->GetString("id"));
+    world->SetString("worldName", "argo-lens");
+    self->SendDevTools(browser, "Page.createIsolatedWorld", world, [self, serial](CefRefPtr<CefDictionaryValue> made) {
+      if (!self->lens_ || self->lens_->serial != serial) return;
+      if (!made || made->GetType("executionContextId") != VTYPE_INT) {
+        self->ClosePageLens(false);
+        return;
+      }
+      self->lens_->world = made->GetInt("executionContextId");
+      self->LensSample();
+    });
+  });
+  CHECK_TRACE("page lens: open at " << static_cast<int>(rect->x + rect->width / 2) << ","
+                                    << static_cast<int>(rect->y + rect->height / 2));
+  LensTick(serial);
+}
+
+bool BrowserWindow::LensValid() {
+  if (!lens_ || !window_) return false;
+  const Tab* tab = ShownTab();
+  return tab && tab->id == lens_->tab && tab->url == lens_->url && tab->view && tab->view->IsDrawn() &&
+         (window_->IsActive() || checking_);
+}
+
+void BrowserWindow::PlaceLens(const core::LensRect& rect) {
+  const Tab* tab = ShownTab();
+  if (!lens_ || !tab || !tab->view) return;
+  lens_->rect = rect;
+  CefPoint origin(static_cast<int>(rect.x), static_cast<int>(rect.y));
+  tab->view->ConvertPointToWindow(origin);
+  lens_->overlay->SetBounds(CefRect(origin.x, origin.y, static_cast<int>(rect.width), static_cast<int>(rect.height)));
+  LensSample();
+}
+
+void BrowserWindow::LensTick(int serial) {
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int serial) {
+    if (!self->lens_ || self->lens_->serial != serial) return;
+    if (!self->LensValid()) {
+      CHECK_TRACE_OF(self, "page lens: the page changed");
+      self->ClosePageLens(false);
+      return;
+    }
+    self->LensSample();
+    self->LensTick(serial);
+  }, CefRefPtr<BrowserWindow>(this), serial), kLensRefreshMs);
+}
+
+void BrowserWindow::LensSample() {
+  if (!lens_ || !lens_->loaded || !lens_->world || lens_->in_flight) return;
+  const Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!tab || !tab->view || !browser || tab->id != lens_->tab) return;
+  const CefRect page = tab->view->GetBounds();
+  const core::LensRect rect = lens_->rect;
+  const int serial = lens_->serial;
+  const double backing = window_ ? window_->GetDisplay()->GetDeviceScaleFactor() : 1.0;
+  lens_->in_flight = true;
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", core::PageLensMetricsScript());
+  params->SetInt("contextId", lens_->world);
+  params->SetBool("returnByValue", true);
+  CefRefPtr<BrowserWindow> self(this);
+  SendDevTools(browser, "Runtime.evaluate", params,
+               [self, browser, serial, rect, page, backing](CefRefPtr<CefDictionaryValue> answer) {
+    if (!self->lens_ || self->lens_->serial != serial) return;
+    CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+    std::string metrics = "null";
+    if (inner && inner->GetType("value") == VTYPE_LIST) {
+      CefRefPtr<CefValue> value = inner->GetValue("value");
+      metrics = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+    }
+    const std::optional<core::LensCapture> capture = core::PageLensCapture(rect, page.width, page.height, metrics, backing);
+    if (!capture) {
+      // A password field, a focused field or a plug-in: the Mac's lens closes on them.
+      CHECK_TRACE_OF(self, "page lens: the page declined");
+      self->ClosePageLens(true);
+      return;
+    }
+    CefRefPtr<CefDictionaryValue> clip = CefDictionaryValue::Create();
+    clip->SetDouble("x", capture->clip.x);
+    clip->SetDouble("y", capture->clip.y);
+    clip->SetDouble("width", capture->clip.width);
+    clip->SetDouble("height", capture->clip.height);
+    clip->SetDouble("scale", capture->scale);
+    CefRefPtr<CefDictionaryValue> shot = CefDictionaryValue::Create();
+    shot->SetString("format", "png");
+    shot->SetBool("fromSurface", true);
+    shot->SetBool("captureBeyondViewport", false);
+    shot->SetBool("optimizeForSpeed", true);
+    shot->SetDictionary("clip", clip);
+    const core::LensRect sample = capture->sample;
+    self->SendDevTools(browser, "Page.captureScreenshot", shot, [self, serial, sample](CefRefPtr<CefDictionaryValue> png) {
+      if (!self->lens_ || self->lens_->serial != serial) return;
+      self->lens_->in_flight = false;
+      if (!png || png->GetType("data") != VTYPE_STRING) return;
+      const std::string data = png->GetString("data").ToString();
+      if (data.empty() || data.size() > 4000000) return;
+      CefRefPtr<CefBrowser> lens = self->lens_->view ? self->lens_->view->GetBrowser() : nullptr;
+      if (!lens) return;
+      // The lens may have moved since: the picture is placed by the rect it was taken for.
+      std::ostringstream call;
+      call << "argoLens('" << data << "'," << sample.x << ',' << sample.y << ',' << sample.width << ',' << sample.height
+           << ',' << self->lens_->rect.x << ',' << self->lens_->rect.y << ')';
+      lens->GetMainFrame()->ExecuteJavaScript(call.str(), "", 0);
+    });
+  });
+}
+
+void BrowserWindow::LensSaid(int serial, const std::string& line) {
+  if (!lens_ || lens_->serial != serial) return;
+  const Tab* tab = ShownTab();
+  if (!tab || !tab->view) return;
+  const CefRect page = tab->view->GetBounds();
+  if (line == "drawn") {
+    if (!lens_->ready) {
+      lens_->ready = true;
+      CHECK_TRACE("page lens: ready center " << static_cast<int>(lens_->rect.x + lens_->rect.width / 2) << ","
+                                             << static_cast<int>(lens_->rect.y + lens_->rect.height / 2));
+    }
+  } else if (line == "close") {
+    ClosePageLens(true);
+  } else if (line.rfind("move ", 0) == 0) {
+    double dx = 0, dy = 0;
+    std::istringstream in(line.substr(5));
+    if (!(in >> dx >> dy)) return;
+    const core::LensRect& r = lens_->rect;
+    if (const std::optional<core::LensRect> moved =
+            core::PageLensPlace(r.x + r.width / 2 + dx, r.y + r.height / 2 + dy, page.width, page.height)) {
+      PlaceLens(*moved);
+    }
+  } else if (line.rfind("key ", 0) == 0) {
+    std::istringstream in(line.substr(4));
+    std::string key, shift;
+    in >> key >> shift;
+    if (const std::optional<core::LensRect> moved = core::PageLensKey(lens_->rect, key, shift == "shift", page.width, page.height)) {
+      PlaceLens(*moved);
+      CHECK_TRACE("page lens: moved to " << static_cast<int>(moved->x + moved->width / 2) << ","
+                                         << static_cast<int>(moved->y + moved->height / 2));
+    }
+  }
+}
+
+bool BrowserWindow::LensTakesKey(const CefKeyEvent& event) {
+  if (!lens_ || event.type != KEYEVENT_RAWKEYDOWN) return false;
+  const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
+  const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
+  if (ctrl || alt) return false;
+  const int serial = lens_->serial;
+  if (event.windows_key_code == 0x1B) {
+    LensSaid(serial, "close");
+    return true;
+  }
+ const std::string key = LensKeyName(event.windows_key_code);
+  if (key.empty()) return false;
+  CHECK_TRACE("page lens: key " << key);
+  LensSaid(serial, "key " + key + ((event.modifiers & EVENTFLAG_SHIFT_DOWN) ? " shift" : ""));
+  return true;
+}
+
+void BrowserWindow::ClosePageLens(bool refocus) {
+  if (!lens_) return;
+  Lens lens = std::move(*lens_);
+  lens_.reset();
+  if (lens.page) lens.page->Detach();
+  if (lens.overlay) lens.overlay->Destroy();
+  if (lens.view) {
+    if (CefRefPtr<CefBrowser> browser = lens.view->GetBrowser()) browser->GetHost()->CloseBrowser(true);
+  }
+  CHECK_TRACE("page lens: closed");
+  if (refocus) {
+    if (const Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
   }
 }
 
