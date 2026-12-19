@@ -448,9 +448,14 @@ sidebar.json, windows.json and archive.json to have nothing of it.
 Next Recent Tab and Previous Recent Tab are the Mac's ⌃Tab and ⌃⇧Tab, Ctrl+Tab and Ctrl+Shift+Tab on Windows (ABI 43,
 `RecentTabs.target`, `argo_core_recent_tab`). The order is the Mac switcher's (`RecentTabOrder`): the tab on screen,
 then the others by when each was last shown, a split as one card that opens its newest pane, a tab never shown left
-out, and a pinned tab or favorite only while its page is loaded (`listsPane`). Windows has no switcher to hold open, so
-a press is the Mac's single tap: Next goes to the tab shown before this one (a second press comes back) and Previous to
-the one shown longest ago. Next Tab and Previous Tab move to the Mac's ⌥⌘↓ and ⌥⌘↑ (Ctrl+Alt+Down and Up) and to
+out, and a pinned tab or favorite only while its page is loaded (`listsPane`). With Ctrl held, the press opens the
+Mac's tab switcher (ABI 80, `WindowsTabSwitcher`, `argo_core_switcher_cards` / `argo_core_switcher_key`): up to five
+cards in that order, on the next one (Ctrl+Shift+Tab: the last); Tab, Shift+Tab, Ctrl+`, Left and Right move, wrapping;
+letting go of Ctrl, Enter or a click switches, Escape cancels (Ctrl+Escape is also Windows' Start). The panel waits
+0.15 s, as Arc's, so a quick tap switches without it: Next goes to the tab shown before this one (a second press comes
+back) and Previous to the one shown longest ago. Windows reads Ctrl's release and the other keys with
+GetAsyncKeyState every 30 ms while it is open. Its cards show titles; the Mac's page pictures are not drawn yet, and
+Ctrl+` keeps switching at once over every space. Website checks: `switcher`, `switcher-arrow`. Next Tab and Previous Tab move to the Mac's ⌥⌘↓ and ⌥⌘↑ (Ctrl+Alt+Down and Up) and to
 Ctrl+Page Down and Up. The C++ stand-in `RecentTabFor` decides the same; the website check's `recent` run opens
 example.org in a new tab and expects Ctrl+Tab to go back to example.com.
 

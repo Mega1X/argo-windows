@@ -24,6 +24,8 @@ std::optional<std::string> ClipboardText();
 // The right Alt key is down: AltGr on keyboards that type characters with it,
 // which Windows sends as Ctrl+Alt. False on systems other than Windows.
 bool AltGrDown();
+// Whether the key with Windows' virtual-key code `vk` is down now (false off Windows).
+bool KeyHeld(int vk);
 
 // The system's sound for a key that does nothing. Silent on other systems.
 void AlertSound();

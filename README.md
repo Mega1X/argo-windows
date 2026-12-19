@@ -13,7 +13,8 @@ builds behave the same.
 
 - **Tabs** in a sidebar on the left. New tab with the button or Ctrl+T; close with the tab's
   close button or Ctrl+W. Ctrl+Tab goes to the tab you were on before, as the Mac's ⌃Tab, so a
-  second press comes back, and Ctrl+Shift+Tab to the one you used longest ago. Ctrl+` and
+  second press comes back, and Ctrl+Shift+Tab to the one you used longest ago. Hold Ctrl and the tab
+  switcher shows the space's five most recent tabs: Tab, the arrows and Ctrl+` move, and letting go switches. Ctrl+` and
   Ctrl+Shift+` do the same over every space's tabs (the Mac's ⌃⌥Tab, Next Recent Tab in All
   Spaces), switching space when the tab is in another; Ctrl+Page Down
   and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous

@@ -60,6 +60,12 @@ std::optional<size_t> NumberedSpaceIndex(int number, size_t count);
 std::optional<size_t> SteppedSpaceIndex(int step, size_t index, size_t count);
 // Next Recent Tab (`step` 1) or Previous Recent Tab (-1) from the tab at `current`.
 std::optional<size_t> RecentTabIndex(const std::vector<RecentTab>& tabs, size_t current, int step);
+// The tab switcher (the Mac's ⌃Tab held): the cards' places in `tabs`, the tab on screen first, at most five; empty
+// without ArgoCore (a press then switches at once, as Next Recent Tab).
+std::vector<size_t> SwitcherCards(const std::vector<RecentTab>& tabs, size_t current);
+constexpr int kSwitcherShowDelayMs = 150;  // Arc's: a quicker tap never shows the panel
+// A key while the switcher is open: 1 or -1 to move, 2 to switch, 3 to cancel, 0 for one it doesn't take.
+int SwitcherKey(int code, bool shift);
 
 // The address without tracking parameters, for copying a link.
 std::string CleanUrl(std::string_view url);

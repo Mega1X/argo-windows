@@ -210,9 +210,11 @@ struct Api {
   char* (*password_watch)(int) = nullptr;
   char* (*site_controls)(const char*, const char*, const char*, const char*) = nullptr;
   void (*blocker_pause)(const char*) = nullptr;
+  char* (*switcher_cards)(const char*, std::ptrdiff_t) = nullptr;
+  int (*switcher_key)(int, int) = nullptr;
 };
 
-constexpr int kAbi = 79;
+constexpr int kAbi = 80;
 
 struct State {
   std::once_flag once;
@@ -533,6 +535,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_password_watch", &api.password_watch) &&
                      Bind(library, "argo_core_site_controls", &api.site_controls) &&
                      Bind(library, "argo_core_blocker_pause", &api.blocker_pause) &&
+                     Bind(library, "argo_core_switcher_cards", &api.switcher_cards) &&
+                     Bind(library, "argo_core_switcher_key", &api.switcher_key) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -804,6 +808,39 @@ std::optional<size_t> RecentTabIndex(const std::vector<RecentTab>& tabs, size_t 
   const std::ptrdiff_t target = state.api.recent_tab(rows.c_str(), static_cast<std::ptrdiff_t>(current), step);
   if (target < 0 || static_cast<size_t>(target) >= tabs.size()) return std::nullopt;
   return static_cast<size_t>(target);
+}
+
+namespace {
+std::string RecentRows(const std::vector<RecentTab>& tabs) {
+  std::string rows;
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    if (i) rows += '\n';
+    const long long age = tabs[i].age < 0 ? -1 : static_cast<long long>(tabs[i].age * 1000);
+    rows += std::to_string(age) + '\t' + std::to_string(tabs[i].split) + '\t' + (tabs[i].pinned ? "1" : "0") + '\t' +
+            (tabs[i].loaded ? "1" : "0");
+  }
+  return rows;
+}
+}  // namespace
+
+std::vector<size_t> SwitcherCards(const std::vector<RecentTab>& tabs, size_t current) {
+  std::vector<size_t> cards;
+  const State& state = Shared();
+  if (!state.loaded) return cards;
+  const std::string text =
+      Take(state.api, state.api.switcher_cards(RecentRows(tabs).c_str(), static_cast<std::ptrdiff_t>(current)));
+  for (const std::string& part : Split(text, ',')) {
+    if (part.empty()) continue;
+    const long long at = std::atoll(part.c_str());
+    if (at >= 0 && static_cast<size_t>(at) < tabs.size()) cards.push_back(static_cast<size_t>(at));
+  }
+  return cards;
+}
+
+int SwitcherKey(int code, bool shift) {
+  const State& state = Shared();
+  if (!state.loaded) return code == 0x1B ? 3 : code == 0x0D ? 2 : 0;
+  return state.api.switcher_key(code, shift ? 1 : 0);
 }
 
 std::optional<LookoutStart> LookoutRest(const std::string& page, const std::string& link, const LookoutPC& pc) {
