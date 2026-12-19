@@ -13,19 +13,42 @@ index 777d20d..f6e1299 100644
  }
 +#endif
 diff --git Packages/ArgoCore/Sources/ArgoCore/ArgoSpeakRules.swift Packages/ArgoCore/Sources/ArgoCore/ArgoSpeakRules.swift
-index 7e37889..87a36fa 100644
+index 7e37889..5e2af3d 100644
 --- Packages/ArgoCore/Sources/ArgoCore/ArgoSpeakRules.swift
 +++ Packages/ArgoCore/Sources/ArgoCore/ArgoSpeakRules.swift
-@@ -1,3 +1,4 @@
-+#if canImport(Darwin) // apple-only file: see core/PORTING.md
- import Foundation
- 
- // Speak: voice typing into any text field in Argo. These are its rules with
-@@ -467,3 +468,4 @@ public enum SpeakVocabulary {
-         return terms
+@@ -410,6 +410,7 @@ public enum SpeakTidy {
+         // A question or alternative in this sentence changes its meaning. An unrelated
+         // negative instruction in a later sentence should remain exactly as spoken.
+         var clear = false
++        #if canImport(Darwin)
+         text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .bySentences) { _, sentence, _, stop in
+             guard sentence.contains(change.lowerBound) else { return }
+             clear = change.upperBound <= sentence.upperBound &&
+@@ -417,6 +418,24 @@ public enum SpeakTidy {
+                                      options: [.regularExpression, .caseInsensitive]) == nil
+             stop = true
+         }
++        #else
++        // swift-corelibs-foundation has no sentence enumeration: the sentence is what lies between the full stops,
++        // question and exclamation marks (and the spaces after them) around the correction.
++        let ends = Set(".?!")
++        var start = text.startIndex
++        var index = text.startIndex
++        while index < change.lowerBound {
++            let next = text.index(after: index)
++            if ends.contains(text[index]), next < text.endIndex, text[next].isWhitespace { start = next }
++            index = next
++        }
++        var end = change.lowerBound
++        while end < text.endIndex, !ends.contains(text[end]) { end = text.index(after: end) }
++        while end < text.endIndex, ends.contains(text[end]) { end = text.index(after: end) }
++        clear = change.upperBound <= end &&
++            text[start..<end].range(of: #"\?|\b(?:not|no|never|nor|or|except|unless|neither|isn't|either)\b"#,
++                                     options: [.regularExpression, .caseInsensitive]) == nil
++        #endif
+         return clear ? text.replacingCharacters(in: change, with: text[day]) : text
      }
- }
-+#endif
+ 
 diff --git Packages/ArgoCore/Sources/ArgoCore/AskOnPage.swift Packages/ArgoCore/Sources/ArgoCore/AskOnPage.swift
 index 8ddd668..1ac9321 100644
 --- Packages/ArgoCore/Sources/ArgoCore/AskOnPage.swift
@@ -1779,20 +1802,6 @@ index 7d57316..9959ff8 100644
  import Testing
 @@ -35,3 +36,4 @@ struct ArgoPagePassagesTests {
          #expect(result.allSatisfy { $0.count <= 480 && long.contains($0) })
-     }
- }
-+#endif
-diff --git Packages/ArgoCore/Tests/ArgoCoreTests/ArgoSpeakTests.swift Packages/ArgoCore/Tests/ArgoCoreTests/ArgoSpeakTests.swift
-index b51073b..9ecd498 100644
---- Packages/ArgoCore/Tests/ArgoCoreTests/ArgoSpeakTests.swift
-+++ Packages/ArgoCore/Tests/ArgoCoreTests/ArgoSpeakTests.swift
-@@ -1,3 +1,4 @@
-+#if canImport(Darwin) // apple-only file: see core/PORTING.md
- import ArgoCore
- import Foundation
- import Testing
-@@ -61,3 +62,4 @@ struct ArgoSpeakTests {
-         #expect(SpeakTidy.localCleanup("Umberto likes this", language: "en") == "Umberto likes this.")
      }
  }
 +#endif

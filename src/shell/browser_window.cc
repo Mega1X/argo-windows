@@ -1049,6 +1049,11 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
     if (lens_->page) lens_->page->Detach();
     lens_.reset();
   }
+  if (speak_) {
+    if (speak_->page) speak_->page->Detach();
+    if (speak_->process) speak_->process->Kill();
+    speak_.reset();
+  }
   window_ = nullptr;
   sidebar_ = nullptr;
   tab_scroll_ = nullptr;
@@ -1122,6 +1127,7 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
                                   CefEventHandle os_event, bool* is_keyboard_shortcut) {
   if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
+  if (SpeakTakesKey(event, browser)) return true;
   if (LensTakesKey(event)) return true;
   // The open switcher takes every key but its own (Tab and `, which come back as its shortcuts, and the modifiers):
   // it reads Escape, Enter and the arrows itself.
@@ -1628,6 +1634,8 @@ void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool 
   CHECK_TRACE("window " << (active ? "active" : "inactive"));
   // Page Lens goes with the window's focus, as the Mac's goes when its window resigns key.
   if (!active && lens_) ClosePageLens(false);
+  // So does Speak, as the Mac's stops when Argo resigns active: the key's release would go to another app.
+  if (!active && (speak_ || speak_keys_ != "idle")) SpeakDismiss();
   if (active && !window_closing_) {
     activated_ = ++g_activations;
     if (OpenWindows().size() > 1) SaveWindows();  // the one in front comes up in front next time
@@ -1844,6 +1852,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) {
   if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  // Argo Speak types into the address field too, as the Mac's into its own fields.
+  if (address_ && textfield->IsSame(address_) && SpeakTakesKey(event, nullptr)) return true;
   // With Page Lens open the address field doesn't keep its keys: the arrows and Escape are the lens's, as on the Mac,
   // where the lens is first responder.
   if (address_ && textfield->IsSame(address_) && !(bar_ && bar_->IsVisible()) && LensTakesKey(event)) return true;
@@ -2718,6 +2728,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenLibrary("media");
   } else if (id == "toggleDeveloperMode") {
     ToggleDeveloperMode();
+  } else if (id == "argoSpeakGuide") {
+    // The Mac's Open Argo Speak Guide: Settings, where Speak's guide and its model are.
+    OpenSettings();
   } else if (id == "pageLens") {
     // After the bar has given the keys back, as the Mac runs it once the palette yields.
     CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) { self->TogglePageLens(); },
@@ -3189,6 +3202,10 @@ std::vector<core::SettingRow> BrowserWindow::SettingsRowsWithModel(CefRefPtr<Cef
   const std::vector<core::SettingRow> engine = core::EngineSettingsRows(EngineNow(context));
   auto data = std::find_if(rows.begin(), rows.end(), [](const core::SettingRow& row) { return row.key == "clearHistory"; });
   rows.insert(data, engine.begin(), engine.end());
+  // Speak goes after them, before Data.
+  const std::vector<core::SettingRow> speak = SpeakSettingsRows();
+  data = std::find_if(rows.begin(), rows.end(), [](const core::SettingRow& row) { return row.key == "clearHistory"; });
+  rows.insert(data, speak.begin(), speak.end());
   return rows;
 }
 
@@ -3654,6 +3671,11 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
   }
   if (key == "secureDNS" || key == "spellCheck") {
     ApplyEngineSetting(key, value);
+    return;
+  }
+  if (key == "speakDownload" || key == "speakCancel" || key == "speakRemove") {
+    CHECK_TRACE("setting " << key);
+    SpeakSetting(key);
     return;
   }
   if (key == "sharedFavorites") SaveTabs();

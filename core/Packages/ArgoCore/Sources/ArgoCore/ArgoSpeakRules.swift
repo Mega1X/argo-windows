@@ -1,4 +1,3 @@
-#if canImport(Darwin) // apple-only file: see core/PORTING.md
 import Foundation
 
 // Speak: voice typing into any text field in Argo. These are its rules with
@@ -411,6 +410,7 @@ public enum SpeakTidy {
         // A question or alternative in this sentence changes its meaning. An unrelated
         // negative instruction in a later sentence should remain exactly as spoken.
         var clear = false
+        #if canImport(Darwin)
         text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .bySentences) { _, sentence, _, stop in
             guard sentence.contains(change.lowerBound) else { return }
             clear = change.upperBound <= sentence.upperBound &&
@@ -418,6 +418,24 @@ public enum SpeakTidy {
                                      options: [.regularExpression, .caseInsensitive]) == nil
             stop = true
         }
+        #else
+        // swift-corelibs-foundation has no sentence enumeration: the sentence is what lies between the full stops,
+        // question and exclamation marks (and the spaces after them) around the correction.
+        let ends = Set(".?!")
+        var start = text.startIndex
+        var index = text.startIndex
+        while index < change.lowerBound {
+            let next = text.index(after: index)
+            if ends.contains(text[index]), next < text.endIndex, text[next].isWhitespace { start = next }
+            index = next
+        }
+        var end = change.lowerBound
+        while end < text.endIndex, !ends.contains(text[end]) { end = text.index(after: end) }
+        while end < text.endIndex, ends.contains(text[end]) { end = text.index(after: end) }
+        clear = change.upperBound <= end &&
+            text[start..<end].range(of: #"\?|\b(?:not|no|never|nor|or|except|unless|neither|isn't|either)\b"#,
+                                     options: [.regularExpression, .caseInsensitive]) == nil
+        #endif
         return clear ? text.replacingCharacters(in: change, with: text[day]) : text
     }
 
@@ -468,4 +486,3 @@ public enum SpeakVocabulary {
         return terms
     }
 }
-#endif
