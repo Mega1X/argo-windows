@@ -449,7 +449,6 @@ void BrowserWindow::SpeakBegin(int serial) {
     return;
   }
   SpeakShow("idle");
-  SpeakWatchFocus(serial);
   CefRefPtr<BrowserWindow> self(this);
   // The capsule's page is made in the window, and a new page can take the keys for a moment as it opens: the field
   // gets them back, and is checked once more after that before Speak lets go.
@@ -459,6 +458,8 @@ void BrowserWindow::SpeakBegin(int serial) {
       CHECK_TRACE_OF(self, "speak: the field changed before listening");
       return self->SpeakDismiss();
     }
+    // From here the field must keep the caret: watched until Speak closes.
+    self->SpeakWatchFocus(serial);
     std::vector<std::wstring> arguments = {L"--listen", SpeakModelFile().wstring()};
     // The website check speaks from a recording of its own, as CI has no microphone.
     if (self->checking_) {
@@ -478,7 +479,7 @@ void BrowserWindow::SpeakBegin(int serial) {
   SpeakVerify([self, serial, listen](bool valid) {
     if (!self->speak_ || self->speak_->serial != serial) return;
     if (valid) return listen(true);
-    CHECK_TRACE_OF(self, "speak: the field lost the keys as the capsule opened, once more");
+    CHECK_TRACE_OF(self, "speak: the page let go of the field as the capsule opened, once more");
     if (self->checking_ && !self->speak_->native && self->speak_->browser && self->speak_->world) {
       // What the website check needs to tell why: the page's focus and the field Speak holds.
       CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
@@ -494,9 +495,19 @@ void BrowserWindow::SpeakBegin(int serial) {
       });
     }
     self->SpeakRefocus();
+    // The page's blur let go of the field (the Mac's script forgets it on any blur), so the field that has the caret
+    // again is taken once more, with a new token, before the check.
     OnUiLater(250, [self, serial, listen]() {
       if (!self->speak_ || self->speak_->serial != serial) return;
-      self->SpeakVerify(listen);
+      if (self->speak_->native) return self->SpeakVerify(listen);
+      self->SpeakScript("capture", std::string(), [self, serial, listen](CefRefPtr<CefValue> answer) {
+        if (!self->speak_ || self->speak_->serial != serial) return;
+        if (!answer || answer->GetType() != VTYPE_DICTIONARY || !answer->GetDictionary()->HasKey("token")) {
+          return listen(false);
+        }
+        self->speak_->token = answer->GetDictionary()->GetString("token").ToString();
+        self->SpeakVerify(listen);
+      });
     });
   });
 }
