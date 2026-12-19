@@ -31,6 +31,7 @@
 #include "core/argocore.h"
 #include "core/zoom.h"
 #include "shell/page_lens.h"
+#include "shell/speak.h"
 #include "shell/request_filter.h"
 
 namespace argo {
@@ -701,6 +702,70 @@ class BrowserWindow : public CefWindowDelegate,
   void LensSaid(int serial, const std::string& line);
   // An arrow key or Escape typed elsewhere in the window while the lens is open: the lens's.
   bool LensTakesKey(const CefKeyEvent& event);
+  // Argo Speak (the Mac's on-device dictation; src/shell/speak.cc): the right Ctrl key held alone in a text field, or
+  // Ctrl+Shift+Space twice, records the microphone through argo-speak.exe, which hears the words on this PC; they go
+  // into the field as a typed word would, tidied, with a capsule under it. Escape cancels; the field losing the caret,
+  // the tab, the page or the window's focus ends it.
+  struct Speak {
+    int serial = 0;
+    bool native = false;            // the address field, else a field in a page
+    int tab = 0;                    // the page's tab
+    std::string url;
+    CefRefPtr<CefBrowser> browser;
+    int world = 0;                  // Argo's isolated world in the page, for the Mac's field scripts
+    std::string token;              // the field, as the capture script named it
+    bool is_private = false;        // an incognito or Stronghold window: the words go in as heard
+    std::string readout = "idle";   // the capsule: idle (preparing), listening, thinking, complete
+    std::string words;              // what the capsule shows
+    bool listening = false;
+    bool finishing = false;
+    bool answered = false;          // argo-speak.exe gave its last line
+    bool delivered = false;
+    bool checking_focus = false;
+    std::string original;           // the words as heard, while Use original can put them back
+    bool can_restore = false;
+    std::u16string native_text;     // the address field when listening began, and its selection
+    size_t native_from = 0, native_to = 0;
+    std::u16string native_after;    // the field after the insertion, and the words' place in it
+    size_t inserted_from = 0, inserted_to = 0;
+    bool inserted_space = false;
+    core::SpeakTarget place;        // the capsule, in the page's points
+    CefRefPtr<SpeakReadoutPage> page;
+    CefRefPtr<CefBrowserView> view;
+    CefRefPtr<CefOverlayController> overlay;
+    bool page_loaded = false;
+    std::shared_ptr<SpeakProcess> process;
+  };
+  std::optional<Speak> speak_;
+  std::string speak_keys_ = "idle";  // ArgoCore's key machine: idle, waiting, holding, toggled
+  int speak_serial_ = 0;
+  int speak_key_serial_ = 0;         // the hold's wait and its watch on the key
+  CefRefPtr<CefBrowser> speak_page_;  // the page that last had the keys
+  // A key in the window, from page `page` (null: the address field): Speak's when it starts, stops or cancels it.
+  bool SpeakTakesKey(const CefKeyEvent& event, CefRefPtr<CefBrowser> page);
+  bool SpeakFieldInFront(CefRefPtr<CefBrowser> page);
+  void SpeakInput(const std::string& input);
+  void SpeakWatchKey(int serial);
+  void SpeakStart(bool again);
+  void SpeakBegin(int serial);
+  void SpeakFinish();
+  void SpeakDismiss();
+  void SpeakHelperSaid(int serial, const std::string& line);
+  void SpeakHelperEnded(int serial);
+  void SpeakDeliver(const std::string& heard);
+  void SpeakInserted(const std::string& words, const std::string& spoken, bool reversible);
+  void SpeakRestore();
+  void SpeakShow(const std::string& readout);
+  void SpeakReadoutSaid(int serial, const std::string& line);
+  void SpeakRefocus();
+  void SpeakWatchFocus(int serial);
+  bool SpeakHasFocus();
+  void SpeakVerify(std::function<void(bool)> done);
+  void SpeakScript(const std::string& kind, const std::string& text, std::function<void(CefRefPtr<CefValue>)> done);
+  void SpeakEnd();
+  // Settings ▸ Speak: the model's row, and its buttons (speakDownload, speakCancel, speakRemove).
+  static std::vector<core::SettingRow> SpeakSettingsRows();
+  static void SpeakSetting(const std::string& key);
   // Instant Links (the Mac's InstantLinksService): Shift+Enter on a search in the bar asks Windows' on-device model
   // for a plan and opens the top results as tabs, a split or a folder; a row in Today says it is searching.
   bool InstantLinksAvailable();

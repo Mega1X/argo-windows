@@ -230,6 +230,10 @@ builds behave the same.
   browsing mode, then filter lists (or paused on this host) and Prefer HTTPS.
 - **Join Meeting** in the bar opens the video call on now, else today's next, from a Google Calendar
   pinned tab or favorite, as on the Mac. A hidden page of the calendar reads it with the space's own sign-in.
+- **Argo Speak** types what you say into the text field you're in: hold the right Ctrl key, talk and let go, or
+  press Ctrl+Shift+Space to start and again to stop; Esc cancels. argo-speak.exe hears it on this PC with OpenAI's
+  Whisper Tiny English model (whisper.cpp), downloaded once from Settings ▸ Speak and checked before each use; the
+  recording stays in memory and nothing heard is sent anywhere. Passwords and codes never get words.
 - **Site Controls** (Ctrl+E, the Mac's ⌘E) opens a sheet for the page shown: Share, New Boost (or Copy URL),
   Capture Full Page and Capture in Portrait Mode; the site's boosts, each turned on or off with a press; the site's
   own switches for Developer Mode, Ad Blocking, Load pages early, Extra protection and Page first; whether the

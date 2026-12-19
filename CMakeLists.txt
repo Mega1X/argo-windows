@@ -202,6 +202,8 @@ set(ARGO_SHELL_SRCS
   src/shell/link_preview.h
   src/shell/page_lens.cc
   src/shell/page_lens.h
+  src/shell/speak.cc
+  src/shell/speak.h
   src/shell/search_page.cc
   src/shell/search_page.h
   src/shell/library.cc
@@ -247,6 +249,10 @@ if(OS_WINDOWS)
   add_subdirectory(src/model)
   set_target_properties(argo-model PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
   add_dependencies(argo argo-model)
+  # argo-speak.exe, beside argo.exe: Argo Speak's microphone and Whisper, on this PC (src/speak).
+  add_subdirectory(src/speak)
+  set_target_properties(argo-speak PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+  add_dependencies(argo argo-speak)
   # Argo's ad and tracker lists, which ArgoCore's blocker reads at launch.
   add_custom_command(TARGET argo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/core/resources/blocklist"

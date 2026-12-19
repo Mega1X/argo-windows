@@ -99,11 +99,11 @@ public enum WindowsSpeak {
         return (token, CGRect(x: x, y: y, width: width, height: height))
     }
 
-    /// The card's size and the panel's around it, with room for its shadow (the Mac's SpeakReadout).
+    /// The card's size (the Mac's SpeakReadout). Windows shows it as a small page over the tab, square where the Mac's
+    /// panel rounds its corners over the desktop.
     public static let card = CGSize(width: 440, height: 135)
-    public static let panel = CGSize(width: 452, height: 147)
 
-    /// Where the panel goes in a `width` × `height` page for a field at `box` (CSS pixels) at `zoom` (1 for 100%): 8
+    /// Where the card goes in a `width` × `height` page for a field at `box` (CSS pixels) at `zoom` (1 for 100%): 8
     /// points below the field, above it when there is no room below, kept 8 points inside the page, as the Mac's
     /// showPanel keeps it on the screen.
     public static func place(box: CGRect, zoom: Double, width: Double, height: Double) -> CGRect {
@@ -111,10 +111,10 @@ public enum WindowsSpeak {
         let field = CGRect(x: box.minX * scale, y: box.minY * scale, width: box.width * scale, height: box.height * scale)
         var origin = CGPoint(x: field.minX, y: field.maxY + 8)
         let inner = CGRect(x: 8, y: 8, width: max(0, width - 16), height: max(0, height - 16))
-        if origin.y + panel.height > inner.maxY { origin.y = field.minY - 8 - panel.height }
-        origin.x = max(inner.minX, min(origin.x, inner.maxX - panel.width))
-        origin.y = max(inner.minY, min(origin.y, inner.maxY - panel.height))
-        return CGRect(origin: origin, size: panel)
+        if origin.y + card.height > inner.maxY { origin.y = field.minY - 8 - card.height }
+        origin.x = max(inner.minX, min(origin.x, inner.maxX - card.width))
+        origin.y = max(inner.minY, min(origin.y, inner.maxY - card.height))
+        return CGRect(origin: origin, size: card)
     }
 
     /// The words as Speak types them: tidied on this PC (filler words, a spoken weekday correction, a capital and a
@@ -200,10 +200,10 @@ public enum WindowsSpeak {
         let w = Int(card.width), h = Int(card.height)
         return """
             <!doctype html><html><head><meta charset="utf-8"><title>Argo Speak</title><style>
-            html,body{margin:0;width:\(Int(panel.width))px;height:\(Int(panel.height))px;overflow:hidden;background:transparent;
+            html,body{margin:0;width:\(Int(card.width))px;height:\(Int(card.height))px;overflow:hidden;background:#1E1E1E;
               font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;user-select:none;cursor:default}
-            #card{position:absolute;left:6px;top:4px;width:\(w)px;height:\(h)px;border-radius:16px;background:#1E1E1E;
-              box-shadow:0 2px 6px rgba(0,0,0,.28),inset 0 0 0 .8px rgba(255,255,255,.067);overflow:hidden}
+            #card{position:absolute;left:0;top:0;width:\(w)px;height:\(h)px;background:#1E1E1E;
+              box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);overflow:hidden}
             #waves{position:absolute;left:0;top:0;width:\(w)px;height:\(h)px;pointer-events:none}
             #words{position:absolute;left:18px;right:150px;top:15px;bottom:52px;color:#EDEDED;font-size:15px;line-height:20px;
               overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;white-space:pre-wrap;word-wrap:break-word}
@@ -226,7 +226,7 @@ public enum WindowsSpeak {
             #go .dots{display:flex;gap:2px}#go .dots i{width:3px;height:3px;border-radius:2px;background:#BFBFBF}
             #go .mic{font:16px 'Segoe Fluent Icons','Segoe MDL2 Assets'}
             [hidden]{display:none!important}
-            @media (prefers-contrast:more){#words.wait,#clock,#cancel{color:#F5F5F5}#card{box-shadow:inset 0 0 0 .8px rgba(255,255,255,.42)}}
+            @media (prefers-contrast:more){#words.wait,#clock,#cancel{color:#F5F5F5}#card{box-shadow:inset 0 0 0 1px rgba(255,255,255,.42)}}
             </style></head><body>
             <div id="card" role="group" aria-label="Argo Speak">
             <canvas id="waves" width="\(w * 2)" height="\(h * 2)" aria-hidden="true"></canvas>
@@ -337,7 +337,7 @@ public func argo_core_speak_script(_ kind: UnsafePointer<CChar>?, _ token: Unsaf
     returned(WindowsSpeak.script(string(kind), token: string(token), text: string(text)) ?? "")
 }
 
-/// Speak (ABI 82): for a "capture" answer (JSON) and the page's zoom and size, "token\tx\ty\tw\th" with the panel's
+/// Speak (ABI 82): for a "capture" answer (JSON) and the page's zoom and size, "token\tx\ty\tw\th" with the card's
 /// place in the page; "" when no field was captured.
 @_cdecl("argo_core_speak_target")
 public func argo_core_speak_target(_ answer: UnsafePointer<CChar>?, _ zoom: Double, _ width: Double,

@@ -28,6 +28,19 @@ jobs:
         shell: pwsh
         run: scripts/check-model.ps1 build-model/Release
 
+  speak:
+    name: Argo Speak (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S src/speak -B build-speak -A x64
+      - name: Build
+        run: cmake --build build-speak --config Release --parallel
+      - name: Download the model and hear a spoken sentence
+        shell: pwsh
+        run: scripts/check-speak.ps1 build-speak/Release
+
   windows:
     name: Argo for Windows (x64)
     runs-on: windows-latest

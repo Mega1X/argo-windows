@@ -602,6 +602,19 @@ page (`SearchPage`) of its embed in its space's profile with the Mac's `Calendar
 `CalendarPreview.nextCall` picks. Not yet: the Mac's Live Calendar card, countdown and Join link on the favorite.
 Website checks: `join-meeting` (a stand-in calendar page with a call on now), `join-meeting-none`.
 
+Argo Speak: the Mac's on-device dictation with its Whisper Tiny English engine (`ArgoSpeak`, `ArgoWhisperModel`,
+`ArgoWhisperRecording`). The Mac's Right Option held and Option-Space are the right Ctrl key held and
+Ctrl+Shift+Space here (AltGr is the right Alt key on many keyboards, and Alt+Space opens a window's menu). ArgoCoreC's
+`WindowsSpeak` (ABI 82) gives the shell the Mac's `SpeakKeyMachine`, its `SpeakFieldFilter` scripts (run in Argo's own
+isolated world, with the words as JSON data), the capsule's place and page (the Mac's `SpeakReadout` card), the words
+tidied by `SpeakTidy.localCleanup` (as heard in an incognito or Stronghold window), Settings ▸ Speak and the Mac's
+messages. argo-speak.exe (src/speak) records the microphone (waveIn, 16 kHz mono, at most five minutes, in memory) and
+runs whisper.cpp v1.9.5, the release the Mac builds, on the CPU; it downloads the model the Mac pins from Hugging Face
+once, when Settings asks, and checks its size and SHA-256 before every use. The Mac's Apple engine (live words while
+speaking) and its vocabulary, which only that engine reads, have no Windows counterpart. Website checks: `speak`,
+`speak-hold`, `speak-address`, `speak-cancel`, `speak-secret`, `speak-no-model`; the `speak` CI job checks
+argo-speak.exe alone (download, a sentence in Windows' voice, silence, a damaged model).
+
 Site Controls: the Mac's site control center (`SiteControlCenter`, ⌘E, whose bar trigger is "site controls"), as
 Ctrl+E and the bar's Site Controls: a window-modal sheet at the window's top left (src/shell/site_controls) built from
 ArgoCoreC's `SiteControls` (ABI 79): the Mac's four actions (Windows captures the full page and the page in portrait

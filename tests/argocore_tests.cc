@@ -698,7 +698,7 @@ int main(int argc, char* argv[]) {
           "Speak's key machine");
     const std::optional<SpeakTarget> target =
         SpeakTargetFrom(R"({"token":"t","x":100,"y":50,"width":300,"height":30})", 1, 1000, 700);
-    Check(target && target->token == "t" && target->x == 100 && target->y == 88 && target->width == 452 &&
+    Check(target && target->token == "t" && target->x == 100 && target->y == 88 && target->width == 440 &&
               !SpeakTargetFrom("null", 1, 1000, 700),
           "the capsule goes below the field");
     const SpeakOutcome heard = SpeakOutcomeOf(R"({"ok":true,"text":" um hello there "})");

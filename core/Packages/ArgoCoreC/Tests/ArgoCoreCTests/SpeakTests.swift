@@ -62,15 +62,15 @@ struct SpeakTests {
         #expect(WindowsSpeak.target("null") == nil)
         #expect(WindowsSpeak.target(#"{"token":"","x":1,"y":1,"width":1,"height":1}"#) == nil)
         // Below, 8 points under the field.
-        #expect(WindowsSpeak.place(box: box, zoom: 1, width: 1000, height: 700) == CGRect(x: 100, y: 88, width: 452, height: 147))
+        #expect(WindowsSpeak.place(box: box, zoom: 1, width: 1000, height: 700) == CGRect(x: 100, y: 88, width: 440, height: 135))
         // Zoomed to 150%, in the page's points.
-        #expect(WindowsSpeak.place(box: box, zoom: 1.5, width: 1000, height: 700) == CGRect(x: 150, y: 128, width: 452, height: 147))
+        #expect(WindowsSpeak.place(box: box, zoom: 1.5, width: 1000, height: 700) == CGRect(x: 150, y: 128, width: 440, height: 135))
         // No room below: above it.
         let low = CGRect(x: 100, y: 600, width: 300, height: 30)
-        #expect(WindowsSpeak.place(box: low, zoom: 1, width: 1000, height: 700) == CGRect(x: 100, y: 445, width: 452, height: 147))
+        #expect(WindowsSpeak.place(box: low, zoom: 1, width: 1000, height: 700) == CGRect(x: 100, y: 457, width: 440, height: 135))
         // Kept inside on the right and at the top.
         let wide = CGRect(x: 900, y: 20, width: 80, height: 600)
-        #expect(WindowsSpeak.place(box: wide, zoom: 1, width: 1000, height: 700) == CGRect(x: 540, y: 8, width: 452, height: 147))
+        #expect(WindowsSpeak.place(box: wide, zoom: 1, width: 1000, height: 700) == CGRect(x: 552, y: 8, width: 440, height: 135))
     }
 
     @Test func wordsAreTidiedOnThisPCExceptInPrivateWindows() {
@@ -118,9 +118,15 @@ struct SpeakTests {
         #expect(String(cString: argo_core_speak_key("idle", "holdKeyDown")) == "waiting\twait")
         #expect(String(cString: argo_core_speak_key("idle", "nothing")) == "")
         #expect(String(cString: argo_core_speak_target(#"{"token":"t","x":100,"y":50,"width":300,"height":30}"#, 1, 1000, 700))
-            == "t\t100.00\t88.00\t452.00\t147.00")
+            == "t\t100.00\t88.00\t440.00\t135.00")
         #expect(String(cString: argo_core_speak_outcome(#"{"ok":true,"text":"hi"}"#)) == "1\thi")
         #expect(String(cString: argo_core_speak_tidy("um hello", 0)) == "Hello.")
         #expect(argo_core_speak_allows("https://example.com/") == 1)
+    }
+}
+
+extension SpeakTests {
+    @Test func theBarOpensTheGuide() {
+        #expect(CommandBar.commands.contains { $0.id == "argoSpeakGuide" && $0.name == "Open Speak Guide" })
     }
 }
