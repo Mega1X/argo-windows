@@ -113,6 +113,18 @@ void ProofEngine::Start() {
     CefRequestContextSettings settings;
     context_ = CefRequestContext::CreateContext(settings, nullptr);
     context_->RegisterSchemeHandlerFactory(kScheme, kHost, new ProofFiles());
+    // A profile in memory takes the global profile's settings, where the unfamiliar-site shield turns the JIT off
+    // for every site not yet familiar, and a renderer without the JIT has no WebAssembly. The engine's page is Argo's
+    // own, so its JIT stays on.
+    context_->SetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT,
+                                CEF_CONTENT_SETTING_VALUE_ALLOW);
+    context_->SetContentSetting("argo-proof://offline/", CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT,
+                                CEF_CONTENT_SETTING_VALUE_ALLOW);
+    if (trace_) {
+      const cef_content_setting_values_t jit = context_->GetContentSetting(
+          "argo-proof://offline/", "argo-proof://offline/", CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
+      LOG(WARNING) << "check: proof: engine page jit " << (jit == CEF_CONTENT_SETTING_VALUE_ALLOW ? "allow" : "other");
+    }
   }
   CefBrowserSettings settings;
   view_ = CefBrowserView::CreateBrowserView(this, kPage, settings, nullptr, context_, this);
