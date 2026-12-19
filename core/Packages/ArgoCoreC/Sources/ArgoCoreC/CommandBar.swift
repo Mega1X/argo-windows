@@ -74,6 +74,9 @@ public enum CommandBar {
         Command(id: "tidyTabs", name: "Tidy Tabs", triggers: ["tidy tabs", "group tabs", "organize tabs"]),
         Command(id: "resetSpaceTabs", name: "Reset all tabs in this Space", triggers: ["reset all", "reset pinned"]),
         Command(id: "favoriteTab", name: "Add to Favorites", triggers: ["favorite", "top app"]),
+        // Arc's Join Meeting (⌃⌘J on the Mac, the bar here): the call on now, else today's next, from a Google Calendar
+        // pinned tab or favorite.
+        Command(id: "joinNextMeeting", name: "Join Meeting", triggers: ["join", "meeting", "video call", "join next video conference"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
         // The space editor with New profile chosen (Space ▸ Profile on the Mac).
         Command(id: "newProfile", name: "New Profile for This Space…", triggers: ["profile"]),

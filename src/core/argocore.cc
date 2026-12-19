@@ -212,9 +212,12 @@ struct Api {
   void (*blocker_pause)(const char*) = nullptr;
   char* (*switcher_cards)(const char*, std::ptrdiff_t) = nullptr;
   int (*switcher_key)(int, int) = nullptr;
+  char* (*meeting_calendars)(const char*, const char*) = nullptr;
+  char* (*meeting_script)() = nullptr;
+  char* (*meeting_decide)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 80;
+constexpr int kAbi = 81;
 
 struct State {
   std::once_flag once;
@@ -537,6 +540,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_blocker_pause", &api.blocker_pause) &&
                      Bind(library, "argo_core_switcher_cards", &api.switcher_cards) &&
                      Bind(library, "argo_core_switcher_key", &api.switcher_key) &&
+                     Bind(library, "argo_core_meeting_calendars", &api.meeting_calendars) &&
+                     Bind(library, "argo_core_meeting_script", &api.meeting_script) &&
+                     Bind(library, "argo_core_meeting_decide", &api.meeting_decide) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -2836,6 +2842,39 @@ bool FiltersOnSite(const std::string& page) {
     if (row.key == "filtersSite") return row.on;
   }
   return false;
+}
+
+std::vector<MeetingCalendar> MeetingCalendars(const std::string& shown_space) {
+  std::vector<MeetingCalendar> calendars;
+  const State& state = Shared();
+  if (!state.loaded) return calendars;
+  const std::optional<std::string> sidebar = ReadFile(state.data_dir / "sidebar.json");
+  const std::string text =
+      Take(state.api, state.api.meeting_calendars(sidebar ? sidebar->c_str() : nullptr, shown_space.c_str()));
+  for (const std::string& line : Split(text, '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() == 2 && !parts[1].empty()) calendars.push_back({parts[0], parts[1]});
+  }
+  return calendars;
+}
+
+std::string MeetingScript() {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.meeting_script()) : std::string();
+}
+
+MeetingAnswer MeetingFrom(const std::string& answer) {
+  MeetingAnswer decided;
+  const State& state = Shared();
+  if (!state.loaded) return decided;
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.meeting_decide(answer.c_str())), '\t');
+  if (parts.empty()) return decided;
+  decided.state = parts[0];
+  if (parts[0] == "join" && parts.size() == 3) {
+    decided.url = parts[1];
+    decided.title = parts[2];
+  }
+  return decided;
 }
 
 IncognitoLook IncognitoWindowLook() {

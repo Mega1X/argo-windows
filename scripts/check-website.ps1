@@ -553,7 +553,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
       "/update-bad.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$('0' * 64)`"}"
       "/update-current.json" = "{`"version`": `"0.0.1`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
     }
-    $until = (Get-Date).AddMinutes(12)
+    $until = (Get-Date).AddMinutes(15)
     while ((Get-Date) -lt $until) {
       if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
       $client = $listener.AcceptTcpClient()
@@ -564,7 +564,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
@@ -636,6 +636,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Ask About This Page: off until settings.json turns it on; then a question finds its passage, Summarize This Page
   # (Tab, Tab, Enter in the Ask window) the page's key passages, and a passage (Tab, Enter) finds itself on the page.
   $marshPage = "http://127.0.0.1:$port/marsh"
+  # Join Meeting: the check's calendar page stands in for Google Calendar's embed with a signed-in client that has a
+  # call on now; the bar's Join Meeting reads it in a hidden page and opens the call. Without a calendar it says so.
+  $env:ARGO_TEST_CALENDAR = "http://127.0.0.1:$port/calendar"
+  $checks += Test-Argo "join-meeting" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: Standup http://127.0.0.1:$port/meet" '{"searchSuggestions": false, "httpsOnly": false}' $null 25
+  $env:ARGO_TEST_CALENDAR = ""
+  $checks += Test-Argo "join-meeting-none" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: no calendar" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   # The pop-up blocker: /popup's script opens /popped without a click, which is held back until Open Blocked Pop-ups;
   # Allow Pop-ups on This Site lets it through when the page loads again.
   $popupPage = "http://127.0.0.1:$port/popup"

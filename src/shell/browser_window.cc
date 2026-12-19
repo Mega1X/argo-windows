@@ -2596,6 +2596,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "essentialShortcuts") {
     // Help ▸ Essential Keyboard Shortcuts.
     EssentialsWindow::Open(checking_);
+  } else if (id == "joinNextMeeting") {
+    JoinMeeting();
   } else if (id == "siteControls") {
     OpenSiteControls();
   } else if (id == "privacySnapshot") {
@@ -7512,6 +7514,47 @@ void BrowserWindow::ToggleDeveloperMode() {
   for (BrowserWindow* window : OpenWindows()) {
     for (const Tab& t : window->tabs_) window->RefreshTabRow(t);
   }
+}
+
+void BrowserWindow::JoinMeeting() {
+  std::vector<core::MeetingCalendar> calendars = core::MeetingCalendars(incognito_ ? std::string() : space_);
+  // The website check's calendar: a page of its own server with a stand-in for Google's signed-in client.
+  if (checking_) {
+    if (const char* test = std::getenv("ARGO_TEST_CALENDAR"); test && *test) calendars = {{space_, test}};
+  }
+  if (calendars.empty()) {
+    CHECK_TRACE("join meeting: no calendar");
+    ShowNotice("Pin Google Calendar to join its meetings");
+    return;
+  }
+  CHECK_TRACE("join meeting: reading " << calendars.size() << " calendars");
+  ReadMeetingCalendar(std::move(calendars), 0, std::string());
+}
+
+void BrowserWindow::ReadMeetingCalendar(std::vector<core::MeetingCalendar> calendars, size_t at, std::string first) {
+  if (at >= calendars.size() || !content_) {
+    CHECK_TRACE("join meeting: " << (first.empty() ? "failed" : first));
+    ShowNotice(first == "none"        ? "No meeting to join today"
+               : first == "signedOut" ? "Sign in to Google Calendar to join its meetings"
+                                      : "Couldn\xE2\x80\x99t read Google Calendar");
+    return;
+  }
+  // In the calendar's own space's profile, where its sign-in is.
+  std::string profile;
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == calendars[at].space) profile = space.profile;
+  }
+  const std::string embed = calendars[at].embed;
+  SearchPage::Read(content_, embed, core::MeetingScript(), ProfileContext(profile), 25000,
+                   [self = CefRefPtr<BrowserWindow>(this), calendars, at, first](const std::string& answer) {
+                     const core::MeetingAnswer decided = core::MeetingFrom(answer);
+                     if (decided.state == "join" && !decided.url.empty()) {
+                       CHECK_TRACE_OF(self, "join meeting: " << decided.title << " " << decided.url);
+                       self->OpenTab(decided.url);
+                       return;
+                     }
+                     self->ReadMeetingCalendar(calendars, at + 1, first.empty() ? decided.state : first);
+                   });
 }
 
 void BrowserWindow::OpenSiteControls() {

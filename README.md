@@ -228,6 +228,8 @@ builds behave the same.
   deletes the hashes.
 - **Privacy Snapshot** in the bar shows what protects the page shown: its address scheme, engine and
   browsing mode, then filter lists (or paused on this host) and Prefer HTTPS.
+- **Join Meeting** in the bar opens the video call on now, else today's next, from a Google Calendar
+  pinned tab or favorite, as on the Mac. A hidden page of the calendar reads it with the space's own sign-in.
 - **Site Controls** (Ctrl+E, the Mac's ⌘E) opens a sheet for the page shown: Share, New Boost (or Copy URL),
   Capture Full Page and Capture in Portrait Mode; the site's boosts, each turned on or off with a press; the site's
   own switches for Developer Mode, Ad Blocking, Load pages early, Extra protection and Page first; whether the
