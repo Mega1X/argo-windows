@@ -451,7 +451,9 @@ void BrowserWindow::SpeakBegin(int serial) {
   SpeakShow("idle");
   SpeakWatchFocus(serial);
   CefRefPtr<BrowserWindow> self(this);
-  SpeakVerify([self, serial](bool valid) {
+  // The capsule's page is made in the window, and a new page can take the keys for a moment as it opens: the field
+  // gets them back, and is checked once more after that before Speak lets go.
+  auto listen = [self, serial](bool valid) {
     if (!self->speak_ || self->speak_->serial != serial) return;
     if (!valid) {
       CHECK_TRACE_OF(self, "speak: the field changed before listening");
@@ -472,6 +474,30 @@ void BrowserWindow::SpeakBegin(int serial) {
       self->ShowNotice(core::SpeakMessage("helper"));
       self->SpeakDismiss();
     }
+  };
+  SpeakVerify([self, serial, listen](bool valid) {
+    if (!self->speak_ || self->speak_->serial != serial) return;
+    if (valid) return listen(true);
+    CHECK_TRACE_OF(self, "speak: the field lost the keys as the capsule opened, once more");
+    if (self->checking_ && !self->speak_->native && self->speak_->browser && self->speak_->world) {
+      // What the website check needs to tell why: the page's focus and the field Speak holds.
+      CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+      params->SetString("expression",
+                        "JSON.stringify({focus: document.hasFocus(), active: document.activeElement?.tagName ?? '', "
+                        "held: !!window.__argoSpeakTarget})");
+      params->SetInt("contextId", self->speak_->world);
+      params->SetBool("returnByValue", true);
+      self->SendDevTools(self->speak_->browser, "Runtime.evaluate", params,
+                         [self](CefRefPtr<CefDictionaryValue> answer) {
+        CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+        CHECK_TRACE_OF(self, "speak: the page says " << (inner ? inner->GetString("value").ToString() : "nothing"));
+      });
+    }
+    self->SpeakRefocus();
+    OnUiLater(250, [self, serial, listen]() {
+      if (!self->speak_ || self->speak_->serial != serial) return;
+      self->SpeakVerify(listen);
+    });
   });
 }
 
@@ -767,7 +793,8 @@ void BrowserWindow::SpeakShow(const std::string& readout) {
     speak_->view = CefBrowserView::CreateBrowserView(
         speak_->page, "data:text/html;charset=utf-8," + CefURIEncode(core::SpeakPage(mark), false).ToString(), settings,
         nullptr, nullptr, speak_->page);
-    // Not activatable: the keys stay with the field.
+    // Not activatable and never focused: the keys stay with the field.
+    speak_->view->SetFocusable(false);
     speak_->overlay = window_->AddOverlayView(speak_->view, CEF_DOCKING_MODE_CUSTOM, false);
     speak_->overlay->SetBounds(place);
     speak_->overlay->SetVisible(true);
