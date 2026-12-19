@@ -593,6 +593,13 @@ Privacy Snapshot: the Mac's View ▸ Privacy Snapshot, from the bar ("privacy sn
 leaves out the rows it doesn't have yet: fingerprinting protection, and Global Privacy Control and the site-warning
 note, which come from the Mac's own extensions. Website checks: `privacy`, `privacy-close`.
 
+Join Meeting: the Mac's (Arc's "Join next video conference", ⌃⌘J; the bar only here, as Ctrl+Alt+J is the
+JavaScript console), from the bar ("join", "meeting", "video call"). ArgoCoreC's `JoinMeeting` (ABI 81) finds each Google
+Calendar pinned tab or favorite (`CalendarPreview.embedURL`), the shown space's first; the shell reads each in a hidden
+page (`SearchPage`) of its embed in its space's profile with the Mac's `CalendarPreview.fetchScript`, and opens the call
+`CalendarPreview.nextCall` picks. Not yet: the Mac's Live Calendar card, countdown and Join link on the favorite.
+Website checks: `join-meeting` (a stand-in calendar page with a call on now), `join-meeting-none`.
+
 Site Controls: the Mac's site control center (`SiteControlCenter`, ⌘E, whose bar trigger is "site controls"), as
 Ctrl+E and the bar's Site Controls: a window-modal sheet at the window's top left (src/shell/site_controls) built from
 ArgoCoreC's `SiteControls` (ABI 79): the Mac's four actions (Windows captures the full page and the page in portrait

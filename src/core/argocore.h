@@ -916,6 +916,22 @@ bool ToggleFiltersOnSite(const std::string& page);
 // Whether the blocker works on the page's host (the row's state); false without ArgoCore.
 bool FiltersOnSite(const std::string& page);
 
+// Join Meeting (the Mac's, from a Google Calendar pinned tab or favorite): the calendars to read, the shown space's
+// first; the script a hidden page of each runs; and what its answer gives (state join with the call, none,
+// signedOut or failed). Nothing without ArgoCore.
+struct MeetingCalendar {
+  std::string space;
+  std::string embed;  // the calendar's embed page, read in the space's profile
+};
+std::vector<MeetingCalendar> MeetingCalendars(const std::string& shown_space);
+std::string MeetingScript();
+struct MeetingAnswer {
+  std::string state = "failed";
+  std::string url;
+  std::string title;
+};
+MeetingAnswer MeetingFrom(const std::string& answer);
+
 // Open Task Manager: an engine task (CefTaskInfo), and the page's row for it.
 struct EngineTask {
   long long id = 0;

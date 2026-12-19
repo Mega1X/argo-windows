@@ -476,6 +476,10 @@ class BrowserWindow : public CefWindowDelegate,
   void ToggleLookoutSite();
   // Site Controls (Ctrl+E, the Mac's site control center): the sheet for the shown page (src/shell/site_controls).
   void OpenSiteControls();
+  // Join Meeting: the call on now, else today's next, from a Google Calendar pinned tab or favorite, read by a hidden
+  // page of its embed in its space's profile; the calendars one after another until one has a call.
+  void JoinMeeting();
+  void ReadMeetingCalendar(std::vector<core::MeetingCalendar> calendars, size_t at, std::string first);
   // Its Ad Blocking row: the shown page's host into or out of pausedFilterHosts, the blocker taking it at once.
   void ToggleFiltersSite();
   // The bar's Load the Page First on This Site: the shown page's host into or out of thirdPartiesWaitOffHosts.
