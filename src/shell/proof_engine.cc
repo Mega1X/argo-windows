@@ -11,6 +11,7 @@
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
+#include "core/profile.h"
 #include "shell/files.h"
 
 namespace argo {
@@ -109,21 +110,20 @@ void ProofEngine::Start() {
   ++generation_;
   ready_ = false;
   if (!context_) {
-    // In memory, apart from every space's and the private windows' profiles; it serves only the proof folder.
-    CefRequestContextSettings settings;
-    context_ = CefRequestContext::CreateContext(settings, nullptr);
+    // A profile of its own on disk, beside the spaces' ("Proof Engine"): a profile in memory takes the global
+    // profile's settings, where the unfamiliar-site shield turns the JIT off for every site not yet familiar, and a
+    // renderer without the JIT has no WebAssembly. Nothing is kept in it: the page stores nothing and its files come
+    // only from the proof folder.
+    const std::filesystem::path root =
+        core::PathFromUtf8(CefRequestContext::GetGlobalContext()->GetCachePath().ToString());
+    CefRequestContextSettings profile;
+    CefString(&profile.cache_path) = core::PathToUtf8(root / "Proof Engine");
+    context_ = CefRequestContext::CreateContext(profile, nullptr);
     context_->RegisterSchemeHandlerFactory(kScheme, kHost, new ProofFiles());
-    // A profile in memory takes the global profile's settings, where the unfamiliar-site shield turns the JIT off
-    // for every site not yet familiar, and a renderer without the JIT has no WebAssembly. The engine's page is Argo's
-    // own, so its JIT stays on.
-    context_->SetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT,
-                                CEF_CONTENT_SETTING_VALUE_ALLOW);
-    context_->SetContentSetting("argo-proof://offline/", CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT,
-                                CEF_CONTENT_SETTING_VALUE_ALLOW);
     if (trace_) {
-      const cef_content_setting_values_t jit = context_->GetContentSetting(
-          "argo-proof://offline/", "argo-proof://offline/", CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
-      LOG(WARNING) << "check: proof: engine page jit " << (jit == CEF_CONTENT_SETTING_VALUE_ALLOW ? "allow" : "other");
+      const cef_content_setting_values_t jit =
+          context_->GetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
+      LOG(WARNING) << "check: proof: engine profile jit " << (jit == CEF_CONTENT_SETTING_VALUE_BLOCK ? "block" : "not blocked");
     }
   }
   CefBrowserSettings settings;
