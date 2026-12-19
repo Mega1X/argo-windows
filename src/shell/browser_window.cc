@@ -7375,7 +7375,7 @@ void BrowserWindow::ToggleFiltersSite() {
   const bool on = core::FiltersOnSite(tab->url);
   CHECK_TRACE("ad blocking " << (on ? "on" : "off") << " for " << core::HostOf(tab->url));
   // As the Mac's row says, the page takes it when it loads again; its hiding rules and cookie banners go with it.
-  ShowNotice(on ? "Ad blocking on for this site Â· Reload page" : "Ad blocking off for this site Â· Reload page");
+  ShowNotice(on ? "Ad blocking on for this site" : "Ad blocking off for this site");
 }
 
 void BrowserWindow::ToggleLookoutSite() {

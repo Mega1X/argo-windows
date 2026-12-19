@@ -66,6 +66,8 @@ class SiteControls : public CefWindowDelegate, public CefMenuButtonDelegate, pub
       : parent_(parent), actions_(std::move(actions)), checking_(checking) {}
   // Everything again from the page as it is now; `focus`: the id whose button takes the keys.
   void Fill(const std::string& focus);
+  // Fill, once the press that asked for it has returned.
+  void Refill(const std::string& focus);
   CefRefPtr<CefLabelButton> Button(const std::string& text, const std::string& name, const char* font,
                                    cef_color_t color, Act act, const std::string& id);
   CefRefPtr<CefPanel> Section(const std::string& title);

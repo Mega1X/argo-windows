@@ -239,6 +239,14 @@ bool SiteControls::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
   return true;
 }
 
+void SiteControls::Refill(const std::string& focus) {
+  // After the press is done with: the button pressed is among the views Fill takes away, and a view removed inside
+  // its own press left the sheet without its keys (Escape no longer closed it).
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<SiteControls> self, std::string focus) {
+    if (self->window_) self->Fill(focus);
+  }, CefRefPtr<SiteControls>(this), focus));
+}
+
 void SiteControls::CloseThen(std::function<void()> then) {
   if (window_) window_->Close();
   // After the sheet has gone, so the window takes the keys back first.
@@ -257,7 +265,7 @@ void SiteControls::OnButtonPressed(CefRefPtr<CefButton> button) {
     case Act::kSwitch:
       if (checking_) LOG(WARNING) << "check: site controls: switch " << pressed.id;
       actions_.toggle(pressed.id);
-      if (window_) Fill(pressed.id);
+      Refill(pressed.id);
       return;
     case Act::kBoost:
       for (const core::BoostRow& boost : shown_.boosts) {
@@ -266,7 +274,7 @@ void SiteControls::OnButtonPressed(CefRefPtr<CefButton> button) {
         actions_.toggle_boost(boost);
         break;
       }
-      if (window_) Fill(pressed.id);
+      Refill(pressed.id);
       return;
     case Act::kEditBoost:
       CloseThen([edit = actions_.edit_boost, id = pressed.id]() { edit(id); });
