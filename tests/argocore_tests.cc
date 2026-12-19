@@ -689,6 +689,39 @@ int main(int argc, char* argv[]) {
     Check(!PageLensAllows("https://example.com/", false) && !PageLensPlace(1, 1, 800, 600), "no Page Lens without ArgoCore");
   }
 
+  // Argo Speak: the key machine, the capture's place, the words and argo-speak.exe's answers.
+  if (require) {
+    const SpeakStep wait = SpeakKey("idle", "holdKeyDown");
+    Check(wait.state == "waiting" && wait.action == "wait" && SpeakKey("waiting", "waitEnded").action == "start" &&
+              SpeakKey("holding", "holdKeyUp").action == "finish" && SpeakKey("waiting", "otherKeyDown").state == "idle" &&
+              SpeakKey("toggled", "escape").action == "cancel" && SpeakHoldDelayMs() == 300,
+          "Speak's key machine");
+    const std::optional<SpeakTarget> target =
+        SpeakTargetFrom(R"({"token":"t","x":100,"y":50,"width":300,"height":30})", 1, 1000, 700);
+    Check(target && target->token == "t" && target->x == 100 && target->y == 88 && target->width == 452 &&
+              !SpeakTargetFrom("null", 1, 1000, 700),
+          "the capsule goes below the field");
+    const SpeakOutcome heard = SpeakOutcomeOf(R"({"ok":true,"text":" um hello there "})");
+    const SpeakOutcome none = SpeakOutcomeOf(R"({"ok":false,"error":"noSpeech"})");
+    Check(heard.ok && heard.text == "um hello there" && !none.ok && none.text.find("right Ctrl") != std::string::npos &&
+              SpeakTidy(heard.text, false) == "Hello there." && SpeakTidy(heard.text, true) == "um hello there" &&
+              SpeakPiece("Hi.", "x") == " Hi." && SpeakPiece("Hi.", "") == "Hi.",
+          "what argo-speak.exe heard, tidied");
+    const std::vector<SettingRow> rows = SpeakSettingsRows("missing", 0, "");
+    Check(rows.size() == 1 && rows[0].key == "speakDownload" && rows[0].kind == "button" &&
+              SpeakSettingsRows("ready", 0, "")[0].key == "speakRemove",
+          "Settings, Speak");
+    Check(SpeakAllows("https://example.com/") && !SpeakAllows("data:text/html,x") &&
+              SpeakScript("insert", "t", "hi").find("execCommand('insertText'") != std::string::npos &&
+              SpeakScript("eval", "", "").empty() && SpeakPage("m1").find("argoSpeak") != std::string::npos &&
+              SpeakShow("listening", "", true, false) == R"(argoSpeak.show(...["listening",""], true, false))",
+          "its scripts and page");
+  } else {
+    Check(!SpeakAllows("https://example.com/") && SpeakScript("capture", "", "").empty() &&
+              SpeakSettingsRows("missing", 0, "").empty(),
+          "no Speak without ArgoCore");
+  }
+
   // The pop-up blocker: no click, held back; the menu lists each address once; opening takes them off the list.
   {
     Check(PopupBlocked(false, 5, false) && !PopupBlocked(true, 5, false) && !PopupBlocked(false, 5, true) &&

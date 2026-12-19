@@ -39,11 +39,13 @@ The Argo checkout is only read. If the patch no longer applies, make the new fil
 - Small rewrites with the same result: a byte search in place of `memmem` (`CommandBarScore`), JSON equality in
   place of `isEqual` (`SettingsMerge`), a link pattern in place of NSDataDetector (`CalendarPreview`), and
   imports of FoundationNetworking, FoundationXML and CoreFoundation where those types live.
+- Speak's rules (`ArgoSpeakRules`) split a spoken correction's sentence at its full stops, question and exclamation
+  marks where Foundation can't enumerate sentences; its tests run on Windows too.
 - Files that need an Apple-only API compile only on Apple platforms (`#if canImport(Darwin) // apple-only file`).
   None of them is in spaces, settings, ranking, blocking or privacy:
   - share links that compress with Foundation's zlib: `EaselShareLink`, `FolderShareLink`, `SharedBoost`
     (to bring back: zlib through a small C module);
-  - reading aloud and page passages, which split text by sentences: `ArgoSpeakRules`, `ArgoPagePassages`;
+  - page passages, which split text by sentences: `ArgoPagePassages`;
   - Mac process and pipe plumbing: `LiveFolderPluginProcess`, `LiveFolderPluginArchive`, `DevToolsPipeDescriptors`;
   - `LibraryGlyphMotion` (CGPath) and the iPhone's `MobileShareInbox`.
 - Tests: the tests of those files go with them, and so do two that read the iPhone app's files. Three tests that

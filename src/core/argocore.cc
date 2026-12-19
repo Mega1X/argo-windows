@@ -215,9 +215,21 @@ struct Api {
   char* (*meeting_calendars)(const char*, const char*) = nullptr;
   char* (*meeting_script)() = nullptr;
   char* (*meeting_decide)(const char*) = nullptr;
+  char* (*speak_key)(const char*, const char*) = nullptr;
+  int (*speak_hold_delay)() = nullptr;
+  int (*speak_allows)(const char*) = nullptr;
+  char* (*speak_script)(const char*, const char*, const char*) = nullptr;
+  char* (*speak_target)(const char*, double, double, double) = nullptr;
+  char* (*speak_tidy)(const char*, int) = nullptr;
+  char* (*speak_piece)(const char*, const char*) = nullptr;
+  char* (*speak_outcome)(const char*) = nullptr;
+  char* (*speak_message)(const char*) = nullptr;
+  char* (*speak_settings_rows)(const char*, double, const char*) = nullptr;
+  char* (*speak_page)(const char*) = nullptr;
+  char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 81;
+constexpr int kAbi = 82;
 
 struct State {
   std::once_flag once;
@@ -543,6 +555,18 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_meeting_calendars", &api.meeting_calendars) &&
                      Bind(library, "argo_core_meeting_script", &api.meeting_script) &&
                      Bind(library, "argo_core_meeting_decide", &api.meeting_decide) &&
+                     Bind(library, "argo_core_speak_key", &api.speak_key) &&
+                     Bind(library, "argo_core_speak_hold_delay", &api.speak_hold_delay) &&
+                     Bind(library, "argo_core_speak_allows", &api.speak_allows) &&
+                     Bind(library, "argo_core_speak_script", &api.speak_script) &&
+                     Bind(library, "argo_core_speak_target", &api.speak_target) &&
+                     Bind(library, "argo_core_speak_tidy", &api.speak_tidy) &&
+                     Bind(library, "argo_core_speak_piece", &api.speak_piece) &&
+                     Bind(library, "argo_core_speak_outcome", &api.speak_outcome) &&
+                     Bind(library, "argo_core_speak_message", &api.speak_message) &&
+                     Bind(library, "argo_core_speak_settings_rows", &api.speak_settings_rows) &&
+                     Bind(library, "argo_core_speak_page", &api.speak_page) &&
+                     Bind(library, "argo_core_speak_show", &api.speak_show) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -2875,6 +2899,96 @@ MeetingAnswer MeetingFrom(const std::string& answer) {
     decided.title = parts[2];
   }
   return decided;
+}
+
+SpeakStep SpeakKey(const std::string& state, const std::string& input) {
+  SpeakStep step{state, std::string()};
+  const State& shared = Shared();
+  if (!shared.loaded) return step;
+  const std::vector<std::string> f = Split(Take(shared.api, shared.api.speak_key(state.c_str(), input.c_str())), '\t');
+  if (f.size() == 2 && !f[0].empty()) step = SpeakStep{f[0], f[1]};
+  return step;
+}
+
+int SpeakHoldDelayMs() {
+  const State& state = Shared();
+  return state.loaded ? state.api.speak_hold_delay() : 300;
+}
+
+bool SpeakAllows(const std::string& url) {
+  const State& state = Shared();
+  return state.loaded && state.api.speak_allows(url.c_str()) != 0;
+}
+
+std::string SpeakScript(const std::string& kind, const std::string& token, const std::string& text) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.speak_script(kind.c_str(), token.c_str(), text.c_str())) : std::string();
+}
+
+std::optional<SpeakTarget> SpeakTargetFrom(const std::string& answer, double zoom, double width, double height) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::vector<std::string> f =
+      Split(Take(state.api, state.api.speak_target(answer.c_str(), zoom, width, height)), '\t');
+  if (f.size() != 5 || f[0].empty()) return std::nullopt;
+  try {
+    return SpeakTarget{f[0], std::stod(f[1]), std::stod(f[2]), std::stod(f[3]), std::stod(f[4])};
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+std::string SpeakTidy(const std::string& heard, bool is_private) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.speak_tidy(heard.c_str(), is_private ? 1 : 0)) : heard;
+}
+
+std::string SpeakPiece(const std::string& words, const std::string& before) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.speak_piece(words.c_str(), before.c_str())) : words;
+}
+
+SpeakOutcome SpeakOutcomeOf(const std::string& line) {
+  const State& state = Shared();
+  if (!state.loaded) return SpeakOutcome{false, "Argo Speak needs ArgoCore."};
+  const std::string text = Take(state.api, state.api.speak_outcome(line.c_str()));
+  if (text.size() < 2 || text[1] != '\t') return SpeakOutcome{false, std::string()};
+  return SpeakOutcome{text[0] == '1', text.substr(2)};
+}
+
+std::string SpeakMessage(const std::string& error) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.speak_message(error.c_str())) : std::string();
+}
+
+std::vector<SettingRow> SpeakSettingsRows(const std::string& model, double progress, const std::string& error) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::vector<SettingRow> rows;
+  for (const std::string& line :
+       Split(Take(state.api, state.api.speak_settings_rows(model.c_str(), progress, error.c_str())), '\n')) {
+    const std::vector<std::string> f = Split(line, '\t');
+    if (f.size() < 7 || f[1].empty()) continue;
+    SettingRow row{f[0], f[1], f[2], f[3], f[4], f[5], {}};
+    for (const std::string& option : Split(f[6], '|')) {
+      const size_t equals = option.find('=');
+      if (equals != std::string::npos) row.options.emplace_back(option.substr(0, equals), option.substr(equals + 1));
+    }
+    rows.push_back(std::move(row));
+  }
+  return rows;
+}
+
+std::string SpeakPage(const std::string& mark) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.speak_page(mark.c_str())) : std::string();
+}
+
+std::string SpeakShow(const std::string& readout, const std::string& words, bool can_cancel, bool can_restore) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.speak_show(readout.c_str(), words.c_str(), can_cancel ? 1 : 0,
+                                                             can_restore ? 1 : 0))
+                      : std::string();
 }
 
 IncognitoLook IncognitoWindowLook() {
