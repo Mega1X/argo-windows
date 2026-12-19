@@ -164,6 +164,9 @@ public enum CommandBar {
         Command(id: "toggleDeveloperMode", name: "Toggle Developer Mode for this Site", triggers: ["developer mode", "dev mode"]),
         // The Mac's View ▸ Page Lens, with its words.
         Command(id: "pageLens", name: "Page Lens", triggers: ["page lens", "magnify", "magnifier", "loupe", "reading glass"]),
+        // The Mac's Edit ▸ Open Argo Speak Guide (without "Argo", which the bar keeps for what is typed): Settings, Speak
+        // here, where the guide and the model are.
+        Command(id: "argoSpeakGuide", name: "Open Speak Guide", triggers: ["dictation", "voice", "microphone", "speak"]),
         Command(id: "devTools", name: "Developer Tools", triggers: ["devtools", "inspect", "console"]),
         // View ▸ Picture in Picture, and the bar's Pause All Media (every page, every window), as the Mac lists them.
         Command(id: "pictureInPicture", name: "Picture in Picture", triggers: ["pip", "picture in picture", "pop out", "popout", "video"]),

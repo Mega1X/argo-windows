@@ -932,6 +932,41 @@ struct MeetingAnswer {
 };
 MeetingAnswer MeetingFrom(const std::string& answer);
 
+// Argo Speak (the Mac's on-device dictation): hold the right Ctrl key in a text field, talk and let go, or
+// Ctrl+Shift+Space twice; argo-speak.exe hears it on this PC. SpeakKey: the key machine's next state ("idle",
+// "waiting", "holding", "toggled") and action ("wait", "start", "finish", "cancel" or "") after an input
+// ("holdKeyDown", "holdKeyUp", "otherKeyDown", "toggleKey", "escape", "waitEnded"). SpeakAllows: pages it types
+// into. SpeakScript: the Mac's script of a kind ("capture", "recapture", "verify", "insert", "restore", "forget") for
+// Argo's isolated world, with the token and words as data. SpeakTargetFrom: a capture's token and the capsule's
+// place in the page. SpeakTidy: the words to type. SpeakPiece: the words for one of Argo's own fields after the
+// character before its caret. SpeakOutcomeOf: argo-speak.exe's last line as the words heard or the message why not.
+// SpeakSettingsRows: Settings ▸ Speak for the model's state. SpeakPage: the capsule's page, whose console lines
+// start with `mark`; SpeakShow: the call that shows a state on it. Nothing without ArgoCore.
+struct SpeakStep {
+  std::string state;
+  std::string action;
+};
+SpeakStep SpeakKey(const std::string& state, const std::string& input);
+int SpeakHoldDelayMs();
+bool SpeakAllows(const std::string& url);
+std::string SpeakScript(const std::string& kind, const std::string& token, const std::string& text);
+struct SpeakTarget {
+  std::string token;
+  double x = 0, y = 0, width = 0, height = 0;  // the capsule, in the page's points
+};
+std::optional<SpeakTarget> SpeakTargetFrom(const std::string& answer, double zoom, double width, double height);
+std::string SpeakTidy(const std::string& heard, bool is_private);
+std::string SpeakPiece(const std::string& words, const std::string& before);
+struct SpeakOutcome {
+  bool ok = false;
+  std::string text;  // the words heard, or the message
+};
+SpeakOutcome SpeakOutcomeOf(const std::string& line);
+std::string SpeakMessage(const std::string& error);
+std::vector<SettingRow> SpeakSettingsRows(const std::string& model, double progress, const std::string& error);
+std::string SpeakPage(const std::string& mark);
+std::string SpeakShow(const std::string& readout, const std::string& words, bool can_cancel, bool can_restore);
+
 // Open Task Manager: an engine task (CefTaskInfo), and the page's row for it.
 struct EngineTask {
   long long id = 0;

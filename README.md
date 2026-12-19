@@ -235,6 +235,10 @@ builds behave the same.
   Writing on This Site in the bar checks a site's drafts by itself. Suggestions, Ignore once and Learn word are the
   Mac's own. The engine runs in a hidden page of Argo's own, never in incognito or Stronghold windows, and nothing
   leaves the PC; learned words stay in proof-words.json. Settings ▸ Argo Proof turns it off.
+- **Argo Speak** types what you say into the text field you're in: hold the right Ctrl key, talk and let go, or
+  press Ctrl+Shift+Space to start and again to stop; Esc cancels. argo-speak.exe hears it on this PC with OpenAI's
+  Whisper Tiny English model (whisper.cpp), downloaded once from Settings ▸ Speak and checked before each use; the
+  recording stays in memory and nothing heard is sent anywhere. Passwords and codes never get words.
 - **Site Controls** (Ctrl+E, the Mac's ⌘E) opens a sheet for the page shown: Share, New Boost (or Copy URL),
   Capture Full Page and Capture in Portrait Mode; the site's boosts, each turned on or off with a press; the site's
   own switches for Developer Mode, Ad Blocking, Load pages early, Extra protection and Page first; whether the

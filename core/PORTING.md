@@ -39,11 +39,13 @@ The Argo checkout is only read. If the patch no longer applies, make the new fil
 - Small rewrites with the same result: a byte search in place of `memmem` (`CommandBarScore`), JSON equality in
   place of `isEqual` (`SettingsMerge`), a link pattern in place of NSDataDetector (`CalendarPreview`), and
   imports of FoundationNetworking, FoundationXML and CoreFoundation where those types live.
+- Speak's rules (`ArgoSpeakRules`) split a spoken correction's sentence at its full stops, question and exclamation
+  marks where Foundation can't enumerate sentences; its tests run on Windows too.
 - Files that need an Apple-only API compile only on Apple platforms (`#if canImport(Darwin) // apple-only file`).
   None of them is in spaces, settings, ranking, blocking or privacy:
   - share links that compress with Foundation's zlib: `EaselShareLink`, `FolderShareLink`, `SharedBoost`
     (to bring back: zlib through a small C module);
-  - reading aloud and page passages, which split text by sentences: `ArgoSpeakRules`, `ArgoPagePassages`;
+  - page passages, which split text by sentences: `ArgoPagePassages`;
   - Mac process and pipe plumbing: `LiveFolderPluginProcess`, `LiveFolderPluginArchive`, `DevToolsPipeDescriptors`;
   - `LibraryGlyphMotion` (CGPath) and the iPhone's `MobileShareInbox`.
 - Tests: the tests of those files go with them, and so do two that read the iPhone app's files. Three tests that
@@ -607,7 +609,7 @@ Argo's own (`src/shell/proof_engine`, argo-proof://offline, which `engine.js` al
 `editor.js` and `rewrite.js` run unchanged in a world of Argo's own in the page's top frame (Page.createIsolatedWorld),
 each given `resources/proof/bridge.js`'s `chrome`: a message waits there until the window's own Runtime.evaluate of
 `argoProofBridge.next()` takes it, and the answer goes back through `argoProofBridge.answer`, so the page's own world
-never sees either. ArgoCoreC's `Proof` (ABI 82) decides the rest as the Mac's worker does: websites only, never
+never sees either. ArgoCoreC's `Proof` (ABI 83) decides the rest as the Mac's worker does: websites only, never
 incognito or Stronghold; only "lint" (8,192 characters at most) and "learn" (one word) are taken; the engine's
 suggestions are checked against the paragraph (UTF-16 offsets), the learned words dropped, 24 at most; a newer
 paragraph from the page makes the waiting one stale. Learn word writes proof-words.json; settings.json keeps
@@ -615,6 +617,18 @@ paragraph from the page makes the waiting one stale. Learn word writes proof-wor
 ⌥⇧P and ⌥⇧R; the bar has Check This Draft, Fix Selected Text, Check Writing on This Site and Proof Settings. Not yet:
 the popup's spoken instruction (it uses Chrome's on-device speech) and the writing desk page. Website checks: `proof`,
 `proof-auto`, `proof-site`, `proof-off`, `proof-rewrite`.
+Argo Speak: the Mac's on-device dictation with its Whisper Tiny English engine (`ArgoSpeak`, `ArgoWhisperModel`,
+`ArgoWhisperRecording`). The Mac's Right Option held and Option-Space are the right Ctrl key held and
+Ctrl+Shift+Space here (AltGr is the right Alt key on many keyboards, and Alt+Space opens a window's menu). ArgoCoreC's
+`WindowsSpeak` (ABI 82) gives the shell the Mac's `SpeakKeyMachine`, its `SpeakFieldFilter` scripts (run in Argo's own
+isolated world, with the words as JSON data), the capsule's place and page (the Mac's `SpeakReadout` card), the words
+tidied by `SpeakTidy.localCleanup` (as heard in an incognito or Stronghold window), Settings ▸ Speak and the Mac's
+messages. argo-speak.exe (src/speak) records the microphone (waveIn, 16 kHz mono, at most five minutes, in memory) and
+runs whisper.cpp v1.9.5, the release the Mac builds, on the CPU; it downloads the model the Mac pins from Hugging Face
+once, when Settings asks, and checks its size and SHA-256 before every use. The Mac's Apple engine (live words while
+speaking) and its vocabulary, which only that engine reads, have no Windows counterpart. Website checks: `speak`,
+`speak-hold`, `speak-address`, `speak-cancel`, `speak-secret`, `speak-no-model`; the `speak` CI job checks
+argo-speak.exe alone (download, a sentence in Windows' voice, silence, a damaged model).
 
 Site Controls: the Mac's site control center (`SiteControlCenter`, ⌘E, whose bar trigger is "site controls"), as
 Ctrl+E and the bar's Site Controls: a window-modal sheet at the window's top left (src/shell/site_controls) built from

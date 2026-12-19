@@ -208,7 +208,7 @@ public enum Proof {
     }
 }
 
-/// Argo Proof (ABI 82): whether it works on `url` (`isPrivate`: an incognito or Stronghold window).
+/// Argo Proof (ABI 83): whether it works on `url` (`isPrivate`: an incognito or Stronghold window).
 @_cdecl("argo_core_proof_allows")
 public func argo_core_proof_allows(_ url: UnsafePointer<CChar>?, _ isPrivate: Int32) -> Int32 {
     Proof.allows(url: string(url), isPrivate: isPrivate != 0) ? 1 : 0

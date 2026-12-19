@@ -139,6 +139,10 @@
 #   spell-check - Settings from the bar, then Space on Check spelling while typing (the seventeenth): off in the profile
 #   page-lens - example.com, then Page Lens from the bar: the lens shows the page magnified in the middle, Right moves it
 #               12 points and Escape closes it
+#   speak     - Argo Speak on this PC's text field page with the English model and a sentence in Windows' voice:
+#               Ctrl+Shift+Space twice (speak), the right Ctrl key held (speak-hold) and the address field
+#               (speak-address) type the sentence; Escape cancels (speak-cancel); a password field (speak-secret) and a
+#               profile without the model (speak-no-model) get nothing
 #   tidy-download - a finished download with Tidy Downloads on gets a readable name (a stand-in for the model)
 #   tidy-title - a tab pinned with Tidy Tab Titles on gets a shorter name (a stand-in for the model)
 #   tidy-tabs - six Today tabs and Tidy Tabs from the bar: two groups (a stand-in for the model), which sidebar.json
@@ -185,16 +189,18 @@ function Send-Chord($keys) {
 
 # "hold:11+09+09": the first key held down while each of the others is tapped, 700 ms apart, then let go 700 ms later
 # (the tab switcher stays open while Ctrl is held).
+# The right-hand Ctrl and Alt (A3, A5) go as the extended keys they are.
 function Send-Held($keys) {
   $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
-  [Argo.Keys]::keybd_event($codes[0], 0, 0, [UIntPtr]::Zero)
+  $extended = if ($codes[0] -eq 0xA3 -or $codes[0] -eq 0xA5) { 1 } else { 0 }
+  [Argo.Keys]::keybd_event($codes[0], 0, $extended, [UIntPtr]::Zero)
   foreach ($code in ($codes | Select-Object -Skip 1)) {
     Start-Sleep -Milliseconds 700
     [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
     [Argo.Keys]::keybd_event($code, 0, 2, [UIntPtr]::Zero)
   }
   Start-Sleep -Milliseconds 700
-  [Argo.Keys]::keybd_event($codes[0], 0, 2, [UIntPtr]::Zero)
+  [Argo.Keys]::keybd_event($codes[0], 0, 2 + $extended, [UIntPtr]::Zero)
 }
 
 $copy = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-copy"
@@ -559,7 +565,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
       "/update-bad.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$('0' * 64)`"}"
       "/update-current.json" = "{`"version`": `"0.0.1`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
     }
-    $until = (Get-Date).AddMinutes(15)
+    $until = (Get-Date).AddMinutes(25)
     while ((Get-Date) -lt $until) {
       if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
       $client = $listener.AcceptTcpClient()
@@ -570,7 +576,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
@@ -669,6 +675,44 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "proof-off: the engine ran with Argo Proof off"
   }
   $checks += Test-Argo "proof-rewrite" "$draftPage-select" "chord:12+10+52" $null $null "loaded 200 $draftPage-select" "Review the selected text on the page." '{"searchSuggestions": false, "httpsOnly": false}' $null 20
+  # Argo Speak: argo-speak.exe downloads the English model once for these checks (and checks its SHA-256), and Windows'
+  # own voice says a sentence into a recording, as CI has no microphone (ARGO_TEST_SPEAK_WAV, the check's alone).
+  # Ctrl+Shift+Space twice in the page's text field, or the right Ctrl key held, types what Whisper heard; Escape
+  # cancels; a password field and a profile without the model get nothing.
+  $speakExe = Join-Path $copy "argo-speak.exe"
+  $speakModel = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-speak-model\ggml-tiny.en.bin"
+  if (-not (Test-Path $speakModel)) { & $speakExe --install $speakModel | Select-Object -Last 1 | ForEach-Object { Write-Host "speak model: $_" } }
+  $speakWave = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-speak.wav"
+  powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono); `$s.SetOutputToWaveFile('$speakWave', `$f); `$s.Speak('The quick brown fox jumps over the lazy dog.'); `$s.Dispose()"
+  function Use-SpeakModel($name) {
+    $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$name"
+    Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force (Join-Path $data "SpeakModels") | Out-Null
+    Copy-Item $speakModel (Join-Path $data "SpeakModels")
+  }
+  $speakPage = "http://127.0.0.1:$port/speak"
+  $speakSettings = '{"searchSuggestions": false, "httpsOnly": false}'
+  $env:ARGO_TEST_SPEAK_WAV = $speakWave
+  foreach ($speak in @(
+      @("speak", $speakPage, "chord:11+10+20||chord:11+10+20", "check: speak: inserted"),
+      @("speak-hold", $speakPage, "hold:A3+87+87+87", "check: speak: inserted"),
+      @("speak-address", $speakPage, "{F6}||chord:11+10+20||chord:11+10+20", "check: speak: inserted"),
+      @("speak-cancel", $speakPage, "chord:11+10+20||{ESC}", "check: speak: cancelled"),
+      @("speak-secret", "http://127.0.0.1:$port/speak-secret", "chord:11+10+20", "check: speak: no field to type into"))) {
+    Use-SpeakModel $speak[0]
+    $checks += Test-Argo $speak[0] $speak[1] $speak[2] $speak[0] $null "loaded 200 $($speak[1])" $speak[3] $speakSettings $null 35
+  }
+  foreach ($name in @("speak", "speak-hold", "speak-address")) {
+    $speakLog = Join-Path $out "$name.log"
+    if (-not ((Test-Path $speakLog) -and (Select-String -Path $speakLog -Pattern "check: speak: field reads .*quick brown fox" -Quiet))) {
+      $checks += "$name`: the field doesn't hold the spoken sentence"
+    }
+  }
+  if ((Test-Path (Join-Path $out "speak-cancel.log")) -and (Select-String -Path (Join-Path $out "speak-cancel.log") -Pattern "check: speak: inserted" -SimpleMatch -Quiet)) {
+    $checks += "speak-cancel: words went in after Escape"
+  }
+  $checks += Test-Argo "speak-no-model" $speakPage "chord:11+10+20" $null $null "loaded 200 $speakPage" "check: speak: no model" $speakSettings $null 20
+  Remove-Item Env:ARGO_TEST_SPEAK_WAV -ErrorAction SilentlyContinue
   # The pop-up blocker: /popup's script opens /popped without a click, which is held back until Open Blocked Pop-ups;
   # Allow Pop-ups on This Site lets it through when the page loads again.
   $popupPage = "http://127.0.0.1:$port/popup"

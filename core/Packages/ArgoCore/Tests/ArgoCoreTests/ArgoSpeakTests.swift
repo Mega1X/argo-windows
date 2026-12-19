@@ -1,4 +1,3 @@
-#if canImport(Darwin) // apple-only file: see core/PORTING.md
 import ArgoCore
 import Foundation
 import Testing
@@ -62,4 +61,3 @@ struct ArgoSpeakTests {
         #expect(SpeakTidy.localCleanup("Umberto likes this", language: "en") == "Umberto likes this.")
     }
 }
-#endif
