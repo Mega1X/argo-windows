@@ -161,7 +161,7 @@ void ProofEngine::RunNext() {
   const std::string literal = CefWriteJSON(quoted, JSON_WRITER_DEFAULT).ToString();
   browser_->GetMainFrame()->ExecuteJavaScript(
       "Promise.resolve().then(() => " + running_->expression + ").then((r) => console.log(" + literal +
-          " + JSON.stringify(r)), () => console.log(" + literal + " + \"!\"));",
+          " + JSON.stringify(r)), (e) => console.log(" + literal + " + \"!\" + String(e && e.message)));",
       kPage, 0);
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<ProofEngine> self, int ticket) {
     if (self->running_ && self->running_->ticket == ticket) {
@@ -174,12 +174,18 @@ void ProofEngine::RunNext() {
 bool ProofEngine::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message,
                                    const CefString& source, int line) {
   const std::string text = message.ToString();
-  if (text.rfind(mark_, 0) != 0) return true;  // the engine's own lines stay out of Argo's log
+  if (text.rfind(mark_, 0) != 0) {
+    // The engine's own lines stay out of Argo's log, but in the website check, where it says why it failed.
+    if (trace_) LOG(WARNING) << "check: proof: engine page says " << text.substr(0, 300);
+    return true;
+  }
   const size_t space = text.find(' ', mark_.size());
   if (space == std::string::npos) return true;
   const int ticket = std::atoi(text.substr(mark_.size(), space - mark_.size()).c_str());
   const std::string answer = text.substr(space + 1);
-  Finish(ticket, answer == "!" ? std::nullopt : std::optional<std::string>(answer));
+  const bool failed = answer.rfind("!", 0) == 0;
+  if (failed && trace_) LOG(WARNING) << "check: proof: the engine failed: " << answer.substr(1, 300);
+  Finish(ticket, failed ? std::nullopt : std::optional<std::string>(answer));
   return true;
 }
 
