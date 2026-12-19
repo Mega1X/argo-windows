@@ -227,6 +227,11 @@ builds behave the same.
   deletes the hashes.
 - **Privacy Snapshot** in the bar shows what protects the page shown: its address scheme, engine and
   browsing mode, then filter lists (or paused on this host) and Prefer HTTPS.
+- **Site Controls** (Ctrl+E, the Mac's ⌘E) opens a sheet for the page shown: Share, New Boost (or Copy URL),
+  Capture Full Page and Capture in Portrait Mode; the site's boosts, each turned on or off with a press; the site's
+  own switches for Developer Mode, Ad Blocking, Load pages early, Extra protection and Page first; whether the
+  connection is secure; and a More menu with Clear Cache, Clear Cookies, Manage Boosts…, New Boost… and Privacy
+  Snapshot. Ad Blocking off leaves the site alone from its next load, and settings.json keeps it.
 - **Links from other apps** (Argo started again with a page while it runs) open in a Little Window,
   as on the Mac, or where Settings ▸ Links in the Mac's settings.json routes them; Google Meet calls
   open in the space in use. Starting Argo again without a page brings its window forward.

@@ -54,6 +54,7 @@
 #include "shell/files.h"
 #include "shell/little_window.h"
 #include "shell/privacy_snapshot.h"
+#include "shell/site_controls.h"
 #include "shell/essentials_window.h"
 #include "shell/sign_in_warning.h"
 #include "shell/default_browser.h"
@@ -334,6 +335,7 @@ enum Command {
   kCommandInspectElement,
   kCommandOpenLibrary,
   kCommandToggleDeveloperMode,
+  kCommandSiteControls,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
@@ -450,6 +452,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandOpenLibrary, 'L', true, true, false},
     // Toggle Developer Mode for this Site, the Mac's ⌃D (Ctrl+Shift+D: Alt+D is Windows browsers' address field).
     {kCommandToggleDeveloperMode, 'D', true, true, false},
+    // Site Controls, the Mac's ⌘E.
+    {kCommandSiteControls, 'E', false, true, false},
     // Save Page As, the Mac's ⇧⌘S.
     {kCommandSavePageAs, 'S', true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
@@ -1245,6 +1249,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandToggleDeveloperMode:
       RunCommand("toggleDeveloperMode");
+      return true;
+    case kCommandSiteControls:
+      RunCommand("siteControls");
       return true;
     case kCommandClearHistory:
       AskClearHistory(true);
@@ -2552,6 +2559,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "essentialShortcuts") {
     // Help ▸ Essential Keyboard Shortcuts.
     EssentialsWindow::Open(checking_);
+  } else if (id == "siteControls") {
+    OpenSiteControls();
   } else if (id == "privacySnapshot") {
     // View ▸ Privacy Snapshot: what protects the page shown, now.
     const Tab* shown = ShownTab();
@@ -7311,6 +7320,62 @@ void BrowserWindow::ToggleDeveloperMode() {
   for (BrowserWindow* window : OpenWindows()) {
     for (const Tab& t : window->tabs_) window->RefreshTabRow(t);
   }
+}
+
+void BrowserWindow::OpenSiteControls() {
+  const Tab* shown = ShownTab();
+  if (!shown || shown->url.empty() || !window_) {
+    CHECK_TRACE("site controls: no page");
+    AlertSound();
+    return;
+  }
+  SiteControlsActions actions;
+  CefRefPtr<BrowserWindow> self(this);
+  const int tab = shown_;
+  // The page the sheet was opened for, as it is now (a reload or a toggle changes it).
+  auto page = [self, tab]() -> std::string {
+    const Tab* t = self->FindTab(tab);
+    return t ? t->url : std::string();
+  };
+  actions.view = [page]() { return core::SiteControlsFor(page()); };
+  actions.run = [self, tab](const std::string& id) {
+    // The command acts on the shown tab: the one the sheet was for, unless it has gone.
+    if (self->FindTab(tab) && self->shown_ != tab) self->ShowTab(tab);
+    self->RunCommand(id);
+  };
+  actions.toggle = [self, tab, page](const std::string& key) {
+    if (self->shown_ != tab) return;
+    if (key == "developerSite") {
+      self->ToggleDeveloperMode();
+    } else if (key == "filtersSite") {
+      self->ToggleFiltersSite();
+    } else if (key == "lookoutSite") {
+      self->ToggleLookoutSite();
+    } else if (key == "thirdPartiesSite") {
+      self->ToggleThirdPartiesSite();
+    } else if (key == "siteShieldSite") {
+      if (CefRefPtr<CefBrowser> browser = self->ShownBrowser()) self->ToggleSiteShield(browser, page());
+    }
+  };
+  actions.toggle_boost = [self](const core::BoostRow& boost) {
+    self->BoostChanged(boost.id, boost.host, "enabled", boost.enabled ? "0" : "1");
+  };
+  actions.edit_boost = [self](const std::string& id) { self->OpenBoostEditor(id); };
+  CHECK_TRACE("site controls opened for " << core::HostOf(shown->url));
+  SiteControls::Open(window_, std::move(actions), checking_);
+}
+
+void BrowserWindow::ToggleFiltersSite() {
+  const Tab* tab = ShownTab();
+  if (!tab || !core::ToggleFiltersOnSite(tab->url)) {
+    CHECK_TRACE("ad blocking: not a website");
+    AlertSound();
+    return;
+  }
+  const bool on = core::FiltersOnSite(tab->url);
+  CHECK_TRACE("ad blocking " << (on ? "on" : "off") << " for " << core::HostOf(tab->url));
+  // As the Mac's row says, the page takes it when it loads again; its hiding rules and cookie banners go with it.
+  ShowNotice(on ? "Ad blocking on for this site Â· Reload page" : "Ad blocking off for this site Â· Reload page");
 }
 
 void BrowserWindow::ToggleLookoutSite() {

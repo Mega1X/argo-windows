@@ -208,9 +208,11 @@ struct Api {
   char* (*password_json)() = nullptr;
   void (*password_clear)() = nullptr;
   char* (*password_watch)(int) = nullptr;
+  char* (*site_controls)(const char*, const char*, const char*, const char*) = nullptr;
+  void (*blocker_pause)(const char*) = nullptr;
 };
 
-constexpr int kAbi = 78;
+constexpr int kAbi = 79;
 
 struct State {
   std::once_flag once;
@@ -529,6 +531,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_password_json", &api.password_json) &&
                      Bind(library, "argo_core_password_clear", &api.password_clear) &&
                      Bind(library, "argo_core_password_watch", &api.password_watch) &&
+                     Bind(library, "argo_core_site_controls", &api.site_controls) &&
+                     Bind(library, "argo_core_blocker_pause", &api.blocker_pause) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -2744,6 +2748,57 @@ std::vector<BoostRow> BoostList() {
     if (parts.size() == 4) rows.push_back({parts[0], parts[1], parts[2], parts[3] == "1"});
   }
   return rows;
+}
+
+SiteControlsView SiteControlsFor(const std::string& address) {
+  SiteControlsView view;
+  const State& state = Shared();
+  if (!state.loaded) {
+    // Without ArgoCore: the actions and menu items the window has without settings.
+    const std::string host = HostOf(address);
+    const bool web = address.rfind("https://", 0) == 0 || address.rfind("http://", 0) == 0;
+    view.title = !host.empty() ? host : address.rfind("file:", 0) == 0 ? "Local file" : "Browser page";
+    view.secure = address.rfind("https://", 0) == 0;
+    view.actions = {{"share", "Share"}, {"copyURL", "Copy URL"}, {"captureFullPage", "Capture Full Page"},
+                    {"capturePortrait", "Capture in Portrait Mode"}};
+    if (web) view.more = {{"clearCache", "Clear Cache"}, {"clearCookies", "Clear Cookies"}};
+    view.more.emplace_back("privacySnapshot", "Privacy Snapshot");
+    return view;
+  }
+  const ShieldDecision shield = ShieldFor(address);
+  const char* decided = shield.shielded ? "shielded" : shield.reason == "siteOff" ? "siteOff" : "";
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::optional<std::string> boosts = ReadFile(state.data_dir / "boosts.json");
+  const std::string text = Take(state.api, state.api.site_controls(settings ? settings->c_str() : nullptr,
+                                                                    boosts ? boosts->c_str() : nullptr,
+                                                                    address.c_str(), decided));
+  for (const std::string& line : Split(text, '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.empty()) continue;
+    if (parts[0] == "title" && parts.size() == 2) view.title = parts[1];
+    else if (parts[0] == "secure" && parts.size() == 2) view.secure = parts[1] == "1";
+    else if (parts[0] == "action" && parts.size() == 3) view.actions.emplace_back(parts[1], parts[2]);
+    else if (parts[0] == "boost" && parts.size() == 5) view.boosts.push_back({parts[1], parts[2], parts[3], parts[4] == "1"});
+    else if (parts[0] == "row" && parts.size() == 5) view.rows.push_back({parts[1], parts[2], parts[3], parts[4] == "1"});
+    else if (parts[0] == "more" && parts.size() == 3) view.more.emplace_back(parts[1], parts[2]);
+  }
+  return view;
+}
+
+bool ToggleFiltersOnSite(const std::string& page) {
+  State& state = Shared();
+  if (!ChangeSetting("filtersSite", page)) return false;
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  state.api.blocker_pause(settings ? settings->c_str() : nullptr);
+  return true;
+}
+
+bool FiltersOnSite(const std::string& page) {
+  const SiteControlsView view = SiteControlsFor(page);
+  for (const SiteSwitch& row : view.rows) {
+    if (row.key == "filtersSite") return row.on;
+  }
+  return false;
 }
 
 IncognitoLook IncognitoWindowLook() {

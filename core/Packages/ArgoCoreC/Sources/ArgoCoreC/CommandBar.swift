@@ -186,6 +186,8 @@ public enum CommandBar {
         // The Mac's Help ▸ Essential Keyboard Shortcuts, with its triggers.
         Command(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts",
                 triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"]),
+        // The Mac's site control center (⌘E, its "Open Extensions" with the trigger "site controls"): Ctrl+E here.
+        Command(id: "siteControls", name: "Site Controls", triggers: ["site controls", "site settings", "site menu"]),
         // The Mac's View ▸ Privacy Snapshot, with its triggers.
         Command(id: "privacySnapshot", name: "Privacy Snapshot",
                 triggers: ["privacy", "privacy snapshot", "privacy report", "site privacy", "tracking protection"]),

@@ -886,6 +886,30 @@ struct BoostRow {
 };
 std::vector<BoostRow> BoostList();
 
+// Site Controls (the Mac's site control center, ⌘E; Ctrl+E here): for the page at `address`, its title, whether it
+// came over HTTPS, the four actions (bar command ids), the site's boosts, the per-site switches and the More menu.
+// Without ArgoCore only the actions and menu items that need no settings.
+struct SiteSwitch {
+  std::string key;  // a ChangeSetting key that takes the page as its value
+  std::string title;
+  std::string subtitle;
+  bool on = false;
+};
+struct SiteControlsView {
+  std::string title;
+  bool secure = false;
+  std::vector<std::pair<std::string, std::string>> actions;  // id, label
+  std::vector<BoostRow> boosts;
+  std::vector<SiteSwitch> rows;
+  std::vector<std::pair<std::string, std::string>> more;     // id, label
+};
+SiteControlsView SiteControlsFor(const std::string& address);
+// The Ad Blocking row: the page's host into or out of settings.json's pausedFilterHosts, and the blocker in use takes
+// it at once. False without ArgoCore or for a page that isn't http(s).
+bool ToggleFiltersOnSite(const std::string& page);
+// Whether the blocker works on the page's host (the row's state); false without ArgoCore.
+bool FiltersOnSite(const std::string& page);
+
 // Open Task Manager: an engine task (CefTaskInfo), and the page's row for it.
 struct EngineTask {
   long long id = 0;
