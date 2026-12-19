@@ -88,6 +88,23 @@ constexpr cef_color_t kInk = CefColorSetARGB(255, 0x11, 0x18, 0x27);
 constexpr cef_color_t kSecondary = CefColorSetARGB(255, 0x4B, 0x55, 0x63);
 constexpr cef_color_t kAegean = CefColorSetARGB(255, 0x1F, 0x4E, 0x79);
 constexpr cef_color_t kDivider = CefColorSetARGB(255, 0xDD, 0xDA, 0xD3);
+// The tab switcher: its plate, its cards, the card picked (Aegean) and their words.
+constexpr cef_color_t kSwitcherPlate = CefColorSetARGB(255, 0xF2, 0xF0, 0xEB);
+constexpr cef_color_t kSwitcherCard = CefColorSetARGB(255, 0xFF, 0xFF, 0xFF);
+constexpr cef_color_t kSwitcherPicked = CefColorSetARGB(255, 0x1F, 0x4E, 0x79);
+constexpr cef_color_t kSwitcherInk = CefColorSetARGB(255, 0x11, 0x18, 0x27);
+constexpr cef_color_t kSwitcherPickedInk = CefColorSetARGB(255, 0xFF, 0xFF, 0xFF);
+
+// `text` cut to at most `limit` characters (UTF-8 code points), with an ellipsis when cut.
+std::string ShortTitle(const std::string& text, size_t limit) {
+  size_t points = 0;
+  for (size_t i = 0; i < text.size(); ++i) {
+    if ((static_cast<unsigned char>(text[i]) & 0xC0) == 0x80) continue;
+    if (points == limit) return text.substr(0, i) + "\xE2\x80\xA6";
+    ++points;
+  }
+  return text;
+}
 
 // "#RRGGBB" as a colour, 0 for anything else.
 cef_color_t ColorOf(const std::string& hex) {
@@ -364,6 +381,10 @@ constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
 constexpr int kKeyComma = 0xBC;  // VK_OEM_COMMA
 constexpr int kKeyPeriod = 0xBE;  // VK_OEM_PERIOD
 constexpr int kKeyBacktick = 0xC0;  // VK_OEM_3, the ` and ~ key on US keyboards
+constexpr int kKeyShift = 0x10;
+constexpr int kKeyControl = 0x11;
+// The tab switcher's cards, by button id.
+constexpr int kSwitcherCardId = 5000;
 
 // The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
 // keys go to the page's own window first, which the accelerators never see.
@@ -1046,6 +1067,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   find_panel_ = nullptr;
   find_overlay_ = nullptr;
   preview_overlay_ = nullptr;
+  switcher_.reset();
   preview_view_ = nullptr;
   find_field_ = nullptr;
   find_count_ = find_previous_ = find_next_ = find_close_ = nullptr;
@@ -1101,6 +1123,12 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
   if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
   if (LensTakesKey(event)) return true;
+  // The open switcher takes every key but its own (Tab and `, which come back as its shortcuts, and the modifiers):
+  // it reads Escape, Enter and the arrows itself.
+  if (switcher_ && event.windows_key_code != kKeyTab && event.windows_key_code != kKeyBacktick &&
+      event.windows_key_code != kKeyControl && event.windows_key_code != kKeyShift) {
+    return true;
+  }
   const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
@@ -1666,6 +1694,15 @@ void BrowserWindow::StopLoading() {
 }
 
 void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
+  if (switcher_ && switcher_->shown) {
+    // A click on a card switches to it.
+    const int card = button->GetID() - kSwitcherCardId;
+    if (card >= 0 && card < static_cast<int>(switcher_->ids.size())) {
+      switcher_->picked = card;
+      CommitSwitcher();
+      return;
+    }
+  }
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   if (button->IsSame(back_)) {
     if (browser) browser->GoBack();
@@ -6609,6 +6646,8 @@ void BrowserWindow::ShowNeighbourTab(int step) {
 }
 
 void BrowserWindow::ShowRecentTab(int step) {
+  // Ctrl held: the switcher's cards, and letting go switches (a quick tap before the panel shows does the same).
+  if (SwitcherPress(step)) return;
   // The Mac's switcher order (RecentTabOrder): the tab on screen, then the others
   // by when each was last shown.
   std::vector<core::RecentTab> tabs;
@@ -6629,7 +6668,160 @@ void BrowserWindow::ShowRecentTab(int step) {
   ShowTab(tabs_[*target].id);
 }
 
+bool BrowserWindow::SwitcherPress(int step) {
+  if (switcher_) {
+    MoveSwitcher(step);
+    return true;
+  }
+  // From the bar or a key already let go, nothing holds it open: Next Recent Tab switches at once.
+  if (!KeyHeld(kKeyControl)) return false;
+  std::vector<core::RecentTab> tabs;
+  size_t current = tabs_.size();
+  const auto now = std::chrono::steady_clock::now();
+  for (size_t i = 0; i < tabs_.size(); ++i) {
+    const Tab& tab = tabs_[i];
+    if (tab.id == shown_) current = i;
+    const double age = tab.last_shown ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
+    tabs.push_back({age, tab.split, tab.section != "today", tab.view != nullptr && !tab.unloading});
+  }
+  const std::vector<size_t> cards = core::SwitcherCards(tabs, current);
+  if (cards.empty()) return false;
+  Switcher opened;
+  for (size_t at : cards) opened.ids.push_back(tabs_[at].id);
+  const int count = static_cast<int>(opened.ids.size());
+  opened.picked = count <= 1 ? 0 : step < 0 ? count - 1 : 1;
+  opened.step = step;
+  opened.serial = ++switcher_serial_;
+  opened.opened = now;
+  switcher_ = std::move(opened);
+  CHECK_TRACE("tab switcher: " << count << " cards, on " << switcher_->picked + 1);
+  const int serial = switcher_->serial;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int serial) {
+    self->WatchSwitcher(serial);
+  }, CefRefPtr<BrowserWindow>(this), serial), 30);
+  return true;
+}
+
+void BrowserWindow::MoveSwitcher(int delta) {
+  if (!switcher_ || delta == 0 || switcher_->ids.empty()) return;
+  const int count = static_cast<int>(switcher_->ids.size());
+  switcher_->picked = ((switcher_->picked + delta) % count + count) % count;
+  CHECK_TRACE("tab switcher on " << switcher_->picked + 1 << "/" << count);
+  if (!switcher_->shown || !switcher_->panel) return;
+  for (int i = 0; i < count; ++i) {
+    CefRefPtr<CefView> view = switcher_->panel->GetChildViewAt(i);
+    CefRefPtr<CefButton> button = view ? view->AsButton() : nullptr;
+    CefRefPtr<CefLabelButton> card = button ? button->AsLabelButton() : nullptr;
+    if (!card) continue;
+    const bool picked = i == switcher_->picked;
+    card->SetBackgroundColor(picked ? kSwitcherPicked : kSwitcherCard);
+    card->SetEnabledTextColors(picked ? kSwitcherPickedInk : kSwitcherInk);
+  }
+}
+
+void BrowserWindow::CommitSwitcher() {
+  if (!switcher_) return;
+  const int count = static_cast<int>(switcher_->ids.size());
+  const int picked = switcher_->picked;
+  const int id = picked >= 0 && picked < count ? switcher_->ids[picked] : 0;
+  const int step = switcher_->step;
+  const bool shown = switcher_->shown;
+  if (switcher_->overlay) switcher_->overlay->Destroy();
+  switcher_.reset();
+  const Tab* tab = FindTab(id);
+  if (!tab) return;
+  CHECK_TRACE("tab switcher picked " << picked + 1 << "/" << count << (shown ? "" : " without the panel"));
+  CHECK_TRACE((step < 0 ? "previous" : "next") << " recent tab, " << tab->url.substr(0, 80));
+  if (id != shown_) ShowTab(id);
+}
+
+void BrowserWindow::CancelSwitcher() {
+  if (!switcher_) return;
+  if (switcher_->overlay) switcher_->overlay->Destroy();
+  switcher_.reset();
+  CHECK_TRACE("tab switcher cancelled");
+}
+
+void BrowserWindow::ShowSwitcherPanel() {
+  if (!switcher_ || switcher_->shown || !window_) return;
+  CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  row.inside_border_insets = {12, 12, 12, 12};
+  row.between_child_spacing = 4;
+  panel->SetToBoxLayout(row);
+  panel->SetBackgroundColor(kSwitcherPlate);
+  std::string titles;
+  for (size_t i = 0; i < switcher_->ids.size(); ++i) {
+    const Tab* tab = FindTab(switcher_->ids[i]);
+    std::string title = tab ? (!tab->name.empty() ? tab->name : !tab->title.empty() ? tab->title : tab->url) : std::string();
+    title = ShortTitle(title, 26);
+    const bool picked = static_cast<int>(i) == switcher_->picked;
+    CefRefPtr<CefLabelButton> card = CefLabelButton::CreateLabelButton(this, title.empty() ? std::string(" ") : title);
+    card->SetID(kSwitcherCardId + static_cast<int>(i));
+    card->SetFontList("Segoe UI, Semi-Bold 13px");
+    card->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    card->SetMinimumSize(CefSize(168, 64));
+    card->SetMaximumSize(CefSize(168, 64));
+    card->SetBackgroundColor(picked ? kSwitcherPicked : kSwitcherCard);
+    card->SetEnabledTextColors(picked ? kSwitcherPickedInk : kSwitcherInk);
+    card->SetFocusable(false);
+    card->SetAccessibleName(title);
+    panel->AddChildView(card);
+    titles += (titles.empty() ? "" : " | ") + title;
+  }
+  switcher_->panel = panel;
+  switcher_->overlay = window_->AddOverlayView(panel, CEF_DOCKING_MODE_CUSTOM, false);
+  const CefSize size = panel->GetPreferredSize();
+  const CefRect area = window_->GetBounds();
+  switcher_->overlay->SetBounds(CefRect((std::max)(0, (area.width - size.width) / 2),
+                                        (std::max)(0, (area.height - size.height) / 2), size.width, size.height));
+  switcher_->overlay->SetVisible(true);
+  switcher_->shown = true;
+  CHECK_TRACE("tab switcher shown: " << switcher_->ids.size() << " cards, on " << switcher_->picked + 1 << ": " << titles);
+}
+
+void BrowserWindow::WatchSwitcher(int serial) {
+  if (!switcher_ || switcher_->serial != serial) return;
+  if (!KeyHeld(kKeyControl)) {
+    CommitSwitcher();
+    return;
+  }
+  const bool shift = KeyHeld(kKeyShift);
+  std::vector<int> down;
+  for (int key : {kKeyEscape, kKeyReturn, kKeyLeft, kKeyRight}) {
+    if (KeyHeld(key)) down.push_back(key);
+  }
+  const std::vector<int> before = switcher_->held;
+  switcher_->held = down;
+  for (int key : down) {
+    if (std::find(before.begin(), before.end(), key) != before.end()) continue;
+    const int act = core::SwitcherKey(key, shift);
+    if (act == 2) {
+      CommitSwitcher();
+      return;
+    }
+    if (act == 3) {
+      CancelSwitcher();
+      return;
+    }
+    MoveSwitcher(act);
+  }
+  if (!switcher_->shown && std::chrono::steady_clock::now() - switcher_->opened >=
+                               std::chrono::milliseconds(core::kSwitcherShowDelayMs)) {
+    ShowSwitcherPanel();
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int serial) {
+    self->WatchSwitcher(serial);
+  }, CefRefPtr<BrowserWindow>(this), serial), 30);
+}
+
 void BrowserWindow::ShowRecentTabAllSpaces(int step) {
+  // While the switcher is open, Ctrl+` steps back through its cards, as ` does on the Mac.
+  if (switcher_) {
+    MoveSwitcher(core::SwitcherKey(kKeyBacktick, step < 0));
+    return;
+  }
   // Every space's tabs in the spaces' order, each in sidebar order: the shown space's
   // here, the others' as this window keeps them parked. A space never shown this
   // launch has no tab shown since it opened, which the order leaves out anyway.
