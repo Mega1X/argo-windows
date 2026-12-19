@@ -47,6 +47,20 @@ public final class Blocker: @unchecked Sendable {
         enabled = own || !lists.isEmpty
     }
 
+    private init(copying other: Blocker, paused: Set<String>) {
+        domains = other.domains
+        filters = other.filters
+        self.paused = paused
+        hiding = other.hiding
+        scriptlets = other.scriptlets
+        hidingLines = other.hidingLines
+        enabled = other.enabled
+        lists = other.lists
+    }
+
+    /// The same rules, left alone on `paused` hosts instead (the site controls' Ad Blocking row).
+    public func pausing(_ paused: Set<String>) -> Blocker { Blocker(copying: self, paused: paused) }
+
     /// What happens to a request for `url` of `type` (a Chromium resource type name: "script", "image",
     /// "stylesheet", "subdocument", "main_frame", …) made by the page at `page` (nil when there is none).
     public func verdict(url: String, page: String?, type: String) -> Verdict {

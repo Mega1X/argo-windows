@@ -181,6 +181,8 @@ set(ARGO_SHELL_SRCS
   src/shell/little_window.h
   src/shell/privacy_snapshot.cc
   src/shell/privacy_snapshot.h
+  src/shell/site_controls.cc
+  src/shell/site_controls.h
   src/shell/essentials_window.cc
   src/shell/essentials_window.h
   src/shell/sign_in_warning.cc

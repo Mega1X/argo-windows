@@ -474,6 +474,10 @@ class BrowserWindow : public CefWindowDelegate,
   void TogglePopupsSite();
   bool PopupsAllowed(CefRefPtr<CefBrowser> browser, const std::string& page);
   void ToggleLookoutSite();
+  // Site Controls (Ctrl+E, the Mac's site control center): the sheet for the shown page (src/shell/site_controls).
+  void OpenSiteControls();
+  // Its Ad Blocking row: the shown page's host into or out of pausedFilterHosts, the blocker taking it at once.
+  void ToggleFiltersSite();
   // The bar's Load the Page First on This Site: the shown page's host into or out of thirdPartiesWaitOffHosts.
   void ToggleThirdPartiesSite();
   // A plain left press, anywhere: the link under the pointer, if any, starts

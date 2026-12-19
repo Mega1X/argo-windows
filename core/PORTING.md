@@ -588,6 +588,15 @@ Privacy Snapshot: the Mac's View ▸ Privacy Snapshot, from the bar ("privacy sn
 leaves out the rows it doesn't have yet: fingerprinting protection, and Global Privacy Control and the site-warning
 note, which come from the Mac's own extensions. Website checks: `privacy`, `privacy-close`.
 
+Site Controls: the Mac's site control center (`SiteControlCenter`, ⌘E, whose bar trigger is "site controls"), as
+Ctrl+E and the bar's Site Controls: a window-modal sheet at the window's top left (src/shell/site_controls) built from
+ArgoCoreC's `SiteControls` (ABI 79): the Mac's four actions (Windows captures the full page and the page in portrait
+for the Mac's Capture and Capture Full Page), its Boosts section, its Settings rows with the Mac's words, the
+connection, and its More menu (Privacy Snapshot for All Site Settings). Windows leaves out what it doesn't have:
+extensions, Automatic Picture-In-Picture and Safari's Engine. The Ad Blocking row is new on Windows: it toggles
+settings.json's `pausedFilterHosts` (`AppSettings.toggleFilters`) and the blocker in use takes it at once
+(`Blocker.pausing`, `argo_core_blocker_pause`). Website checks: `site-controls`, `site-controls-block`.
+
 Essential Keyboard Shortcuts: the Mac's Help ▸ Essential Keyboard Shortcuts, from the bar ("shortcuts", "keyboard
 shortcuts", "hotkeys"): a small window at the top right of the screen, above the others, with the Mac's five rows
 (`core::EssentialShortcuts`) and their keys on Windows. Ctrl+T opens a start page here, so its line says so in place

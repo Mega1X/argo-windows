@@ -107,3 +107,17 @@ struct BlockerTests {
         #expect(listed().pageScript(url: "argo://start") == "")
     }
 }
+
+/// The site controls' Ad Blocking row: the blocker in use takes the paused hosts again, its rules kept.
+struct BlockerPauseTests {
+    @Test func pausingKeepsTheRulesAndLeavesTheHostAlone() {
+        let b = Blocker(domains: "doubleclick.net\n", filters: "", settings: AppSettings())
+        #expect(b.verdict(url: "https://doubleclick.net/a.js", page: "https://news.example/", type: "script") == .domain)
+        let paused = b.pausing(["news.example"])
+        #expect(paused.verdict(url: "https://doubleclick.net/a.js", page: "https://news.example/", type: "script") == .allow)
+        #expect(paused.verdict(url: "https://doubleclick.net/a.js", page: "https://other.example/", type: "script") == .domain)
+        #expect(paused.summary == b.summary)
+        #expect(paused.pausing([]).verdict(url: "https://doubleclick.net/a.js", page: "https://news.example/",
+                                           type: "script") == .domain)
+    }
+}

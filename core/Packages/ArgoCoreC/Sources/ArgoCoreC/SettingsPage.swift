@@ -129,6 +129,11 @@ public enum SettingsPage {
         case "thirdPartiesSite":
             guard let host = AppSettings.filterHost(value) else { return nil }
             s.toggleThirdPartiesWait(on: host)
+        // The site controls' Ad Blocking row (the Mac's site menu): `value` is the page, whose host goes into or out of
+        // pausedFilterHosts.
+        case "filtersSite":
+            guard let host = AppSettings.filterHost(value) else { return nil }
+            s.toggleFilters(on: host)
         // The bar's Load Pages Early on This Site: `value` is the page, whose host goes into or out of lookoutOffHosts.
         case "lookoutSite":
             guard let host = AppSettings.filterHost(value) else { return nil }

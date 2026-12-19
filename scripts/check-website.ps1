@@ -792,6 +792,21 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Privacy Snapshot in the bar: the shown page's rows, as the Mac's sheet has them; Escape closes it.
   $checks += Test-Argo "privacy" "https://example.com/" "{F6}||privacy snapshot{ENTER}" $null $null "loaded 200 https://example.com/" "check: privacy snapshot example.com: Address scheme HTTPS; Page engine Chromium; Browsing mode Standard; Filter lists " '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "privacy-close" "https://example.com/" "{F6}||privacy snapshot{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: privacy snapshot closed" '{"searchSuggestions": false}' $null 20
+  # Site Controls (the Mac's ⌘E): Ctrl+E opens the sheet for example.com with the Mac's actions and rows; from the bar,
+  # Tab from the first switch to Ad Blocking and Enter turns it off for the site, which the sheet shows; Escape closes it.
+  $checks += Test-Argo "site-controls" "https://example.com/" "chord:11+45" $null $null "loaded 200 https://example.com/" "check: site controls example.com: share newBoost captureFullPage capturePortrait; developerSite=off filtersSite=on" '{"searchSuggestions": false}' $null 15
+  $checks += Test-Argo "site-controls-block" "https://example.com/" "{F6}||site controls{ENTER}||{TAB}||{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: ad blocking off for example.com" '{"searchSuggestions": false}' $null 25
+  $siteLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-site-controls-block\argo.log"
+  if (-not (Select-String -Path $siteLog -Pattern "developerSite=off filtersSite=off" -SimpleMatch -Quiet)) {
+    $checks += "site-controls-block: the sheet didn't show Ad Blocking off"
+  }
+  if (-not (Select-String -Path $siteLog -Pattern "check: site controls closed" -SimpleMatch -Quiet)) {
+    $checks += "site-controls-block: Escape didn't close the sheet"
+  }
+  $siteSettings = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-site-controls-block\settings.json"
+  if (-not ((Test-Path $siteSettings) -and ((Get-Content $siteSettings -Raw) -match '"pausedFilterHosts"\s*:\s*\[\s*"example\.com"'))) {
+    $checks += "site-controls-block: settings.json doesn't keep example.com's Ad Blocking off"
+  }
   if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-info\argo.log") -Pattern "check: copy info: copied Argo dev .*Chromium 156\.[0-9.]+ .*CEF 156\.[0-9.]+ / Windows (10|11) \(10\.0\.[0-9]+\)" -Quiet)) {
     $checks += "info: the copied info doesn't name the engine and Windows"
   }
