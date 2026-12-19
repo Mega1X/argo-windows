@@ -1,0 +1,242 @@
+#include "shell/proof_engine.h"
+
+#include <cstdlib>
+#include <random>
+#include <utility>
+
+#include "include/base/cef_callback.h"
+#include "include/base/cef_logging.h"
+#include "include/cef_parser.h"
+#include "include/cef_stream.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_stream_resource_handler.h"
+#include "shell/files.h"
+
+namespace argo {
+
+namespace {
+
+constexpr char kScheme[] = "argo-proof";
+constexpr char kHost[] = "offline";
+constexpr char kPage[] = "argo-proof://offline/index.html";
+constexpr int kReleaseSeconds = 45;  // as the Mac's ProofHarper lets its page go
+constexpr int kJobSeconds = 30;      // the first paragraph compiles the engine, which takes a few seconds
+
+// A mark the page can't guess, so only Argo's own line counts as an answer.
+std::string NewMark() {
+  static std::mt19937_64 random{std::random_device{}()};
+  return "argo-proof-" + std::to_string(random()) + ":";
+}
+
+// The engine page's three files, and nothing else: no query, no other host, no other path.
+class ProofFiles : public CefSchemeHandlerFactory {
+ public:
+  CefRefPtr<CefResourceHandler> Create(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                       const CefString& scheme_name, CefRefPtr<CefRequest> request) override {
+    CefURLParts parts;
+    if (!CefParseURL(request->GetURL(), parts)) return nullptr;
+    if (CefString(&parts.host).ToString() != kHost || !CefString(&parts.query).empty() ||
+        !CefString(&parts.fragment).empty()) {
+      return nullptr;
+    }
+    const std::string path = CefString(&parts.path).ToString();
+    std::filesystem::path file;
+    std::string mime;
+    if (path == "/index.html") {
+      file = ProofFolder() / "index.html";
+      mime = "text/html";
+    } else if (path == "/engine.js") {
+      file = ProofFolder() / "harper" / "engine.js";
+      mime = "text/javascript";
+    } else if (path == "/engine.wasm") {
+      file = ProofFolder() / "harper" / "engine.wasm";
+      mime = "application/wasm";
+    } else {
+      return nullptr;
+    }
+#if defined(_WIN32)
+    CefRefPtr<CefStreamReader> stream = CefStreamReader::CreateForFile(file.wstring());
+#else
+    CefRefPtr<CefStreamReader> stream = CefStreamReader::CreateForFile(file.string());
+#endif
+    if (!stream) return nullptr;
+    CefResponse::HeaderMap headers;
+    headers.insert({"Cache-Control", "no-store"});
+    return new CefStreamResourceHandler(200, "OK", mime, headers, stream);
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(ProofFiles);
+};
+
+}  // namespace
+
+void RegisterProofScheme(CefRawPtr<CefSchemeRegistrar> registrar) {
+  // Standard and secure, so the page has an origin of its own; fetch, so the engine can load its compiled code.
+  registrar->AddCustomScheme(kScheme, CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
+                                          CEF_SCHEME_OPTION_CORS_ENABLED | CEF_SCHEME_OPTION_FETCH_ENABLED);
+}
+
+std::filesystem::path ProofFolder() { return ProgramFile().parent_path() / "proof"; }
+
+ProofEngine::ProofEngine(CefRefPtr<CefPanel> host, bool trace) : host_(host), trace_(trace), mark_(NewMark()) {}
+
+void ProofEngine::Check(int key, const std::string& expression, Done done) {
+  if (closed_ || !host_) {
+    done(std::nullopt, false);
+    return;
+  }
+  // The page's paragraph still waiting is stale: the newer one takes its place, as the Mac's worker answers.
+  for (auto it = waiting_.begin(); it != waiting_.end();) {
+    if (it->key == key) {
+      Done stale = std::move(it->done);
+      it = waiting_.erase(it);
+      stale(std::nullopt, true);
+    } else {
+      ++it;
+    }
+  }
+  waiting_.push_back(Job{key, ++next_ticket_, expression, std::move(done)});
+  if (!view_) {
+    Start();
+  } else {
+    RunNext();
+  }
+}
+
+void ProofEngine::Start() {
+  ++generation_;
+  ready_ = false;
+  if (!context_) {
+    // In memory, apart from every space's and the private windows' profiles; it serves only the proof folder.
+    CefRequestContextSettings settings;
+    context_ = CefRequestContext::CreateContext(settings, nullptr);
+    context_->RegisterSchemeHandlerFactory(kScheme, kHost, new ProofFiles());
+  }
+  CefBrowserSettings settings;
+  view_ = CefBrowserView::CreateBrowserView(this, kPage, settings, nullptr, context_, this);
+  view_->SetVisible(false);
+  host_->AddChildView(view_);
+  if (trace_) LOG(WARNING) << "check: proof: engine page opening";
+  // A page that never loads fails what waits.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<ProofEngine> self, int generation) {
+    if (self->generation_ == generation && !self->ready_ && self->view_) {
+      if (self->trace_) LOG(WARNING) << "check: proof: engine page didn't load";
+      self->Reset();
+    }
+  }, CefRefPtr<ProofEngine>(this), generation_), kJobSeconds * 1000);
+}
+
+void ProofEngine::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
+  browser_ = browser;
+  browser->GetHost()->SetAudioMuted(true);
+}
+
+void ProofEngine::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int httpStatusCode) {
+  if (!frame->IsMain() || !browser_ || !browser->IsSame(browser_)) return;
+  if (httpStatusCode >= 400) {
+    Reset();
+    return;
+  }
+  ready_ = true;
+  if (trace_) LOG(WARNING) << "check: proof: engine page ready";
+  RunNext();
+}
+
+void ProofEngine::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode errorCode,
+                              const CefString& errorText, const CefString& failedUrl) {
+  if (!frame->IsMain() || errorCode == ERR_ABORTED) return;
+  if (trace_) LOG(WARNING) << "check: proof: engine page failed " << errorCode;
+  Reset();
+}
+
+void ProofEngine::RunNext() {
+  if (!ready_ || running_ || waiting_.empty() || !browser_) return;
+  running_ = std::move(waiting_.front());
+  waiting_.pop_front();
+  const std::string tag = mark_ + std::to_string(running_->ticket) + " ";
+  CefRefPtr<CefValue> quoted = CefValue::Create();
+  quoted->SetString(tag);
+  const std::string literal = CefWriteJSON(quoted, JSON_WRITER_DEFAULT).ToString();
+  browser_->GetMainFrame()->ExecuteJavaScript(
+      "Promise.resolve().then(() => " + running_->expression + ").then((r) => console.log(" + literal +
+          " + JSON.stringify(r)), () => console.log(" + literal + " + \"!\"));",
+      kPage, 0);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<ProofEngine> self, int ticket) {
+    if (self->running_ && self->running_->ticket == ticket) {
+      if (self->trace_) LOG(WARNING) << "check: proof: the engine took too long";
+      self->Reset();
+    }
+  }, CefRefPtr<ProofEngine>(this), running_->ticket), kJobSeconds * 1000);
+}
+
+bool ProofEngine::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message,
+                                   const CefString& source, int line) {
+  const std::string text = message.ToString();
+  if (text.rfind(mark_, 0) != 0) return true;  // the engine's own lines stay out of Argo's log
+  const size_t space = text.find(' ', mark_.size());
+  if (space == std::string::npos) return true;
+  const int ticket = std::atoi(text.substr(mark_.size(), space - mark_.size()).c_str());
+  const std::string answer = text.substr(space + 1);
+  Finish(ticket, answer == "!" ? std::nullopt : std::optional<std::string>(answer));
+  return true;
+}
+
+void ProofEngine::Finish(int ticket, std::optional<std::string> answer) {
+  if (!running_ || running_->ticket != ticket) return;
+  Job job = std::move(*running_);
+  running_.reset();
+  // A newer paragraph from the same page came while this one ran: this answer is stale.
+  bool stale = false;
+  for (const Job& next : waiting_) stale = stale || next.key == job.key;
+  job.done(stale ? std::nullopt : std::move(answer), stale);
+  RunNext();
+  if (!running_ && waiting_.empty()) ScheduleRelease();
+}
+
+void ProofEngine::ScheduleRelease() {
+  const int generation = generation_;
+  const int ticket = next_ticket_;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<ProofEngine> self, int generation, int ticket) {
+    // Nothing asked since: the page goes until the next paragraph.
+    if (self->generation_ == generation && self->next_ticket_ == ticket && !self->running_ && self->waiting_.empty()) {
+      if (self->trace_) LOG(WARNING) << "check: proof: engine page released";
+      self->Reset();
+    }
+  }, CefRefPtr<ProofEngine>(this), generation, ticket), kReleaseSeconds * 1000);
+}
+
+void ProofEngine::Reset() {
+  ++generation_;
+  ready_ = false;
+  std::deque<Job> failed = std::move(waiting_);
+  waiting_.clear();
+  if (running_) {
+    failed.push_front(std::move(*running_));
+    running_.reset();
+  }
+  CefRefPtr<CefBrowserView> view = std::move(view_);
+  view_ = nullptr;
+  if (browser_) browser_->GetHost()->CloseBrowser(true);
+  browser_ = nullptr;
+  // The view goes once the engine is done with the page, as Instant Links' hidden page's does.
+  if (view) {
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefPanel> host, CefRefPtr<CefBrowserView> view) {
+      if (host && host->IsValid()) host->RemoveChildView(view);
+    }, host_, view), 1000);
+  }
+  for (Job& job : failed) job.done(std::nullopt, false);
+}
+
+void ProofEngine::Close() {
+  closed_ = true;
+  Reset();
+  host_ = nullptr;
+}
+
+void ProofEngine::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  if (browser_ && browser->IsSame(browser_)) browser_ = nullptr;
+}
+
+}  // namespace argo

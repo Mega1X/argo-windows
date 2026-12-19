@@ -53,6 +53,8 @@ class ArgoApp : public CefApp, public CefBrowserProcessHandler {
 
   // CefApp
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+  // Argo Proof's engine page (argo-proof://offline), the same in every process.
+  void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override;
   void OnBeforeCommandLineProcessing(const CefString& process_type,
                                      CefRefPtr<CefCommandLine> command_line) override;
 

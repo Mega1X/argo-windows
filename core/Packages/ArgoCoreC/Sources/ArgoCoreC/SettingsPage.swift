@@ -91,6 +91,12 @@ public enum SettingsPage {
             Row(section: "Advanced", key: "restoreWindows", kind: .toggle, value: bit(s.restoreWindows),
                 label: "When opening Argo, restore windows from previous session",
                 detail: "Every window open when Argo closed opens again, each on its space, where it was."),
+            // The Mac's bundled Argo Proof, on by default as its extension is; nothing is checked until asked or a site
+            // is turned on.
+            Row(section: "Argo Proof", key: "argoProof", kind: .toggle, value: bit(Proof.on(settings: json)),
+                label: "Check writing with Argo Proof",
+                detail: "Press Alt+Shift+P in a draft to check it on this PC, or Alt+Shift+R to fix the words you "
+                    + "selected. Check Writing on This Site in the bar checks a site by itself."),
         ]
     }
 
@@ -100,6 +106,10 @@ public enum SettingsPage {
     public static func setting(_ key: String, to value: String, in json: String?) -> String? {
         // The bar's Allow Pop-ups on This Site and the pop-up menu's Always Allow: `value` is the page.
         if key == "popupsSite" { return PopupBlocker.toggled(page: value, settings: json) }
+        // Settings ▸ Argo Proof, and the bar's Check Writing on This Site (`value` is the page): settings.json keys the
+        // Mac's Argo reads past.
+        if key == "argoProof" { return value == "1" || value == "0" ? Proof.turned(value == "1", settings: json) : nil }
+        if key == "proofSite" { return Proof.toggledSite(page: value, settings: json) }
         var s = settingsLoaded(json).settings
         let before = encoded(s)
         func on() -> Bool? { value == "1" ? true : value == "0" ? false : nil }

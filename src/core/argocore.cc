@@ -215,9 +215,18 @@ struct Api {
   char* (*meeting_calendars)(const char*, const char*) = nullptr;
   char* (*meeting_script)() = nullptr;
   char* (*meeting_decide)(const char*) = nullptr;
+  int (*proof_allows)(const char*, int) = nullptr;
+  int (*proof_on)(const char*) = nullptr;
+  int (*proof_automatic)(const char*, const char*) = nullptr;
+  char* (*proof_page_script)(const char*, const char*, const char*) = nullptr;
+  char* (*proof_request)(const char*) = nullptr;
+  char* (*proof_reply)(const char*, const char*, const char*, int) = nullptr;
+  char* (*proof_learned)(const char*, const char*) = nullptr;
+  char* (*proof_command)(const char*) = nullptr;
+  char* (*proof_notice)(const char*, const char*) = nullptr;
 };
 
-constexpr int kAbi = 81;
+constexpr int kAbi = 82;
 
 struct State {
   std::once_flag once;
@@ -543,6 +552,15 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_meeting_calendars", &api.meeting_calendars) &&
                      Bind(library, "argo_core_meeting_script", &api.meeting_script) &&
                      Bind(library, "argo_core_meeting_decide", &api.meeting_decide) &&
+                     Bind(library, "argo_core_proof_allows", &api.proof_allows) &&
+                     Bind(library, "argo_core_proof_on", &api.proof_on) &&
+                     Bind(library, "argo_core_proof_automatic", &api.proof_automatic) &&
+                     Bind(library, "argo_core_proof_page_script", &api.proof_page_script) &&
+                     Bind(library, "argo_core_proof_request", &api.proof_request) &&
+                     Bind(library, "argo_core_proof_reply", &api.proof_reply) &&
+                     Bind(library, "argo_core_proof_learned", &api.proof_learned) &&
+                     Bind(library, "argo_core_proof_command", &api.proof_command) &&
+                     Bind(library, "argo_core_proof_notice", &api.proof_notice) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -2875,6 +2893,83 @@ MeetingAnswer MeetingFrom(const std::string& answer) {
     decided.title = parts[2];
   }
   return decided;
+}
+
+bool ProofAllows(const std::string& url, bool is_private) {
+  const State& state = Shared();
+  return state.loaded && state.api.proof_allows(url.c_str(), is_private ? 1 : 0) != 0;
+}
+
+bool ProofOn() {
+  const State& state = Shared();
+  return state.loaded && state.api.proof_on(state.settings_text ? state.settings_text->c_str() : nullptr) != 0;
+}
+
+bool ProofAutomatic(const std::string& page) {
+  const State& state = Shared();
+  return state.loaded &&
+         state.api.proof_automatic(state.settings_text ? state.settings_text->c_str() : nullptr, page.c_str()) != 0;
+}
+
+bool ToggleProofSite(const std::string& page) { return ChangeSetting("proofSite", page); }
+
+std::string ProofPageScript(const std::filesystem::path& folder) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::optional<std::string> bridge = ReadFile(folder / "bridge.js");
+  const std::optional<std::string> editor = ReadFile(folder / "editor.js");
+  const std::optional<std::string> rewrite = ReadFile(folder / "rewrite.js");
+  return Take(state.api, state.api.proof_page_script(bridge ? bridge->c_str() : nullptr, editor ? editor->c_str() : nullptr,
+                                                     rewrite ? rewrite->c_str() : nullptr));
+}
+
+ProofRequest ProofRequestFrom(const std::string& raw) {
+  ProofRequest request;
+  const State& state = Shared();
+  if (!state.loaded) return request;
+  const std::string line = Take(state.api, state.api.proof_request(raw.c_str()));
+  const size_t first = line.find('\t');
+  const size_t second = first == std::string::npos ? std::string::npos : line.find('\t', first + 1);
+  if (second == std::string::npos) return request;
+  request.kind = line.substr(0, first);
+  request.id = std::atoi(line.substr(first + 1, second - first - 1).c_str());
+  request.detail = line.substr(second + 1);
+  return request;
+}
+
+bool ProofLearn(const std::string& word) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "proof-words.json";
+  const std::optional<std::string> file = ReadFile(path);
+  const std::string written = Take(state.api, state.api.proof_learned(word.c_str(), file ? file->c_str() : nullptr));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+ProofReply ProofReplyFor(const std::string& raw, const std::string* answer, int state_code) {
+  ProofReply reply;
+  const State& state = Shared();
+  if (!state.loaded) return reply;
+  const std::optional<std::string> words = ReadFile(state.data_dir / "proof-words.json");
+  const std::string text = Take(state.api, state.api.proof_reply(raw.c_str(), answer ? answer->c_str() : nullptr,
+                                                                words ? words->c_str() : nullptr, state_code));
+  const size_t line = text.find('\n');
+  if (line == std::string::npos) return reply;
+  reply.summary = text.substr(0, line);
+  reply.script = text.substr(line + 1);
+  return reply;
+}
+
+std::string ProofCommandScript(const std::string& command) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.proof_command(command.c_str())) : std::string();
+}
+
+std::string ProofNotice(const std::string& command, const std::string* answer) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.proof_notice(command.c_str(), answer ? answer->c_str() : nullptr));
 }
 
 IncognitoLook IncognitoWindowLook() {

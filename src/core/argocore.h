@@ -953,4 +953,34 @@ struct TaskRow {
 // The page's line under its heading ("6 processes, 412.0 MB") and its rows: the browser first, then by memory.
 std::pair<std::string, std::vector<TaskRow>> TaskManagerRows(const std::vector<EngineTask>& tasks);
 
+
+// Argo Proof, the Mac's bundled writing checker (ArgoCoreC Proof.swift): where it works (a website outside incognito
+// and Stronghold windows), Settings ▸ Argo Proof, the sites it checks by itself (settings.json proofSites), the script
+// for Argo's world in a page (resources/proof: bridge.js, then the Mac's editor.js and rewrite.js), what a page's
+// message asks, the page's answer and the words learned (proof-words.json). Nothing without ArgoCore.
+bool ProofAllows(const std::string& url, bool is_private);
+bool ProofOn();
+bool ProofAutomatic(const std::string& page);
+// The bar's Check Writing on This Site: the page's site in or out of proofSites; false when nothing was saved.
+bool ToggleProofSite(const std::string& page);
+std::string ProofPageScript(const std::filesystem::path& folder);
+struct ProofRequest {
+  std::string kind;  // "lint" or "learn"; empty for a message Proof doesn't take
+  int id = 0;
+  std::string detail;  // lint: the engine page's expression; learn: the word
+};
+ProofRequest ProofRequestFrom(const std::string& raw);
+// Learn word: the word kept in proof-words.json; false when it wasn't.
+bool ProofLearn(const std::string& word);
+struct ProofReply {
+  std::string summary;  // for the check log: the count and first change, never the paragraph
+  std::string script;   // for Argo's world in the page; empty for a message Proof doesn't take
+};
+// `answer`: the engine's JSON for a lint (null: it failed). `state` 1: a newer paragraph took its place, 2: a learn
+// saved, 3: a learn not saved.
+ProofReply ProofReplyFor(const std::string& raw, const std::string* answer, int state);
+std::string ProofCommandScript(const std::string& command);
+// The notice for a command's answer (null: the page's world was gone), or empty for none.
+std::string ProofNotice(const std::string& command, const std::string* answer);
+
 }  // namespace argo::core

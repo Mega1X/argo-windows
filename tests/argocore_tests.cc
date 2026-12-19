@@ -689,6 +689,37 @@ int main(int argc, char* argv[]) {
     Check(!PageLensAllows("https://example.com/", false) && !PageLensPlace(1, 1, 800, 600), "no Page Lens without ArgoCore");
   }
 
+  // Argo Proof: a website outside private windows, the engine's call for a page's paragraph, the page's answer and
+  // a learned word that stops being suggested.
+  if (require) {
+    Check(ProofAllows("https://example.com/", false) && !ProofAllows("https://example.com/", true) &&
+              !ProofAllows("data:text/html,x", false) && ProofOn() && !ProofAutomatic("https://example.com/"),
+          "where Proof works");
+    const std::string raw = R"({"id":5,"message":{"type":"lint","text":"Argonauts is an test.","language":"en-US"}})";
+    const ProofRequest request = ProofRequestFrom(raw);
+    Check(request.kind == "lint" && request.id == 5 &&
+              request.detail.rfind("ArgoProofEngine.check(\"Argonauts is an test.\"", 0) == 0,
+          "a paragraph becomes the engine's call");
+    Check(ProofRequestFrom(R"({"id":5,"message":{"type":"start"}})").kind.empty(), "only lint and learn are taken");
+    const std::string engine =
+        R"([{"start":0,"end":9,"text":"Argonauts","kind":"spelling","detail":"d","suggestions":["Argonaut"]},)"
+        R"({"start":13,"end":15,"text":"an","kind":"grammar","detail":"Incorrect indefinite article.","suggestions":["a"]}])";
+    const ProofReply reply = ProofReplyFor(raw, &engine, 0);
+    Check(reply.summary == "2 suggestions, first Argonauts \xE2\x86\x92 Argonaut" &&
+              reply.script.rfind("argoProofBridge.answer(5, ", 0) == 0,
+          "the page gets the engine's suggestions");
+    Check(ProofLearn("Argonauts") && ProofReplyFor(raw, &engine, 0).summary == "1 suggestions, first an \xE2\x86\x92 a",
+          "a learned word is no longer suggested");
+    Check(ProofReplyFor(raw, nullptr, 0).summary == "unavailable" && ProofReplyFor(raw, &engine, 1).summary == "stale",
+          "a failed engine and a stale paragraph");
+    Check(ProofCommandScript("focusProof") == R"(argoProofBridge.command("focusProof"))" && ProofCommandScript("x").empty(),
+          "the commands");
+    Check(ToggleProofSite("https://example.com/") && ProofAutomatic("https://example.com/a"), "a site checked by itself");
+    ToggleProofSite("https://example.com/");
+  } else {
+    Check(!ProofAllows("https://example.com/", false) && ProofRequestFrom("{}").kind.empty(), "no Proof without ArgoCore");
+  }
+
   // The pop-up blocker: no click, held back; the menu lists each address once; opening takes them off the list.
   {
     Check(PopupBlocked(false, 5, false) && !PopupBlocked(true, 5, false) && !PopupBlocked(false, 5, true) &&

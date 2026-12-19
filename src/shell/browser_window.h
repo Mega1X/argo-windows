@@ -31,6 +31,7 @@
 #include "core/argocore.h"
 #include "core/zoom.h"
 #include "shell/page_lens.h"
+#include "shell/proof_engine.h"
 #include "shell/request_filter.h"
 
 namespace argo {
@@ -691,6 +692,29 @@ class BrowserWindow : public CefWindowDelegate,
   void ShowSwitcherPanel();
   // Every 30 ms while open: Ctrl let go switches; Escape, Enter and the arrows as on the Mac.
   void WatchSwitcher(int serial);
+  // Argo Proof (the Mac's bundled writing checker): the engine's hidden page, made when first asked, and Argo's world
+  // in each page Proof runs in, by browser, with the page it was made for and its execution context.
+  CefRefPtr<ProofEngine> proof_;
+  struct ProofWorld {
+    std::string url;
+    int context = 0;
+    int serial = 0;
+  };
+  std::map<int, ProofWorld> proof_worlds_;
+  int proof_serial_ = 0;
+  // Proof in `browser`'s page: its world made when there is none, then `command` (focusProof, rewriteSelection,
+  // endProof; empty for none, as a site checked by itself starts).
+  void StartProof(CefRefPtr<CefBrowser> browser, const std::string& command);
+  void MakeProofWorld(CefRefPtr<CefBrowser> browser, const std::string& url, const std::string& command);
+  void RunProofCommand(CefRefPtr<CefBrowser> browser, int serial, const std::string& command, bool again);
+  // Waits for the page's next message and answers it, while its world lasts.
+  void PumpProof(CefRefPtr<CefBrowser> browser, int serial);
+  void AnswerProof(CefRefPtr<CefBrowser> browser, int serial, const std::string& raw);
+  void SendProofReply(CefRefPtr<CefBrowser> browser, int serial, const std::string& raw, const std::string* answer,
+                      int state);
+  // The bar's and the keys' Check This Draft and Fix Selected Text: on the shown page, given the keys first.
+  void ProofOnShownPage(const std::string& command);
+  void ToggleProofSite();
   int lens_serial_ = 0;
   void TogglePageLens();
   void ClosePageLens(bool refocus);
