@@ -177,6 +177,20 @@ function Send-Chord($keys) {
   foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
 }
 
+# "hold:11+09+09": the first key held down while each of the others is tapped, 700 ms apart, then let go 700 ms later
+# (the tab switcher stays open while Ctrl is held).
+function Send-Held($keys) {
+  $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
+  [Argo.Keys]::keybd_event($codes[0], 0, 0, [UIntPtr]::Zero)
+  foreach ($code in ($codes | Select-Object -Skip 1)) {
+    Start-Sleep -Milliseconds 700
+    [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
+    [Argo.Keys]::keybd_event($code, 0, 2, [UIntPtr]::Zero)
+  }
+  Start-Sleep -Milliseconds 700
+  [Argo.Keys]::keybd_event($codes[0], 0, 2, [UIntPtr]::Zero)
+}
+
 $copy = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-copy"
 if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
 Copy-Item $Build $copy -Recurse
@@ -224,6 +238,7 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
     # "||" between keystrokes waits two seconds there.
     foreach ($part in ($typed -split '\|\|')) {
       if ($part.StartsWith("chord:")) { Send-Chord $part.Substring(6) }
+      elseif ($part.StartsWith("hold:")) { Send-Held $part.Substring(5) }
       elseif ($part.StartsWith("mouse:")) {
         # "mouse:-80" puts the pointer 80 pixels left of the screen's middle, where the page is.
         $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -503,6 +518,18 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $hang.Stop()
   # Next Recent Tab (Ctrl+Tab): example.com, then example.org in a new tab; Ctrl+Tab goes back to example.com.
   $checks += Test-Argo "recent" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+09" $null $null "loaded 200 https://example.com/" "check: next recent tab, https://example.com/" '{"searchSuggestions": false}' $null 25
+  # The tab switcher (the Mac's Ctrl+Tab held): three tabs, Ctrl held while Tab is pressed twice shows the panel's
+  # three cards and moves to the third, the tab shown longest ago, which letting go of Ctrl shows.
+  $checks += Test-Argo "switcher" "https://example.com/" "chord:11+54||example.org{ENTER}||chord:11+54||example.net{ENTER}||{F6}||hold:11+09+09" $null $null "loaded 200 https://example.com/" "check: next recent tab, https://example.com/" '{"searchSuggestions": false}' $null 35
+  $switcherLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-switcher\argo.log"
+  if (-not (Select-String -Path $switcherLog -Pattern "check: tab switcher shown: 3 cards, on 2" -SimpleMatch -Quiet)) {
+    $checks += "switcher: the panel didn't show three cards"
+  }
+  if (-not (Select-String -Path $switcherLog -Pattern "check: tab switcher picked 3/3" -SimpleMatch -Quiet)) {
+    $checks += "switcher: letting go of Ctrl didn't pick the third card"
+  }
+  # Left moves back to the tab on screen, and letting go keeps it (Ctrl+Escape is Windows' Start, so not that here).
+  $checks += Test-Argo "switcher-arrow" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||hold:11+09+25" $null $null "loaded 200 https://example.com/" "check: tab switcher picked 1/2" '{"searchSuggestions": false}' $null 30
   # Close Tab (Ctrl+W, as the sidebar's x does): example.org's tab goes, and example.com is shown again.
   $checks += Test-Argo "tab-closed" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+57" $null $null "loaded 200 https://example.com/" "check: closed tab, 1 left, showing https://example.com/" '{"searchSuggestions": false}' $null 25
   # Lookout: a page from a small server on this PC whose link fills it; the pointer rests on it and

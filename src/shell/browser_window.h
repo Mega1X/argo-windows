@@ -664,6 +664,29 @@ class BrowserWindow : public CefWindowDelegate,
     int serial = 0;
   };
   std::optional<Lens> lens_;
+  // The tab switcher (the Mac's ⌃Tab held): its cards' tab ids, the one picked, and the panel once shown.
+  struct Switcher {
+    std::vector<int> ids;
+    int picked = 0;
+    int step = 1;          // the first press's direction, for the log
+    int serial = 0;
+    bool shown = false;
+    std::chrono::steady_clock::time_point opened;
+    std::vector<int> held;  // keys down at the last look, so a held key moves once
+    CefRefPtr<CefPanel> panel;
+    CefRefPtr<CefOverlayController> overlay;
+  };
+  std::optional<Switcher> switcher_;
+  int switcher_serial_ = 0;
+  // Ctrl+Tab: opens the switcher on the next card (`step` -1: the last); while it is open, moves. False when it can't
+  // open (no ArgoCore, or Ctrl isn't held), so the press switches at once.
+  bool SwitcherPress(int step);
+  void MoveSwitcher(int delta);
+  void CommitSwitcher();
+  void CancelSwitcher();
+  void ShowSwitcherPanel();
+  // Every 30 ms while open: Ctrl let go switches; Escape, Enter and the arrows as on the Mac.
+  void WatchSwitcher(int serial);
   int lens_serial_ = 0;
   void TogglePageLens();
   void ClosePageLens(bool refocus);

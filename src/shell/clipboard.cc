@@ -93,6 +93,15 @@ bool AltGrDown() {
 #endif
 }
 
+bool KeyHeld(int vk) {
+#if defined(_WIN32)
+  return (GetAsyncKeyState(vk) & 0x8000) != 0;
+#else
+  (void)vk;
+  return false;
+#endif
+}
+
 void AlertSound() {
 #if defined(_WIN32)
   MessageBeep(MB_OK);
