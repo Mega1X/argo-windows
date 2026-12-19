@@ -43,6 +43,9 @@ class ProofEngine : public CefBrowserViewDelegate,
   // The window closes: every paragraph waiting fails and the page goes.
   void Close();
 
+  // The engine's profile is ready (its CefRequestContextHandler): its files are served and the JIT allowed.
+  void ProfileReady(CefRefPtr<CefRequestContext> context);
+
   // CefBrowserViewDelegate
   cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
 
@@ -81,6 +84,7 @@ class ProofEngine : public CefBrowserViewDelegate,
   };
 
   void Start();
+  void OpenPage();
   void RunNext();
   void Finish(int ticket, std::optional<std::string> answer);
   // The page goes; what waits fails.
@@ -93,6 +97,7 @@ class ProofEngine : public CefBrowserViewDelegate,
   CefRefPtr<CefRequestContext> context_;
   CefRefPtr<CefBrowserView> view_;
   CefRefPtr<CefBrowser> browser_;
+  bool context_ready_ = false;
   bool ready_ = false;
   bool closed_ = false;
   int next_ticket_ = 0;

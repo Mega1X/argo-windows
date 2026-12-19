@@ -73,6 +73,25 @@ class ProofFiles : public CefSchemeHandlerFactory {
 
 }  // namespace
 
+// The engine's profile is ready: the engine takes it from there, on the UI thread.
+class ProofProfile : public CefRequestContextHandler {
+ public:
+  explicit ProofProfile(CefRefPtr<ProofEngine> engine) : engine_(engine) {}
+  void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+    CefRefPtr<ProofEngine> engine = std::move(engine_);
+    engine_ = nullptr;
+    if (engine) {
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<ProofEngine> e, CefRefPtr<CefRequestContext> c) {
+        e->ProfileReady(c);
+      }, engine, context));
+    }
+  }
+
+ private:
+  CefRefPtr<ProofEngine> engine_;
+  IMPLEMENT_REFCOUNTING(ProofProfile);
+};
+
 void RegisterProofScheme(CefRawPtr<CefSchemeRegistrar> registrar) {
   // Standard and secure, so the page has an origin of its own; fetch, so the engine can load its compiled code.
   registrar->AddCustomScheme(kScheme, CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
@@ -113,19 +132,32 @@ void ProofEngine::Start() {
     // A profile of its own on disk, beside the spaces' ("Proof Engine"): a profile in memory takes the global
     // profile's settings, where the unfamiliar-site shield turns the JIT off for every site not yet familiar, and a
     // renderer without the JIT has no WebAssembly. Nothing is kept in it: the page stores nothing and its files come
-    // only from the proof folder.
+    // only from the proof folder. The page opens once the profile is ready and allows the JIT.
     const std::filesystem::path root =
         core::PathFromUtf8(CefRequestContext::GetGlobalContext()->GetCachePath().ToString());
     CefRequestContextSettings profile;
     CefString(&profile.cache_path) = core::PathToUtf8(root / "Proof Engine");
-    context_ = CefRequestContext::CreateContext(profile, nullptr);
-    context_->RegisterSchemeHandlerFactory(kScheme, kHost, new ProofFiles());
-    if (trace_) {
-      const cef_content_setting_values_t jit =
-          context_->GetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
-      LOG(WARNING) << "check: proof: engine profile jit " << (jit == CEF_CONTENT_SETTING_VALUE_BLOCK ? "block" : "not blocked");
-    }
+    context_ = CefRequestContext::CreateContext(profile, new ProofProfile(this));
+    return;
   }
+  if (context_ready_) OpenPage();
+}
+
+void ProofEngine::ProfileReady(CefRefPtr<CefRequestContext> context) {
+  context->RegisterSchemeHandlerFactory(kScheme, kHost, new ProofFiles());
+  context->SetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT,
+                             CEF_CONTENT_SETTING_VALUE_ALLOW);
+  if (trace_) {
+    const cef_content_setting_values_t jit =
+        context->GetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
+    LOG(WARNING) << "check: proof: engine profile jit " << (jit == CEF_CONTENT_SETTING_VALUE_BLOCK ? "block" : "not blocked");
+  }
+  context_ready_ = true;
+  if (!closed_ && !waiting_.empty() && !view_) OpenPage();
+}
+
+void ProofEngine::OpenPage() {
+  if (!host_ || view_) return;
   CefBrowserSettings settings;
   view_ = CefBrowserView::CreateBrowserView(this, kPage, settings, nullptr, context_, this);
   view_->SetVisible(false);
