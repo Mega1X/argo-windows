@@ -602,6 +602,23 @@ page (`SearchPage`) of its embed in its space's profile with the Mac's `Calendar
 `CalendarPreview.nextCall` picks. Not yet: the Mac's Live Calendar card, countdown and Join link on the favorite.
 Website checks: `join-meeting` (a stand-in calendar page with a call on now), `join-meeting-none`.
 
+Argo Proof: the Mac's bundled MV3 extension (resources/argo-proof), which Windows can't load: CEF 156 has no extension
+API for Argo's Alloy-style tabs. Its engine runs as the Mac's NativeWorkspace `ProofHarper` runs it, in a hidden page of
+Argo's own (`src/shell/proof_engine`) at https://argo-proof.invalid, which never reaches the network, with the compiled
+engine from argo-proof://offline, the address `engine.js` takes. The page is at a web address because Chromium allows
+the JIT (and so WebAssembly) only by web site, and the global profile's shield turns it off for new sites; it has a
+profile of its own ("Proof Engine"), served only from the proof folder beside argo.exe, released after 45 seconds without work. The Mac's
+`editor.js` and `rewrite.js` run unchanged in a world of Argo's own in the page's top frame (Page.createIsolatedWorld),
+each given `resources/proof/bridge.js`'s `chrome`: a message waits there until the window's own Runtime.evaluate of
+`argoProofBridge.next()` takes it, and the answer goes back through `argoProofBridge.answer`, so the page's own world
+never sees either. ArgoCoreC's `Proof` (ABI 83) decides the rest as the Mac's worker does: websites only, never
+incognito or Stronghold; only "lint" (8,192 characters at most) and "learn" (one word) are taken; the engine's
+suggestions are checked against the paragraph (UTF-16 offsets), the learned words dropped, 24 at most; a newer
+paragraph from the page makes the waiting one stale. Learn word writes proof-words.json; settings.json keeps
+`argoProofOff` and `proofSites`, which the Mac's Argo reads past. Keys: Alt+Shift+P and Alt+Shift+R, as the Mac's
+⌥⇧P and ⌥⇧R; the bar has Check This Draft, Fix Selected Text, Check Writing on This Site and Proof Settings. Not yet:
+the popup's spoken instruction (it uses Chrome's on-device speech) and the writing desk page. Website checks: `proof`,
+`proof-auto`, `proof-site`, `proof-off`, `proof-rewrite`.
 Argo Speak: the Mac's on-device dictation with its Whisper Tiny English engine (`ArgoSpeak`, `ArgoWhisperModel`,
 `ArgoWhisperRecording`). The Mac's Right Option held and Option-Space are the right Ctrl key held and
 Ctrl+Shift+Space here (AltGr is the right Alt key on many keyboards, and Alt+Space opens a window's menu). ArgoCoreC's

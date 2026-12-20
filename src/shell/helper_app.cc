@@ -2,8 +2,11 @@
 
 #include "core/shield.h"
 #include "include/cef_v8.h"
+#include "shell/proof_engine.h"
 
 namespace argo {
+
+void HelperApp::OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) { RegisterProofScheme(registrar); }
 
 void HelperApp::OnBeforeCommandLineProcessing(const CefString& process_type,
                                               CefRefPtr<CefCommandLine> command_line) {

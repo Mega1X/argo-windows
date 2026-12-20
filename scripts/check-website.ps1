@@ -152,6 +152,12 @@
 #               answered (a stand-in for the model)
 #   instant-links - Shift+Enter on a search with Instant Links on: its top two results from a stand-in results page
 #               open as tabs (a stand-in for the model)
+#   proof    - a draft on this PC, then Alt+Shift+P: Argo Proof's engine page loads and its two suggestions come back,
+#               and the draft never reaches the log
+#   proof-auto - the same with the site in proofSites and no key: the draft is checked by itself
+#   proof-site - Check Writing on This Site from the bar: settings.json keeps the site and the draft is checked
+#   proof-off - Alt+Shift+P with Settings ▸ Argo Proof off: nothing runs, even on a site turned on
+#   proof-rewrite - selected words, then Alt+Shift+R: Fix just this opens on them
 #   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
@@ -570,7 +576,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $purpose = ""
         while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
@@ -648,6 +654,27 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "join-meeting" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: Standup http://127.0.0.1:$port/meet" '{"searchSuggestions": false, "httpsOnly": false}' $null 25
   $env:ARGO_TEST_CALENDAR = ""
   $checks += Test-Argo "join-meeting-none" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: no calendar" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
+  # Argo Proof: Alt+Shift+P in /draft's text area checks its paragraph with the Harper engine in Argo's hidden page
+  # (argo-proof://offline) and the page shows the suggestions; a site turned on is checked without a key, and from
+  # the bar; Alt+Shift+R on /draft-select's selected words opens Fix just this.
+  $draftPage = "http://127.0.0.1:$port/draft"
+  $checks += Test-Argo "proof" $draftPage "chord:12+10+50" $null $null "loaded 200 $draftPage" "check: proof: 2 suggestions, first an " '{"searchSuggestions": false, "httpsOnly": false}' $null 30
+  $proofLog = Join-Path $out "proof.log"
+  if ((Test-Path $proofLog) -and -not (Select-String -Path $proofLog -SimpleMatch "check: proof: engine page ready" -Quiet)) {
+    $checks += "proof: the engine page never loaded"
+  }
+  if ((Test-Path $proofLog) -and (Select-String -Path $proofLog -SimpleMatch "should of" -Quiet)) { $checks += "proof: the draft reached the log" }
+  $checks += Test-Argo "proof-auto" $draftPage $null $null $null "loaded 200 $draftPage" "check: proof: 2 suggestions, first an " '{"searchSuggestions": false, "httpsOnly": false, "proofSites": ["127.0.0.1"]}' $null 30
+  $checks += Test-Argo "proof-site" $draftPage "{F6}||check writing on this site{ENTER}" $null $null "loaded 200 $draftPage" "check: proof: 2 suggestions, first an " '{"searchSuggestions": false, "httpsOnly": false}' $null 30
+  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-proof-site\settings.json") -SimpleMatch '"127.0.0.1"' -Quiet)) {
+    $checks += "proof-site: settings.json doesn't keep the site"
+  }
+  $checks += Test-Argo "proof-off" $draftPage "chord:12+10+50" $null $null "loaded 200 $draftPage" "check: proof: off in Settings" '{"searchSuggestions": false, "httpsOnly": false, "argoProofOff": true, "proofSites": ["127.0.0.1"]}' $null 15
+  $offLog = Join-Path $out "proof-off.log"
+  if ((Test-Path $offLog) -and (Select-String -Path $offLog -SimpleMatch "check: proof: engine page opening" -Quiet)) {
+    $checks += "proof-off: the engine ran with Argo Proof off"
+  }
+  $checks += Test-Argo "proof-rewrite" "$draftPage-select" "chord:12+10+52" $null $null "loaded 200 $draftPage-select" "Review the selected text on the page." '{"searchSuggestions": false, "httpsOnly": false}' $null 20
   # Argo Speak: argo-speak.exe downloads the English model once for these checks (and checks its SHA-256), and Windows'
   # own voice says a sentence into a recording, as CI has no microphone (ARGO_TEST_SPEAK_WAV, the check's alone).
   # Ctrl+Shift+Space twice in the page's text field, or the right Ctrl key held, types what Whisper heard; Escape

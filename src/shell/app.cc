@@ -13,6 +13,7 @@
 #include "shell/block_lists.h"
 #include "shell/browser_window.h"
 #include "shell/little_window.h"
+#include "shell/proof_engine.h"
 #include "shell/site_shield.h"
 #include "shell/updates.h"
 
@@ -22,6 +23,8 @@ namespace {
 // The page a launch was given, carried to an Argo that already runs.
 constexpr char kOpenPageSwitch[] = "argo-open-page";
 }  // namespace
+
+void ArgoApp::OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) { RegisterProofScheme(registrar); }
 
 void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
                                             CefRefPtr<CefCommandLine> command_line) {

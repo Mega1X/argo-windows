@@ -230,6 +230,11 @@ builds behave the same.
   browsing mode, then filter lists (or paused on this host) and Prefer HTTPS.
 - **Join Meeting** in the bar opens the video call on now, else today's next, from a Google Calendar
   pinned tab or favorite, as on the Mac. A hidden page of the calendar reads it with the space's own sign-in.
+- **Argo Proof**, the Mac's writing checker, checks a draft on this PC with the Harper grammar engine. Press
+  Alt+Shift+P in a text field to check its paragraph, or Alt+Shift+R on selected words for Fix just this; Check
+  Writing on This Site in the bar checks a site's drafts by itself. Suggestions, Ignore once and Learn word are the
+  Mac's own. The engine runs in a hidden page of Argo's own, never in incognito or Stronghold windows, and nothing
+  leaves the PC; learned words stay in proof-words.json. Settings ▸ Argo Proof turns it off.
 - **Argo Speak** types what you say into the text field you're in: hold the right Ctrl key, talk and let go, or
   press Ctrl+Shift+Space to start and again to stop; Esc cancels. argo-speak.exe hears it on this PC with OpenAI's
   Whisper Tiny English model (whisper.cpp), downloaded once from Settings ▸ Speak and checked before each use; the
@@ -353,6 +358,7 @@ The icons use Windows' own icon font, so on Linux the buttons show plain text in
 | `tests` | Tests for `src/core`. |
 | `scripts` | `fetch-cef.ps1` and `fetch-cef.sh`. |
 | `resources/win` | The Windows manifest: Windows 10 and 11, per-monitor DPI. |
+| `resources/proof` | Argo Proof: the Mac's Harper engine and page scripts (`scripts/sync-proof-from-argo.sh` brings them over) and Windows' `bridge.js`. |
 
 ## Guesses in this version
 

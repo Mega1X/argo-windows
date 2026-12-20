@@ -197,6 +197,12 @@ public enum CommandBar {
         // The Mac's View ▸ Privacy Snapshot, with its triggers.
         Command(id: "privacySnapshot", name: "Privacy Snapshot",
                 triggers: ["privacy", "privacy snapshot", "privacy report", "site privacy", "tracking protection"]),
+        // Argo Proof, the Mac's bundled writing checker: its Alt+Shift+P and Alt+Shift+R, the popup's "Enable
+        // automatically on this site" and Argo Proof Settings (whose name here leaves out "Argo", as every command's).
+        Command(id: "proofCheck", name: "Check This Draft", triggers: ["proofread", "grammar", "spelling", "check writing"]),
+        Command(id: "proofRewrite", name: "Fix Selected Text", triggers: ["rewrite", "fix just this", "proofread selection"]),
+        Command(id: "proofSite", name: "Check Writing on This Site", triggers: ["writing", "always proofread"]),
+        Command(id: "proofSettings", name: "Proof Settings", triggers: ["writing", "draft", "grammar settings"]),
     ]
 
     /// A space of sidebar.json, as the window gives them. An id that starts "folder:" is one of the shown space's

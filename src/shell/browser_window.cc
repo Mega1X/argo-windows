@@ -64,6 +64,7 @@
 #include "shell/spaces_window.h"
 #include "shell/updates.h"
 #include "shell/pointer_press.h"
+#include "shell/proof_engine.h"
 #include "shell/site_shield.h"
 
 // Argo's version, from the build (CMakeLists.txt): "dev" without one.
@@ -353,6 +354,8 @@ enum Command {
   kCommandOpenLibrary,
   kCommandToggleDeveloperMode,
   kCommandSiteControls,
+  kCommandProofCheck,
+  kCommandProofRewrite,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
@@ -475,6 +478,9 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandToggleDeveloperMode, 'D', true, true, false},
     // Site Controls, the Mac's ⌘E.
     {kCommandSiteControls, 'E', false, true, false},
+    // Argo Proof's Check This Draft and Fix Selected Text, the Mac's ⌥⇧P and ⌥⇧R.
+    {kCommandProofCheck, 'P', true, false, true},
+    {kCommandProofRewrite, 'R', true, false, true},
     // Save Page As, the Mac's ⇧⌘S.
     {kCommandSavePageAs, 'S', true, true, false},
     // Hide Sidebar, the Mac's ⌘S.
@@ -1049,6 +1055,11 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
     if (lens_->page) lens_->page->Detach();
     lens_.reset();
   }
+  if (proof_) {
+    proof_->Close();
+    proof_ = nullptr;
+  }
+  proof_worlds_.clear();
   if (speak_) {
     if (speak_->page) speak_->page->Detach();
     if (speak_->process) speak_->process->Kill();
@@ -1286,6 +1297,12 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandSiteControls:
       RunCommand("siteControls");
+      return true;
+    case kCommandProofCheck:
+      RunCommand("proofCheck");
+      return true;
+    case kCommandProofRewrite:
+      RunCommand("proofRewrite");
       return true;
     case kCommandClearHistory:
       AskClearHistory(true);
@@ -2610,6 +2627,15 @@ void BrowserWindow::RunCommand(const std::string& id) {
     JoinMeeting();
   } else if (id == "siteControls") {
     OpenSiteControls();
+  } else if (id == "proofCheck") {
+    ProofOnShownPage("focusProof");
+  } else if (id == "proofRewrite") {
+    ProofOnShownPage("rewriteSelection");
+  } else if (id == "proofSite") {
+    ToggleProofSite();
+  } else if (id == "proofSettings") {
+    // The Mac's Argo Proof Settings: its switch is on the settings page.
+    RunCommand("settings");
   } else if (id == "privacySnapshot") {
     // View ▸ Privacy Snapshot: what protects the page shown, now.
     const Tab* shown = ShownTab();
@@ -3685,6 +3711,15 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
   }
   LOG(WARNING) << "settings: " << key << "=" << value << " saved";
   CHECK_TRACE("setting " << key << "=" << value << " saved");
+  if (key == "argoProof" && value == "0") {
+    // Settings ▸ Argo Proof off: every page's editor stops, as turning the Mac's extension off does.
+    const std::map<int, ProofWorld> worlds = proof_worlds_;
+    for (const auto& [id, world] : worlds) {
+      const Tab* tab = FindTabByBrowser(id);
+      CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+      if (browser) RunProofCommand(browser, world.serial, "endProof", false);
+    }
+  }
   if (key == "httpsOnly") {
     ApplyHttpsOnlyEverywhere();
   } else if (key == "websiteAppearance") {
@@ -8083,6 +8118,8 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     if (tab->id == shown_) RefreshPopupsButton();
   }
   ApplyPageFilter(browser, frame->GetURL().ToString(), false);
+  // A new page has none of the last one's worlds.
+  proof_worlds_.erase(browser->GetIdentifier());
 }
 
 void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -8097,6 +8134,8 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
   }
   // The sign-in guard asks before this visit goes in the history, which would make the site one the person uses.
   if (!incognito_ && http_status_code < 400) WatchSignIn(browser, url);
+  // Argo Proof on a site it checks by itself, as the Mac's registered content script runs at document idle.
+  if (!incognito_ && !stronghold_ && core::ProofAutomatic(url) && core::ProofAllows(url, false)) StartProof(browser, "");
   // history.json: what the command bar suggests (http and https pages only).
   if (http_status_code < 400 && !incognito_) {
     const Tab* tab = FindTab(browser);
@@ -8296,6 +8335,214 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     pages_left |= std::any_of(parked.tabs.begin(), parked.tabs.end(), [](const Tab& t) { return t.view != nullptr; });
   }
   if (window_closing_ && !pages_left && window_) window_->Close();
+}
+
+void BrowserWindow::ProofOnShownPage(const std::string& command) {
+  Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  const bool is_private = incognito_ || stronghold_;
+  if (!tab || !browser || !window_ || !core::ProofAllows(browser->GetMainFrame()->GetURL().ToString(), is_private)) {
+    CHECK_TRACE("proof: unavailable here");
+    ShowNotice(core::ProofOn() || is_private ? "Argo Proof is unavailable on this page" : "Argo Proof is off in Settings");
+    return;
+  }
+  if (!core::ProofOn()) {
+    CHECK_TRACE("proof: off in Settings");
+    ShowNotice("Argo Proof is off in Settings");
+    return;
+  }
+  // The page gets the keys back first (from the bar, the draft it had is focused again), as the Mac's palette yields.
+  if (tab->view) tab->view->RequestFocus();
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, CefRefPtr<CefBrowser> browser,
+                                               std::string command) { self->StartProof(browser, command); },
+                                            CefRefPtr<BrowserWindow>(this), browser, command), 100);
+}
+
+void BrowserWindow::ToggleProofSite() {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  const std::string url = browser ? browser->GetMainFrame()->GetURL().ToString() : std::string();
+  if (!browser || !core::ProofAllows(url, incognito_ || stronghold_)) {
+    CHECK_TRACE("proof: unavailable here");
+    ShowNotice("Argo Proof is unavailable on this page");
+    return;
+  }
+  if (!core::ToggleProofSite(url)) {
+    ShowNotice("The setting couldn't be saved");
+    return;
+  }
+  const std::string host = core::HostOf(url);
+  if (core::ProofAutomatic(url)) {
+    CHECK_TRACE("proof: checks " << host << " by itself");
+    ShowNotice("Argo Proof checks writing on " + host);
+    StartProof(browser, "focusProof");
+  } else {
+    CHECK_TRACE("proof: stopped checking " << host);
+    ShowNotice("Automatic checks are off on " + host);
+    if (const auto world = proof_worlds_.find(browser->GetIdentifier()); world != proof_worlds_.end()) {
+      RunProofCommand(browser, world->second.serial, "endProof", false);
+    }
+  }
+}
+
+void BrowserWindow::StartProof(CefRefPtr<CefBrowser> browser, const std::string& command) {
+  if (!browser || !window_) return;
+  const std::string url = browser->GetMainFrame()->GetURL().ToString();
+  if (!core::ProofOn() || !core::ProofAllows(url, incognito_ || stronghold_)) return;
+  const auto world = proof_worlds_.find(browser->GetIdentifier());
+  if (world != proof_worlds_.end() && world->second.url == url && world->second.context) {
+    if (!command.empty()) RunProofCommand(browser, world->second.serial, command, true);
+    return;
+  }
+  MakeProofWorld(browser, url, command);
+}
+
+void BrowserWindow::MakeProofWorld(CefRefPtr<CefBrowser> browser, const std::string& url, const std::string& command) {
+  const std::string script = core::ProofPageScript(ProofFolder());
+  if (script.empty()) {
+    CHECK_TRACE("proof: its scripts are missing");
+    if (!command.empty()) ShowNotice("Argo Proof is unavailable on this page");
+    return;
+  }
+  const int id = browser->GetIdentifier();
+  const int serial = ++proof_serial_;
+  proof_worlds_[id] = ProofWorld{url, 0, serial};
+  // In a world of Argo's own in the top frame, which the page can't see or reach, as the Mac's extension's content
+  // script runs in its own world.
+  CefRefPtr<BrowserWindow> self(this);
+  SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(),
+               [self, browser, id, serial, script, command](CefRefPtr<CefDictionaryValue> tree) {
+    CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
+    CefRefPtr<CefDictionaryValue> frame = frame_tree ? frame_tree->GetDictionary("frame") : nullptr;
+    const auto mine = [self, id, serial]() {
+      const auto world = self->proof_worlds_.find(id);
+      return world != self->proof_worlds_.end() && world->second.serial == serial;
+    };
+    if (!frame || !mine()) return;
+    CefRefPtr<CefDictionaryValue> world = CefDictionaryValue::Create();
+    world->SetString("frameId", frame->GetString("id"));
+    world->SetString("worldName", "argo-proof");
+    self->SendDevTools(browser, "Page.createIsolatedWorld", world,
+                       [self, browser, id, serial, script, command, mine](CefRefPtr<CefDictionaryValue> made) {
+      if (!mine()) return;
+      if (!made || made->GetType("executionContextId") != VTYPE_INT) {
+        self->proof_worlds_.erase(id);
+        return;
+      }
+      const int context = made->GetInt("executionContextId");
+      CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+      params->SetString("expression", script);
+      params->SetInt("contextId", context);
+      params->SetBool("returnByValue", true);
+      self->SendDevTools(browser, "Runtime.evaluate", params,
+                         [self, browser, id, serial, context, command, mine](CefRefPtr<CefDictionaryValue> ran) {
+        if (!mine()) return;
+        if (!ran || ran->HasKey("exceptionDetails")) {
+          if (self->checking_) LOG(WARNING) << "check: proof: its scripts didn't run";
+          self->proof_worlds_.erase(id);
+          return;
+        }
+        self->proof_worlds_[id].context = context;
+        if (self->checking_) LOG(WARNING) << "check: proof: ready on " << core::HostOf(self->proof_worlds_[id].url);
+        self->PumpProof(browser, serial);
+        if (!command.empty()) self->RunProofCommand(browser, serial, command, false);
+      });
+    });
+  });
+}
+
+void BrowserWindow::RunProofCommand(CefRefPtr<CefBrowser> browser, int serial, const std::string& command, bool again) {
+  const int id = browser->GetIdentifier();
+  const auto world = proof_worlds_.find(id);
+  const std::string script = core::ProofCommandScript(command);
+  if (world == proof_worlds_.end() || world->second.serial != serial || script.empty()) return;
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", script);
+  params->SetInt("contextId", world->second.context);
+  params->SetBool("returnByValue", true);
+  CefRefPtr<BrowserWindow> self(this);
+  SendDevTools(browser, "Runtime.evaluate", params, [self, browser, id, serial, command, again](CefRefPtr<CefDictionaryValue> answer) {
+    CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+    const bool answered = inner && inner->GetType("value") == VTYPE_STRING;
+    const auto found = self->proof_worlds_.find(id);
+    const bool mine = found != self->proof_worlds_.end() && found->second.serial == serial;
+    if (!answered && again && mine) {
+      // The world went with the page's document (a page the engine kept, or one gone back to): a new one.
+      const std::string url = found->second.url;
+      self->proof_worlds_.erase(found);
+      self->MakeProofWorld(browser, url, command);
+      return;
+    }
+    const std::string text = answered ? inner->GetString("value").ToString() : std::string();
+    if (self->checking_) LOG(WARNING) << "check: proof: " << command << " " << (answered ? text : "no answer");
+    const std::string notice = core::ProofNotice(command, answered ? &text : nullptr);
+    if (!notice.empty() && self->window_ && self->ShownBrowser() && self->ShownBrowser()->IsSame(browser)) {
+      self->ShowNotice(notice);
+    }
+  });
+}
+
+void BrowserWindow::PumpProof(CefRefPtr<CefBrowser> browser, int serial) {
+  const int id = browser->GetIdentifier();
+  const auto world = proof_worlds_.find(id);
+  if (world == proof_worlds_.end() || world->second.serial != serial || !window_) return;
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", "argoProofBridge.next()");
+  params->SetInt("contextId", world->second.context);
+  params->SetBool("returnByValue", true);
+  params->SetBool("awaitPromise", true);
+  CefRefPtr<BrowserWindow> self(this);
+  SendDevTools(browser, "Runtime.evaluate", params, [self, browser, id, serial](CefRefPtr<CefDictionaryValue> answer) {
+    CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+    const auto found = self->proof_worlds_.find(id);
+    const bool mine = found != self->proof_worlds_.end() && found->second.serial == serial;
+    if (!inner || inner->GetType("value") != VTYPE_STRING) {
+      // The world is gone (the page left): the next command makes a new one.
+      if (mine) self->proof_worlds_.erase(found);
+      return;
+    }
+    if (!mine) return;
+    // Waiting again first, so the page's next message isn't held up by this one's answer.
+    const std::string raw = inner->GetString("value").ToString();
+    self->PumpProof(browser, serial);
+    self->AnswerProof(browser, serial, raw);
+  });
+}
+
+void BrowserWindow::AnswerProof(CefRefPtr<CefBrowser> browser, int serial, const std::string& raw) {
+  const core::ProofRequest request = core::ProofRequestFrom(raw);
+  const std::string url = browser->GetMainFrame()->GetURL().ToString();
+  // Only a website's page outside private windows is answered, as the Mac's worker checks its sender.
+  if (request.kind.empty() || !core::ProofAllows(url, incognito_ || stronghold_) || !core::ProofOn()) {
+    SendProofReply(browser, serial, raw, nullptr, 0);
+    return;
+  }
+  if (request.kind == "learn") {
+    const bool saved = core::ProofLearn(request.detail);
+    SendProofReply(browser, serial, raw, nullptr, saved ? 2 : 3);
+    return;
+  }
+  if (!proof_) proof_ = new ProofEngine(content_, checking_);
+  CefRefPtr<BrowserWindow> self(this);
+  proof_->Check(browser->GetIdentifier(), request.detail,
+                [self, browser, serial, raw](std::optional<std::string> answer, bool stale) {
+    self->SendProofReply(browser, serial, raw, answer ? &*answer : nullptr, stale ? 1 : 0);
+  });
+}
+
+void BrowserWindow::SendProofReply(CefRefPtr<CefBrowser> browser, int serial, const std::string& raw,
+                                   const std::string* answer, int state) {
+  const core::ProofReply reply = core::ProofReplyFor(raw, answer, state);
+  if (checking_ && !reply.summary.empty()) LOG(WARNING) << "check: proof: " << reply.summary;
+  const auto world = proof_worlds_.find(browser->GetIdentifier());
+  if (reply.script.empty() || world == proof_worlds_.end() || world->second.serial != serial || !window_) {
+    if (reply.script.empty() && checking_) LOG(WARNING) << "check: proof: a message Proof doesn't take";
+    return;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", reply.script);
+  params->SetInt("contextId", world->second.context);
+  params->SetBool("returnByValue", true);
+  SendDevTools(browser, "Runtime.evaluate", params, [](CefRefPtr<CefDictionaryValue>) {});
 }
 
 }  // namespace argo
