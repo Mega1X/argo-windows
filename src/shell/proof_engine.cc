@@ -20,7 +20,12 @@ namespace {
 
 constexpr char kScheme[] = "argo-proof";
 constexpr char kHost[] = "offline";
-constexpr char kPage[] = "argo-proof://offline/index.html";
+// The page itself is at an https address of Argo's own, which never reaches the network (.invalid can't be
+// registered): Chromium takes a site's JIT setting only for web addresses, and a renderer without the JIT has no
+// WebAssembly. Its compiled code still comes from argo-proof://offline, the one address the engine's script takes.
+constexpr char kPageHost[] = "argo-proof.invalid";
+constexpr char kPageSite[] = "https://argo-proof.invalid/";
+constexpr char kPage[] = "https://argo-proof.invalid/index.html";
 constexpr int kReleaseSeconds = 45;  // as the Mac's ProofHarper lets its page go
 constexpr int kJobSeconds = 30;      // the first paragraph compiles the engine, which takes a few seconds
 
@@ -37,22 +42,25 @@ class ProofFiles : public CefSchemeHandlerFactory {
                                        const CefString& scheme_name, CefRefPtr<CefRequest> request) override {
     CefURLParts parts;
     if (!CefParseURL(request->GetURL(), parts)) return nullptr;
-    if (CefString(&parts.host).ToString() != kHost || !CefString(&parts.query).empty() ||
-        !CefString(&parts.fragment).empty()) {
-      return nullptr;
-    }
+    if (!CefString(&parts.query).empty() || !CefString(&parts.fragment).empty()) return nullptr;
+    const std::string scheme = CefString(&parts.scheme).ToString();
+    const std::string host = CefString(&parts.host).ToString();
     const std::string path = CefString(&parts.path).ToString();
     std::filesystem::path file;
     std::string mime;
-    if (path == "/index.html") {
+    CefResponse::HeaderMap headers;
+    headers.insert({"Cache-Control", "no-store"});
+    if (scheme == "https" && host == kPageHost && path == "/index.html") {
       file = ProofFolder() / "index.html";
       mime = "text/html";
-    } else if (path == "/engine.js") {
+    } else if (scheme == "https" && host == kPageHost && path == "/engine.js") {
       file = ProofFolder() / "harper" / "engine.js";
       mime = "text/javascript";
-    } else if (path == "/engine.wasm") {
+    } else if (scheme == kScheme && host == kHost && path == "/engine.wasm") {
       file = ProofFolder() / "harper" / "engine.wasm";
       mime = "application/wasm";
+      // For the engine's page only, which is of another origin.
+      headers.insert({"Access-Control-Allow-Origin", "https://argo-proof.invalid"});
     } else {
       return nullptr;
     }
@@ -62,8 +70,6 @@ class ProofFiles : public CefSchemeHandlerFactory {
     CefRefPtr<CefStreamReader> stream = CefStreamReader::CreateForFile(file.string());
 #endif
     if (!stream) return nullptr;
-    CefResponse::HeaderMap headers;
-    headers.insert({"Cache-Control", "no-store"});
     return new CefStreamResourceHandler(200, "OK", mime, headers, stream);
   }
 
@@ -144,13 +150,14 @@ void ProofEngine::Start() {
 }
 
 void ProofEngine::ProfileReady(CefRefPtr<CefRequestContext> context) {
-  context->RegisterSchemeHandlerFactory(kScheme, kHost, new ProofFiles());
-  context->SetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT,
-                             CEF_CONTENT_SETTING_VALUE_ALLOW);
+  CefRefPtr<ProofFiles> files = new ProofFiles();
+  context->RegisterSchemeHandlerFactory(kScheme, kHost, files);
+  context->RegisterSchemeHandlerFactory("https", kPageHost, files);
+  context->SetContentSetting(kPageSite, CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT, CEF_CONTENT_SETTING_VALUE_ALLOW);
   if (trace_) {
     const cef_content_setting_values_t jit =
-        context->GetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
-    LOG(WARNING) << "check: proof: engine profile jit " << (jit == CEF_CONTENT_SETTING_VALUE_BLOCK ? "block" : "not blocked");
+        context->GetContentSetting(kPageSite, kPageSite, CEF_CONTENT_SETTING_TYPE_JAVASCRIPT_JIT);
+    LOG(WARNING) << "check: proof: engine page jit " << (jit == CEF_CONTENT_SETTING_VALUE_ALLOW ? "allow" : "other");
   }
   context_ready_ = true;
   if (!closed_ && !waiting_.empty() && !view_) OpenPage();

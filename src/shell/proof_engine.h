@@ -1,7 +1,9 @@
 // Argo Proof's engine (the Mac's bundled Harper engine, resources/proof/harper): a hidden page of Argo's own at
-// argo-proof://offline/index.html, in a profile of its own ("Proof Engine", which keeps nothing), served only from the
-// proof folder beside argo.exe (as the Mac's NativeWorkspace ProofHarper). It checks one paragraph at a time; a newer paragraph from the same
-// page takes the place of one still waiting. The page goes after 45 seconds without work and comes back when asked.
+// https://argo-proof.invalid/index.html (never the network: its files come only from the proof folder beside argo.exe,
+// the compiled engine from argo-proof://offline, the address the engine's script takes), in a profile of its own
+// ("Proof Engine", which keeps nothing), as the Mac's NativeWorkspace ProofHarper. It checks one paragraph at a time; a
+// newer paragraph from the same page takes the place of one still waiting. The page goes after 45 seconds without work
+// and comes back when asked.
 #pragma once
 
 #include <deque>

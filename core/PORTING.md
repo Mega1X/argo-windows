@@ -604,8 +604,10 @@ Website checks: `join-meeting` (a stand-in calendar page with a call on now), `j
 
 Argo Proof: the Mac's bundled MV3 extension (resources/argo-proof), which Windows can't load: CEF 156 has no extension
 API for Argo's Alloy-style tabs. Its engine runs as the Mac's NativeWorkspace `ProofHarper` runs it, in a hidden page of
-Argo's own (`src/shell/proof_engine`, argo-proof://offline, which `engine.js` already accepts) in a profile of its own
-("Proof Engine": one in memory would take the global profile's shield, whose JIT-off leaves no WebAssembly), served only from the proof folder beside argo.exe, released after 45 seconds without work. The Mac's
+Argo's own (`src/shell/proof_engine`) at https://argo-proof.invalid, which never reaches the network, with the compiled
+engine from argo-proof://offline, the address `engine.js` takes. The page is at a web address because Chromium allows
+the JIT (and so WebAssembly) only by web site, and the global profile's shield turns it off for new sites; it has a
+profile of its own ("Proof Engine"), served only from the proof folder beside argo.exe, released after 45 seconds without work. The Mac's
 `editor.js` and `rewrite.js` run unchanged in a world of Argo's own in the page's top frame (Page.createIsolatedWorld),
 each given `resources/proof/bridge.js`'s `chrome`: a message waits there until the window's own Runtime.evaluate of
 `argoProofBridge.next()` takes it, and the answer goes back through `argoProofBridge.answer`, so the page's own world
