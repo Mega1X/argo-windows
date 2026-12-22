@@ -20,6 +20,10 @@ builds behave the same.
   and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous
   tab in the sidebar. Closing the shown tab goes back to the tab shown before it, else its
   neighbour. Closing the last tab closes Argo.
+- **Peek**, as on the Mac: Shift-click a link, or click a link to another site in a pinned tab or
+  favorite, and its page opens on a card over the tab. Esc, Ctrl+W or a press beside it closes it, Ctrl+O
+  or Open as Tab keeps it as a tab without loading it again, and Split puts it beside the page. It waits
+  while you're on another tab. Settings, Links has its switches.
 - **Sleeping tabs**, the Mac's Settings, Tabs, Memory: a tab out of sight for 4 hours (15 minutes to 8
   hours in Settings) gives its memory back and loads again when you open it, where you were on the
   page and with Back leading where it did. The 10 tabs you used last stay, and so does a tab that

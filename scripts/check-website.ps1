@@ -150,6 +150,8 @@
 #   tidy-groups - the same data folder again: the groups come back with their tabs
 #   preview  - a rest on a link to example.com with Shift held and 5-Second Previews on: its card opens and is
 #               answered (a stand-in for the model)
+#   peek      - a link clicked with Shift held opens over the page, and Esc closes it (peek-expand: Ctrl+O makes it a tab;
+#               peek-pinned: a pinned tab's link to another site)
 #   tab-sleep - a tab out of sight sleeps and loads again when it's shown (tab-sleep-typed: not with text typed in it)
 #   site-search - "youtu", Tab and words: YouTube's own search opens
 #   scope-tabs, scope-actions - "%" Tab scopes the bar to the open tabs and Backspace takes it back; Tab on the empty
@@ -279,6 +281,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
         [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
         [Argo.Keys]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+      }
+      elseif ($part -eq "shiftclick:") {
+        # A left press and release where the pointer is, with Shift held.
+        [Argo.Keys]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
       }
       elseif ($part -eq "click:") {
         # A left press and release where the pointer is.
@@ -472,8 +481,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
   # Off, Space on Check spelling while typing turns it off.
-  # Secure DNS is the twentieth control: a row added above it counts here, and above Ask About This Page for "max".
-  $toSecureDNS = "{TAB}" * 19
+  # Secure DNS is the twenty-third control: a row added above it counts here, and above Ask About This Page for "max".
+  $toSecureDNS = "{TAB}" * 22
   $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "spell-check" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: spell check set: off" '{"searchSuggestions": false}' $null 25
   # Page Lens from the bar: its first picture drawn in the middle of the page, Right moves it, Escape closes it.
@@ -716,6 +725,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "check: page menu: linkTab, linkSplit, linkLittle, linkIncognito, linkSave, linkCopy, inspect" -Quiet)) {
     $checks += "page-menu: the link's items aren't all there"
   }
+  # A link clicked with Shift held opens over the page: Esc closes it, Ctrl+O makes it a tab. In a pinned tab a plain
+  # click on another site's link does the same.
+  $checks += Test-Argo "peek" $lookoutPage "mouse:-80||shiftclick:||chord:1B" $null $null "loaded 200 $lookoutPage" "check: peek closed: $($lookoutPage)next" $local $null 20
+  $checks += Test-Argo "peek-expand" $lookoutPage "mouse:-80||shiftclick:||chord:11+4F" $null $null "loaded 200 $lookoutPage" "check: peek is a tab now: $($lookoutPage)next" $local $null 20
+  $checks += Test-Argo "peek-pinned" "http://127.0.0.1:$port/preview" "{F6}||pin tab{ENTER}||mouse:-80||click:" $null $null "loaded 200 http://127.0.0.1:$port/preview" "check: peek opens: https://example.com/" $local $null 25
   # A tab three seconds out of sight closes its page and Ctrl+Page Up, to it, loads it again; one holding text stays.
   # Either tab may be the first to finish loading.
   $env:ARGO_TEST_TAB_SLEEP = "3"
@@ -826,10 +840,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "popups: the pop-up without a click wasn't held back"
   }
   $checks += Test-Argo "popups-allow" $popupPage "{F6}||allow pop-ups{ENTER}||{F6}||refresh the page{ENTER}" $null $null "loaded 200 $popupPage" "check: pop-up let through http://127.0.0.1:$port/popped" '{"searchSuggestions": false, "httpsOnly": false}' $null 20
-  # Settings ▸ Max: turning Ask About This Page on (the fourteenth control) sets up Windows' on-device model for Argo:
+  # Settings ▸ Max: turning Ask About This Page on (the seventeenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.
-  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 13)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 16)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
   & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30

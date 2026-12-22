@@ -318,6 +318,7 @@ enum Command {
   kCommandNewTab = 1,
   kCommandCloseTab,
   kCommandFocusAddress,
+  kCommandExpandPeek,
   kCommandReload,
   kCommandBack,
   kCommandForward,
@@ -418,6 +419,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandFocusAddress, 'L', false, true, false},
     {kCommandFocusAddress, 'K', false, true, false},
     {kCommandFocusAddress, kKeyF6, false, false, false},  // as Windows browsers have it
+    // A Peek's Open as Tab, the Mac's Open Little Arc or Peek in (⌘O).
+    {kCommandExpandPeek, 'O', false, true, false},
     {kCommandReload, 'R', false, true, false},
     {kCommandReload, kKeyF5, false, false, false},
     // Stop Loading, the Mac's ⌘.
@@ -1095,6 +1098,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
     if (speak_->process) speak_->process->Kill();
     speak_.reset();
   }
+  peeks_.clear();
   window_ = nullptr;
   sidebar_ = nullptr;
   tab_scroll_ = nullptr;
@@ -1210,7 +1214,22 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
     command_id = kShortcuts[command_id - kShortcutIds].command;
   }
   CefRefPtr<CefBrowser> browser = ShownBrowser();
+  // A Peek in front takes the commands for the page in front of the person.
+  if (Peek* peek = ShownPeek(); peek && peek->view->GetBrowser()) {
+    CefRefPtr<CefBrowser> page = peek->view->GetBrowser();
+    switch (command_id) {
+      case kCommandCloseTab: ClosePeek(peek->tab); return true;
+      case kCommandExpandPeek: ExpandPeek(peek->tab); return true;
+      case kCommandReload: page->Reload(); return true;
+      case kCommandStopLoading: page->StopLoad(); return true;
+      case kCommandBack: page->GoBack(); return true;
+      case kCommandForward: page->GoForward(); return true;
+      default: break;
+    }
+  }
   switch (command_id) {
+    case kCommandExpandPeek:
+      return false;  // no Peek in front: the page has its Ctrl+O
     case kCommandNewTab:
       NewTab(std::string());
       return true;
@@ -1688,6 +1707,8 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
     const SplitView* split = shown ? FindSplit(shown->split) : nullptr;
     const int length = split && split->vertical ? new_bounds.height : new_bounds.width;
     if (split && !split->widths.empty() && length != content_length_) LayoutContent();
+    // Outside the layout: the cards follow the page's area.
+    if (!peeks_.empty()) CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::PlacePeeks, CefRefPtr<BrowserWindow>(this)));
   }
 }
 
@@ -1842,6 +1863,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
         return;
       }
     }
+    if (PeekPressed(button)) return;
     if (bar_pill_ && button->IsSame(bar_pill_)) {
       // Once this press is done: the pill can't be destroyed inside it.
       CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
@@ -2284,6 +2306,7 @@ void BrowserWindow::MakeAsks() {
 }
 
 bool BrowserWindow::PageShown(CefRefPtr<CefBrowser> browser) {
+  if (const Peek* peek = ShownPeek(); peek && peek->view->GetBrowser() && peek->view->GetBrowser()->IsSame(browser)) return true;
   const Tab* tab = FindTab(browser);
   const Tab* shown = ShownTab();
   return tab && shown && (tab->id == shown->id || (shown->split && tab->split == shown->split));
@@ -6688,6 +6711,7 @@ void BrowserWindow::ShowTab(int id) {
   if (find_visible_) FindOnShownPage(true);
   // Its page's questions come up, and the last tab's wait there.
   if (asks_) asks_->TabShown();
+  PlacePeeks();
 }
 
 // ---- Split View ------------------------------------------------------------
@@ -7236,6 +7260,7 @@ constexpr int kLookoutLeaveMs = 1000;  // Lookout.leaveGrace
 void BrowserWindow::OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) {
   // Chromium's status text is the link under the pointer, empty when it leaves.
   const Tab* tab = FindTab(browser);
+  if ((tab && tab->view && tab->view->IsVisible()) || PeekOf(browser)) hovered_link_ = value.ToString();
   if (!tab || !tab->view || !tab->view->IsVisible()) return;
   LookoutHover(browser, value.ToString());
   PreviewHover(browser, value.ToString());
@@ -7557,6 +7582,7 @@ void BrowserWindow::SleepTabs(bool checking) {
         flag(tab.capturing, "capturing");
         flag(browser->GetHost()->HasDevTools(), "devTools");
         flag(tab.split != 0, "split");
+        flag(window->PeekOver(tab.id) != nullptr, "peek");
         flag(tab.sleep_after && *tab.sleep_after > now, "waiting");
         pages.push_back(std::move(page));
         places.push_back({window, tab.id});
@@ -7986,6 +8012,8 @@ void BrowserWindow::OpenLink(const std::string& url, bool front) {
 }
 
 bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool user_gesture) {
+  // 6: with Shift; 3: the page asked for a tab.
+  if (user_gesture && PeekTakesLink(browser, url, disposition == 6, disposition == 3)) return true;
   const std::string where = core::LinkClick(disposition, user_gesture, own_space_);
   if (where == "page") return false;
   if (where == "nothing" || IsAhead(browser)) return true;
@@ -8079,8 +8107,11 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
   const std::string url = target_url.ToString();
   // A page loaded ahead of Enter isn't a tab yet: it opens nothing.
   if (IsAhead(browser)) return true;
+  const int asked = static_cast<int>(target_disposition);
+  if (user_gesture && PeekTakesLink(browser, url, asked == 6, asked == 3)) return true;
   Tab* tab = FindTab(browser);
-  if (!tab) return false;
+  // A Peek has no row to hold pop-ups: those without a click stay shut.
+  if (!tab) return PeekOf(browser) && !user_gesture;
   const std::string page = browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToString() : tab->url;
   if (!core::PopupBlocked(user_gesture, static_cast<int>(target_disposition), PopupsAllowed(browser, page))) {
     // Opened with a click: a pop-up of the same address held back earlier is no longer offered.
@@ -8406,6 +8437,7 @@ void BrowserWindow::RemoveTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
 
+  ClosePeek(id);
   std::optional<int> next;
   if (shown_ == id) next = SuccessorOf(id);
 
@@ -8616,6 +8648,12 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   // The blank start of a page that loads after the banner script.
   if (url.ToString() == "about:blank" && !core::CookieBannerScript().empty()) return;
   CHECK_TRACE("address " << url.ToString().substr(0, 80));
+  if (Peek* peek = PeekOf(browser)) {
+    peek->url = url.ToString();
+    peek->title.clear();
+    RefreshPeek(*peek);
+    return;
+  }
   Tab* tab = FindTab(browser);
   if (!tab) return;
   // A new page brings its own title, if it has one; until then the tab shows
@@ -8657,6 +8695,12 @@ void BrowserWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString
     return;
   }
   CHECK_TRACE("title " << title.ToString().substr(0, 80));
+  if (Peek* peek = PeekOf(browser)) {
+    peek->title = title.ToString();
+    if (!incognito_) core::RecordTitle(peek->url, peek->title);
+    RefreshPeek(*peek);
+    return;
+  }
   Tab* tab = FindTab(browser);
   if (!tab) return;
   if (tab->title == title.ToString()) return;

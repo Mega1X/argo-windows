@@ -12,7 +12,7 @@ public enum TabSleep {
         /// Seconds since it left the screen; nil while it shows.
         public var hidden: TimeInterval?
         public var url: String
-        /// "loading", "capturing", "devTools" and "split" (a pane of a Split View) keep it awake; "waiting": it refused
+        /// "loading", "capturing", "devTools", "split" (a pane of a Split View) and "peek" keep it awake; "waiting": it refused
         /// lately.
         public var flags: Set<String>
 
@@ -72,6 +72,8 @@ public enum TabSleep {
     static func hold(_ p: Page, hiddenAt: Date?, before cutoff: Date) -> String? {
         // A split shows whole: a pane alone never sleeps.
         if p.flags.contains("split") { return "split" }
+        // A Peek waits over its tab, and closes into it.
+        if p.flags.contains("peek") { return "peek" }
         // Argo's own pages keep what they show in the page itself.
         guard p.url.hasPrefix("http://") || p.url.hasPrefix("https://") else { return "ownPage" }
         return TabSleepPolicy.hold(.init(hiddenAt: hiddenAt, visible: p.hidden == nil, loading: p.flags.contains("loading"),
