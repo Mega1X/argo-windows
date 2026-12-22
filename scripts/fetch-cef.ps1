@@ -21,7 +21,10 @@ $versions = $index.$Platform.versions
 if ($Version) {
   $build = $versions | Where-Object { $_.cef_version -eq $Version } | Select-Object -First 1
 } else {
-  $build = $versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+  # By version, not the index's order: it lists builds as they're published, so a fix for an old branch comes first.
+  $build = $versions | Where-Object { $_.channel -eq "stable" } |
+    Sort-Object { [version]$_.chromium_version }, { [version]($_.cef_version -split '\+')[0] } -Descending |
+    Select-Object -First 1
 }
 if (-not $build) { throw "No CEF build found for $Platform $Version" }
 $file = $build.files | Where-Object { $_.type -eq $Type } | Select-Object -First 1
