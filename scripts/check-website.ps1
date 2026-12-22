@@ -935,7 +935,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not ((Test-Path $siteSettings) -and ((Get-Content $siteSettings -Raw) -match '"pausedFilterHosts"\s*:\s*\[\s*"example\.com"'))) {
     $checks += "site-controls-block: settings.json doesn't keep example.com's Ad Blocking off"
   }
-  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-info\argo.log") -Pattern "check: copy info: copied Argo dev .*Chromium 156\.[0-9.]+ .*CEF 156\.[0-9.]+ / Windows (10|11) \(10\.0\.[0-9]+\)" -Quiet)) {
+  # The engine that was built in: scripts\fetch-cef.ps1 notes it as "158.0.7+g8900448+chromium-158.0.8127.108".
+  $engine = "Chromium [0-9.]+ .*CEF [0-9.]+"
+  $cefMarker = Join-Path (Split-Path -Parent $PSScriptRoot) "third_party\cef\ARGO_CEF_VERSION"
+  if ((Test-Path $cefMarker) -and ((Get-Content $cefMarker -Raw).Trim() -match '^([0-9.]+)\+.*chromium-([0-9.]+)$')) {
+    $engine = "Chromium $([regex]::Escape($Matches[2])) .*CEF $([regex]::Escape($Matches[1]))"
+  }
+  if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-info\argo.log") -Pattern "check: copy info: copied Argo dev .*$engine / Windows (10|11) \(10\.0\.[0-9]+\)" -Quiet)) {
     $checks += "info: the copied info doesn't name the engine and Windows"
   }
   # Use Selection to Find and Jump to Selection from the bar, with example.com's text selected (Ctrl+A in the page).
