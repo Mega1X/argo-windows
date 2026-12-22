@@ -53,6 +53,8 @@
 #include "shell/pc_state.h"
 #include "shell/files.h"
 #include "shell/little_window.h"
+#include "shell/page_menu.h"
+#include "shell/site_icons.h"
 #include "shell/privacy_snapshot.h"
 #include "shell/site_controls.h"
 #include "shell/essentials_window.h"
@@ -358,6 +360,7 @@ enum Command {
   kCommandProofCheck,
   kCommandProofRewrite,
   kCommandFullScreen,
+  kCommandPrint,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
@@ -481,6 +484,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandToggleDeveloperMode, 'D', true, true, false},
     // Enter Full Screen, the Mac's ⌃⌘F, as Windows browsers have it.
     {kCommandFullScreen, kKeyF11, false, false, false},
+    // Print…, the Mac's ⌘P.
+    {kCommandPrint, 'P', false, true, false},
     // Site Controls, the Mac's ⌘E.
     {kCommandSiteControls, 'E', false, true, false},
     // Argo Proof's Check This Draft and Fix Selected Text, the Mac's ⌥⇧P and ⌥⇧R.
@@ -653,9 +658,9 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
 }
 
 // static
-void BrowserWindow::OpenIncognito(bool checking) {
+void BrowserWindow::OpenIncognito(bool checking, const std::string& url) {
   CEF_REQUIRE_UI_THREAD();
-  CefRefPtr<BrowserWindow> window = new BrowserWindow(std::string(), std::string());
+  CefRefPtr<BrowserWindow> window = new BrowserWindow(url, std::string());
   window->incognito_ = true;
   window->own_space_ = true;
   window->checking_ = checking;
@@ -962,7 +967,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     RefreshSpaceLabel();
     window->SetTitle(look.title);
     sidebar_->SetVisible(true);
-    NewTab(std::string());
+    NewTab(first_);
     window->CenterWindow(CefSize(1280, 820));
     window->Show();
     activated_ = ++g_activations;
@@ -1058,6 +1063,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   // Counts by type only: what was stopped, never where it was going.
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
   if (asks_) asks_->Close();
+  request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
   if (lens_) {
     if (lens_->page) lens_->page->Detach();
@@ -1314,6 +1320,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandProofCheck:
       RunCommand("proofCheck");
+      return true;
+    case kCommandPrint:
+      RunCommand("print");
       return true;
     case kCommandFullScreen:
       ToggleFullScreen();
@@ -2229,6 +2238,9 @@ void BrowserWindow::MakeAsks() {
   host.notice = [this](const std::string& text) { ShowNotice(text); };
   asks_ = new PageAsks(std::move(host), checking_);
   request_filter_->set_asks(asks_);
+  request_filter_->set_link_clicked([this](CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool gesture) {
+    return LinkClicked(browser, url, disposition, gesture);
+  });
 }
 
 bool BrowserWindow::PageShown(CefRefPtr<CefBrowser> browser) {
@@ -4348,6 +4360,11 @@ void BrowserWindow::ClearChosenHistory() {
     const auto& [period, name] = clear_choices_[chosen_clear_ % clear_choices_.size()];
     const int removed = core::ClearHistory(period);
     CHECK_TRACE("cleared history, " << name << ": " << removed << " pages");
+    // All time: the icons name every site, so they go too; pages load theirs again.
+    if (name == "All time") {
+      ForgetSiteIcons();
+      CHECK_TRACE("cleared the sites' icons");
+    }
     if (clear_everything_) ClearCookiesAndCache();
   }
   CloseSpacePanel();
@@ -6556,7 +6573,7 @@ void BrowserWindow::PlaceTabAfter(int id, int after) {
   tabs_.insert(to == tabs_.end() ? to : to + 1, tab);
 }
 
-void BrowserWindow::AddSplitView() {
+void BrowserWindow::AddSplitView(const std::string& link) {
   const Tab* shown = ShownTab();
   if (!shown || !shown->view || own_space_) return;
   int anchor = shown->id;
@@ -6598,8 +6615,8 @@ void BrowserWindow::AddSplitView() {
   }
   const int split = FindTab(anchor)->split;
   // The new pane opens on the start page, after the one in front, with the cursor
-  // in the address field (Arc's empty pane, "Search or Enter URL…").
-  const std::string url = NewStartPage();
+  // in the address field (Arc's empty pane, "Search or Enter URL…"), or on the link opened in it.
+  const std::string url = link.empty() ? NewStartPage() : link;
   CefBrowserSettings settings;
   const int pane = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
   FindTab(pane)->url = url;
@@ -6609,7 +6626,7 @@ void BrowserWindow::AddSplitView() {
   ShowTab(pane);
   SaveTabs();
   CHECK_TRACE("split view: " << PanesOf(split).size() << " panes");
-  if (address_) {
+  if (address_ && link.empty()) {
     PeekSidebar();
     address_->RequestFocus();
   }
@@ -7548,6 +7565,94 @@ void BrowserWindow::ClosePageLens(bool refocus) {
   }
 }
 
+// ---- The page's menu, its links and its icon ----------------------------------
+
+void BrowserWindow::OpenLink(const std::string& url, bool front) {
+  if (front) {
+    OpenTab(url);
+    return;
+  }
+  CefBrowserSettings settings;
+  const int id = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
+  FindTab(id)->url = url;
+  RefreshTabRow(*FindTab(id));
+  SaveTabs();
+  CHECK_TRACE("link opened behind: " << url.substr(0, 80));
+}
+
+bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool user_gesture) {
+  const std::string where = core::LinkClick(disposition, user_gesture, own_space_);
+  if (where == "page") return false;
+  if (where == "nothing" || IsAhead(browser)) return true;
+  if (asks_ && asks_->TakesAppLink(browser, url, user_gesture)) return true;
+  if (where == "save") {
+    browser->GetHost()->StartDownload(url);
+  } else if (where == "little") {
+    LittleWindow::Open(url, space_, checking_);
+  } else {
+    // Outside the engine's call: a new tab changes the window under it.
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::OpenLink, CefRefPtr<BrowserWindow>(this), url, where == "front"));
+  }
+  return true;
+}
+
+void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                        CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model) {
+  FillPageMenu(browser, params, model, own_space_, checking_);
+}
+
+bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                         CefRefPtr<CefContextMenuParams> params, int command_id, EventFlags event_flags) {
+  const std::string item = PageMenuItem(command_id);
+  if (item.empty()) return false;
+  if (RunPageMenuItem(item, browser, frame, params, checking_)) return true;
+  const std::string link = params->GetLinkUrl().ToString();
+  if (item == "linkTab") {
+    OpenLink(link, core::LinksOpenInFront());
+  } else if (item == "linkSplit") {
+    AddSplitView(link);
+  } else if (item == "linkLittle") {
+    LittleWindow::Open(link, space_, checking_);
+  } else if (item == "linkIncognito") {
+    OpenIncognito(checking_, link);
+  } else if (item == "sourceTab") {
+    OpenLink(params->GetSourceUrl().ToString(), core::LinksOpenInFront());
+  } else if (item == "imageCopy") {
+    CefRefPtr<BrowserWindow> self(this);
+    CopyPageImage(browser, params->GetSourceUrl().ToString(), [self](bool copied) {
+      CHECK_TRACE_OF(self, "image " << (copied ? "copied" : "not copied"));
+      if (self->window_) self->ShowNotice(copied ? "Image copied" : "The image couldn\xE2\x80\x99t be copied");
+    });
+  } else if (item == "search") {
+    OpenLink(core::SearchFor(params->GetSelectionText().ToString()), true);
+  } else if (item == "savePageAs") {
+    SavePageAs();
+  } else if (item == "viewSource") {
+    OpenLink("view-source:" + params->GetPageUrl().ToString(), true);
+  } else if (item == "inspect") {
+    RunDevTools(browser, DevToolsCommand::kToggle, checking_);
+  }
+  return true;
+}
+
+void BrowserWindow::OnFaviconURLChange(CefRefPtr<CefBrowser> browser, const std::vector<CefString>& icon_urls) {
+  const Tab* tab = FindTab(browser);
+  if (!tab || IsAhead(browser)) return;
+  const int id = tab->id;
+  const std::string file = core::SiteIconFile(browser->GetMainFrame()->GetURL().ToString());
+  if (file.empty()) return;
+  CefRefPtr<BrowserWindow> self(this);
+  FetchSiteIcon(browser, icon_urls, file, !incognito_, [self, id, file](CefRefPtr<CefImage> icon) {
+    const Tab* row = self->FindTab(id);
+    // The tab may have gone on to another site since.
+    if (!row || core::SiteIconFile(row->url) != file) return;
+    row->icon = icon;
+    row->icon_file = file;
+    self->RefreshTabRow(*row);
+    CHECK_TRACE_OF(self, "site icon " << file);
+  });
+}
+
 // ---- Pop-up blocker ----------------------------------------------------------
 
 bool BrowserWindow::PopupsAllowed(CefRefPtr<CefBrowser> browser, const std::string& page) {
@@ -7975,6 +8080,16 @@ CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
 void BrowserWindow::RefreshTabRow(const Tab& tab) {
   const bool shown = tab.id == shown_;
   tab.row->SetBackgroundColor(shown ? ShownColor() : SidebarColor());
+  // Its site's icon: the one kept, until the page gives its own.
+  if (const std::string file = core::SiteIconFile(tab.url); file != tab.icon_file || (!tab.icon && !file.empty())) {
+    if (file != tab.icon_file) tab.icon = nullptr;
+    tab.icon_file = file;
+    if (!tab.icon) tab.icon = KeptSiteIcon(file);
+  }
+  if (CefRefPtr<CefImage> icon = tab.icon ? tab.icon : BlankSiteIcon(); icon != tab.icon_drawn) {
+    tab.label->SetImage(CEF_BUTTON_STATE_NORMAL, icon);
+    tab.icon_drawn = icon;
+  }
   // A tab's own name wins over the page's title, as the Mac's displayTitle.
   tab.label->SetText(core::TabLabel(tab.name.empty() ? tab.title : tab.name, tab.url));
   if (tab.mute && tab.mute->IsVisible() != tab.muted) {

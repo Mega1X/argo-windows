@@ -224,6 +224,10 @@ struct Api {
   char* (*proof_learned)(const char*, const char*) = nullptr;
   char* (*proof_command)(const char*) = nullptr;
   char* (*proof_notice)(const char*, const char*) = nullptr;
+  char* (*page_menu)(const char*, const char*, const char*, const char*, int, const char*, int) = nullptr;
+  char* (*link_click)(int, int, int) = nullptr;
+  char* (*site_icon_file)(const char*) = nullptr;
+  char* (*search_url)(const char*, const char*) = nullptr;
   char* (*ask_permission)(const char*, unsigned) = nullptr;
   char* (*ask_media)(const char*, unsigned) = nullptr;
   char* (*ask_sign_in)(const char*, int, int, const char*, const char*) = nullptr;
@@ -251,7 +255,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 85;
+constexpr int kAbi = 86;
 
 struct State {
   std::once_flag once;
@@ -278,6 +282,7 @@ struct State {
   bool search_suggestions = true;
   int split_panes = 4;
   int website_appearance = 0;
+  bool links_in_front = false;
   std::string cookie_banner_script;
   // sidebar.json and settings.json as the shield last read them (times are too coarse
   // to tell two quick writes apart).
@@ -368,11 +373,13 @@ void ReadSettings(State& state) {
   state.search_suggestions = true;
   state.split_panes = 4;
   state.website_appearance = 0;
+  state.links_in_front = false;
   for (const std::string& line : Split(Take(api, api.settings_privacy(text)), '\n')) {
     if (line == "httpsOnly=0") state.https_only = false;
     if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
     if (line == "searchSuggestions=0") state.search_suggestions = false;
     if (line.rfind("splitPanes=", 0) == 0) state.split_panes = (std::max)(2, std::atoi(line.c_str() + 11));
+    if (line == "linksInFront=1") state.links_in_front = true;
     if (line.rfind("websiteAppearance=", 0) == 0) {
       const int mode = std::atoi(line.c_str() + 18);
       state.website_appearance = mode >= 0 && mode <= 2 ? mode : 0;
@@ -586,6 +593,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_proof_learned", &api.proof_learned) &&
                      Bind(library, "argo_core_proof_command", &api.proof_command) &&
                      Bind(library, "argo_core_proof_notice", &api.proof_notice) &&
+                     Bind(library, "argo_core_page_menu", &api.page_menu) &&
+                     Bind(library, "argo_core_link_click", &api.link_click) &&
+                     Bind(library, "argo_core_site_icon_file", &api.site_icon_file) &&
+                     Bind(library, "argo_core_search_url", &api.search_url) &&
                      Bind(library, "argo_core_ask_permission", &api.ask_permission) &&
                      Bind(library, "argo_core_ask_media", &api.ask_media) &&
                      Bind(library, "argo_core_ask_sign_in", &api.ask_sign_in) &&
@@ -1853,6 +1864,47 @@ std::string ArgoCoreLastSave() { return Shared().last_save; }
 int SplitPaneLimit() { return Shared().split_panes; }
 
 int WebsiteAppearance() { return Shared().website_appearance; }
+
+bool LinksOpenInFront() { return Shared().links_in_front; }
+
+std::vector<PageMenuRow> PageMenuRows(const PageMenuPlace& place) {
+  const State& state = Shared();
+  std::vector<PageMenuRow> rows;
+  if (!state.loaded) return rows;
+  const int flags = (place.field ? 1 : 0) | (place.can_go_back ? 2 : 0) | (place.can_go_forward ? 4 : 0) |
+                    (place.is_private ? 8 : 0);
+  const std::string engine = EngineName(state);
+  for (const std::string& line :
+       Split(Take(state.api, state.api.page_menu(engine.c_str(), place.page.c_str(), place.link.c_str(),
+                                                 place.source.c_str(), place.media, place.selection.c_str(), flags)),
+             '\n')) {
+    PageMenuRow row;
+    if (const std::vector<std::string> parts = Split(line, '\t'); parts.size() == 3) {
+      row.id = parts[0];
+      row.enabled = parts[1] == "1";
+      row.title = parts[2];
+    }
+    rows.push_back(row);
+  }
+  return rows;
+}
+
+std::string LinkClick(int disposition, bool user_gesture, bool is_private) {
+  const State& state = Shared();
+  if (!state.loaded) return disposition == 4 && user_gesture ? "behind" : "page";
+  return Take(state.api, state.api.link_click(disposition, user_gesture ? 1 : 0, is_private ? 1 : 0));
+}
+
+std::string SiteIconFile(const std::string& url) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.site_icon_file(url.c_str())) : std::string();
+}
+
+std::string SearchFor(const std::string& words) {
+  const State& state = Shared();
+  if (!state.loaded) return SearchUrl(SearchEngine::kGoogle, words);
+  return Take(state.api, state.api.search_url(EngineName(state).c_str(), words.c_str()));
+}
 
 std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app_data,
                                           const std::filesystem::path& app_data) {

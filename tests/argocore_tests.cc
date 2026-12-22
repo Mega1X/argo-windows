@@ -689,6 +689,23 @@ int main(int argc, char* argv[]) {
     Check(!PageLensAllows("https://example.com/", false) && !PageLensPlace(1, 1, 800, 600), "no Page Lens without ArgoCore");
   }
 
+  // The menu of a right click, a click with a key held, and a site's icon file.
+  if (require) {
+    PageMenuPlace place;
+    place.page = "https://a.example/";
+    place.link = "https://b.example/x&y";
+    const std::vector<PageMenuRow> rows = PageMenuRows(place);
+    Check(rows.size() == 9 && rows[0].id == "linkTab" && rows[0].title == "Open Link in New Tab" && rows[0].enabled &&
+              rows[4].id.empty() && rows[8].id == "inspect",
+          "a link's menu");
+    Check(LinkClick(4, true, false) == "behind" && LinkClick(1, true, false) == "page", "a Ctrl-click opens a tab behind");
+    Check(SiteIconFile("https://A.example/x") == "a.example.png" && SiteIconFile("about:blank").empty(), "a site's icon file");
+    Check(SearchFor("marsh birds").find("marsh") != std::string::npos, "the menu's search");
+  } else {
+    Check(PageMenuRows({}).empty() && LinkClick(4, true, false) == "behind" && SiteIconFile("https://a.example").empty(),
+          "the engine's menu without ArgoCore");
+  }
+
   // What a page asks its browser for.
   if (require) {
     const PageQuestion camera = AskMedia("https://meet.example.com/", 3);

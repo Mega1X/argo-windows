@@ -28,6 +28,7 @@ class LittleWindow : public CefWindowDelegate,
                      public CefMenuModelDelegate,
                      public CefTextfieldDelegate,
                      public CefClient,
+                     public CefContextMenuHandler,
                      public CefDisplayHandler,
                      public CefKeyboardHandler,
                      public CefLifeSpanHandler,
@@ -67,12 +68,19 @@ class LittleWindow : public CefWindowDelegate,
   bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override;
 
   // CefClient
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return asks_; }
+
+  // CefContextMenuHandler: a right click on the page.
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
+                           CefRefPtr<CefMenuModel> model) override;
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
+                            int command_id, EventFlags event_flags) override;
 
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override;

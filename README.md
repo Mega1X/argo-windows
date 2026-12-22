@@ -146,6 +146,13 @@ builds behave the same.
 - **Pop-ups** a page opens without a click are held back, as on the Mac. A button by Reload shows
   while the page has some; its menu opens one or all of them as tabs, or always allows the site.
   The bar's Open Blocked Pop-ups and Allow Pop-ups on This Site do the same.
+- **A right click on a page** lists what can be done with the link, picture, video, selection or page
+  under the pointer, in Chrome's order: links open in a new tab, a split, a Little Window or an
+  incognito one, and Inspect is last. A link clicked with Ctrl or the middle button opens in a tab
+  behind the page, with Ctrl+Shift in front, with Shift in a Little Window and with Alt it's saved.
+- **Site icons** show beside their tabs. They come from the page itself, never an icon service, and
+  are kept in `Favicons` until Clear History for all time. Incognito windows keep none.
+- **Print** is also Ctrl+P.
 - **What a page asks for** comes up in a small window over it, in the Mac's words: the camera and
   microphone, a location, notifications and the engine's other permissions. An answer is kept for
   the site; **Reset Permissions for This Site** in the bar asks again. Sharing the screen shares all

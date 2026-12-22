@@ -7,6 +7,7 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <string>
 
 #include "include/cef_request_handler.h"
@@ -25,7 +26,16 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
   // Who asks the person for the window: links to other apps and servers' sign-ins. Set once, before any page.
   void set_asks(CefRefPtr<PageAsks> asks) { asks_ = asks; }
 
+  // Where a link clicked with a key held or the middle button opens: `open` gives false for as any click. Set back to
+  // none before its window goes.
+  using LinkClicked = std::function<bool(CefRefPtr<CefBrowser>, const std::string& url, int disposition, bool gesture)>;
+  void set_link_clicked(LinkClicked clicked) { link_clicked_ = std::move(clicked); }
+
   // CefRequestHandler
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& target_url,
+                        CefRequestHandler::WindowOpenDisposition target_disposition, bool user_gesture) override {
+    return link_clicked_ && link_clicked_(browser, target_url.ToString(), static_cast<int>(target_disposition), user_gesture);
+  }
   // A server wants a user name and password. IO thread.
   bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url, bool isProxy, const CefString& host,
                           int port, const CefString& realm, const CefString& scheme,
@@ -51,6 +61,7 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
   std::array<std::atomic<int>, kTypes> blocked_{};
   bool trace_;
   CefRefPtr<PageAsks> asks_;
+  LinkClicked link_clicked_;
 
   IMPLEMENT_REFCOUNTING(RequestFilter);
 };

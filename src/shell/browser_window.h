@@ -44,6 +44,7 @@ class BrowserWindow : public CefWindowDelegate,
                       public CefButtonDelegate,
                       public CefTextfieldDelegate,
                       public CefClient,
+                      public CefContextMenuHandler,
                       public CefDisplayHandler,
                       public CefFindHandler,
                       public CefFocusHandler,
@@ -71,7 +72,8 @@ class BrowserWindow : public CefWindowDelegate,
   // whose pages load in a profile kept in memory, and which keeps nothing: no
   // tabs, history, archive, downloads list or window to reopen. `checking`: the
   // website check's steps go to the log from it too.
-  static void OpenIncognito(bool checking);
+  // `url`: a page to open there (Open Link in Incognito Window), else the start page.
+  static void OpenIncognito(bool checking, const std::string& url = std::string());
   // New Blank Window (the Mac's File ▸ Blank Window): a window of the person's own profile whose sidebar is its own
   // ("This Window"), kept nowhere. The bar's "Switch to" a space moves its tabs there and closes it.
   static void OpenBlank(bool checking);
@@ -141,6 +143,7 @@ class BrowserWindow : public CefWindowDelegate,
   void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) override;
 
   // CefClient
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
@@ -158,7 +161,15 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return asks_; }
 
+  // CefContextMenuHandler: a right click on a page (src/shell/page_menu).
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
+                           CefRefPtr<CefMenuModel> model) override;
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefContextMenuParams> params,
+                            int command_id, EventFlags event_flags) override;
+
   // CefDisplayHandler
+  // The page names its icon, for its tab's row (src/shell/site_icons).
+  void OnFaviconURLChange(CefRefPtr<CefBrowser> browser, const std::vector<CefString>& icon_urls) override;
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
@@ -213,6 +224,10 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefLabelButton> mute;       // shown while muted; unmutes it
     CefRefPtr<CefLabelButton> developer;  // Developer Mode's host and port, shown for a site in it
     CefRefPtr<CefLabelButton> close;      // closes it
+    // Its site's icon, the file that names it, and what its row shows now.
+    mutable CefRefPtr<CefImage> icon;
+    mutable std::string icon_file;
+    mutable CefRefPtr<CefImage> icon_drawn;
     std::string title;
     std::string name;                     // its own name from Rename Tab…, shown in place of the title
     bool muted = false;                   // Mute / Unmute Tab, kept in sidebar.json
@@ -538,7 +553,11 @@ class BrowserWindow : public CefWindowDelegate,
   std::vector<int> PanesOf(int split) const;
   // Moves the tab in tabs_ to just after `after`.
   void PlaceTabAfter(int id, int after);
-  void AddSplitView();
+  // `link`: a page for the new pane (Open Link in Split View), else the start page with the cursor in the address.
+  void AddSplitView(const std::string& link = std::string());
+  // A link opened from a page: a new Today tab, `front` shown, else loading behind the page.
+  void OpenLink(const std::string& url, bool front);
+  bool LinkClicked(CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool user_gesture);
   void CloseSplitPane();
   // Takes the pane out of its split, to just after it; `show` shows it alone.
   void SeparateFromSplit(int id, bool show);

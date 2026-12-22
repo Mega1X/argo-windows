@@ -5,7 +5,7 @@ import Foundation
 // decides anything here. A returned string is allocated here and freed by argo_core_free, so callers built with
 // another C runtime (the shell links it statically) never free memory they didn't allocate.
 
-let abi: Int32 = 85
+let abi: Int32 = 86
 let upstream = "7780b48"
 
 /// JSONStore's coders on the Mac (Sources/Argo/Services/Persistence.swift): what Argo writes and reads.
@@ -135,6 +135,7 @@ public func privacySwitches(_ json: String?) -> String {
     return ["httpsOnly=\(bit(s.httpsOnly))", "blockCookieBanners=\(bit(s.blockCookieBanners))",
             "blockAdsAndTrackers=\(bit(s.blockAdsAndTrackers))", "searchSuggestions=\(bit(s.searchSuggestions))",
             "splitPanes=\(SplitPaneLimit.maximum(morePanes: s.splitMorePanes))",
+            "linksInFront=\(bit(s.openLinksInForeground))",
             "websiteAppearance=\(s.websiteAppearance.chromiumMode)"].joined(separator: "\n")
 }
 
