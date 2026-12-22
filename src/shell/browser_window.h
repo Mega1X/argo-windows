@@ -404,6 +404,15 @@ class BrowserWindow : public CefWindowDelegate,
   // The command bar: the rows under the address field while typing in it.
   // `keep`: the row chosen stays chosen, if it is still listed.
   void UpdateBar(bool complete, bool keep = false);
+  // Tab in the address field: scopes the bar to what it offers, or takes the
+  // completion. False when the key has nothing to do there, so the focus moves on.
+  bool BarTakesTab();
+  void EnterBarScope(const core::BarScope& scope);
+  void LeaveBarScope();   // back to what was typed before Tab
+  void CancelBarScope();  // back to the page's address
+  // Puts text in the address field with the cursor after it; CEF's SetText ignores
+  // an empty one.
+  void SetAddressText(const std::string& text);
   void ShowBarRows();
   // Asks the search engine about what was typed, when ArgoCore says to.
   void AskForSuggestions();
@@ -1009,6 +1018,10 @@ class BrowserWindow : public CefWindowDelegate,
   std::vector<CefRefPtr<CefLabelButton>> bar_buttons_;
   std::vector<core::BarRow> bar_rows_;
   size_t bar_selected_ = 0;
+  std::optional<core::BarScope> bar_scope_;       // what Tab scoped the bar to
+  std::optional<core::BarScope> bar_offer_;       // what Tab would scope it to
+  std::string bar_scope_typed_;                   // what was typed before that Tab
+  CefRefPtr<CefLabelButton> bar_pill_;            // the scope's name, or the offer
   std::string bar_typed_;                         // what was typed, without the completion
   std::string bar_text_;                          // the field's text as the bar last set or saw it
 

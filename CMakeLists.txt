@@ -164,6 +164,8 @@ set(ARGO_SHELL_SRCS
   src/shell/helper_app.h
   src/shell/pointer_press.cc
   src/shell/pointer_press.h
+  src/shell/tab_key.cc
+  src/shell/tab_key.h
   src/shell/site_shield.h
   src/shell/files.h
   src/shell/pc_state.cc

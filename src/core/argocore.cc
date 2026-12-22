@@ -46,7 +46,8 @@ struct Api {
   void (*history_load)(const char*) = nullptr;
   void (*history_record)(const char*, const char*, int) = nullptr;
   char* (*history_json)() = nullptr;
-  char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*, const char*, const char*, int) = nullptr;
+  char* (*command_bar)(const char*, const char*, std::ptrdiff_t, const char*, const char*, const char*, int,
+                       const char*) = nullptr;
   char* (*blocker_load)(const char*, const char*, const char*, const char*) = nullptr;
   int (*blocker_verdict)(const char*, const char*, const char*) = nullptr;
   char* (*settings_privacy)(const char*) = nullptr;
@@ -255,7 +256,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 86;
+constexpr int kAbi = 87;
 
 struct State {
   std::once_flag once;
@@ -2026,10 +2027,11 @@ void ResetSearchSuggestions() {
 
 BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs,
                          std::optional<size_t> shown, const std::vector<SpaceInfo>& spaces,
-                         const std::string& shown_space) {
+                         const std::string& shown_space, const std::string& scope) {
   const State& state = Shared();
   BarResult result;
   if (!state.loaded) {
+    if (!scope.empty()) return result;
     const std::string url = NavigationForTyped(query);
     if (url.empty()) return result;
     const std::string text = Trim(query);
@@ -2053,10 +2055,16 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
   const std::string text(query);
   const std::string answer = Take(state.api, state.api.command_bar(
       text.c_str(), lines.c_str(), shown ? static_cast<std::ptrdiff_t>(*shown) : -1, EngineName(state).c_str(),
-      space_lines.c_str(), shown_space.c_str(), state.search_suggestions ? 1 : 0));
+      space_lines.c_str(), shown_space.c_str(), state.search_suggestions ? 1 : 0, scope.c_str()));
   std::istringstream in(answer);
   std::string line;
-  std::getline(in, result.completion);
+  std::getline(in, line);
+  if (const std::vector<std::string> head = Split(line, '\t'); head.size() >= 4) {
+    result.completion = head[0];
+    result.scope = BarScope{head[1], head[2], head[3]};
+  } else {
+    result.completion = line;
+  }
   while (std::getline(in, line)) {
     const std::vector<std::string> parts = Split(line, '\t');
     if (parts.size() < 5) continue;

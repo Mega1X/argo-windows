@@ -309,6 +309,16 @@ int main(int argc, char* argv[]) {
       Check(suggested.rows.size() == 3 && suggested.rows[1].title == "argo ship model" &&
                 suggested.rows[1].kind == "search",
             "they follow what was typed");
+      // Tab's scopes: what the text offers, and the rows once the bar is in one.
+      const BarResult offer = CommandBarRows("youtu", {}, std::nullopt);
+      Check(offer.scope && offer.scope->id == "site:youtube.com" && offer.scope->name == "YouTube" &&
+                offer.scope->color == "#FF0000", "a site's name offers its search");
+      Check(offer.completion.find('\t') == std::string::npos, "beside the completion");
+      Check(!suggested.scope, "words offer none");
+      const BarResult scoped = CommandBarRows("cats", {}, std::nullopt, {}, {}, offer.scope ? offer.scope->id : "");
+      Check(scoped.rows.size() == 1 && scoped.rows[0].url == "https://www.youtube.com/results?search_query=cats",
+            "which searches the site");
+      Check(!CommandBarRows("", {}, std::nullopt, {}, {}, ActionsScope().id).rows.empty(), "the actions list with nothing typed");
       ResetSearchSuggestions();
       Check(CommandBarRows("argo ship", {}, std::nullopt).rows.size() == 1, "and go when the bar closes");
       // Clear History…, the last hour: the visit and a tab closed just now go, from memory and from the files.
