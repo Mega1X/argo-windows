@@ -224,6 +224,12 @@ struct Api {
   char* (*proof_learned)(const char*, const char*) = nullptr;
   char* (*proof_command)(const char*) = nullptr;
   char* (*proof_notice)(const char*, const char*) = nullptr;
+  char* (*proof_desk)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*proof_desk_message)(const char*) = nullptr;
+  char* (*proof_instruction_page)(const char*, const char*, const char*) = nullptr;
+  char* (*proof_instruction_token)(const char*) = nullptr;
+  char* (*proof_instruction_script)(const char*, const char*) = nullptr;
+  char* (*proof_instruction_speech)(const char*, const char*) = nullptr;
   char* (*speak_key)(const char*, const char*) = nullptr;
   int (*speak_hold_delay)() = nullptr;
   int (*speak_allows)(const char*) = nullptr;
@@ -238,7 +244,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 83;
+constexpr int kAbi = 84;
 
 struct State {
   std::once_flag once;
@@ -573,6 +579,12 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_proof_learned", &api.proof_learned) &&
                      Bind(library, "argo_core_proof_command", &api.proof_command) &&
                      Bind(library, "argo_core_proof_notice", &api.proof_notice) &&
+                     Bind(library, "argo_core_proof_desk", &api.proof_desk) &&
+                     Bind(library, "argo_core_proof_desk_message", &api.proof_desk_message) &&
+                     Bind(library, "argo_core_proof_instruction_page", &api.proof_instruction_page) &&
+                     Bind(library, "argo_core_proof_instruction_token", &api.proof_instruction_token) &&
+                     Bind(library, "argo_core_proof_instruction_script", &api.proof_instruction_script) &&
+                     Bind(library, "argo_core_proof_instruction_speech", &api.proof_instruction_speech) &&
                      Bind(library, "argo_core_speak_key", &api.speak_key) &&
                      Bind(library, "argo_core_speak_hold_delay", &api.speak_hold_delay) &&
                      Bind(library, "argo_core_speak_allows", &api.speak_allows) &&
@@ -2994,6 +3006,46 @@ std::string ProofNotice(const std::string& command, const std::string* answer) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.proof_notice(command.c_str(), answer ? answer->c_str() : nullptr));
+}
+
+std::string ProofDeskPage(const std::filesystem::path& folder) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::optional<std::string> html = ReadFile(folder / "desk.html");
+  const std::optional<std::string> css = ReadFile(folder / "desk.css");
+  const std::optional<std::string> script = ReadFile(folder / "desk.js");
+  const std::optional<std::string> bridge = ReadFile(folder / "bridge.js");
+  return Take(state.api, state.api.proof_desk(html ? html->c_str() : nullptr, css ? css->c_str() : nullptr,
+                                              script ? script->c_str() : nullptr, bridge ? bridge->c_str() : nullptr));
+}
+
+std::string ProofDeskMessage(const std::string& raw) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.proof_desk_message(raw.c_str())) : std::string();
+}
+
+std::string ProofInstructionPage(const std::filesystem::path& folder, const std::string& mark) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::optional<std::string> rules = ReadFile(folder / "instruction.js");
+  const std::optional<std::string> css = ReadFile(folder / "popup.css");
+  return Take(state.api, state.api.proof_instruction_page(rules ? rules->c_str() : nullptr, css ? css->c_str() : nullptr,
+                                                          mark.c_str()));
+}
+
+std::string ProofInstructionToken(const std::string& answer) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.proof_instruction_token(answer.c_str())) : std::string();
+}
+
+std::string ProofInstructionScript(const std::string& token, const std::string& style) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.proof_instruction_script(token.c_str(), style.c_str())) : std::string();
+}
+
+std::string ProofInstructionSpeech(const std::string& speech, const std::string& detail) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.proof_instruction_speech(speech.c_str(), detail.c_str())) : std::string();
 }
 
 SpeakStep SpeakKey(const std::string& state, const std::string& input) {

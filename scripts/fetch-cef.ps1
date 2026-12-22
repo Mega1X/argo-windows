@@ -21,7 +21,11 @@ $versions = $index.$Platform.versions
 if ($Version) {
   $build = $versions | Where-Object { $_.cef_version -eq $Version } | Select-Object -First 1
 } else {
-  $build = $versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+  # By version, not the index's order: it lists builds as they're published, so a fix for an old branch comes first.
+  # Before CEF 73 a version ended in its commit (3.3683.1920.g9f41a27): only its leading numbers count.
+  $build = $versions | Where-Object { $_.channel -eq "stable" } |
+    Sort-Object { [version]$_.chromium_version }, { [version][regex]::Match($_.cef_version, '^\d+(\.\d+){1,3}').Value } -Descending |
+    Select-Object -First 1
 }
 if (-not $build) { throw "No CEF build found for $Platform $Version" }
 $file = $build.files | Where-Object { $_.type -eq $Type } | Select-Object -First 1

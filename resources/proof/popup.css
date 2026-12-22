@@ -1,0 +1,35 @@
+:root {
+  color-scheme: light dark;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --field: light-dark(#fff, #24262a);
+  --canvas: light-dark(#f5f5f3, #1a1b1e);
+  --ink: light-dark(#181a1d, #f3f4f5);
+  --subtle: light-dark(#535960, #b7bdc5);
+  --line: light-dark(#ceced0, #4c5055);
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 338px; color: var(--ink); background: var(--canvas); }
+main { padding: 18px; }
+h1 { font-size: 25px; line-height: 1.1; letter-spacing: -.045em; margin: 0; }
+p { margin: 5px 0 13px; color: var(--subtle); }
+.tools { overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: var(--field); }
+button { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--line);
+  min-height: 36px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.tools > button { display: flex; align-items: center; justify-content: space-between; width: 100%;
+  padding: 9px 12px; border: 0; border-radius: 0; text-align: left; font-weight: 560; }
+.tools > button + button { border-top: 1px solid var(--line); }
+button:hover:not(:disabled) { background: var(--canvas); }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+.tools > button:focus-visible { outline-offset: -3px; }
+[hidden] { display: none !important; }
+#guide-form { margin-top: 12px; }
+#instruction { width: 100%; padding: 8px; background: var(--field); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 7px; font: inherit; margin-block: 4px 6px; }
+.actions { display: flex; gap: 6px; }
+kbd { font: 12px ui-monospace, monospace; color: var(--subtle); }
+.site { display: flex; align-items: center; gap: 7px; margin-block: 12px 6px; overflow-wrap: anywhere; }
+#result, #speech-status { margin: 6px 0; }
+#result:empty, #speech-status:empty { margin: 0; }
+a { color: inherit; font-weight: 600; display: inline-flex; align-items: center; min-height: 32px; }
+@media (forced-colors: active) { .tools, button { border-color: ButtonText; } }

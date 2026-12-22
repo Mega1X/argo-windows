@@ -16,10 +16,17 @@ trap 'rm -rf "$work"' EXIT
 
 curl -fsSL "$cdn/index.json" -o "$work/index.json"
 read -r version name sha1 < <(python3 -I - "$work/index.json" "$platform" "$type" "${CEF_VERSION:-}" <<'PY'
-import json, sys
+import json, re, sys
 index, platform, kind, wanted = sys.argv[1:5]
 builds = json.load(open(index))[platform]["versions"]
-build = next(b for b in builds if (b["cef_version"] == wanted if wanted else b["channel"] == "stable"))
+# By version, not the index's order: it lists builds as they're published, so a fix for an old branch comes first.
+# Before CEF 73 a version ended in its commit (3.3683.1920.g9f41a27): only its leading numbers count.
+def number(b):
+    return [[int(n) for n in re.match(r"\d+(\.\d+)*", v)[0].split(".")] for v in (b["chromium_version"], b["cef_version"])]
+if wanted:
+    build = next(b for b in builds if b["cef_version"] == wanted)
+else:
+    build = max((b for b in builds if b["channel"] == "stable"), key=number)
 f = next(f for f in build["files"] if f["type"] == kind)
 print(build["cef_version"], f["name"], f["sha1"])
 PY

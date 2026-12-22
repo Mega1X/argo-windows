@@ -798,9 +798,19 @@ std::string LibraryPreviewUpdate(int item, std::string_view picture, std::string
          ')';
 }
 
+namespace {
+constexpr std::string_view kProofDeskPrefix = "data:text/html;charset=utf-8,%3C!--argo-desk--%3E";
+}  // namespace
+
+std::string ProofDeskPageUrl(std::string_view html) {
+  return html.empty() ? std::string() : std::string(kProofDeskPrefix) + PercentEncode(html);
+}
+
+bool IsProofDeskPage(std::string_view url) { return url.substr(0, kProofDeskPrefix.size()) == kProofDeskPrefix; }
+
 bool IsBuiltInPage(std::string_view url) {
   return IsStartPage(url) || IsHistoryPage(url) || IsArchivePage(url) || IsSettingsPage(url) || IsLibraryPage(url) ||
-         IsTaskManagerPage(url);
+         IsTaskManagerPage(url) || IsProofDeskPage(url);
 }
 
 }  // namespace argo::core

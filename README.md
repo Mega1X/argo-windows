@@ -234,7 +234,11 @@ builds behave the same.
   Alt+Shift+P in a text field to check its paragraph, or Alt+Shift+R on selected words for Fix just this; Check
   Writing on This Site in the bar checks a site's drafts by itself. Suggestions, Ignore once and Learn word are the
   Mac's own. The engine runs in a hidden page of Argo's own, never in incognito or Stronghold windows, and nothing
-  leaves the PC; learned words stay in proof-words.json. Settings ▸ Argo Proof turns it off.
+  leaves the PC; learned words stay in proof-words.json. Settings ▸ Argo Proof turns it off. **Open Writing Desk** in
+  the bar is a page of Argo's own for a draft that isn't on a website: Check writing (Ctrl+Enter) lists its suggestions,
+  and the draft is kept nowhere. **Rewrite with an Instruction** opens a small window for the selected words: type or
+  speak "make this warmer", "make this shorter" or "use plain language" and press Preview. The words stay in that window
+  (Argo Speak hears them on this PC); the page is only told which of the three edits to show.
 - **Argo Speak** types what you say into the text field you're in: hold the right Ctrl key, talk and let go, or
   press Ctrl+Shift+Space to start and again to stop; Esc cancels. argo-speak.exe hears it on this PC with OpenAI's
   Whisper Tiny English model (whisper.cpp), downloaded once from Settings ▸ Speak and checked before each use; the
@@ -358,7 +362,7 @@ The icons use Windows' own icon font, so on Linux the buttons show plain text in
 | `tests` | Tests for `src/core`. |
 | `scripts` | `fetch-cef.ps1` and `fetch-cef.sh`. |
 | `resources/win` | The Windows manifest: Windows 10 and 11, per-monitor DPI. |
-| `resources/proof` | Argo Proof: the Mac's Harper engine and page scripts (`scripts/sync-proof-from-argo.sh` brings them over) and Windows' `bridge.js`. |
+| `resources/proof` | Argo Proof: the Mac's Harper engine and page scripts with its writing desk and instruction rules (`scripts/sync-proof-from-argo.sh` brings them over) and Windows' `bridge.js`. |
 
 ## Guesses in this version
 

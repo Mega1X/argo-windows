@@ -35,6 +35,13 @@ class SpeakProcess {
   std::shared_ptr<Pipes> pipes_;
 };
 
+// The English model, for any window: "ready", "missing", "bad", "failed" or "downloading" (`progress`: its share).
+struct SpeakModel {
+  std::string state;
+  double progress = 0;
+};
+SpeakModel SpeakModelNow();
+
 // The capsule's page (ArgoCore's WindowsSpeak.page): reports its buttons as console lines starting with a mark of the
 // window's, and Escape as "cancel".
 class SpeakReadoutPage : public CefBrowserViewDelegate,

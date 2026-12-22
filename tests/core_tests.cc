@@ -390,6 +390,15 @@ void LibraryPage() {
   CHECK(!SettingsPageChange(url + "#argo:9c1e:1:httpsOnly=0", "9c1e"));
 }
 
+void ProofDeskPage() {
+  const std::string url = ProofDeskPageUrl("<!doctype html><title>Writing desk</title>#1");
+  CHECK(IsProofDeskPage(url) && IsBuiltInPage(url) && !IsSettingsPage(url) && !IsTaskManagerPage(url));
+  CHECK(url.find('#') == std::string::npos);
+  CHECK(PercentDecode(url).find("<title>Writing desk</title>#1") != std::string::npos);
+  CHECK(!IsProofDeskPage("https://example.com/") && !IsProofDeskPage("data:text/html,<h1>Writing desk</h1>"));
+  CHECK(ProofDeskPageUrl("").empty());
+}
+
 void TaskManagerPage() {
   const std::string url = TaskManagerPageUrl("5e2d");
   CHECK(IsTaskManagerPage(url) && IsBuiltInPage(url) && !IsLibraryPage(url) && !IsSettingsPage(url));
@@ -774,6 +783,7 @@ int main() {
       {"ask page", AskPage},
       {"max explains", MaxExplains},
       {"task manager page", TaskManagerPage},
+      {"writing desk page", ProofDeskPage},
       {"profile folder", ProfileFolder},
       {"start page", StartPage},
       {"find counts", FindCounts},
