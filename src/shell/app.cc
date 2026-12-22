@@ -1,5 +1,6 @@
 #include "shell/app.h"
 
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 
@@ -34,6 +35,10 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   command_line->AppendSwitch("no-default-browser-check");
   if (network_sandbox_off_) {
     command_line->AppendSwitchWithValue("disable-features", "NetworkServiceSandbox");
+  }
+  // The website check's page that asks for the camera: a build machine has none, so the engine makes one up.
+  if (!check_file_.empty() && std::getenv("ARGO_TEST_FAKE_CAMERA")) {
+    command_line->AppendSwitch("use-fake-device-for-media-stream");
   }
   // When Argo already runs, the engine hands this launch's command line to it, but the engine's copy has
   // lost the plain arguments; the page goes along as a switch of Argo's own (OnAlreadyRunningAppRelaunch).

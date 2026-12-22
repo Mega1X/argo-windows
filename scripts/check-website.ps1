@@ -569,7 +569,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
       "/update-bad.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$('0' * 64)`"}"
       "/update-current.json" = "{`"version`": `"0.0.1`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
     }
-    $until = (Get-Date).AddMinutes(25)
+    $until = (Get-Date).AddMinutes(40)
     while ((Get-Date) -lt $until) {
       if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
       $client = $listener.AcceptTcpClient()
@@ -577,14 +577,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $stream = $client.GetStream()
         $reader = New-Object System.IO.StreamReader $stream
         $request = $reader.ReadLine()
-        $purpose = ""
-        while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line } }
+        $purpose = ""; $authorization = ""; $status = "200 OK"
+        while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line }; if ($line -like "Authorization:*") { $authorization = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /camera *") { '<!doctype html><title>Camera</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{document.title=`Camera on ${s.getTracks().length}`},e=>{document.title=`Camera ${e.name}`})">Call</button>' } elseif ($request -like "GET /location *") { '<!doctype html><title>Location</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.geolocation.getCurrentPosition(()=>{document.title=`Location given`},e=>{document.title=`Location refused ${e.code}`})">Find</button>' } elseif ($request -like "GET /screen *") { '<!doctype html><title>Screen</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="document.documentElement.requestFullscreen()">Fill</button><script>document.onfullscreenchange=()=>{document.title=document.fullscreenElement?`Screen full`:`Screen left`}</script>' } elseif ($request -like "GET /app-link *") { '<!doctype html><title>App link</title><a href="argo-check:hello" style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%">Open the app</a>' } elseif ($request -like "GET /members *") { if ($authorization -eq "Authorization: Basic YXJnbzpib2F0") { '<!doctype html><title>Members in</title><p>Signed in</p>' } else { $status = "401 Unauthorized`r`nWWW-Authenticate: Basic realm=`"Members`""; '<!doctype html><title>Members out</title><p>Not signed in</p>' } } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
-        $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+        $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
         $stream.Write($head, 0, $head.Length)
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
@@ -649,6 +649,43 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if ((Test-Path $embedLog) -and -not (Select-String -Path $embedLog -SimpleMatch "check: embed waits: YouTube" -Quiet)) {
     $checks += "page-first: the embed didn't wait"
   }
+  # What a page asks its browser for (src/shell/page_asks). A press asks for the camera and microphone (the engine makes
+  # them up); Tab goes from Block to Allow, and a second press isn't asked about again. A location is blocked by the
+  # button with the keys. A press on a link to another app asks to open it (the check stops short of starting it).
+  $local = '{"searchSuggestions": false, "httpsOnly": false, "lookout": false}'
+  $env:ARGO_TEST_FAKE_CAMERA = "1"
+  $cameraPage = "http://127.0.0.1:$port/camera"
+  $checks += Test-Argo "camera" $cameraPage "mouse:-80||click:||chord:09||chord:20||mouse:-60||click:" $null $null "loaded 200 $cameraPage" "check: title Camera on 2" $local $null 25
+  Remove-Item Env:ARGO_TEST_FAKE_CAMERA
+  $cameraLog = Join-Path $out "camera.log"
+  if (Test-Path $cameraLog) {
+    foreach ($said in "check: asks: http://127.0.0.1:$port wants to use your camera and microphone / Allow / Block", "was allowed before (3)") {
+      if (-not (Select-String -Path $cameraLog -SimpleMatch $said -Quiet)) { $checks += "camera: the log has no '$said'" }
+    }
+  }
+  $locationPage = "http://127.0.0.1:$port/location"
+  $checks += Test-Argo "location" $locationPage "mouse:-80||click:||chord:20" $null $null "loaded 200 $locationPage" "check: title Location refused 1" $local $null 20
+  $screenPage = "http://127.0.0.1:$port/screen"
+  $checks += Test-Argo "full-screen" $screenPage "mouse:-80||click:||chord:1B||chord:7A||chord:7A" $null $null "loaded 200 $screenPage" "check: title Screen left" $local $null 25
+  $screenLog = Join-Path $out "full-screen.log"
+  if (Test-Path $screenLog) {
+    foreach ($said in "is full screen. Press Esc to leave, window full", "check: full screen: left, window not full", "check: full screen: window full", "check: full screen: window not full") {
+      if (-not (Select-String -Path $screenLog -SimpleMatch $said -Quiet)) { $checks += "full-screen: the log has no '$said'" }
+    }
+  }
+  $scheme = "HKCU:\Software\Classes\argo-check"
+  New-Item -Path "$scheme\shell\open\command" -Force | Out-Null
+  Set-ItemProperty -Path $scheme -Name "(default)" -Value "URL:Argo check"
+  Set-ItemProperty -Path $scheme -Name "URL Protocol" -Value ""
+  Set-ItemProperty -Path "$scheme\shell\open\command" -Name "(default)" -Value "`"$env:WINDIR\System32\notepad.exe`" `"%1`""
+  $appPage = "http://127.0.0.1:$port/app-link"
+  $checks += Test-Argo "app-link" $appPage "mouse:-80||click:||chord:09||chord:20" $null $null "loaded 200 $appPage" "check: app link: handed over argo-check:hello" $local $null 20
+  Remove-Item -Path $scheme -Recurse -Force
+  $checks += Test-Argo "app-link-none" $appPage "mouse:-80||click:" $null $null "loaded 200 $appPage" "check: app link: no app for argo-check" $local $null 15
+  # A server's own sign-in (HTTP Basic): the address is typed, then the user name and the password in the question.
+  $checks += Test-Argo "server-sign-in" "http://127.0.0.1:$port/marsh" "{F6}||127.0.0.1:$port/members{ENTER}||argo||chord:09||boat||{ENTER}" $null $null "loaded 200 http://127.0.0.1:$port/marsh" "check: title Members in" $local $null 25
+  $membersLog = Join-Path $out "server-sign-in.log"
+  if ((Test-Path $membersLog) -and (Select-String -Path $membersLog -SimpleMatch "boat" -Quiet)) { $checks += "server-sign-in: the password reached the log" }
   # Ask About This Page: off until settings.json turns it on; then a question finds its passage, Summarize This Page
   # (Tab, Tab, Enter in the Ask window) the page's key passages, and a passage (Tab, Enter) finds itself on the page.
   $marshPage = "http://127.0.0.1:$port/marsh"

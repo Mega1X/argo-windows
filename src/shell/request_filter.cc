@@ -34,8 +34,21 @@ const char* TypeName(cef_resource_type_t type) {
 
 bool RequestFilter::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                    CefRefPtr<CefRequest> request, bool user_gesture, bool is_redirect) {
-  ShieldNavigation(browser->GetHost()->GetRequestContext(), request->GetURL().ToString(), trace_);
+  const std::string url = request->GetURL().ToString();
+  if (asks_) {
+    if (asks_->TakesAppLink(browser, url, user_gesture)) return true;
+    if (frame->IsMain()) asks_->Navigating(browser, url, is_redirect);
+  }
+  ShieldNavigation(browser->GetHost()->GetRequestContext(), url, trace_);
   return false;
+}
+
+bool RequestFilter::GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url, bool isProxy,
+                                       const CefString& host, int port, const CefString& realm, const CefString& scheme,
+                                       CefRefPtr<CefAuthCallback> callback) {
+  if (!asks_ || !browser) return false;
+  asks_->SignIn(browser, origin_url.ToString(), isProxy, host.ToString(), port, callback);
+  return true;
 }
 
 CefRefPtr<CefResourceRequestHandler> RequestFilter::GetResourceRequestHandler(

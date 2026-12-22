@@ -689,6 +689,25 @@ int main(int argc, char* argv[]) {
     Check(!PageLensAllows("https://example.com/", false) && !PageLensPlace(1, 1, 800, 600), "no Page Lens without ArgoCore");
   }
 
+  // What a page asks its browser for.
+  if (require) {
+    const PageQuestion camera = AskMedia("https://meet.example.com/", 3);
+    Check(camera.title == "meet.example.com wants to use your camera and microphone" && camera.yes == "Allow" &&
+              camera.no == "Block" && camera.detail.empty(),
+          "a page asks for the camera");
+    Check(AskPermission("https://a.example", 1 << 8).title == "a.example wants to use your location", "and a location");
+    Check(!AskSignIn("a.example", 443, false, "https://a.example/x", "").title.empty() &&
+              AskSignIn("b.example", 443, false, "https://a.example/x", "").title.empty(),
+          "only the page's own server asks for a sign-in");
+    Check(AppLinkKind("zoommtg://x") == "ask" && AppLinkKind("https://a.example") == "page" &&
+              AppLinkHanded("ms-msdt:x").empty() && AskOpenApp("Zoom", "https://zoom.us/j/1").title == "Open Zoom?",
+          "links to other apps");
+  } else {
+    Check(AskMedia("https://a.example", 3).title.empty() && AppLinkKind("zoommtg://x") == "page" &&
+              !FullScreenNotice("").empty(),
+          "nothing asked without ArgoCore");
+  }
+
   // Argo Proof: a website outside private windows, the engine's call for a page's paragraph, the page's answer and
   // a learned word that stops being suggested.
   if (require) {

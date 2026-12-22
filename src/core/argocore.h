@@ -1017,6 +1017,26 @@ ProofReply ProofReplyFor(const std::string& raw, const std::string* answer, int 
 std::string ProofCommandScript(const std::string& command);
 // The notice for a command's answer (null: the page's world was gone), or empty for none.
 std::string ProofNotice(const std::string& command, const std::string* answer);
+// What a page asks its browser for (ArgoCoreC PageAsks.swift): a permission by the engine's bits, the camera,
+// microphone or screen, its server's sign-in, a link to another app. A question without a title isn't asked.
+struct PageQuestion {
+  std::string title;
+  std::string detail;
+  std::string yes;
+  std::string no;
+};
+PageQuestion AskPermission(const std::string& origin, unsigned bits);
+PageQuestion AskMedia(const std::string& origin, unsigned bits);
+// `navigated`: the page last being opened in the tab; only its own server (or a proxy) may ask.
+PageQuestion AskSignIn(const std::string& host, int port, bool is_proxy, const std::string& navigated,
+                       const std::string& origin);
+// "page" (the engine loads it), "ask", "open" (mail) or "refuse".
+std::string AppLinkKind(const std::string& url);
+PageQuestion AskOpenApp(const std::string& app, const std::string& page);
+// The address as Windows gets it, empty for one it doesn't.
+std::string AppLinkHanded(const std::string& url);
+std::string FullScreenNotice(const std::string& page);
+
 // Proof's writing desk (ArgoCoreC ProofDesk.swift): its page from resources/proof's files, empty when one is missing,
 // and its message as the page's lint it stands for (for ProofRequestFrom and ProofReplyFor), empty for any other.
 std::string ProofDeskPage(const std::filesystem::path& folder);
