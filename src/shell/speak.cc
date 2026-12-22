@@ -116,6 +116,11 @@ std::string ModelOnDisk() {
 
 std::filesystem::path SpeakModelFile() { return core::DataFolder() / "SpeakModels" / "ggml-tiny.en.bin"; }
 
+SpeakModel SpeakModelNow() {
+  const ModelState& model = Model();
+  return {model.downloading ? "downloading" : model.failed ? "failed" : ModelOnDisk(), model.progress};
+}
+
 // ---- argo-speak.exe -----------------------------------------------------------
 
 struct SpeakProcess::Pipes {
@@ -853,9 +858,8 @@ void BrowserWindow::SpeakReadoutSaid(int serial, const std::string& line) {
 
 // static
 std::vector<core::SettingRow> BrowserWindow::SpeakSettingsRows() {
-  const ModelState& model = Model();
-  const std::string state = model.downloading ? "downloading" : model.failed ? "failed" : ModelOnDisk();
-  return core::SpeakSettingsRows(state, model.progress, model.error);
+  const SpeakModel model = SpeakModelNow();
+  return core::SpeakSettingsRows(model.state, model.progress, Model().error);
 }
 
 // static

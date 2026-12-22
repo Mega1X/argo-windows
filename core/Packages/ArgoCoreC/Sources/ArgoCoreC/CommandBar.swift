@@ -202,6 +202,10 @@ public enum CommandBar {
         Command(id: "proofCheck", name: "Check This Draft", triggers: ["proofread", "grammar", "spelling", "check writing"]),
         Command(id: "proofRewrite", name: "Fix Selected Text", triggers: ["rewrite", "fix just this", "proofread selection"]),
         Command(id: "proofSite", name: "Check Writing on This Site", triggers: ["writing", "always proofread"]),
+        // The Mac popup's "Type or speak an instruction" and "Open writing desk".
+        Command(id: "proofInstruct", name: "Rewrite with an Instruction",
+                triggers: ["type or speak an instruction", "instruction", "speak an instruction", "make warmer"]),
+        Command(id: "proofDesk", name: "Open Writing Desk", triggers: ["writing desk", "desk", "check a draft"]),
         Command(id: "proofSettings", name: "Proof Settings", triggers: ["writing", "draft", "grammar settings"]),
     ]
 

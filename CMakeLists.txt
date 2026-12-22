@@ -204,6 +204,8 @@ set(ARGO_SHELL_SRCS
   src/shell/page_lens.h
   src/shell/proof_engine.cc
   src/shell/proof_engine.h
+  src/shell/proof_instruction.cc
+  src/shell/proof_instruction.h
   src/shell/speak.cc
   src/shell/speak.h
   src/shell/search_page.cc

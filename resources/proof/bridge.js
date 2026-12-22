@@ -8,6 +8,8 @@
   const outbox = [];
   const waiting = new Map();
   const listeners = [];
+  const connects = [];
+  let instruction = null;
   let wake = null;
   let ticket = 0;
 
@@ -22,7 +24,46 @@
     }
   }
 
+  // An http page has no crypto.randomUUID, which the editor names a held selection with: this world gets its own.
+  if (!crypto.randomUUID) {
+    Object.defineProperty(crypto, "randomUUID", {value: () =>
+      [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, "0")).join("")});
+  }
+
   const sender = {id: "argo-proof"};
+  const popup = "argo-proof:popup.html";
+
+  function event() {
+    const taken = [];
+    return {
+      face: Object.freeze({addListener(listener) { taken.push(listener); }}),
+      tell(...values) { for (const listener of [...taken]) listener(...values); }
+    };
+  }
+  // The Mac's instruction port, whose other end is Argo's own window: what the editor says waits in `said`, and the
+  // editor letting go of a selection Argo was offered tells Argo.
+  function openInstruction() {
+    const said = [];
+    const toPage = event(), ended = event();
+    const line = {said, offered: false, open: true, tell: toPage.tell, end() { if (line.open) { line.open = false; ended.tell(); } }};
+    const port = Object.freeze({
+      name: "argo-proof-instruction",
+      sender: Object.freeze({id: sender.id, url: popup}),
+      onMessage: toPage.face,
+      onDisconnect: ended.face,
+      postMessage(message) { if (line.open) said.push(message); },
+      disconnect() {
+        if (!line.open) return;
+        line.open = false;
+        if (line.offered && instruction === line) {
+          instruction = null;
+          post({id: ++ticket, message: {type: "instructionEnded"}});
+        }
+      }
+    });
+    for (const connect of connects) connect(port);
+    return line;
+  }
   globalThis.argoProofChrome = Object.freeze({
     extension: Object.freeze({inIncognitoContext: false}),
     runtime: Object.freeze({
@@ -35,8 +76,8 @@
         });
       },
       onMessage: Object.freeze({addListener(listener) { listeners.push(listener); }}),
-      // The Mac's popup instruction port: Windows has no popup.
-      onConnect: Object.freeze({addListener() {}})
+      getURL(path) { return "argo-proof:" + path; },
+      onConnect: Object.freeze({addListener(listener) { connects.push(listener); }})
     })
   });
 
@@ -62,6 +103,35 @@
         listener({type}, sender, reply => { answer = reply ?? {}; });
       }
       return JSON.stringify(answer ?? {});
+    },
+    // Type or speak an instruction: the editor holds the selection and gives a token for it ({ready, token}), or says
+    // why not ({error}). As the Mac's popup does, it starts the editor again first.
+    instruct() {
+      this.instructionEnd();
+      globalThis.argoProofInstalled?.enable();
+      const line = openInstruction();
+      const first = line.said.shift() ?? {error: "This draft is unavailable."};
+      if (first.ready && line.open) {
+        line.offered = true;
+        instruction = line;
+      }
+      return JSON.stringify(first);
+    },
+    // The instruction's style for the selection `token` names: only that identifier reaches the page.
+    instructed(token, style) {
+      const line = instruction;
+      instruction = null;
+      if (!line?.open) return JSON.stringify({error: "Selection expired. Select your words and try again."});
+      line.offered = false;
+      line.tell({token, style});
+      return JSON.stringify(line.said.shift() ?? {error: "The selection changed."});
+    },
+    // Argo's window closed: the selection is let go.
+    instructionEnd() {
+      const line = instruction;
+      instruction = null;
+      line?.end();
+      return true;
     }
   });
 

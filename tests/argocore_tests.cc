@@ -714,6 +714,17 @@ int main(int argc, char* argv[]) {
           "a failed engine and a stale paragraph");
     Check(ProofCommandScript("focusProof") == R"(argoProofBridge.command("focusProof"))" && ProofCommandScript("x").empty(),
           "the commands");
+    Check(ProofDeskPage("no-such-folder").empty() && ProofInstructionPage("no-such-folder", "m").empty(),
+          "no desk or instruction without their files");
+    const std::string asked = ProofDeskMessage(R"({"id":6,"message":{"type":"deskLint","text":"An test.","language":"en"}})");
+    Check(ProofRequestFrom(asked).kind == "lint" && ProofReplyFor(asked, nullptr, 0).summary == "unavailable" &&
+              ProofDeskMessage(raw).empty(),
+          "the desk's check is a page's lint, and only that");
+    Check(ProofInstructionToken(R"({"ready":true,"token":"t1"})") == "t1" && ProofInstructionToken("{}").empty() &&
+              ProofInstructionScript("t1", "plain") == R"(argoProofBridge.instructed("t1", "plain"))" &&
+              ProofInstructionScript("t1", "louder").empty() &&
+              ProofInstructionSpeech("ready", "").rfind("argoInstruction.speech(", 0) == 0,
+          "an instruction's style for the held selection");
     Check(ToggleProofSite("https://example.com/") && ProofAutomatic("https://example.com/a"), "a site checked by itself");
     ToggleProofSite("https://example.com/");
   } else {

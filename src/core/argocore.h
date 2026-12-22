@@ -1000,7 +1000,7 @@ bool ProofAutomatic(const std::string& page);
 bool ToggleProofSite(const std::string& page);
 std::string ProofPageScript(const std::filesystem::path& folder);
 struct ProofRequest {
-  std::string kind;  // "lint" or "learn"; empty for a message Proof doesn't take
+  std::string kind;  // "lint", "learn" or "instructionEnded"; empty for a message Proof doesn't take
   int id = 0;
   std::string detail;  // lint: the engine page's expression; learn: the word
 };
@@ -1017,5 +1017,16 @@ ProofReply ProofReplyFor(const std::string& raw, const std::string* answer, int 
 std::string ProofCommandScript(const std::string& command);
 // The notice for a command's answer (null: the page's world was gone), or empty for none.
 std::string ProofNotice(const std::string& command, const std::string* answer);
+// Proof's writing desk (ArgoCoreC ProofDesk.swift): its page from resources/proof's files, empty when one is missing,
+// and its message as the page's lint it stands for (for ProofRequestFrom and ProofReplyFor), empty for any other.
+std::string ProofDeskPage(const std::filesystem::path& folder);
+std::string ProofDeskMessage(const std::string& raw);
+// Type or speak an instruction: its window's page, which reports as console lines starting with `mark`; the token in
+// the editor's answer to "instruct" (empty: no selection held); the script that hands the editor one of the three
+// styles for it (empty for another style); and the script that shows a speech state in the window.
+std::string ProofInstructionPage(const std::filesystem::path& folder, const std::string& mark);
+std::string ProofInstructionToken(const std::string& answer);
+std::string ProofInstructionScript(const std::string& token, const std::string& style);
+std::string ProofInstructionSpeech(const std::string& state, const std::string& detail);
 
 }  // namespace argo::core

@@ -158,6 +158,10 @@
 #   proof-site - Check Writing on This Site from the bar: settings.json keeps the site and the draft is checked
 #   proof-off - Alt+Shift+P with Settings ▸ Argo Proof off: nothing runs, even on a site turned on
 #   proof-rewrite - selected words, then Alt+Shift+R: Fix just this opens on them
+#   proof-desk - Open Writing Desk from the bar, then Try an example: its two suggestions come back
+#   proof-instruct - Rewrite with an Instruction, typed: only its style reaches the page's Fix just this
+#   proof-instruct-none - the same with nothing selected: Argo says to select text
+#   proof-instruct-speak - the same, spoken (a recording) and heard by argo-speak.exe
 #   max      - Settings, then Ask About This Page switched on: argo-model.exe is set up with its package identity
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
@@ -675,6 +679,20 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "proof-off: the engine ran with Argo Proof off"
   }
   $checks += Test-Argo "proof-rewrite" "$draftPage-select" "chord:12+10+52" $null $null "loaded 200 $draftPage-select" "Review the selected text on the page." '{"searchSuggestions": false, "httpsOnly": false}' $null 20
+  # The writing desk (Argo's own page): Tab, Enter presses Try an example, whose draft the same engine checks.
+  $checks += Test-Argo "proof-desk" $draftPage "{F6}||open writing desk{ENTER}||chord:09||chord:0D" $null $null "loaded 200 $draftPage" "check: proof: 2 suggestions, first an " '{"searchSuggestions": false, "httpsOnly": false}' $null 30
+  $deskLog = Join-Path $out "proof-desk.log"
+  if ((Test-Path $deskLog) -and -not (Select-String -Path $deskLog -SimpleMatch "check: proof: writing desk open" -Quiet)) {
+    $checks += "proof-desk: the desk didn't open"
+  }
+  # An instruction typed in Argo's own window: only its style reaches the page, whose Fix just this opens on it; Escape
+  # lets the selection go; without a selection the bar says why.
+  $checks += Test-Argo "proof-instruct" "$draftPage-select" "{F6}||rewrite with an instruction{ENTER}||use plain language{ENTER}" $null $null "loaded 200 $draftPage-select" '"opened":true' '{"searchSuggestions": false, "httpsOnly": false}' $null 25
+  $instructLog = Join-Path $out "proof-instruct.log"
+  if ((Test-Path $instructLog) -and (Select-String -Path $instructLog -SimpleMatch "plain language" -Quiet)) {
+    $checks += "proof-instruct: the instruction reached the log"
+  }
+  $checks += Test-Argo "proof-instruct-none" $draftPage "{F6}||rewrite with an instruction{ENTER}" $null $null "loaded 200 $draftPage" "Select editable English text within one paragraph first" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   # Argo Speak: argo-speak.exe downloads the English model once for these checks (and checks its SHA-256), and Windows'
   # own voice says a sentence into a recording, as CI has no microphone (ARGO_TEST_SPEAK_WAV, the check's alone).
   # Ctrl+Shift+Space twice in the page's text field, or the right Ctrl key held, types what Whisper heard; Escape
@@ -712,6 +730,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "speak-cancel: words went in after Escape"
   }
   $checks += Test-Argo "speak-no-model" $speakPage "chord:11+10+20" $null $null "loaded 200 $speakPage" "check: speak: no model" $speakSettings $null 20
+  # A spoken instruction: Tab, Space on Speak, Space on Stop, then Enter on the words Whisper heard.
+  $instructWave = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-instruction.wav"
+  powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono); `$s.SetOutputToWaveFile('$instructWave', `$f); `$s.Speak('Make this shorter.'); `$s.Dispose()"
+  $env:ARGO_TEST_SPEAK_WAV = $instructWave
+  Use-SpeakModel "proof-instruct-speak"
+  $checks += Test-Argo "proof-instruct-speak" "$draftPage-select" "{F6}||rewrite with an instruction{ENTER}||chord:09||chord:20||chord:20||mouse:0||mouse:0||mouse:0||chord:0D" "proof-instruct-speak" $null "loaded 200 $draftPage-select" "check: proof: instruction gives shorter" $speakSettings $null 45
   Remove-Item Env:ARGO_TEST_SPEAK_WAV -ErrorAction SilentlyContinue
   # The pop-up blocker: /popup's script opens /popped without a click, which is held back until Open Blocked Pop-ups;
   # Allow Pop-ups on This Site lets it through when the page loads again.

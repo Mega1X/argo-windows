@@ -82,6 +82,8 @@ public enum Proof {
     public enum Request: Equatable {
         case lint(id: Int, text: String, language: String)
         case learn(id: Int, word: String)
+        /// The page let go of the selection an instruction was for.
+        case instructionEnded(id: Int)
     }
 
     /// The bridge's message ({"id": n, "message": {...}}) as a request; nil for anything else. Only "lint" (a
@@ -98,6 +100,8 @@ public enum Proof {
         case "learn":
             guard let word = message["word"] as? String, isWord(word) else { return nil }
             return .learn(id: id, word: word)
+        case "instructionEnded":
+            return .instructionEnded(id: id)
         default:
             return nil
         }
@@ -188,9 +192,11 @@ public enum Proof {
     /// just this on the selection, stop.
     public static let commands: Set<String> = ["focusProof", "rewriteSelection", "endProof"]
 
-    /// The script for `command` in Argo's world in the page; nil for one Proof doesn't have.
+    /// The script for `command` in Argo's world in the page; nil for one Proof doesn't have. "instruct" holds the
+    /// selection for an instruction (ProofInstruction).
     public static func commandScript(_ command: String) -> String? {
-        commands.contains(command) ? "argoProofBridge.command(\(literal(command)))" : nil
+        if command == "instruct" { return "argoProofBridge.instruct()" }
+        return commands.contains(command) ? "argoProofBridge.command(\(literal(command)))" : nil
     }
 
     /// The editor's answer to a command ({"message": ..., "opened": ...}) as the notice Argo shows, or "" for none:
@@ -203,6 +209,10 @@ public enum Proof {
         switch command {
         case "focusProof": return message == "Checking this paragraph" ? "" : message
         case "rewriteSelection": return o["opened"] as? Bool == true ? "" : message
+        case "instruct", "instructed":
+            if o["ready"] as? Bool == true || o["opened"] as? Bool == true { return "" }
+            let error = (o["error"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+            return error.isEmpty ? (message.isEmpty ? "Argo Proof is unavailable on this page" : message) : error
         default: return ""
         }
     }
@@ -234,7 +244,7 @@ public func argo_core_proof_page_script(_ bridge: UnsafePointer<CChar>?, _ edito
                               rewrite: rewrite.map { String(cString: $0) }))
 }
 
-/// A page's message: "lint\t<id>\t<engine expression>", "learn\t<id>\t<word>", or "" for one Proof doesn't take.
+/// A page's message: "lint\t<id>\t<engine expression>", "learn\t<id>\t<word>", "instructionEnded\t<id>\t", or "" for one Proof doesn't take.
 @_cdecl("argo_core_proof_request")
 public func argo_core_proof_request(_ raw: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     switch Proof.request(string(raw)) {
@@ -242,6 +252,8 @@ public func argo_core_proof_request(_ raw: UnsafePointer<CChar>?) -> UnsafeMutab
         return returned("lint\t\(id)\t\(Proof.engineExpression(text: text, language: language))")
     case .learn(let id, let word)?:
         return returned("learn\t\(id)\t\(word)")
+    case .instructionEnded(let id)?:
+        return returned("instructionEnded\t\(id)\t")
     case nil:
         return returned("")
     }
@@ -263,7 +275,7 @@ public func argo_core_proof_reply(_ raw: UnsafePointer<CChar>?, _ answer: Unsafe
     case .learn(let learnID, _)?:
         id = learnID
         reply = ["saved": state == 2]
-    case nil:
+    case .instructionEnded?, nil:
         return returned("")
     }
     let summary = reply["saved"] != nil ? (state == 2 ? "learned a word" : "a word wasn't saved") : Proof.summary(reply)

@@ -700,6 +700,7 @@ class BrowserWindow : public CefWindowDelegate,
     std::string url;
     int context = 0;
     int serial = 0;
+    bool desk = false;  // the writing desk: Argo's own page, whose bridge is in the page itself
   };
   std::map<int, ProofWorld> proof_worlds_;
   int proof_serial_ = 0;
@@ -710,12 +711,21 @@ class BrowserWindow : public CefWindowDelegate,
   void RunProofCommand(CefRefPtr<CefBrowser> browser, int serial, const std::string& command, bool again);
   // Waits for the page's next message and answers it, while its world lasts.
   void PumpProof(CefRefPtr<CefBrowser> browser, int serial);
-  void AnswerProof(CefRefPtr<CefBrowser> browser, int serial, const std::string& raw);
+  void AnswerProof(CefRefPtr<CefBrowser> browser, int serial, const std::string& message);
   void SendProofReply(CefRefPtr<CefBrowser> browser, int serial, const std::string& raw, const std::string* answer,
                       int state);
   // The bar's and the keys' Check This Draft and Fix Selected Text: on the shown page, given the keys first.
   void ProofOnShownPage(const std::string& command);
   void ToggleProofSite();
+  // The Mac popup's Open writing desk: Argo's own page in a tab, whose draft goes to the engine and nowhere else.
+  void OpenProofDesk();
+  void StartProofDesk(CefRefPtr<CefBrowser> browser);
+  // Runs `expression` in Proof's world in the page (the desk: the page's own); the answer has its "result".
+  void EvaluateInProof(CefRefPtr<CefBrowser> browser, const ProofWorld& world, const std::string& expression, bool wait,
+                       std::function<void(CefRefPtr<CefDictionaryValue>)> done);
+  // Type or speak an instruction for the selection the page's editor holds as `token`.
+  void OpenProofInstruction(CefRefPtr<CefBrowser> browser, int serial, const std::string& token);
+  void ProofInstructed(CefRefPtr<CefBrowser> browser, int serial, const std::string& token, const std::string& style);
   int lens_serial_ = 0;
   void TogglePageLens();
   void ClosePageLens(bool refocus);

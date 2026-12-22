@@ -133,7 +133,11 @@ std::string TaskManagerUpdate(std::string_view summary, const std::vector<std::v
 // The task End Process was pressed on for `token`, or nullopt.
 std::optional<long long> TaskManagerEnd(std::string_view url, std::string_view token);
 
-// The start page, the history page, the archive page, the settings page, the library or the task manager: Argo's own, not a page to save, archive,
+// Argo Proof's writing desk (ProofDeskPage's HTML) as an address of its own.
+std::string ProofDeskPageUrl(std::string_view html);
+bool IsProofDeskPage(std::string_view url);
+
+// The start page, the history page, the archive page, the settings page, the library, the task manager or Proof's desk: Argo's own, not a page to save, archive,
 // show in the address bar or copy.
 bool IsBuiltInPage(std::string_view url);
 
