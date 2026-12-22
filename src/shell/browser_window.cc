@@ -2747,9 +2747,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "toggleFullScreen") {
     ToggleFullScreen();
   } else if (id == "resetSitePermissions") {
-    CefRefPtr<CefBrowser> page = ShownBrowser();
-    const std::string url = page ? page->GetMainFrame()->GetURL().ToString() : std::string();
-    if (PageAsks::ResetSite(page, url)) {
+    CefRefPtr<CefBrowser> asker = ShownBrowser();
+    const std::string url = asker ? asker->GetMainFrame()->GetURL().ToString() : std::string();
+    if (PageAsks::ResetSite(asker, url)) {
       CHECK_TRACE("permissions reset for " << core::OriginOf(url));
       ShowNotice(core::HostOf(url) + " will ask again");
     } else {
