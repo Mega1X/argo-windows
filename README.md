@@ -20,6 +20,12 @@ builds behave the same.
   and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous
   tab in the sidebar. Closing the shown tab goes back to the tab shown before it, else its
   neighbour. Closing the last tab closes Argo.
+- **Sleeping tabs**, the Mac's Settings, Tabs, Memory: a tab out of sight for 4 hours (15 minutes to 8
+  hours in Settings) gives its memory back and loads again when you open it, where you were on the
+  page and with Back leading where it did. The 10 tabs you used last stay, and so does a tab that
+  plays sound, records, is in a call or holds text you typed. Settings can also free tabs while
+  Windows is short of memory, and the bar's Keep This Site Active leaves a site's tabs alone. The Mac's engine
+  puts a page away in place; here the page closes, so what a site keeps for one visit only is lost.
 - **Address bar**: type an address or a search and press Enter. Ctrl+L or Ctrl+K puts the cursor
   there, Esc puts the page's address back. "3.14" is a search; "example.com" and
   "localhost:3000" are addresses.

@@ -62,6 +62,18 @@ public enum SettingsPage {
                 label: "Switch to links opened in new tabs",
                 detail: "Switch to the new tab when you choose Open Link in New Tab. You can still Ctrl-click to open a "
                     + "link in the background or Ctrl+Shift-click to switch to it."),
+            // The Mac's Settings ▸ Tabs ▸ Memory; its Sites… list is the bar's Keep This Site Active here.
+            Row(section: "Memory", key: "tabSleepTimerEnabled", kind: .toggle, value: bit(s.tabSleepTimerEnabled),
+                label: "Free memory from unused tabs",
+                detail: "A tab you haven’t used for a while is forced out of memory and reloads when you open it. Tabs "
+                    + "playing sound, recording or holding text you typed stay in memory."),
+            Row(section: "Memory", key: "tabSleepAfter", kind: .choice, value: s.tabSleepAfter.rawValue,
+                label: "After", detail: "From 4 hours on, the 10 tabs you used last stay in memory too.",
+                options: TabSleepThreshold.allCases.map { ($0.rawValue, $0.label) }),
+            Row(section: "Memory", key: "tabSleepOnMemoryPressure", kind: .toggle, value: bit(s.tabSleepOnMemoryPressure),
+                label: "Free memory when the PC runs short",
+                detail: "While Windows is short of memory, the tabs hidden longest are forced out of it, a few at a time. "
+                    + "Keep This Site Active in the address bar keeps a site’s tabs in memory."),
             // The Mac's View ▸ Appearance for websites (Arc's), which Windows has no menu bar for.
             Row(section: "Appearance", key: "websiteAppearance", kind: .choice, value: s.websiteAppearance.rawValue,
                 label: "Website appearance",
@@ -131,6 +143,19 @@ public enum SettingsPage {
         case "sharedFavorites": guard let v = on() else { return nil }; s.sharedFavorites = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v
+        case "tabSleepTimerEnabled": guard let v = on() else { return nil }; s.tabSleepTimerEnabled = v
+        case "tabSleepOnMemoryPressure": guard let v = on() else { return nil }; s.tabSleepOnMemoryPressure = v
+        case "tabSleepAfter":
+            guard let after = TabSleepThreshold(rawValue: value) else { return nil }
+            s.tabSleepAfter = after
+        // The bar's Keep This Site Active: `value` is the page, whose site goes into or out of keepActiveSites.
+        case "keepActiveSite":
+            guard value.hasPrefix("http"), let host = AppSettings.filterHost(value) else { return nil }
+            if s.keepsActive(url: value) {
+                s.keepActiveSites.removeAll { $0.matches(url: value) }
+            } else if s.addKeepActiveSite(host) == nil {
+                return nil
+            }
         case "lookout": guard let v = on() else { return nil }; s.lookout = v
         case "thirdPartiesWait": guard let v = on() else { return nil }; s.thirdPartiesWait = v
         case "askOnPage": guard let v = on() else { return nil }; s.askOnPage = v

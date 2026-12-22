@@ -573,6 +573,30 @@ std::string CookieBannerScript();
 
 // ---- Lookout ----------------------------------------------------------------
 
+// Sleeping tabs (the Mac's Settings ▸ Tabs ▸ Memory): which hidden pages a pass asks
+// to close, and what each is asked first. Only with ArgoCore.
+struct SleepPage {
+  double hidden = -1;  // seconds since it left the screen, below 0 while it shows
+  std::string flags;   // "loading,capturing,devTools,split,waiting", what holds it awake
+  std::string url;
+};
+struct SleepPass {
+  struct Asked {
+    size_t index;        // among the pages given
+    std::string reason;  // "timer" or "memoryPressure"
+  };
+  std::vector<Asked> asked;
+  bool swept = false;  // it asked because Windows runs short of memory
+};
+// `since_sweep`: seconds since the last pass that swept, below 0 for none.
+// `test_after`: the website check's time out of sight, below 0 for the settings'.
+SleepPass TabSleepPass(const std::vector<SleepPage>& pages, int memory_load, double since_sweep, double test_after);
+// The script a page's frame answers with "<mark><frame>\t<reason or empty>\t<scrolled>".
+std::string TabSleepProbe(const std::string& mark, int frame);
+// Why Performance.getMetrics' answer keeps the page awake ("call"), or empty.
+std::string TabSleepRefusal(const std::string& metrics);
+bool KeepsActive(const std::string& url);  // Keep This Site Active
+
 // Lookout (ArgoCore's Lookout): the page under a resting pointer starts loading
 // before the click, decided on this PC alone. Only with ArgoCore; without it
 // nothing loads early.
