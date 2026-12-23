@@ -726,10 +726,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "page-menu: the link's items aren't all there"
   }
   # A link clicked with Shift held opens over the page: Esc closes it, Ctrl+O makes it a tab. In a pinned tab a plain
-  # click on another site's link does the same.
+  # click on another site's link does the same; the pointer moves first, since the engine names the link under it only
+  # after a move (the check before leaves it at the same place).
   $checks += Test-Argo "peek" $lookoutPage "mouse:-80||shiftclick:||chord:1B" $null $null "loaded 200 $lookoutPage" "check: peek closed: $($lookoutPage)next" $local $null 20
   $checks += Test-Argo "peek-expand" $lookoutPage "mouse:-80||shiftclick:||chord:11+4F" $null $null "loaded 200 $lookoutPage" "check: peek is a tab now: $($lookoutPage)next" $local $null 20
-  $checks += Test-Argo "peek-pinned" "http://127.0.0.1:$port/preview" "{F6}||pin tab{ENTER}||mouse:-80||click:" $null $null "loaded 200 http://127.0.0.1:$port/preview" "check: peek opens: https://example.com/" $local $null 25
+  $checks += Test-Argo "peek-pinned" "http://127.0.0.1:$port/preview" "{F6}||pin tab{ENTER}||mouse:-200||mouse:-80||click:" $null $null "loaded 200 http://127.0.0.1:$port/preview" "check: peek opens: https://example.com/" $local $null 25
   # A tab three seconds out of sight closes its page and Ctrl+Page Up, to it, loads it again; one holding text stays.
   # Either tab may be the first to finish loading.
   $env:ARGO_TEST_TAB_SLEEP = "3"

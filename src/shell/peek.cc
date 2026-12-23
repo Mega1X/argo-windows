@@ -71,7 +71,10 @@ bool BrowserWindow::PeekTakesLink(CefRefPtr<CefBrowser> browser, const std::stri
   if (!tab || full_screen_browser_) return false;
   // Only a link that was pressed: a sign-in button that goes to another site by script keeps the tab, so what it
   // comes back to is there.
-  if (!shift && !SameLink(hovered_link_, url)) return false;
+  if (!shift && !SameLink(hovered_link_, url)) {
+    if (tab->section != "today") CHECK_TRACE("peek: the link under the pointer is '" << hovered_link_.substr(0, 80) << "'");
+    return false;
+  }
   if (!core::PeekOpens(url, tab->url, click | (tab->section != "today" ? core::kPeekPinned : 0))) return false;
   // Outside the engine's call: the card's page starts under it.
   CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::OpenPeek, self, tab->id, url));
