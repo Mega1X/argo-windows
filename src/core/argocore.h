@@ -1017,6 +1017,32 @@ ProofReply ProofReplyFor(const std::string& raw, const std::string* answer, int 
 std::string ProofCommandScript(const std::string& command);
 // The notice for a command's answer (null: the page's world was gone), or empty for none.
 std::string ProofNotice(const std::string& command, const std::string* answer);
+// The menu of a right click on a page (ArgoCoreC PageMenu.swift): what the click was on, and the items by id, one with
+// no id between groups. Empty without ArgoCore. `media`: 1 a picture, 2 a video, 3 sound.
+struct PageMenuPlace {
+  std::string page, link, source, selection;
+  int media = 0;
+  bool field = false;
+  bool can_go_back = false;
+  bool can_go_forward = false;
+  bool is_private = false;
+};
+struct PageMenuRow {
+  std::string id;
+  std::string title;
+  bool enabled = true;
+};
+std::vector<PageMenuRow> PageMenuRows(const PageMenuPlace& place);
+// Where a link clicked with a key held or the middle button opens, by the engine's disposition: "page" (as any click),
+// "behind", "front", "little", "save" or "nothing".
+std::string LinkClick(int disposition, bool user_gesture, bool is_private);
+// "Switch to links opened in new tabs": the menu's Open Link in New Tab shows the tab.
+bool LinksOpenInFront();
+// The file name a site's icon is kept under, empty for an address without a site.
+std::string SiteIconFile(const std::string& url);
+// The shown space's search engine's address for `words`.
+std::string SearchFor(const std::string& words);
+
 // What a page asks its browser for (ArgoCoreC PageAsks.swift): a permission by the engine's bits, the camera,
 // microphone or screen, its server's sign-in, a link to another app. A question without a title isn't asked.
 struct PageQuestion {

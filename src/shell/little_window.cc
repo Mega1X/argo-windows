@@ -15,6 +15,8 @@
 #include "shell/app.h"
 #include "shell/app_icon.h"
 #include "shell/browser_window.h"
+#include "shell/devtools.h"
+#include "shell/page_menu.h"
 
 namespace argo {
 namespace {
@@ -89,6 +91,19 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   host.notice = [](const std::string& text) { BrowserWindow::NoticeInFront(text); };
   asks_ = new PageAsks(std::move(host), checking_);
   request_filter_->set_asks(asks_);
+  request_filter_->set_link_clicked([this](CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool gesture) {
+    // No tabs here: a link for one goes to the space, a window's to a Little Window of its own.
+    const std::string where = core::LinkClick(disposition, gesture, false);
+    if (where == "page") return false;
+    if (where == "save") {
+      browser->GetHost()->StartDownload(url);
+    } else if (where == "little" || where == "behind") {
+      Open(url, space_, checking_);
+    } else if (where == "front") {
+      BrowserWindow::OpenInSpace(url, space_, checking_);
+    }
+    return true;
+  });
   window->SetTitle("Little Window");
 
   CefBoxLayoutSettings column;
@@ -154,6 +169,7 @@ void LittleWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   std::erase(OpenLittle(), this);
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
   asks_->Close();
+  request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
   window_ = nullptr;
   bar_ = nullptr;
@@ -326,6 +342,34 @@ void LittleWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
 
 void LittleWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
   if (window_) window_->SetTitle(title.empty() ? CefString("Little Window") : title);
+}
+
+void LittleWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                       CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model) {
+  FillPageMenu(browser, params, model, true, checking_);
+}
+
+bool LittleWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                        CefRefPtr<CefContextMenuParams> params, int command_id, EventFlags event_flags) {
+  const std::string item = PageMenuItem(command_id);
+  if (item.empty()) return false;
+  if (RunPageMenuItem(item, browser, frame, params, checking_)) return true;
+  if (item == "linkTab") {
+    BrowserWindow::OpenInSpace(params->GetLinkUrl().ToString(), space_, checking_);
+  } else if (item == "sourceTab") {
+    BrowserWindow::OpenInSpace(params->GetSourceUrl().ToString(), space_, checking_);
+  } else if (item == "search") {
+    BrowserWindow::OpenInSpace(core::SearchFor(params->GetSelectionText().ToString()), space_, checking_);
+  } else if (item == "viewSource") {
+    BrowserWindow::OpenInSpace("view-source:" + params->GetPageUrl().ToString(), space_, checking_);
+  } else if (item == "inspect") {
+    RunDevTools(browser, DevToolsCommand::kToggle, checking_);
+  } else if (item == "imageCopy") {
+    CopyPageImage(browser, params->GetSourceUrl().ToString(), nullptr);
+  } else if (item == "savePageAs") {
+    BrowserWindow::NoticeInFront("Open the page in a space to save it");
+  }
+  return true;
 }
 
 void LittleWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) {

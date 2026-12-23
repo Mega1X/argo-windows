@@ -188,6 +188,8 @@ set(ARGO_SHELL_SRCS
   src/shell/sign_in_warning.cc
   src/shell/ask_sheet.cc
   src/shell/page_asks.cc
+  src/shell/page_menu.cc
+  src/shell/site_icons.cc
   src/shell/full_screen_hint.cc
   src/shell/default_browser.cc
   src/shell/default_browser.h
@@ -218,6 +220,8 @@ set(ARGO_SHELL_SRCS
   src/shell/sign_in_warning.h
   src/shell/ask_sheet.h
   src/shell/page_asks.h
+  src/shell/page_menu.h
+  src/shell/site_icons.h
   src/shell/full_screen_hint.h
 )
 
