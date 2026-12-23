@@ -176,6 +176,7 @@ int main(int argc, char* argv[]) {
   Check(PictureInPictureNote(&refused) == "refuses Picture in Picture: NotAllowedError: no", "a refused picture in picture");
   Check(PictureInPictureNote(nullptr) == "did not answer the Picture in Picture request", "an unanswered picture in picture");
   Check(PictureInPictureScript().find("requestPictureInPicture()") != std::string::npos, "the picture in picture script");
+  Check(AutoPictureInPictureScript("https://a.example/").empty() == !require, "leaving a video tab, with ArgoCore only");
   Check(PauseMediaScript().find("el.pause()") != std::string::npos, "the pause script");
   Check(PauseMediaToast("2\t0\n0\t0\n3\t0") == "Paused 2 Tabs", "a pause toast");
   Check(PauseMediaToast("1\t0\n1\t1") == "Paused 1 Tab, 1 Kept Playing", "a pause toast with one kept playing");

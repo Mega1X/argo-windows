@@ -250,6 +250,7 @@ class BrowserWindow : public CefWindowDelegate,
     int group = 0;                        // the Today group it is in (a TodayGroup's id), 0 for none
     // A sleeping tab: its page was closed to free memory and loads again when it's shown.
     bool asleep = false;
+    bool video_out = false;               // its video was asked out as the tab was left
     bool capturing = false;               // the page has the camera or the microphone
     std::optional<std::chrono::steady_clock::time_point> hidden_since;  // for one never shown
     std::optional<std::chrono::steady_clock::time_point> sleep_after;   // it refused: not asked before this
@@ -439,6 +440,11 @@ class BrowserWindow : public CefWindowDelegate,
   int next_evaluation_ = 1;
   // Picture in Picture: the shown page's video pops out, as the Mac's View menu does.
   void PictureInPicture();
+  // The Mac's automatic Picture in Picture: `tab`'s video goes out as another tab of the space takes its place, and
+  // comes home when the tab is back.
+  void LeaveVideoTab(Tab& tab);
+  void VideoComesHome(Tab& tab);
+  void ToggleAutoPictureInPictureSite();
   // Pause All Media: what plays in every loaded page of every window pauses, and
   // nothing plays again; the toast says how many paused.
   void PauseAllMedia();

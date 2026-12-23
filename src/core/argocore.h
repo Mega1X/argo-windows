@@ -751,6 +751,8 @@ bool ShapeFavorites();
 // refusal, and the log's line for that answer (nullptr: none came; empty: the
 // video went out).
 std::string PictureInPictureScript();
+// What the page at `url` runs as its tab is left, with the same answers; empty where automatic Picture in Picture is off.
+std::string AutoPictureInPictureScript(const std::string& url);
 std::string PictureInPictureNote(const std::string* answer);
 // Pause All Media (the bar's): what every loaded page runs, which answers
 // [paused, resisted], and the Mac's toast for the answers, "paused\tresisted" a

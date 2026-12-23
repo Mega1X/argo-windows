@@ -242,6 +242,7 @@ struct Api {
   char* (*ask_app)(const char*, const char*) = nullptr;
   char* (*app_link_handed)(const char*) = nullptr;
   char* (*full_screen_notice)(const char*) = nullptr;
+  char* (*auto_picture_in_picture)(const char*, const char*) = nullptr;
   char* (*page_trouble)(const char*, int) = nullptr;
   char* (*history_rows)(const char*, int, const char*) = nullptr;
   char* (*proof_desk)(const char*, const char*, const char*, const char*) = nullptr;
@@ -264,7 +265,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 90;
+constexpr int kAbi = 91;
 
 struct State {
   std::once_flag once;
@@ -619,6 +620,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ask_app", &api.ask_app) &&
                      Bind(library, "argo_core_app_link_handed", &api.app_link_handed) &&
                      Bind(library, "argo_core_full_screen_notice", &api.full_screen_notice) &&
+                     Bind(library, "argo_core_auto_picture_in_picture", &api.auto_picture_in_picture) &&
                      Bind(library, "argo_core_page_trouble", &api.page_trouble) &&
                      Bind(library, "argo_core_history_rows", &api.history_rows) &&
                      Bind(library, "argo_core_proof_desk", &api.proof_desk) &&
@@ -2454,6 +2456,13 @@ std::string PictureInPictureScript() {
   const State& state = Shared();
   if (!state.loaded) return kPictureInPictureScript;
   return Take(state.api, state.api.picture_in_picture_script());
+}
+
+std::string AutoPictureInPictureScript(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  return Take(state.api, state.api.auto_picture_in_picture(settings, url.c_str()));
 }
 
 std::string PictureInPictureNote(const std::string* answer) {

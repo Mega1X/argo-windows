@@ -117,6 +117,10 @@ public enum SettingsPage {
             Row(section: "Advanced", key: "restoreWindows", kind: .toggle, value: bit(s.restoreWindows),
                 label: "When opening Argo, restore windows from previous session",
                 detail: "Every window open when Argo closed opens again, each on its space, where it was."),
+            Row(section: "Advanced", key: "autoPictureInPicture", kind: .toggle, value: bit(s.autoPictureInPicture),
+                label: "Enable Picture in Picture when you leave a video tab",
+                detail: "A video playing with sound goes on in a small window over your other tabs, and comes back when its "
+                    + "tab does. Site Controls (Ctrl+E) turns it off for one site."),
             // The Mac's bundled Argo Proof, on by default as its extension is; nothing is checked until asked or a site
             // is turned on.
             Row(section: "Argo Proof", key: "argoProof", kind: .toggle, value: bit(Proof.on(settings: json)),
@@ -151,6 +155,11 @@ public enum SettingsPage {
         case "blockCookieBanners": guard let v = on() else { return nil }; s.blockCookieBanners = v
         case "httpsOnly": guard let v = on() else { return nil }; s.httpsOnly = v
         case "sharedFavorites": guard let v = on() else { return nil }; s.sharedFavorites = v
+        case "autoPictureInPicture": guard let v = on() else { return nil }; s.autoPictureInPicture = v
+        // The site controls' Automatic Picture in Picture row: `value` is the page, whose site gets a choice of its own.
+        case "autoPictureInPictureSite":
+            guard AppSettings.filterHost(value) != nil else { return nil }
+            s.toggleAutoPictureInPicture(url: value)
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v
         case "tabSleepTimerEnabled": guard let v = on() else { return nil }; s.tabSleepTimerEnabled = v

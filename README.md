@@ -104,6 +104,9 @@ builds behave the same.
   Mac's View menu does: the one playing, else the largest. **Pause All Media** pauses what plays in
   every page Argo has loaded, in every window and space, and never starts anything again; the
   sidebar's foot says how many tabs it paused.
+- **Automatic Picture in Picture**: a video playing with sound pops out when you go to another tab, and
+  goes back into its page when you return. Settings, Advanced turns it off, and Site Controls
+  (Ctrl+E) does for one site. Going to another space or app leaves the video in its page.
 - **Save Page As**: Ctrl+Shift+S (the Mac's ⇧⌘S) or the bar's Save Page As asks where, with
   the page's title as the name, and saves the whole page in one `.mhtml` file; a `.html` name
   saves its HTML only. The sidebar's foot says when it's saved.

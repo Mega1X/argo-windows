@@ -3414,6 +3414,49 @@ void BrowserWindow::PictureInPicture() {
   });
 }
 
+void BrowserWindow::LeaveVideoTab(Tab& tab) {
+  CefRefPtr<CefBrowser> browser = tab.view ? tab.view->GetBrowser() : nullptr;
+  if (!browser || tab.unloading || core::IsBuiltInPage(tab.url)) return;
+  const std::string script = core::AutoPictureInPictureScript(tab.url);
+  if (script.empty()) return;
+  tab.video_out = true;
+  EvaluateInPage(browser, script, [self = CefRefPtr<BrowserWindow>(this), browser, id = tab.id](CefRefPtr<CefValue> value) {
+    const std::string answer = value && value->GetType() == VTYPE_STRING ? value->GetString().ToString() : std::string();
+    if (answer != "ok") {
+      // No video playing aloud, which is most tabs, or the page said no.
+      if (Tab* left = self->FindHeldTab(id)) left->video_out = false;
+      if (!answer.empty() && answer != "none") LOG(WARNING) << "automatic picture in picture: the page refuses: " << answer;
+      return;
+    }
+    CHECK_TRACE_OF(self, "automatic picture in picture: out");
+    // Back on the tab before the page answered.
+    if (Tab* left = self->FindTab(id); left && self->PageShown(browser)) {
+      left->video_out = true;
+      self->VideoComesHome(*left);
+    }
+  });
+}
+
+void BrowserWindow::VideoComesHome(Tab& tab) {
+  if (!std::exchange(tab.video_out, false)) return;
+  CefRefPtr<CefBrowser> browser = tab.view ? tab.view->GetBrowser() : nullptr;
+  if (!browser) return;
+  EvaluateInPage(browser, "document.pictureInPictureElement ? document.exitPictureInPicture().then(() => 'home', () => '') : ''",
+                 [self = CefRefPtr<BrowserWindow>(this)](CefRefPtr<CefValue> value) {
+    if (value && value->GetType() == VTYPE_STRING && value->GetString() == "home") {
+      CHECK_TRACE_OF(self, "automatic picture in picture: home");
+    }
+  });
+}
+
+void BrowserWindow::ToggleAutoPictureInPictureSite() {
+  const Tab* tab = ShownTab();
+  if (!tab || !core::ChangeSetting("autoPictureInPictureSite", tab->url)) return;
+  const bool on = !core::AutoPictureInPictureScript(tab->url).empty();
+  CHECK_TRACE("automatic picture in picture " << (on ? "on" : "off") << " for " << core::HostOf(tab->url));
+  ShowNotice(on ? "Videos pop out when you leave this site" : "Videos stay in the page on this site");
+}
+
 void BrowserWindow::CopyURLAsQuote(CefRefPtr<CefBrowser> browser, const std::string& url) {
   // The page's selection, as the Mac asks for it (PageCommands.copyURLAsQuote).
   EvaluateInPage(browser, "getSelection().toString()", [self = CefRefPtr<BrowserWindow>(this), url](CefRefPtr<CefValue> value) {
@@ -6729,6 +6772,15 @@ void BrowserWindow::ShowTab(int id) {
     CHECK_TRACE("loading the " << tab->section << " tab " << tab->url.substr(0, 60));
   }
   const auto now = std::chrono::steady_clock::now();
+  if (const Tab* leaving = shown_ != id ? FindTab(shown_) : nullptr) {
+    // Every page this takes off the screen, a split's panes too. Asked before it's hidden.
+    const int was = leaving->id, was_split = leaving->split, next_split = tab->split;
+    for (Tab& t : tabs_) {
+      const bool on_screen = t.id == was || (was_split && t.split == was_split);
+      const bool stays = t.id == id || (next_split && t.split == next_split);
+      if (on_screen && !stays) LeaveVideoTab(t);
+    }
+  }
   if (shown_ != id) {
     if (Tab* hidden = FindTab(shown_)) hidden->last_shown = now;
     if (shown_) previous_ = shown_;
@@ -6744,7 +6796,9 @@ void BrowserWindow::ShowTab(int id) {
   const int split = tab->split;
   if (SplitView* shown_split = FindSplit(split)) shown_split->focus = id;
   for (Tab& t : tabs_) {
-    if (t.view) t.view->SetVisible(t.id == id || (split && t.split == split));
+    const bool on_screen = t.id == id || (split && t.split == split);
+    if (t.view) t.view->SetVisible(on_screen);
+    if (on_screen) VideoComesHome(t);
     RefreshTabRow(t);
   }
   for (const SplitView& s : splits_) RefreshSplitRow(s);
@@ -8451,6 +8505,8 @@ void BrowserWindow::OpenSiteControls() {
       self->ToggleDeveloperMode();
     } else if (key == "filtersSite") {
       self->ToggleFiltersSite();
+    } else if (key == "autoPictureInPictureSite") {
+      self->ToggleAutoPictureInPictureSite();
     } else if (key == "lookoutSite") {
       self->ToggleLookoutSite();
     } else if (key == "thirdPartiesSite") {

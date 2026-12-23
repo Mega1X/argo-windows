@@ -33,8 +33,8 @@ public enum SiteControls {
         return Boost.onSite(of: address, from: boosts)
     }
 
-    /// The Settings rows, in the Mac's order: Developer Mode, Ad Blocking, then Load pages early while Lookout is on,
-    /// Extra protection while the shield is on for the site or was turned off here, and Page first while Third
+    /// The Settings rows, in the Mac's order: Developer Mode, Ad Blocking, Automatic Picture in Picture, then Load
+    /// pages early while Lookout is on, Extra protection while the shield is on for the site or was turned off here, and Page first while Third
     /// parties wait is on. A page that isn't a website has none.
     public static func rows(address: String, settings s: AppSettings, shield: Shield) -> [Row] {
         guard let host = AppSettings.filterHost(address) else { return [] }
@@ -44,6 +44,9 @@ public enum SiteControls {
             Row(key: "developerSite", title: "Developer Mode", subtitle: developer ? "On" : "Off", on: developer),
             Row(key: "filtersSite", title: "Ad Blocking", subtitle: filtering ? "On" : "Off · Reload page", on: filtering),
         ]
+        let auto = s.allowsAutoPictureInPicture(url: address)
+        rows.append(Row(key: "autoPictureInPictureSite", title: "Automatic Picture in Picture", subtitle: auto ? "On" : "Off",
+                        on: auto))
         if s.lookout {
             let early = s.lookoutAllowed(on: address)
             rows.append(Row(key: "lookoutSite", title: "Load pages early", subtitle: early ? "On" : "Off", on: early))
