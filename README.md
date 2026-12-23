@@ -163,7 +163,7 @@ builds behave the same.
 - **A right click on a page** lists what can be done with the link, picture, video, selection or page
   under the pointer, in Chrome's order: links open in a new tab, a split, a Little Window or an
   incognito one, and Inspect is last. A link clicked with Ctrl or the middle button opens in a tab
-  behind the page, with Ctrl+Shift in front, with Shift in a Little Window and with Alt it's saved.
+  behind the page, with Ctrl+Shift in front, with Shift in a Peek (a Little Window with that switch off) and with Alt it's saved.
 - **Site icons** show beside their tabs. They come from the page itself, never an icon service, and
   are kept in `Favicons` until Clear History for all time. Incognito windows keep none.
 - **Print** is also Ctrl+P.
