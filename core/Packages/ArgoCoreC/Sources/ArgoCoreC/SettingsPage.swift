@@ -62,6 +62,16 @@ public enum SettingsPage {
                 label: "Switch to links opened in new tabs",
                 detail: "Switch to the new tab when you choose Open Link in New Tab. You can still Ctrl-click to open a "
                     + "link in the background or Ctrl+Shift-click to switch to it."),
+            // The Mac's Settings ▸ Links ▸ Peek.
+            Row(section: "Links", key: "peekOnShiftClick", kind: .toggle, value: bit(s.peekOnShiftClick),
+                label: "Open a Peek window when clicking on links with Shift held",
+                detail: "Peek is a way to preview a link without opening a new tab. Esc closes it, and Ctrl+O opens it as a tab."),
+            Row(section: "Links", key: "peekLinksToOtherSites", kind: .toggle, value: bit(s.peekLinksToOtherSites),
+                label: "Open a Peek window when clicking on links to other sites",
+                detail: "This only affects Favorites and Pinned tabs."),
+            Row(section: "Links", key: "peekInEveryTab", kind: .toggle, value: bit(s.peekInEveryTab),
+                label: "Peek at links to other sites in every tab",
+                detail: "Today tabs peek too, while the switch above is on."),
             // The Mac's Settings ▸ Tabs ▸ Memory; its Sites… list is the bar's Keep This Site Active here.
             Row(section: "Memory", key: "tabSleepTimerEnabled", kind: .toggle, value: bit(s.tabSleepTimerEnabled),
                 label: "Free memory from unused tabs",
@@ -156,6 +166,9 @@ public enum SettingsPage {
             } else if s.addKeepActiveSite(host) == nil {
                 return nil
             }
+        case "peekOnShiftClick": guard let v = on() else { return nil }; s.peekOnShiftClick = v
+        case "peekLinksToOtherSites": guard let v = on() else { return nil }; s.peekLinksToOtherSites = v
+        case "peekInEveryTab": guard let v = on() else { return nil }; s.peekInEveryTab = v
         case "lookout": guard let v = on() else { return nil }; s.lookout = v
         case "thirdPartiesWait": guard let v = on() else { return nil }; s.thirdPartiesWait = v
         case "askOnPage": guard let v = on() else { return nil }; s.askOnPage = v

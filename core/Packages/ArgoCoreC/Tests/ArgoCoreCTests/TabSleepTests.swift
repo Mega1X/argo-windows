@@ -32,7 +32,7 @@ struct TabSleepTests {
     }
 
     @Test func aPageInUseStaysAwake() {
-        for flag in ["loading", "capturing", "devTools", "split", "waiting"] {
+        for flag in ["loading", "capturing", "devTools", "split", "peek", "waiting"] {
             #expect(asked([page(nil), page(100, [flag])], testAfter: 10).isEmpty, "\(flag)")
         }
         #expect(asked([page(nil), page(100, url: "data:text/html,x"), page(100)], testAfter: 10) == [2])

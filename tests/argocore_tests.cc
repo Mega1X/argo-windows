@@ -309,6 +309,10 @@ int main(int argc, char* argv[]) {
       Check(suggested.rows.size() == 3 && suggested.rows[1].title == "argo ship model" &&
                 suggested.rows[1].kind == "search",
             "they follow what was typed");
+      // Peek: a pinned tab's link to another site opens over it.
+      Check(PeekOpens("https://b.example/", "https://a.example/", kPeekPinned), "a pinned tab peeks at another site");
+      Check(!PeekOpens("https://b.example/", "https://a.example/", 0), "a Today tab goes there");
+      Check(PeekCardIn(1000, 800).width == 800, "the card leaves the page in sight");
       // Sleeping tabs: a page out of sight past the time given is asked, the shown one isn't.
       const SleepPass pass = TabSleepPass({{-1, "", "https://a.example/"}, {30, "", "https://b.example/"},
                                            {30, "loading", "https://c.example/"}}, 40, -1, 5);

@@ -1,0 +1,242 @@
+// Peek in the window (the Mac's Settings ▸ Links): a link's page on a card over the tab it was clicked in. When one
+// opens, and where its card goes, is ArgoCore's (Peek.swift, with the Mac's PeekTrigger and PeekLayout).
+#include <algorithm>
+#include <utility>
+
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
+#include "include/views/cef_box_layout.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
+#include "shell/browser_window.h"
+
+#define CHECK_TRACE(msg)                               \
+  do {                                                 \
+    if (checking_) LOG(WARNING) << "check: " << msg;   \
+  } while (false)
+
+namespace argo {
+
+namespace {
+
+constexpr int kKeyEscape = 0x1B;
+
+// The page behind shows at 28 % (PeekLayout.pageAlpha) through the window's colour.
+cef_color_t VeilOf(cef_color_t color) {
+  return CefColorSetARGB(184, CefColorGetR(color), CefColorGetG(color), CefColorGetB(color));
+}
+
+bool SameLink(std::string a, std::string b) {
+  if (!a.empty() && a.back() == '/') a.pop_back();
+  if (!b.empty() && b.back() == '/') b.pop_back();
+  return !a.empty() && a == b;
+}
+
+}  // namespace
+
+BrowserWindow::Peek* BrowserWindow::PeekOf(CefRefPtr<CefBrowser> browser) {
+  if (!browser) return nullptr;
+  for (Peek& peek : peeks_) {
+    CefRefPtr<CefBrowser> page = peek.view ? peek.view->GetBrowser() : nullptr;
+    if (page && page->IsSame(browser)) return &peek;
+  }
+  return nullptr;
+}
+
+BrowserWindow::Peek* BrowserWindow::PeekOver(int tab) {
+  auto it = std::find_if(peeks_.begin(), peeks_.end(), [tab](const Peek& peek) { return peek.tab == tab; });
+  return it == peeks_.end() ? nullptr : &*it;
+}
+
+BrowserWindow::Peek* BrowserWindow::ShownPeek() { return shown_ ? PeekOver(shown_) : nullptr; }
+
+bool BrowserWindow::PeekTakesLink(CefRefPtr<CefBrowser> browser, const std::string& url, bool shift, bool new_tab) {
+  if (!window_ || window_closing_) return false;
+  const int click = (shift ? core::kPeekShift : 0) | (new_tab ? core::kPeekNewTab : 0);
+  CefRefPtr<BrowserWindow> self(this);
+  if (const Peek* peek = PeekOf(browser)) {
+    if (core::PeekOpens(url, peek->url, click | core::kPeekInside)) {
+      // It leaves the Peek for a tab; the Peek waits over its own.
+      CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::OpenTab, self, url));
+      return true;
+    }
+    if (!shift) return false;
+    // A Shift-click still loads in the Peek.
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> page, std::string link) {
+      page->GetMainFrame()->LoadURL(link);
+    }, browser, url));
+    return true;
+  }
+  const Tab* tab = FindTab(browser);
+  if (!tab || full_screen_browser_) return false;
+  // Only a link that was pressed: a sign-in button that goes to another site by script keeps the tab, so what it
+  // comes back to is there.
+  if (!shift && !SameLink(hovered_link_, url)) {
+    if (tab->section != "today") CHECK_TRACE("peek: the link under the pointer is '" << hovered_link_.substr(0, 80) << "'");
+    return false;
+  }
+  if (!core::PeekOpens(url, tab->url, click | (tab->section != "today" ? core::kPeekPinned : 0))) return false;
+  // Outside the engine's call: the card's page starts under it.
+  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::OpenPeek, self, tab->id, url));
+  return true;
+}
+
+void BrowserWindow::OpenPeek(int tab_id, std::string url) {
+  if (!window_ || window_closing_ || !content_ || !FindTab(tab_id)) return;
+  ClosePreview();
+  if (lens_) ClosePageLens(false);
+  // One a tab: the last one, waiting, goes.
+  ClosePeek(tab_id);
+  Peek peek;
+  peek.tab = tab_id;
+  peek.url = url;
+  peek.veil = MakeButton(std::string(), "Close Peek", false);
+  peek.veil->SetInkDropEnabled(false);
+  peek.veil->SetFocusable(false);
+  peek.veil->SetBackgroundColor(VeilOf(SidebarColor()));
+
+  peek.card = CefPanel::CreatePanel(nullptr);
+  peek.card->SetBackgroundColor(SidebarColor());
+  CefBoxLayoutSettings column;
+  column.horizontal = false;
+  column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+  CefRefPtr<CefBoxLayout> layout = peek.card->SetToBoxLayout(column);
+  CefRefPtr<CefPanel> bar = CefPanel::CreatePanel(nullptr);
+  bar->SetBackgroundColor(SidebarColor());
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+  row.between_child_spacing = 4;
+  row.inside_border_insets = {2, 8, 2, 4};
+  CefRefPtr<CefBoxLayout> bar_layout = bar->SetToBoxLayout(row);
+  peek.heading = MakeButton(core::HostOf(url), "Peek", false);
+  peek.heading->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  peek.heading->SetInkDropEnabled(false);
+  peek.heading->SetFocusable(false);
+  peek.expand = MakeButton("Open as Tab", "Open as Tab (Ctrl+O)", false);
+  peek.split = MakeButton("Split", "Add to Split View", false);
+  peek.split->SetVisible(!own_space_);
+  peek.close = MakeButton("\xC3\x97", "Close Peek (Esc)", true);
+  bar->AddChildView(peek.heading);
+  bar->AddChildView(peek.expand);
+  bar->AddChildView(peek.split);
+  bar->AddChildView(peek.close);
+  bar_layout->SetFlexForView(peek.heading, 1);
+  peek.card->AddChildView(bar);
+
+  CefBrowserSettings settings;
+  peek.view = CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this);
+  peeks_.push_back(peek);  // before its browser is made, which asks whose it is
+  peek.veil_overlay = window_->AddOverlayView(peek.veil, CEF_DOCKING_MODE_CUSTOM, false);
+  peek.overlay = window_->AddOverlayView(peek.card, CEF_DOCKING_MODE_CUSTOM, true);
+  if (Peek* kept = PeekOver(tab_id)) {
+    kept->veil_overlay = peek.veil_overlay;
+    kept->overlay = peek.overlay;
+  }
+  peek.card->AddChildView(peek.view);
+  layout->SetFlexForView(peek.view, 1);
+  CHECK_TRACE("peek opens: " << url.substr(0, 80));
+  PlacePeeks();
+}
+
+void BrowserWindow::PlacePeeks() {
+  if (!window_ || !content_) return;
+  for (const Peek& peek : peeks_) {
+    if (!peek.overlay || !peek.veil_overlay) continue;
+    const bool shown = peek.tab == shown_;
+    if (shown) {
+      CefPoint origin(0, 0);
+      content_->ConvertPointToWindow(origin);
+      const CefRect area = content_->GetBounds();
+      const core::PeekCard card = core::PeekCardIn(area.width, area.height);
+      peek.veil_overlay->SetBounds(CefRect(origin.x, origin.y, area.width, area.height));
+      peek.overlay->SetBounds(CefRect(origin.x + card.x, origin.y + card.y, card.width, card.height));
+      peek.card->Layout();
+    }
+    const bool was = peek.overlay->IsVisible();
+    peek.veil_overlay->SetVisible(shown);
+    peek.overlay->SetVisible(shown);
+    if (shown && !was && peek.view) peek.view->RequestFocus();
+  }
+}
+
+void BrowserWindow::RefreshPeek(const Peek& peek) {
+  const std::string host = core::HostOf(peek.url);
+  if (peek.heading) peek.heading->SetText(peek.title.empty() ? host : peek.title + "  \xC2\xB7  " + host);
+}
+
+bool BrowserWindow::PeekPressed(CefRefPtr<CefButton> button) {
+  for (const Peek& peek : peeks_) {
+    void (BrowserWindow::*run)(int) = nullptr;
+    if (button->IsSame(peek.veil) || button->IsSame(peek.close)) run = &BrowserWindow::ClosePeek;
+    if (button->IsSame(peek.expand)) run = &BrowserWindow::ExpandPeek;
+    if (button->IsSame(peek.split)) run = &BrowserWindow::SplitPeek;
+    if (button->IsSame(peek.heading)) return true;
+    if (!run) continue;
+    // Once this press is done: the button goes with its card.
+    CefPostTask(TID_UI, base::BindOnce(run, CefRefPtr<BrowserWindow>(this), peek.tab));
+    return true;
+  }
+  return false;
+}
+
+void BrowserWindow::ClosePeek(int tab_id) {
+  Peek* found = PeekOver(tab_id);
+  if (!found) return;
+  const Peek peek = *found;
+  peeks_.erase(peeks_.begin() + (found - peeks_.data()));
+  CefRefPtr<CefBrowser> page = peek.view ? peek.view->GetBrowser() : nullptr;
+  if (peek.view) peek.card->RemoveChildView(peek.view);
+  if (peek.veil_overlay) peek.veil_overlay->Destroy();
+  if (peek.overlay) peek.overlay->Destroy();
+  if (page) {
+    // As a page of a space left: held until it has closed (LetClosedPageGo).
+    retiring_.emplace_back(page->GetIdentifier(), peek.view);
+    page->GetHost()->CloseBrowser(true);
+  }
+  CHECK_TRACE("peek closed: " << peek.url.substr(0, 80));
+  if (const Tab* tab = ShownTab(); tab && tab->id == tab_id && tab->view) tab->view->RequestFocus();
+}
+
+void BrowserWindow::ExpandPeek(int tab_id) {
+  Peek* found = PeekOver(tab_id);
+  if (!found || !found->view) return;
+  const Peek peek = *found;
+  peeks_.erase(peeks_.begin() + (found - peeks_.data()));
+  // The page itself moves from the card to the window, with what was typed and how far it was read.
+  peek.card->RemoveChildView(peek.view);
+  if (peek.veil_overlay) peek.veil_overlay->Destroy();
+  if (peek.overlay) peek.overlay->Destroy();
+  const int id = AddTab(peek.view);
+  Tab* tab = FindTab(id);
+  tab->url = peek.url;
+  tab->title = peek.title;
+  if (CefRefPtr<CefBrowser> page = peek.view->GetBrowser()) {
+    tab->browser_id = page->GetIdentifier();
+    tab->loading = page->IsLoading();
+    tab->can_go_back = page->CanGoBack();
+    tab->can_go_forward = page->CanGoForward();
+  }
+  ShowTab(id);
+  SaveTabs();
+  CHECK_TRACE("peek is a tab now: " << peek.url.substr(0, 80));
+}
+
+void BrowserWindow::SplitPeek(int tab_id) {
+  const Peek* peek = PeekOver(tab_id);
+  if (!peek) return;
+  const std::string url = peek->url;
+  ClosePeek(tab_id);
+  if (shown_ == tab_id) AddSplitView(url);
+}
+
+bool BrowserWindow::OnKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event) {
+  // The page saw it first and left it alone, so an Esc that closes the page's own menu keeps the Peek.
+  if (event.type != KEYEVENT_RAWKEYDOWN || event.windows_key_code != kKeyEscape) return false;
+  const Peek* peek = PeekOf(browser);
+  if (!peek) return false;
+  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ClosePeek, CefRefPtr<BrowserWindow>(this), peek->tab));
+  return true;
+}
+
+}  // namespace argo

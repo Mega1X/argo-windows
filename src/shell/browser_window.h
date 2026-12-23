@@ -133,6 +133,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefTextfieldDelegate
   bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override;
+  bool OnKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event) override;
   void OnAfterUserAction(CefRefPtr<CefTextfield> textfield) override;
 
   // CefViewDelegate (shared by the delegates above)
@@ -364,6 +365,31 @@ class BrowserWindow : public CefWindowDelegate,
   // at launch, before any loads. Runs again every ten minutes.
   void ArchiveUnusedTabs(bool at_launch);
   void ArchiveUnusedTabsLater();
+  // Peek (peek.cc): a link's page over the tab it was clicked in. It waits hidden while
+  // another tab is shown, and goes with its tab.
+  struct Peek {
+    int tab = 0;
+    std::string url, title;
+    CefRefPtr<CefBrowserView> view;
+    CefRefPtr<CefPanel> card;
+    CefRefPtr<CefLabelButton> heading, expand, split, close;
+    CefRefPtr<CefLabelButton> veil;  // over the page behind: a press closes the Peek
+    CefRefPtr<CefOverlayController> veil_overlay, overlay;
+  };
+  std::vector<Peek> peeks_;  // at most one a tab
+  std::string hovered_link_;  // the link under the pointer, on the page in front
+  Peek* PeekOf(CefRefPtr<CefBrowser> browser);
+  Peek* PeekOver(int tab);
+  Peek* ShownPeek();
+  // Whether the click is a Peek's to take; then it opens, or leaves for a tab.
+  bool PeekTakesLink(CefRefPtr<CefBrowser> browser, const std::string& url, bool shift, bool new_tab);
+  void OpenPeek(int tab, std::string url);
+  void ClosePeek(int tab);
+  void ExpandPeek(int tab);  // its page goes on as a Today tab
+  void SplitPeek(int tab);
+  void PlacePeeks();
+  void RefreshPeek(const Peek& peek);
+  bool PeekPressed(CefRefPtr<CefButton> button);
   // Sleeping tabs: once a minute, every window's hidden pages that have been out of
   // sight long enough are asked, and those with nothing going on close.
   static void SleepTabs(bool checking);

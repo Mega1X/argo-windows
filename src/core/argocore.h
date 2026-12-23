@@ -573,6 +573,15 @@ std::string CookieBannerScript();
 
 // ---- Lookout ----------------------------------------------------------------
 
+// Peek (the Mac's Settings ▸ Links): whether a click opens its link over the tab, or
+// with kPeekInside leaves the Peek it was in for a tab.
+enum PeekClick { kPeekShift = 1, kPeekNewTab = 2, kPeekPinned = 4, kPeekInside = 8 };
+bool PeekOpens(const std::string& url, const std::string& page, int click);
+struct PeekCard {
+  int x, y, width, height;
+};
+PeekCard PeekCardIn(int width, int height);  // the card's place in an area of that size
+
 // Sleeping tabs (the Mac's Settings ▸ Tabs ▸ Memory): which hidden pages a pass asks
 // to close, and what each is asked first. Only with ArgoCore.
 struct SleepPage {

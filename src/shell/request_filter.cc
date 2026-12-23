@@ -39,6 +39,12 @@ bool RequestFilter::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
     if (asks_->TakesAppLink(browser, url, user_gesture)) return true;
     if (frame->IsMain()) asks_->Navigating(browser, url, is_redirect);
   }
+  // A plain click on a link, which a pinned tab may show in a Peek (1: the engine's CEF_WOD_CURRENT_TAB).
+  if (link_clicked_ && user_gesture && !is_redirect && frame->IsMain() && request->GetMethod() == "GET" &&
+      (request->GetTransitionType() & TT_SOURCE_MASK) == TT_LINK && !(request->GetTransitionType() & TT_FORWARD_BACK_FLAG) &&
+      link_clicked_(browser, url, 1, true)) {
+    return true;
+  }
   ShieldNavigation(browser->GetHost()->GetRequestContext(), url, trace_);
   return false;
 }

@@ -127,6 +127,8 @@ struct Api {
   char* (*lookout_script)(const char*, const char*) = nullptr;
   int (*lookout_site_on)(const char*, const char*) = nullptr;
   char* (*lookout_press)(const char*, const char*, const char*, int, int) = nullptr;
+  int (*peek_opens)(const char*, const char*, const char*, int) = nullptr;
+  char* (*peek_card)(int, int) = nullptr;
   char* (*tab_sleep)(const char*, const char*, int, double, double) = nullptr;
   char* (*tab_sleep_probe)(const char*, int) = nullptr;
   char* (*tab_sleep_refusal)(const char*) = nullptr;
@@ -260,7 +262,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 88;
+constexpr int kAbi = 89;
 
 struct State {
   std::once_flag once;
@@ -500,6 +502,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_lookout_script", &api.lookout_script) &&
                      Bind(library, "argo_core_lookout_site_on", &api.lookout_site_on) &&
                      Bind(library, "argo_core_lookout_press", &api.lookout_press) &&
+                     Bind(library, "argo_core_peek_opens", &api.peek_opens) &&
+                     Bind(library, "argo_core_peek_card", &api.peek_card) &&
                      Bind(library, "argo_core_tab_sleep", &api.tab_sleep) &&
                      Bind(library, "argo_core_tab_sleep_probe", &api.tab_sleep_probe) &&
                      Bind(library, "argo_core_tab_sleep_refusal", &api.tab_sleep_refusal) &&
@@ -971,6 +975,23 @@ std::optional<LookoutAheadPage> LookoutAhead(const std::string& typed, const std
       '\t');
   if (parts.size() != 2 || parts[0].empty()) return std::nullopt;
   return LookoutAheadPage{parts[0], std::atoi(parts[1].c_str())};
+}
+
+bool PeekOpens(const std::string& url, const std::string& page, int click) {
+  const State& state = Shared();
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  return state.loaded && state.api.peek_opens(settings, url.c_str(), page.c_str(), click) != 0;
+}
+
+PeekCard PeekCardIn(int width, int height) {
+  const State& state = Shared();
+  PeekCard card{0, 0, width, height};
+  if (!state.loaded) return card;
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.peek_card(width, height)), '\t');
+  if (parts.size() == 4) {
+    card = {std::atoi(parts[0].c_str()), std::atoi(parts[1].c_str()), std::atoi(parts[2].c_str()), std::atoi(parts[3].c_str())};
+  }
+  return card;
 }
 
 SleepPass TabSleepPass(const std::vector<SleepPage>& pages, int memory_load, double since_sweep, double test_after) {
