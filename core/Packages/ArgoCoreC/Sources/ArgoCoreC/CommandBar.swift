@@ -85,6 +85,9 @@ public enum CommandBar {
         // pinned tab or favorite.
         Command(id: "joinNextMeeting", name: "Join Meeting", triggers: ["join", "meeting", "video call", "join next video conference"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
+        // The Mac's Live Folders ▸ GitHub, GitLab…, Jira… and Azure DevOps…, on a page of their own.
+        Command(id: "newLiveFolder", name: "New Live Folder…",
+                triggers: ["live folder", "pull requests", "merge requests", "jira folder", "devops folder"]),
         // The space editor with New profile chosen (Space ▸ Profile on the Mac).
         Command(id: "newProfile", name: "New Profile for This Space…", triggers: ["profile"]),
         // The space's own engine (Space ▸ Search Engine on the Mac).

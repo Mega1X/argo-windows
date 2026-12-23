@@ -312,6 +312,13 @@ builds behave the same.
 - **Rename Tab…**: the bar's Rename Tab… names the shown tab, and the sidebar shows that name in
   place of the page's title while the tab goes from page to page. Clearing the name brings the
   page's title back. The name is kept in `sidebar.json`, where the Mac keeps it.
+- **New Live Folder…** (the bar) adds a pinned folder that fills itself: your pull requests and review
+  requests from GitHub, merge requests from GitLab, issues from Jira or pull requests from Azure DevOps. It
+  reads them every two minutes while the window is in front, signed in as you are in the space, with the Mac's
+  own plugins (`resources/live-folder-plugins`), which can reach only the folder's own site. A tab closed there
+  doesn't come back, and one whose request is merged or closed goes two minutes later. The ⋯ on its row has its
+  filters, its projects and its sign-in. Installing other plugins isn't here yet, and a request you just opened
+  or reviewed shows with the next read.
 - **Air Traffic Control…** (Settings, Links, or the bar) chooses where links from other apps open: the
   most recent space, a space, or a Little Window, by routes you write and a default for the rest. The routes
   are the Mac's, in `settings.json`. A typed address isn't routed yet, as it is on the Mac.

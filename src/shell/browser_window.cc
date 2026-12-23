@@ -62,6 +62,7 @@
 #include "shell/default_browser.h"
 #include "shell/devtools.h"
 #include "shell/library.h"
+#include "shell/live_folders.h"
 #include "shell/share.h"
 #include "shell/spaces_window.h"
 #include "shell/updates.h"
@@ -1091,6 +1092,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   activated_ = ++g_activations;
   SaveWindows();
   ArchiveUnusedTabsLater();
+  LiveFoldersLater();
   if (const Tab* tab = ShownTab(); tab && core::IsStartPage(tab->url)) {
     address_->RequestFocus();
   }
@@ -1755,6 +1757,7 @@ void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool 
     // The bar searches with the engine of the space this window shows.
     RefreshSpaceLabel();
     ShowArchiveNotice();
+    TickLiveFolders();
   }
 }
 
@@ -1964,6 +1967,10 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
         SetFolderOpen(folder, !folder.open);
         RebuildTabRows();
         Relayout();
+        return;
+      }
+      if (folder.more && button->IsSame(folder.more)) {
+        OpenLiveFolder(folder.id);
         return;
       }
     }
@@ -2622,7 +2629,7 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   }
   // The shown space's folders go with the spaces, as places to move the tab to.
   std::vector<core::SpaceInfo> places = spaces_;
-  for (const Folder& folder : folders_) places.push_back({"folder:" + folder.id, folder.name});
+  for (const Folder& folder : folders_) if (!folder.live) places.push_back({"folder:" + folder.id, folder.name});
   const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, places, space_,
                                                        bar_scope_ ? bar_scope_->id : std::string());
   bar_offer_ = result.scope;
@@ -3050,6 +3057,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (core::SetSpaceEngine(space_, id.substr(12))) SpacesChanged();
   } else if (id == "newFolder") {
     NewFolder();
+  } else if (id == "newLiveFolder") {
+    OpenNewLiveFolder();
   } else if (id == "renameFolder") {
     // The shown tab's folder, or the last one.
     std::string folder = tab ? tab->parent : std::string();
@@ -3842,6 +3851,164 @@ void BrowserWindow::OpenLinkRoutes() {
                       CHECK_TRACE_OF(self, "link routes " << (saved ? "saved" : "unchanged"));
                     });
   CHECK_TRACE("link routes open");
+}
+
+void BrowserWindow::LiveFoldersLater() {
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (!self->window_) return;
+    self->TickLiveFolders();
+    self->LiveFoldersLater();
+  }, CefRefPtr<BrowserWindow>(this)), 15 * 1000);
+}
+
+void BrowserWindow::TickLiveFolders() {
+  if (own_space_ || space_.empty() || window_closing_ || !window_ || !window_->IsActive()) return;
+  if (std::none_of(folders_.begin(), folders_.end(), [](const Folder& f) { return f.live; })) return;
+  SaveTabs();  // the file first has what the window knows
+  std::vector<std::string> open;
+  for (const Tab& tab : tabs_) {
+    if (tab.id == shown_ && !tab.saved_id.empty()) open.push_back(tab.saved_id);
+  }
+  if (core::ExpireLiveTabs(space_, open)) ReloadPlace("pinned", true);
+  for (const core::LiveFolderInfo& info : core::LoadLiveFolders(space_)) {
+    if (Folder* folder = FindFolder(info.id); folder && folder->warning != info.warning) {
+      folder->warning = info.warning;
+      RefreshFolderRow(*folder);
+    }
+    if (info.due) RefreshLiveFolder(info.id);
+  }
+}
+
+void BrowserWindow::RefreshLiveFolder(const std::string& id) {
+  if (own_space_ || window_closing_ || !content_ || !FindFolder(id)) return;
+  if (!live_refreshing_.insert(id).second) {
+    live_again_.insert(id);
+    return;
+  }
+  const std::string space = space_;
+  auto context = std::make_shared<std::string>();
+  ShowLiveState(id);
+  LivePage::Run(
+      content_,
+      [id, context](const std::string& mark) {
+        core::LiveRun run = core::LiveRefresh(id, LivePluginsFolder(), mark);
+        *context = run.context;
+        return run.script;
+      },
+      [id](const std::string& ask, std::string& url, std::vector<std::string>& headers) {
+        return core::LivePermits(id, ask, url, headers);
+      },
+      SpaceContext(),
+      [self = CefRefPtr<BrowserWindow>(this), id, space, context](const std::string& answer) {
+        self->live_refreshing_.erase(id);
+        const bool again = self->live_again_.erase(id) > 0;
+        // A space left meanwhile keeps its tabs as they were left: it is read again when it's shown.
+        if (!self->window_ || self->window_closing_ || self->space_ != space || !self->FindFolder(id)) return;
+        self->SaveTabs();
+        const bool applied = core::ApplyLiveRefresh(id, *context, answer);
+        if (applied) self->ReloadPlace("pinned", true);
+        for (const core::LiveFolderInfo& info : core::LoadLiveFolders(space)) {
+          if (Folder* folder = self->FindFolder(info.id)) {
+            folder->warning = info.warning;
+            self->RefreshFolderRow(*folder);
+            if (info.id == id) {
+              const auto held = std::count_if(self->tabs_.begin(), self->tabs_.end(), [&](const Tab& t) { return t.parent == id; });
+              CHECK_TRACE_OF(self, "live folder " << folder->name << (applied ? " read: " : " not read: ") << held << " tabs"
+                                                  << (info.warning.empty() ? "" : ", " + info.warning));
+            }
+          }
+        }
+        self->ShowLiveState(id);
+        if (again) self->RefreshLiveFolder(id);
+      });
+}
+
+void BrowserWindow::ShowLiveState(const std::string& id) {
+  if (live_open_ != id || !BoostWindow::IsOpen()) return;
+  const std::string state = core::LiveFolderState(id);
+  if (state.empty()) return;
+  BoostWindow::Run("window.argoLive?.({..." + state + ",refreshing:" + (live_refreshing_.count(id) ? "true" : "false") + "})");
+}
+
+void BrowserWindow::OpenNewLiveFolder() {
+  if (own_space_ || space_.empty()) return;
+  StopZap();
+  live_open_.clear();
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  const std::string space = space_;
+  BoostWindow::Open("New live folder", core::NewLiveFolderPageUrl(core::LiveServices(LivePluginsFolder()), boost_token_), boost_token_,
+                    beside, [self = CefRefPtr<BrowserWindow>(this), space](const std::string& key, const std::string& value) {
+    // "add=<service in hex>x<address in hex>".
+    const size_t split = value.find('x');
+    if (key != "add" || split == std::string::npos) return;
+    const std::string service = core::FromHex(value.substr(0, split)).value_or("");
+    const std::string address = core::FromHex(value.substr(split + 1)).value_or("");
+    LivePage::Run(
+        self->content_,
+        [service, address](const std::string& mark) {
+          return core::LiveAddScript(LivePluginsFolder(), service, address, mark);
+        },
+        nullptr, nullptr, [self, space, service](const std::string& answer) {
+          if (!self->window_ || self->window_closing_ || self->space_ != space) return;
+          self->SaveTabs();
+          std::string error;
+          const std::string id = core::AddLiveFolder(space, LivePluginsFolder(), service, answer, &error);
+          CHECK_TRACE_OF(self, "live folder " << service << (id.empty() ? " not added: " + error : " added"));
+          if (id.empty()) {
+            CefRefPtr<CefValue> words = CefValue::Create();
+            words->SetString(error);
+            BoostWindow::Run("window.argoLiveError?.(" + CefWriteJSON(words, JSON_WRITER_DEFAULT).ToString() + ")");
+            return;
+          }
+          self->expanded_.insert(id);
+          core::SaveExpandedFolders(self->expanded_);
+          self->ReloadPlace("pinned", true);
+          BoostWindow::CloseOpen();
+          self->RefreshLiveFolder(id);
+        });
+  });
+  CHECK_TRACE("new live folder open");
+}
+
+void BrowserWindow::OpenLiveFolder(const std::string& id) {
+  if (own_space_ || !FindFolder(id)) return;
+  const std::string state = core::LiveFolderState(id);
+  if (state.empty()) return;
+  StopZap();
+  live_open_ = id;
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  BoostWindow::Open("Live folder", core::LiveFolderPageUrl(state, boost_token_), boost_token_, beside,
+                    [self = CefRefPtr<BrowserWindow>(this), id](const std::string& key, const std::string& value) {
+                      self->LiveFolderChanged(id, key, value);
+                    });
+  CHECK_TRACE("live folder open");
+}
+
+void BrowserWindow::LiveFolderChanged(const std::string& id, const std::string& key, const std::string& value) {
+  if (!window_ || window_closing_ || !FindFolder(id)) return;
+  if (key == "refresh") {
+    RefreshLiveFolder(id);
+    return;
+  }
+  if (key == "open") {
+    // One of the page's sign-ins, by its place: the address is the folder's, not the page's to say.
+    CefRefPtr<CefValue> state = CefParseJSON(core::LiveFolderState(id), JSON_PARSER_RFC);
+    CefRefPtr<CefListValue> links = state && state->GetType() == VTYPE_DICTIONARY ? state->GetDictionary()->GetList("links") : nullptr;
+    const size_t at = static_cast<size_t>(std::strtoul(value.c_str(), nullptr, 10));
+    if (links && at < links->GetSize() && links->GetType(at) == VTYPE_LIST) OpenTab(links->GetList(at)->GetString(1).ToString());
+    return;
+  }
+  SaveTabs();
+  const bool changed = core::ChangeLiveFolder(id, key, value);
+  CHECK_TRACE("live folder: " << key << (changed ? " changed" : " unchanged"));
+  if (!changed) return;
+  if (key == "delete") {
+    live_open_.clear();
+    ReloadPlace("pinned", true);
+    BoostWindow::CloseOpen();
+    return;
+  }
+  RefreshLiveFolder(id);
 }
 
 void BrowserWindow::OpenAskPage(bool summary) {
@@ -6094,6 +6261,9 @@ std::string BrowserWindow::AddFolder(const std::string& id, const std::string& n
   folder.label = MakeButton(name, "Open or close folder", false);
   folder.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   folder.row->AddChildView(folder.label);
+  folder.more = MakeButton("\xE2\x8B\xAF", "Live folder", false);  // ⋯
+  folder.more->SetVisible(false);
+  folder.row->AddChildView(folder.more);
   folders_.push_back(folder);
   PlaceEntry("f" + folder.id, section, folder.parent);
   return folder.id;
@@ -6131,7 +6301,13 @@ void BrowserWindow::SetAllFoldersOpen(bool open) {
 void BrowserWindow::RefreshFolderRow(const Folder& folder) {
   // ▾ open, ▸ closed (U+25BE, U+25B8), then the name.
   folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
-                        (folder.name.empty() ? std::string("Untitled") : folder.name));
+                        (folder.name.empty() ? std::string("Untitled") : folder.name) +
+                        (folder.warning.empty() ? "" : "  \xE2\x9A\xA0"));  // ⚠
+  folder.label->SetTooltipText(folder.warning);
+  if (folder.more) {
+    folder.more->SetVisible(folder.live);
+    folder.more->SetEnabledTextColors(Secondary());
+  }
   folder.label->SetEnabledTextColors(Secondary());
   folder.row->SetBackgroundColor(SidebarColor());
 }
@@ -6695,15 +6871,17 @@ void BrowserWindow::OpenTab(const std::string& url) {
   }
 }
 
-void BrowserWindow::ReloadFavorites(bool show_another) {
+void BrowserWindow::ReloadFavorites(bool show_another) { ReloadPlace("favorite", show_another); }
+
+void BrowserWindow::ReloadPlace(const std::string& place, bool show_another) {
   if (!core::ArgoCoreLoaded()) return;
   const std::vector<core::SavedTab> saved = core::LoadSidebarTabs(space_);
-  // The window's favorites come out; the ones the file still lists go back in its
+  // The place's tabs (favorites, or pinned ones) come out; the ones the file still lists go back in its
   // order with their pages, and new ones wait unloaded, as at launch.
   std::map<std::string, Tab> kept;
   std::vector<Tab> gone;
   for (auto it = tabs_.begin(); it != tabs_.end();) {
-    if (it->section != "favorite") {
+    if (it->section != place) {
       ++it;
       continue;
     }
@@ -6716,19 +6894,20 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
     it = tabs_.erase(it);
   }
   for (auto it = folders_.begin(); it != folders_.end();) {
-    if (it->section != "favorite") {
+    if (it->section != place) {
       ++it;
       continue;
     }
     std::erase(order_, "f" + it->id);
     it = folders_.erase(it);
   }
-  auto rank = [](const std::string& place) { return place == "favorite" ? 0 : place == "pinned" ? 1 : 2; };
+  auto rank = [](const std::string& section) { return section == "favorite" ? 0 : section == "pinned" ? 1 : 2; };
   int count = 0;
   for (const core::SavedTab& s : saved) {
-    if (s.section != "favorite") continue;
+    if (s.section != place) continue;
     if (s.folder) {
-      FindFolder(AddFolder(s.id, s.title, "favorite", s.parent))->open = expanded_.count(s.id) > 0;
+      FindFolder(AddFolder(s.id, s.title, place, s.parent))->open = expanded_.count(s.id) > 0;
+      FindFolder(s.id)->live = s.live;
       continue;
     }
     int id = 0;
@@ -6736,10 +6915,11 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
       Tab tab = found->second;
       kept.erase(found);
       tab.parent.clear();
+      if (!tab.view) tab.title = s.title;
       id = tab.id;
-      tabs_.insert(std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) > 0; }), tab);
+      tabs_.insert(std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return rank(t.section) > rank(place); }), tab);
     } else {
-      id = AddTab(nullptr, "favorite");
+      id = AddTab(nullptr, place);
       Tab* tab = FindTab(id);
       tab->url = s.url;
       tab->title = s.title;
@@ -6751,7 +6931,7 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
     }
     Tab* tab = FindTab(id);
     if (FindFolder(s.parent)) tab->parent = s.parent;
-    PlaceEntry("t" + std::to_string(id), "favorite", tab->parent);
+    PlaceEntry("t" + std::to_string(id), place, tab->parent);
     RefreshTabRow(*tab);
     ++count;
   }
@@ -6768,7 +6948,7 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
     }
   }
   RebuildTabRows();
-  CHECK_TRACE("favorites reloaded: " << count << " listed, " << gone.size() << " gone");
+  CHECK_TRACE((place == "favorite" ? "favorites" : "pinned tabs") << " reloaded: " << count << " listed, " << gone.size() << " gone");
   if (show_another && !FindTab(shown_)) {
     shown_ = 0;
     const auto today = std::find_if(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; });
@@ -6812,6 +6992,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     if (saved.folder) {
       // Open only if windows.json lists it, as on the Mac.
       FindFolder(AddFolder(saved.id, saved.title, saved.section, saved.parent))->open = expanded_.count(saved.id) > 0;
+      FindFolder(saved.id)->live = saved.live;
       CHECK_TRACE("restored the folder " << saved.title << (expanded_.count(saved.id) ? ", open" : ", closed"));
       continue;
     }

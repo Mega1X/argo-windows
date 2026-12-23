@@ -6,8 +6,8 @@ import Foundation
 /// Pin Tab moves a tab to the end of the pinned tabs and makes its page the pinned page (SidebarStore.pinTab); Unpin
 /// puts it first in Today (unpinTab); Add to Favorites moves it to the end of the favorites (addToFavorites). A tab
 /// or folder keeps its item, and so its creation time, icon and name, when it moves. Today's groups (Arc's tab groups,
-/// as Tidy Tabs makes them) are Today's folders, each followed by its tabs. Live folders stay as they are, after the
-/// rest. A Today split (Arc's SidebarSplitViewData) is a `.split` entry followed by its panes,
+/// as Tidy Tabs makes them) are Today's folders, each followed by its tabs. A pinned live folder is a folder too (`live`), whose
+/// tabs come from LiveFolders: a tab that leaves it isn't brought back, and no other tab goes in. A Today split (Arc's SidebarSplitViewData) is a `.split` entry followed by its panes,
 /// which name it as `folder`; favorites' and pinned splits stay as they are.
 public enum SidebarTabs {
     public enum Section: String, Sendable, CaseIterable {
@@ -44,6 +44,8 @@ public enum SidebarTabs {
         /// A split's panes' shares of its length (SplitData.widthFactors), in pane order, nil for a pane without
         /// one: [1, 0] after the Mac's Expand Current Split. Nil: leave what the file holds.
         public var widths: [Double?]? = nil
+        /// A folder that fills itself.
+        public var live: Bool = false
 
         public init(section: Section, id: UUID?, url: String, title: String, kind: Kind = .tab, folder: UUID? = nil,
                     lastActive: Date? = nil, name: String? = nil, muted: Bool = false) {
@@ -93,10 +95,11 @@ public enum SidebarTabs {
         }
     }
 
-    /// A folder the window shows among favorites and pinned tabs: not a live folder, not one of Today's groups.
+    /// A folder the window shows among favorites and pinned tabs: not one of Today's groups, and a live folder only
+    /// among pinned tabs.
     /// Today's folders stay as they are, with what they hold.
-    static func plainFolder(_ item: SidebarItem) -> Bool {
-        item.isFolder && !item.isLiveFolder && !item.isTabGroup
+    static func plainFolder(_ item: SidebarItem, _ section: Section) -> Bool {
+        item.isFolder && !item.isTabGroup && (!item.isLiveFolder || (section == .pinned && LiveFolders.shown(item)))
     }
 
     /// The tabs and plain folders of `space` (nil: the first space): favorites, then pinned, then Today, each
@@ -113,8 +116,9 @@ public enum SidebarTabs {
                     out.append(Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle, folder: folder,
                                    lastActive: tab.timeLastActiveAt, name: Tab.named(item.title), muted: tab.muted))
                     out[out.count - 1].icon = tab.customIconKey
-                } else if plainFolder(item), section != .today {
+                } else if plainFolder(item, section), section != .today {
                     out.append(.folder(section, id: item.id, name: item.displayTitle, in: folder))
+                    out[out.count - 1].live = item.isLiveFolder
                     walk(item.children, section, item.id)
                 } else if item.isTabGroup, section == .today, folder == nil {
                     out.append(.folder(.today, id: item.id, name: item.displayTitle))
@@ -155,7 +159,7 @@ public enum SidebarTabs {
                 guard old[child] == nil, let i = index(child) else { continue }
                 if document.items[i].isTab {
                     old[child] = section
-                } else if plainFolder(document.items[i]), section != .today {
+                } else if plainFolder(document.items[i], section), section != .today {
                     old[child] = section
                     oldFolders.insert(child)
                     walk(child, section)
@@ -175,6 +179,15 @@ public enum SidebarTabs {
         }
         for section in Section.allCases { walk(container(space, section), section) }
 
+        // What a live folder holds: its tabs, and which item each came from.
+        var liveItems: [UUID: (folder: UUID, url: String)] = [:]
+        let liveFolders = Set(document.items.filter(LiveFolders.shown).map(\.id)).intersection(oldFolders)
+        for item in document.items {
+            if let f = item.parentID, liveFolders.contains(f), let url = item.tab?.liveItemURL { liveItems[item.id] = (f, url) }
+        }
+        let inside = Dictionary(document.items.filter { $0.parentID.map(liveFolders.contains) == true }.map { ($0.id, $0.parentID) },
+                                uniquingKeysWith: { first, _ in first })
+
         var kept = Set<UUID>()
         var folders: [UUID: Section] = [:]  // the folders and splits written so far, and their places
         var splits: [(id: UUID, focus: Int, widths: [Double?]?)] = []  // the splits written, the pane with the keys, widths
@@ -182,7 +195,7 @@ public enum SidebarTabs {
         for tab in tabs {
             // A folder named before this tab, in the same place, holds it; otherwise its place does.
             let parent: UUID
-            if let f = tab.folder, folders[f] == tab.section {
+            if let f = tab.folder, folders[f] == tab.section, !liveFolders.contains(f) || tab.id.map({ inside[$0] == f }) == true {
                 parent = f
             } else {
                 parent = container(space, tab.section)
@@ -290,6 +303,21 @@ public enum SidebarTabs {
             let others = document.items[i].children.filter { !managed.contains($0) && !gone.contains($0) }
             document.items[i].children = (order[parent] ?? []) + others
         }
+        // A tab closed or moved out of its live folder doesn't come back with the next refresh (hideLiveItem).
+        for (id, item) in liveItems {
+            let now = index(id)
+            guard now.map({ document.items[$0].parentID != item.folder }) ?? true else { continue }
+            if let now, case .tab(var data) = document.items[now].data {
+                data.liveItemURL = nil
+                data.liveSubtitle = nil
+                data.liveGoneAt = nil
+                document.items[now].data = .tab(data)
+            }
+            guard let f = index(item.folder), var live = document.items[f].liveFolder, !live.hiddenItems.contains(item.url) else { continue }
+            live.hiddenItems.append(item.url)
+            if live.hiddenItems.count > 200 { live.hiddenItems.removeFirst(live.hiddenItems.count - 200) }
+            document.items[f].liveFolder = live
+        }
         // Each split's pane with the keys and its panes' widths; a split left with one pane or none goes, and its
         // pane takes its place (SidebarStore.collapseSplitIfNeeded).
         for (id, focus, widths) in splits {
@@ -323,14 +351,14 @@ public enum SidebarTabs {
     /// "section<TAB>id<TAB>url<TAB>title<TAB>kind<TAB>folder<TAB>lastActive<TAB>name<TAB>muted<TAB>orientation<TAB>focus"
     /// (lastActive in whole seconds since 1970, empty for never; name a tab's or split's own, empty for none; muted "1"
     /// or empty; a split's orientation "horizontal" or "vertical", its focused pane's place and its panes' widths, comma
-    /// separated in pane order with an empty entry for a pane without one): the C interface's form.
+    /// separated in pane order with an empty entry for a pane without one; "live" for a live folder): the C interface's form.
     public static func lines(_ tabs: [Tab]) -> String {
         func flat(_ s: String) -> String { String(s.map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 }) }
         return tabs.map { tab in
             let active = tab.lastActive.map { String(Int64($0.timeIntervalSince1970.rounded(.down))) } ?? ""
             let widths = (tab.widths ?? []).map { $0.map { String($0) } ?? "" }.joined(separator: ",")
             let split = tab.kind == .split ? "\t\(tab.vertical ? "vertical" : "horizontal")\t\(tab.focus)\t\(widths)"
-                : tab.kind == .tab && tab.icon != nil ? "\t\(flat(tab.icon ?? ""))" : ""
+                : tab.live ? "\tlive" : tab.kind == .tab && tab.icon != nil ? "\t\(flat(tab.icon ?? ""))" : ""
             return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(flat(tab.title))\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)\t\(flat(tab.name ?? ""))\t\(tab.muted ? "1" : "")\(split)"
         }.joined(separator: "\n")
     }

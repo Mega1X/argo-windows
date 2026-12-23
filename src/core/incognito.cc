@@ -5,9 +5,9 @@
 namespace argo::core {
 
 bool IncognitoAllowsFor(std::string_view command) {
-  static constexpr std::array<std::string_view, 17> kLeftOut = {
+  static constexpr std::array<std::string_view, 18> kLeftOut = {
       "newSpace", "editSpace", "deleteSpace", "newProfile", "shareFavorites", "importBookmarks",
-      "pinTab", "favoriteTab", "newFolder", "renameFolder", "collapseAllFolders", "expandAllFolders",
+      "pinTab", "favoriteTab", "newFolder", "newLiveFolder", "renameFolder", "collapseAllFolders", "expandAllFolders",
       "addSplitView", "closeSplitPane", "separateFromSplit", "flipSplitOrientation", "reopenClosedTab",
   };
   if (command.starts_with("spaceEngine:")) return false;

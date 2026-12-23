@@ -356,6 +356,12 @@ void ThemeEditorPage() {
   using Change = std::optional<std::pair<std::string, std::string>>;
   CHECK(BoostEditorChange(url + "#argo:th3m:1:pad=120x30", "th3m") == Change({"pad", "120x30"}));
   CHECK(!BoostEditorChange(url + "#argo:0000:1:pad=120x30", "th3m"));
+  // A live folder's two pages.
+  for (const std::string& live : {LiveFolderPageUrl(R"({"title":"</script>"})", "l1ve"), NewLiveFolderPageUrl("[]", "l1ve")}) {
+    CHECK(IsLiveFolderPage(live) && !IsLinkRoutesPage(live) && !IsBuiltInPage(live));
+    CHECK(BoostEditorChange(live + "#argo:l1ve:2:add=6162x", "l1ve") == Change({"add", "6162x"}));
+    CHECK(PercentDecode(live).find("@STATE@") == std::string::npos && PercentDecode(live).find("@TOKEN@") == std::string::npos);
+  }
   // Air Traffic Control's page, the same way.
   const std::string routes = LinkRoutesPageUrl(R"({"routes":[],"spaces":[["1","</script>"]]})", "r0ut");
   CHECK(IsLinkRoutesPage(routes) && !IsThemeEditorPage(routes) && !IsBuiltInPage(routes));

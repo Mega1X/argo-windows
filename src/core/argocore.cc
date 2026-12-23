@@ -79,6 +79,16 @@ struct Api {
   char* (*sidebar_profiles)(const char*) = nullptr;
   char* (*sidebar_space_profile)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*space_symbols)() = nullptr;
+  char* (*live_folders)(const char*, const char*, long long) = nullptr;
+  char* (*live_services)(const char*) = nullptr;
+  char* (*live_refresh)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*live_permits)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*live_apply)(const char*, const char*, const char*, const char*, long long) = nullptr;
+  char* (*live_expire)(const char*, const char*, const char*, long long) = nullptr;
+  char* (*live_add_script)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*live_add)(const char*, const char*, const char*, const char*, const char*) = nullptr;
+  char* (*live_change)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*live_state)(const char*, const char*, long long) = nullptr;
   char* (*link_routes)(const char*, const char*) = nullptr;
   char* (*space_theme)(const char*, const char*) = nullptr;
   char* (*sidebar_space_theme)(const char*, const char*, const char*, const char*) = nullptr;
@@ -271,7 +281,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 93;
+constexpr int kAbi = 94;
 
 struct State {
   std::once_flag once;
@@ -466,6 +476,16 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_space_engine", &api.sidebar_space_engine) &&
                      Bind(library, "argo_core_sidebar_profiles", &api.sidebar_profiles) &&
                      Bind(library, "argo_core_space_symbols", &api.space_symbols) &&
+                     Bind(library, "argo_core_live_folders", &api.live_folders) &&
+                     Bind(library, "argo_core_live_services", &api.live_services) &&
+                     Bind(library, "argo_core_live_refresh", &api.live_refresh) &&
+                     Bind(library, "argo_core_live_permits", &api.live_permits) &&
+                     Bind(library, "argo_core_live_apply", &api.live_apply) &&
+                     Bind(library, "argo_core_live_expire", &api.live_expire) &&
+                     Bind(library, "argo_core_live_add_script", &api.live_add_script) &&
+                     Bind(library, "argo_core_live_add", &api.live_add) &&
+                     Bind(library, "argo_core_live_change", &api.live_change) &&
+                     Bind(library, "argo_core_live_state", &api.live_state) &&
                      Bind(library, "argo_core_link_routes", &api.link_routes) &&
                      Bind(library, "argo_core_space_theme", &api.space_theme) &&
                      Bind(library, "argo_core_sidebar_space_theme", &api.sidebar_space_theme) &&
@@ -1364,6 +1384,114 @@ std::optional<std::pair<int, int>> LoadLittleSize() {
   return std::make_pair(width, height);
 }
 
+namespace {
+
+long long Now() { return static_cast<long long>(std::time(nullptr)); }
+
+std::string Utf8Path(const std::filesystem::path& path) {
+  const std::u8string text = path.u8string();
+  return std::string(text.begin(), text.end());
+}
+
+// `ask` of sidebar.json; empty without ArgoCore or the file.
+std::string AskSidebar(const std::function<char*(const char*)>& ask) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  return json ? Take(state.api, ask(json->c_str())) : std::string();
+}
+
+}  // namespace
+
+std::vector<LiveFolderInfo> LoadLiveFolders(const std::string& space) {
+  const State& state = Shared();
+  std::vector<LiveFolderInfo> folders;
+  for (const std::string& line :
+       Split(AskSidebar([&](const char* json) { return state.api.live_folders(json, space.c_str(), Now()); }), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() >= 3) folders.push_back({parts[0], parts[1] == "1", parts[2]});
+  }
+  return folders;
+}
+
+std::string LiveServices(const std::filesystem::path& plugins) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.live_services(Utf8Path(plugins).c_str())) : std::string();
+}
+
+LiveRun LiveRefresh(const std::string& folder, const std::filesystem::path& plugins, const std::string& mark) {
+  const State& state = Shared();
+  const std::string said = AskSidebar([&](const char* json) {
+    return state.api.live_refresh(json, folder.c_str(), Utf8Path(plugins).c_str(), mark.c_str());
+  });
+  const size_t line = said.find('\n');
+  return line == std::string::npos ? LiveRun() : LiveRun{said.substr(line + 1), said.substr(0, line)};
+}
+
+bool LivePermits(const std::string& folder, const std::string& ask, std::string& url, std::vector<std::string>& headers) {
+  const State& state = Shared();
+  std::vector<std::string> lines = Split(AskSidebar([&](const char* json) {
+    return state.api.live_permits(json, folder.c_str(), ask.c_str(), url.c_str());
+  }), '\n');
+  if (lines.size() < 2 || lines[0] != "ok") return false;
+  url = lines[1];
+  headers.assign(lines.begin() + 2, lines.end());
+  return true;
+}
+
+bool ApplyLiveRefresh(const std::string& folder, const std::string& context, const std::string& answer) {
+  State& state = Shared();
+  return state.loaded && ChangeSidebar(state, [&](const char* json) {
+    return state.api.live_apply(json, folder.c_str(), context.c_str(), answer.c_str(), Now());
+  });
+}
+
+bool ExpireLiveTabs(const std::string& space, const std::vector<std::string>& open) {
+  State& state = Shared();
+  std::string ids;
+  for (const std::string& id : open) ids += id + '\n';
+  return state.loaded && ChangeSidebar(state, [&](const char* json) {
+    return state.api.live_expire(json, space.c_str(), ids.c_str(), Now());
+  });
+}
+
+std::string LiveAddScript(const std::filesystem::path& plugins, const std::string& service, const std::string& address,
+                          const std::string& mark) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.live_add_script(Utf8Path(plugins).c_str(), service.c_str(),
+                                                                  address.c_str(), mark.c_str()))
+                      : std::string();
+}
+
+std::string AddLiveFolder(const std::string& space, const std::filesystem::path& plugins, const std::string& service,
+                          const std::string& answer, std::string* error) {
+  State& state = Shared();
+  std::string id;
+  const std::string said = AskSidebar([&](const char* json) {
+    return state.api.live_add(json, space.c_str(), Utf8Path(plugins).c_str(), service.c_str(), answer.c_str());
+  });
+  const size_t line = said.find('\n');
+  if (line != std::string::npos) id = said.substr(0, line);
+  std::string note;
+  if (id.empty() || !WriteAtomically(state.data_dir / "sidebar.json", said.substr(line + 1), &note)) {
+    if (error) *error = id.empty() && line != std::string::npos ? said.substr(1) : "The folder couldn\xE2\x80\x99t be added.";
+    return {};
+  }
+  return id;
+}
+
+std::string LiveFolderState(const std::string& folder) {
+  const State& state = Shared();
+  return AskSidebar([&](const char* json) { return state.api.live_state(json, folder.c_str(), Now()); });
+}
+
+bool ChangeLiveFolder(const std::string& folder, const std::string& key, const std::string& value) {
+  State& state = Shared();
+  return state.loaded && ChangeSidebar(state, [&](const char* json) {
+    return state.api.live_change(json, folder.c_str(), key.c_str(), value.c_str());
+  });
+}
+
 std::string LinkRoutesState() {
   const State& state = Shared();
   if (!state.loaded) return {};
@@ -1898,6 +2026,7 @@ std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
     tab.muted = parts.size() > 8 && parts[8] == "1";
     tab.split = parts.size() > 4 && parts[4] == "split";
     if (!tab.folder && !tab.split && parts.size() > 9) tab.icon = parts[9];
+    tab.live = tab.folder && parts.size() > 9 && parts[9] == "live";
     tab.vertical = tab.split && parts.size() > 9 && parts[9] == "vertical";
     if (tab.split && parts.size() > 10) tab.focus = std::atoi(parts[10].c_str());
     if (tab.split && parts.size() > 11 && !parts[11].empty()) {

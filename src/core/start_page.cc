@@ -678,7 +678,9 @@ bool IsBoostEditorPage(std::string_view url) {
 }
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
-  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url)) return std::nullopt;
+  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url)) {
+    return std::nullopt;
+  }
   return FragmentChange(url, token);
 }
 
@@ -826,6 +828,92 @@ bool IsLinkRoutesPage(std::string_view url) { return url.substr(0, kLinkRoutesPr
 
 namespace {
 
+constexpr std::string_view kLiveFolderPrefix = "data:text/html;charset=utf-8,%3C!--argo-live-folder--%3E";
+
+constexpr std::string_view kLiveFolderStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Live folder</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 6px}"
+    ".help{color:#4B5563;margin:4px 0 16px}p{margin:0 0 8px;color:#4B5563}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 14px;margin-bottom:12px}"
+    "section:empty{display:none}"
+    "label{display:flex;align-items:center;gap:8px;padding:3px 0;overflow-wrap:anywhere}"
+    "input[type=checkbox]{accent-color:#1F4E79;margin:0;flex:none}"
+    ".row{display:flex;gap:8px;align-items:center}"
+    "input[type=text]{flex:1;min-width:0;font:inherit;color:#111827;border:1px solid #D6D1C4;border-radius:6px;padding:5px 6px}"
+    "button{font:inherit;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;background:#ECE8DF;color:#111827}"
+    ".go{background:#1F4E79;color:#fff}.remove{background:none;color:#7A2E2E;padding:6px 0}"
+    ".error{color:#7A2E2E;margin:0 0 12px}.error:empty{display:none}"
+    "button:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:1px}"
+    "</style></head><body>";
+
+// Sends a change to the shell; text goes as hex.
+constexpr std::string_view kLiveFolderSend =
+    "<script>const token=@TOKEN@;let n=0;const $=i=>document.getElementById(i);"
+    "const hex=t=>Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join('');"
+    "const send=(k,v)=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v);"
+    "const make=(t,p,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;p.append(e);return e};";
+
+// One folder: when it was last read, what it holds and what stays out of it. argoLive draws it again.
+constexpr std::string_view kLiveFolderBody =
+    "<h1 id=\"title\"></h1><div class=\"help\" id=\"status\" role=\"status\"></div><section id=\"notes\"></section>"
+    "<section id=\"filters\"></section><section id=\"groups\"></section>"
+    "<div class=\"row\"><button class=\"go\" id=\"refresh\">Refresh</button></div>"
+    "<button class=\"remove\" id=\"delete\">Delete live folder\xE2\x80\xA6</button>";
+constexpr std::string_view kLiveFolderScript =
+    "function boxes(e,title,about,rows,key){const at=e.contains(document.activeElement)?document.activeElement.id:'';"
+    "e.textContent='';if(!rows.length)return;make('h2',e,'',title);if(about)make('p',e,'',about);"
+    "for(const[id,name,on]of rows){const l=make('label',e),b=document.createElement('input');b.type='checkbox';"
+    "b.checked=on;b.id=key+':'+id;b.addEventListener('change',()=>send(key,hex(id)));l.append(b,name)}if(at)$(at)?.focus()}"
+    "function argoLive(s){$('title').textContent=s.title;$('status').textContent=(s.detail?s.detail+' \xC2\xB7 ':'')+"
+    "(s.refreshing?'Updating\xE2\x80\xA6':s.status);const o=$('notes');o.textContent='';"
+    "if(s.note||s.empty)make('p',o,'',s.note||s.empty);"
+    "s.links.forEach(([t],i)=>make('button',o,'',t).addEventListener('click',()=>send('open',i)));"
+    "boxes($('filters'),'Show','',s.filters,'filter');"
+    "boxes($('groups'),s.groupsTitle,s.groupsAbout,s.groups.map(([g,on])=>[g,g,on]),'group')}"
+    "$('refresh').addEventListener('click',()=>send('refresh',1));let sure=false;"
+    "$('delete').addEventListener('click',()=>{if(sure)send('delete','');sure=true;"
+    "$('delete').textContent='Delete it and its tabs'});argoLive(JSON.parse(@STATE@));</script></body></html>";
+
+// The services, each with its button and, where it has servers of its own, the address.
+constexpr std::string_view kNewLiveFolderBody =
+    "<h1>New live folder</h1><div class=\"help\">It fills itself, signed in as you are in this space.</div>"
+    "<div class=\"error\" id=\"error\" role=\"alert\"></div><div id=\"list\"></div>";
+constexpr std::string_view kNewLiveFolderScript =
+    "function argoLiveError(t){$('error').textContent=t}"
+    "for(const s of JSON.parse(@STATE@)){const c=make('section',$('list'));make('h2',c,'',s.name);make('p',c,'',s.about);"
+    "const r=make('div',c,'row');let a=null;if(s.address){a=make('input',r);a.type='text';a.spellcheck=false;"
+    "a.placeholder=s.name==='GitLab'?'https://gitlab.com':'Its address';a.setAttribute('aria-label',s.name+' address')}"
+    "const b=make('button',r,'go','Add'),add=()=>{argoLiveError('');send('add',hex(s.id)+'x'+hex(a?a.value:''))};"
+    "b.setAttribute('aria-label','Add '+s.name);b.addEventListener('click',add);"
+    "a?.addEventListener('keydown',e=>{if(e.key==='Enter')add()})}"
+    "document.querySelector('#list input,#list button')?.focus();</script></body></html>";
+
+std::string LivePage(std::string_view body, std::string_view script, std::string_view state, std::string_view token) {
+  std::string head(kLiveFolderSend);
+  head.replace(head.find("@TOKEN@"), 7, JsonString(token));
+  std::string tail(script);
+  tail.replace(tail.find("@STATE@"), 7, JsonString(state));
+  return std::string(kLiveFolderPrefix) + PercentEncode(std::string(kLiveFolderStart) + std::string(body) + head + tail);
+}
+
+}  // namespace
+
+std::string LiveFolderPageUrl(std::string_view state, std::string_view token) {
+  return LivePage(kLiveFolderBody, kLiveFolderScript, state, token);
+}
+
+std::string NewLiveFolderPageUrl(std::string_view services, std::string_view token) {
+  return LivePage(kNewLiveFolderBody, kNewLiveFolderScript, services, token);
+}
+
+bool IsLiveFolderPage(std::string_view url) { return url.substr(0, kLiveFolderPrefix.size()) == kLiveFolderPrefix; }
+
+namespace {
+
 constexpr std::string_view kAskPrefix = "data:text/html;charset=utf-8,%3C!--argo-ask--%3E";
 
 // The Ask page: a question field with Find passages, Summarize, then the answer's passages, each of which finds itself
@@ -892,6 +980,8 @@ constexpr std::string_view kAskEnd =
     "if(first==='summary'){reading();send('summary',1)}else $('q').focus();"
     "</script></body></html>";
 
+}  // namespace
+
 std::optional<std::string> FromHex(std::string_view hex) {
   if (hex.size() % 2 != 0) return std::nullopt;
   std::string text;
@@ -910,8 +1000,6 @@ std::optional<std::string> FromHex(std::string_view hex) {
   }
   return text;
 }
-
-}  // namespace
 
 std::string AskPageUrl(std::string_view token, bool summary, bool model) {
   std::string html(kAskStart);
