@@ -142,6 +142,8 @@ public enum CommandBar {
                 triggers: ["page first", "load embeds", "third parties", "embeds"]),
         // The Mac's site menu row "Turn off extra protection" / "Turn on extra protection" (SiteShield).
         Command(id: "siteShieldSite", name: "Extra Protection on This Site", triggers: ["extra protection", "shield", "protection"]),
+        // The Mac's Settings ▸ Tabs ▸ Always keep these sites active, for the site on screen.
+        Command(id: "keepActiveSite", name: "Keep This Site Active", triggers: ["keep active", "never sleep", "stay awake"]),
         // The Mac's pop-up button menu (BlockedPopups): Open All and Always Allow, from the bar too.
         Command(id: "openBlockedPopups", name: "Open Blocked Pop-ups", triggers: ["blocked pop-ups", "blocked popups", "popups"]),
         Command(id: "popupsSite", name: "Allow Pop-ups on This Site", triggers: ["allow pop-ups", "allow popups"]),

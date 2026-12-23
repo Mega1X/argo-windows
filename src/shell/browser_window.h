@@ -175,6 +175,9 @@ class BrowserWindow : public CefWindowDelegate,
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
   // A page fills the screen, or stops.
   void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
+  void OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool has_video_access, bool has_audio_access) override;
+  bool OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message,
+                        const CefString& source, int line) override;
   // The link under the pointer, for Lookout.
   void OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) override;
 
@@ -243,6 +246,14 @@ class BrowserWindow : public CefWindowDelegate,
     bool can_go_forward = false;
     int split = 0;                        // the split it is a pane of (a SplitView's id), 0 for none
     int group = 0;                        // the Today group it is in (a TodayGroup's id), 0 for none
+    // A sleeping tab: its page was closed to free memory and loads again when it's shown.
+    bool asleep = false;
+    bool capturing = false;               // the page has the camera or the microphone
+    std::optional<std::chrono::steady_clock::time_point> hidden_since;  // for one never shown
+    std::optional<std::chrono::steady_clock::time_point> sleep_after;   // it refused: not asked before this
+    std::vector<std::string> earlier;     // what Back led to before it slept, oldest first
+    std::string wake_url;                 // where it slept, and how far down
+    int wake_scroll = 0;
     std::vector<core::BlockedPopup> popups;  // the pop-ups its page held back, oldest first; a new page clears it
   };
   // One of Today's groups (Arc's tab groups, as Tidy Tabs makes them): a folder in Today of tabs that sit
@@ -353,6 +364,25 @@ class BrowserWindow : public CefWindowDelegate,
   // at launch, before any loads. Runs again every ten minutes.
   void ArchiveUnusedTabs(bool at_launch);
   void ArchiveUnusedTabsLater();
+  // Sleeping tabs: once a minute, every window's hidden pages that have been out of
+  // sight long enough are asked, and those with nothing going on close.
+  static void SleepTabs(bool checking);
+  static void SleepTabsLater(bool checking);
+  void AskToSleep(int id, const std::string& reason);
+  void SleepAnswered(const std::string& mark);
+  void PutToSleep(Tab& tab);
+  Tab* FindHeldTab(int id);  // among the shown space's tabs and the parked ones
+  // Back, which past where a tab slept loads what it led to.
+  void GoBack(CefRefPtr<CefBrowser> browser);
+  void ToggleKeepActiveSite();
+  struct SleepProbe {
+    int tab = 0;
+    int browser_id = 0;
+    std::string url, reason, refusal;
+    int left = 0;    // frames, and the engine's count of calls, still to answer
+    int scroll = 0;
+  };
+  std::map<std::string, SleepProbe> sleep_probes_;  // by the mark their answers carry
   // "Auto archived 3 tabs" at the foot of the sidebar, once the window is active.
   void ShowArchiveNotice();
   // Says `text` at the foot of the sidebar for eight seconds (the Mac's toast).
@@ -905,6 +935,8 @@ class BrowserWindow : public CefWindowDelegate,
   void DownloadRowAction(size_t index);
 
   Tab* FindTab(int id);
+  // Open in the sidebar's sense: loaded, or asleep and loading when it's shown.
+  static bool IsOpen(const Tab& tab) { return tab.asleep || (tab.view && !tab.unloading); }
   Tab* FindTab(CefRefPtr<CefBrowser> browser);
   Tab* FindTabByBrowser(int browser_id);
   Tab* ShownTab() { return FindTab(shown_); }

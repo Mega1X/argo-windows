@@ -309,6 +309,14 @@ int main(int argc, char* argv[]) {
       Check(suggested.rows.size() == 3 && suggested.rows[1].title == "argo ship model" &&
                 suggested.rows[1].kind == "search",
             "they follow what was typed");
+      // Sleeping tabs: a page out of sight past the time given is asked, the shown one isn't.
+      const SleepPass pass = TabSleepPass({{-1, "", "https://a.example/"}, {30, "", "https://b.example/"},
+                                           {30, "loading", "https://c.example/"}}, 40, -1, 5);
+      Check(!pass.swept && pass.asked.size() == 1 && pass.asked[0].index == 1 && pass.asked[0].reason == "timer",
+            "a tab out of sight sleeps");
+      Check(TabSleepProbe("mark:", 2).find("mark:2") != std::string::npos, "its page is asked first");
+      Check(TabSleepRefusal("{\"metrics\":[{\"name\":\"RTCPeerConnections\",\"value\":2}]}") == "call", "a call keeps it awake");
+      Check(!KeepsActive("https://a.example/"), "no site is kept active until asked");
       // Tab's scopes: what the text offers, and the rows once the bar is in one.
       const BarResult offer = CommandBarRows("youtu", {}, std::nullopt);
       Check(offer.scope && offer.scope->id == "site:youtube.com" && offer.scope->name == "YouTube" &&

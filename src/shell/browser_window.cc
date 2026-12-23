@@ -658,6 +658,7 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
     }
     return false;
   });
+  SleepTabsLater(!check_file.empty());
   core::EnsureSidebar();  // the first space keeps its id from here
   std::vector<std::string> spaces;
   for (const core::SpaceInfo& space : core::LoadSpaces()) spaces.push_back(space.id);
@@ -1237,7 +1238,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       if (browser) RunDevTools(browser, DevToolsCommand::kInspect, checking_);
       return true;
     case kCommandBack:
-      if (browser) browser->GoBack();
+      if (browser) GoBack(browser);
       return true;
     case kCommandForward:
       if (browser) browser->GoForward();
@@ -1773,7 +1774,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   }
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   if (button->IsSame(back_)) {
-    if (browser) browser->GoBack();
+    if (browser) GoBack(browser);
   } else if (button->IsSame(forward_)) {
     if (browser) browser->GoForward();
   } else if (popups_ && button->IsSame(popups_)) {
@@ -2959,9 +2960,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
     CycleSplitPane(id == "nextSplitPane" ? 1 : -1);
   } else if (id == "goBack" || id == "goForward") {
     if (browser) {
-      const bool can = id == "goBack" ? browser->CanGoBack() : browser->CanGoForward();
+      const bool can = id == "goBack" ? browser->CanGoBack() || (tab && !tab->earlier.empty()) : browser->CanGoForward();
       CHECK_TRACE((id == "goBack" ? "go back" : "go forward") << (can ? "" : ": nowhere to go"));
-      if (id == "goBack") browser->GoBack(); else browser->GoForward();
+      if (id == "goBack") GoBack(browser); else browser->GoForward();
     }
   } else if (id == "copySplitReferences") {
     CopySplitReferences();
@@ -3112,6 +3113,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     SavePageAs();
   } else if (id == "lookoutSite") {
     ToggleLookoutSite();
+  } else if (id == "keepActiveSite") {
+    ToggleKeepActiveSite();
   } else if (id == "thirdPartiesSite") {
     ToggleThirdPartiesSite();
   } else if (id == "siteShieldSite") {
@@ -6641,7 +6644,9 @@ void BrowserWindow::ShowTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
   if (!tab->view) {
-    // A favorite or pinned tab loads when it's first shown.
+    // A favorite or pinned tab loads when it's first shown, and a sleeping tab when it's shown again.
+    if (tab->asleep) CHECK_TRACE("tab wakes: " << tab->url.substr(0, 80));
+    tab->asleep = false;
     CefBrowserSettings settings;
     tab->view = CefBrowserView::CreateBrowserView(this, FirstLoad(tab->url), settings, nullptr, SpaceContext(), this);
     tab->view->SetVisible(false);
@@ -6995,7 +7000,7 @@ void BrowserWindow::ShowRecentTab(int step) {
     const Tab& tab = tabs_[i];
     if (tab.id == shown_) current = i;
     const double age = tab.last_shown ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
-    tabs.push_back({age, tab.split, tab.section != "today", tab.view != nullptr && !tab.unloading});
+    tabs.push_back({age, tab.split, tab.section != "today", IsOpen(tab)});
   }
   const std::optional<size_t> target = core::RecentTabIndex(tabs, current, step);
   if (!target) {
@@ -7020,7 +7025,7 @@ bool BrowserWindow::SwitcherPress(int step) {
     const Tab& tab = tabs_[i];
     if (tab.id == shown_) current = i;
     const double age = tab.last_shown ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
-    tabs.push_back({age, tab.split, tab.section != "today", tab.view != nullptr && !tab.unloading});
+    tabs.push_back({age, tab.split, tab.section != "today", IsOpen(tab)});
   }
   const std::vector<size_t> cards = core::SwitcherCards(tabs, current);
   if (cards.empty()) return false;
@@ -7189,7 +7194,7 @@ void BrowserWindow::ShowRecentTabAllSpaces(int step) {
     const double age = tab.last_shown ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
     int split = 0;
     if (tab.split) split = splits.try_emplace({places[i].space, tab.split}, static_cast<int>(splits.size()) + 1).first->second;
-    tabs.push_back({age, split, tab.section != "today", tab.view != nullptr && !tab.unloading});
+    tabs.push_back({age, split, tab.section != "today", IsOpen(tab)});
   }
   const std::optional<size_t> target = core::RecentTabIndex(tabs, current, step);
   if (!target) {
@@ -7468,6 +7473,267 @@ void BrowserWindow::ToggleThirdPartiesSite() {
   }
 }
 
+void BrowserWindow::ToggleKeepActiveSite() {
+  const Tab* tab = ShownTab();
+  if (!tab || tab->url.empty() || core::IsBuiltInPage(tab->url)) return;
+  if (!core::ChangeSetting("keepActiveSite", tab->url)) {
+    CHECK_TRACE("keep active: no site");
+    return;
+  }
+  const bool on = core::KeepsActive(tab->url);
+  CHECK_TRACE("keep active: " << (on ? "on" : "off") << " for " << core::HostOf(tab->url));
+  ShowNotice(on ? "Tabs on this site stay in memory" : "Tabs on this site can sleep");
+}
+
+// ---- Sleeping tabs --------------------------------------------------------------
+
+namespace {
+
+constexpr char kSleepMark[] = "argo-sleep-";
+
+// A page's address and what Back leads to from it, oldest first.
+class EntriesBefore : public CefNavigationEntryVisitor {
+ public:
+  explicit EntriesBefore(std::vector<std::string>* urls) : urls_(urls) {}
+  bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index, int total) override {
+    if (current) return false;
+    if (entry && entry->IsValid()) urls_->push_back(entry->GetURL().ToString());
+    return true;
+  }
+
+ private:
+  std::vector<std::string>* urls_;  // the visits are over before GetNavigationEntries returns
+  IMPLEMENT_REFCOUNTING(EntriesBefore);
+};
+
+// ARGO_TEST_TAB_SLEEP: the seconds out of sight a website check waits, below 0 for none.
+double TestSleepAfter(bool checking) {
+  const char* text = checking ? std::getenv("ARGO_TEST_TAB_SLEEP") : nullptr;
+  return text && *text ? std::atof(text) : -1;
+}
+
+}  // namespace
+
+// static
+void BrowserWindow::SleepTabsLater(bool checking) {
+  // TabSleepPolicy.passInterval; the website check looks more often.
+  const int wait_ms = TestSleepAfter(checking) >= 0 ? 2000 : 60 * 1000;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](bool checking) {
+    if (g_quitting) return;
+    SleepTabs(checking);
+    SleepTabsLater(checking);
+  }, checking), wait_ms);
+}
+
+// static
+void BrowserWindow::SleepTabs(bool checking) {
+  static std::optional<std::chrono::steady_clock::time_point> last_sweep;
+  const auto now = std::chrono::steady_clock::now();
+  const auto seconds = [now](std::chrono::steady_clock::time_point then) {
+    return std::chrono::duration<double>(now - then).count();
+  };
+  std::vector<core::SleepPage> pages;
+  std::vector<std::pair<BrowserWindow*, int>> places;
+  for (BrowserWindow* window : OpenWindows()) {
+    // An incognito window's pages hold what nothing else keeps.
+    if (window->incognito_ || window->window_closing_) continue;
+    auto add = [&](std::vector<Tab>& tabs, bool parked) {
+      for (Tab& tab : tabs) {
+        CefRefPtr<CefBrowser> browser = tab.view && !tab.unloading ? tab.view->GetBrowser() : nullptr;
+        if (!browser) continue;
+        const bool visible = !parked && (tab.id == window->shown_ || tab.view->IsVisible());
+        core::SleepPage page;
+        page.url = tab.url;
+        if (visible) {
+          tab.hidden_since.reset();
+        } else {
+          if (!tab.last_shown && !tab.hidden_since) tab.hidden_since = now;
+          page.hidden = seconds(tab.last_shown ? *tab.last_shown : *tab.hidden_since);
+        }
+        auto flag = [&page](bool on, const char* name) {
+          if (on) page.flags += (page.flags.empty() ? "" : ",") + std::string(name);
+        };
+        flag(browser->IsLoading(), "loading");
+        flag(tab.capturing, "capturing");
+        flag(browser->GetHost()->HasDevTools(), "devTools");
+        flag(tab.split != 0, "split");
+        flag(tab.sleep_after && *tab.sleep_after > now, "waiting");
+        pages.push_back(std::move(page));
+        places.push_back({window, tab.id});
+      }
+    };
+    add(window->tabs_, false);
+    for (auto& [space, parked] : window->parked_) add(parked.tabs, true);
+  }
+  const core::SleepPass pass = core::TabSleepPass(pages, CurrentPCState().memory_load,
+                                                  last_sweep ? seconds(*last_sweep) : -1, TestSleepAfter(checking));
+  if (pass.swept) last_sweep = now;
+  for (const core::SleepPass::Asked& asked : pass.asked) {
+    places[asked.index].first->AskToSleep(places[asked.index].second, asked.reason);
+  }
+}
+
+BrowserWindow::Tab* BrowserWindow::FindHeldTab(int id) {
+  if (Tab* tab = FindTab(id)) return tab;
+  for (auto& [space, parked] : parked_) {
+    for (Tab& tab : parked.tabs) {
+      if (tab.id == id) return &tab;
+    }
+  }
+  return nullptr;
+}
+
+void BrowserWindow::AskToSleep(int id, const std::string& reason) {
+  Tab* tab = FindHeldTab(id);
+  CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser) return;
+  for (const auto& [mark, probe] : sleep_probes_) {
+    if (probe.browser_id == browser->GetIdentifier()) return;  // still being asked
+  }
+  std::vector<CefString> frame_ids;
+  browser->GetFrameIdentifiers(frame_ids);
+  // Only the frames still there owe an answer.
+  std::vector<CefRefPtr<CefFrame>> frames;
+  for (const CefString& frame_id : frame_ids) {
+    if (CefRefPtr<CefFrame> frame = browser->GetFrameByIdentifier(frame_id); frame && frame->IsValid()) frames.push_back(frame);
+  }
+  static std::mt19937_64 random{std::random_device{}()};
+  const std::string mark = kSleepMark + std::to_string(random()) + ":";
+  SleepProbe& probe = sleep_probes_[mark];
+  probe.tab = id;
+  probe.browser_id = browser->GetIdentifier();
+  probe.url = tab->url;
+  probe.reason = reason;
+  probe.left = static_cast<int>(frames.size()) + 1;
+  for (size_t n = 0; n < frames.size(); ++n) {
+    frames[n]->ExecuteJavaScript(core::TabSleepProbe(mark, static_cast<int>(n)), "argo-sleep", 0);
+  }
+  CHECK_TRACE("tab sleep asks " << tab->url.substr(0, 80) << ": " << frames.size() << " of " << frame_ids.size()
+                                << " frames");
+  // A call with the camera and microphone off, which only the engine knows of.
+  CefRefPtr<BrowserWindow> self(this);
+  SendDevTools(browser, "Performance.enable", CefDictionaryValue::Create(), [self, browser, mark](CefRefPtr<CefDictionaryValue>) {
+    self->SendDevTools(browser, "Performance.getMetrics", CefDictionaryValue::Create(),
+                       [self, browser, mark](CefRefPtr<CefDictionaryValue> answer) {
+      std::string json;
+      if (answer) {
+        CefRefPtr<CefValue> value = CefValue::Create();
+        value->SetDictionary(answer);
+        json = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+      }
+      browser->GetHost()->ExecuteDevToolsMethod(0, "Performance.disable", nullptr);
+      auto it = self->sleep_probes_.find(mark);
+      if (it == self->sleep_probes_.end()) return;
+      CHECK_TRACE_OF(self, "tab sleep: the engine answered, " << json.size() << " bytes");
+      if (it->second.refusal.empty()) it->second.refusal = core::TabSleepRefusal(json);
+      --it->second.left;
+      self->SleepAnswered(mark);
+    });
+  });
+  // A page that doesn't answer stays awake.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string mark) {
+    auto it = self->sleep_probes_.find(mark);
+    if (it == self->sleep_probes_.end()) return;
+    CHECK_TRACE_OF(self, "tab sleep: " << it->second.left << " answers missing");
+    if (it->second.refusal.empty()) it->second.refusal = "no reply";
+    it->second.left = 0;
+    self->SleepAnswered(mark);
+  }, self, mark), 4000);
+}
+
+bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message,
+                                     const CefString& source, int line) {
+  const std::string text = message.ToString();
+  if (text.rfind(kSleepMark, 0) != 0) return false;
+  const size_t colon = text.find(':');
+  if (colon == std::string::npos) return false;
+  const std::string mark = text.substr(0, colon + 1);
+  auto it = sleep_probes_.find(mark);
+  if (it == sleep_probes_.end() || it->second.browser_id != browser->GetIdentifier()) return false;
+  // "0\ttyped\t240": the frame, why it stays awake, how far down it is.
+  std::istringstream in(text.substr(colon + 1));
+  std::string frame, why, scroll;
+  std::getline(in, frame, '\t');
+  std::getline(in, why, '\t');
+  std::getline(in, scroll, '\t');
+  if (it->second.refusal.empty()) it->second.refusal = why;
+  it->second.scroll = (std::max)(it->second.scroll, std::atoi(scroll.c_str()));
+  --it->second.left;
+  CHECK_TRACE("tab sleep: frame " << frame << " answered '" << why << "'");
+  // Outside the engine's call: the page may close now.
+  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::SleepAnswered, CefRefPtr<BrowserWindow>(this), mark));
+  return true;
+}
+
+void BrowserWindow::SleepAnswered(const std::string& mark) {
+  auto it = sleep_probes_.find(mark);
+  if (it == sleep_probes_.end() || it->second.left > 0) return;
+  const SleepProbe probe = it->second;
+  sleep_probes_.erase(it);
+  Tab* tab = FindHeldTab(probe.tab);
+  // Anything that changed since it was asked: shown again, closing, on another page.
+  if (window_closing_ || !tab || !tab->view || tab->unloading || tab->browser_id != probe.browser_id ||
+      tab->url != probe.url || tab->view->GetBrowser()->IsLoading() || tab->capturing || tab->split || tab->view->IsVisible()) {
+    return;
+  }
+  if (!probe.refusal.empty()) {
+    // Asked again after ten minutes (the Mac's refusalBackoff); a page too busy to answer refused nothing, so the
+    // next pass asks it again.
+    if (probe.refusal != "no reply") tab->sleep_after = std::chrono::steady_clock::now() + std::chrono::minutes(10);
+    LOG(INFO) << "tab sleep keeps " << core::HostOf(tab->url) << " awake: " << probe.refusal;
+    CHECK_TRACE("tab sleep keeps " << tab->url.substr(0, 80) << " awake: " << probe.refusal);
+    return;
+  }
+  LOG(INFO) << "tab sleep closes " << core::HostOf(tab->url) << " (" << probe.reason << ")";
+  tab->wake_url = tab->url;
+  tab->wake_scroll = probe.scroll;
+  PutToSleep(*tab);
+}
+
+void BrowserWindow::PutToSleep(Tab& tab) {
+  CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
+  if (!browser) return;
+  std::vector<std::string> before;
+  browser->GetHost()->GetNavigationEntries(new EntriesBefore(&before), false);
+  for (const std::string& url : before) {
+    if (url.rfind("http", 0) == 0) tab.earlier.push_back(url);
+  }
+  tab.asleep = true;
+  tab.unloading = true;  // the tab stays without its page (LetClosedPageGo)
+  tab.can_go_forward = false;
+  CHECK_TRACE("tab sleeps: " << tab.url.substr(0, 80) << ", " << tab.earlier.size() << " pages back, "
+                             << tab.wake_scroll << " down");
+  browser->GetHost()->CloseBrowser(true);
+}
+
+void BrowserWindow::GoBack(CefRefPtr<CefBrowser> browser) {
+  Tab* tab = FindTab(browser);
+  if (browser->CanGoBack() || !tab || tab->earlier.empty()) {
+    browser->GoBack();
+    return;
+  }
+  // Back past where the tab slept: the page it led to takes this one's place, so the next Back goes on from there.
+  const std::string url = tab->earlier.back();
+  tab->earlier.pop_back();
+  CefRefPtr<CefValue> quoted = CefValue::Create();
+  quoted->SetString(url);
+  CHECK_TRACE("back past its sleep: " << url.substr(0, 80));
+  browser->GetMainFrame()->ExecuteJavaScript("location.replace(" + CefWriteJSON(quoted, JSON_WRITER_DEFAULT).ToString() + ")",
+                                             tab->url, 0);
+}
+
+void BrowserWindow::OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool has_video_access, bool has_audio_access) {
+  if (Tab* tab = FindTab(browser)) {
+    tab->capturing = has_video_access || has_audio_access;
+    return;
+  }
+  for (auto& [space, parked] : parked_) {
+    for (Tab& tab : parked.tabs) {
+      if (tab.browser_id == browser->GetIdentifier()) tab.capturing = has_video_access || has_audio_access;
+    }
+  }
+}
+
 // ---- Page Lens ----------------------------------------------------------------
 
 namespace {
@@ -7737,13 +8003,18 @@ bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string
 
 void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                         CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model) {
-  FillPageMenu(browser, params, model, own_space_, checking_);
+  const Tab* tab = FindTab(browser);
+  FillPageMenu(browser, params, model, own_space_, checking_, tab && !tab->earlier.empty());
 }
 
 bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                          CefRefPtr<CefContextMenuParams> params, int command_id, EventFlags event_flags) {
   const std::string item = PageMenuItem(command_id);
   if (item.empty()) return false;
+  if (item == "back") {
+    GoBack(browser);
+    return true;
+  }
   if (RunPageMenuItem(item, browser, frame, params, checking_)) return true;
   const std::string link = params->GetLinkUrl().ToString();
   if (item == "linkTab") {
@@ -8075,6 +8346,7 @@ void BrowserWindow::CloseTab(int id, const char* archive) {
   if (tab->section != "today") {
     // A favorite or pinned tab stays in the sidebar: its page closes, and it
     // loads again when it's next shown (the Mac's closed pinned tab).
+    tab->asleep = false;
     if (!tab->view) return;
     tab->unloading = true;
     if (shown_ == id) {
@@ -8110,7 +8382,7 @@ std::optional<int> BrowserWindow::SuccessorOf(int id) {
   if (const Tab* closing = FindTab(id); closing && closing->split) {
     std::vector<int> panes;
     for (const Tab& t : tabs_) {
-      if (t.split == closing->split && (t.id == id || (t.view && !t.unloading))) panes.push_back(t.id);
+      if (t.split == closing->split && (t.id == id || IsOpen(t))) panes.push_back(t.id);
     }
     const auto at = std::find(panes.begin(), panes.end(), id);
     if (at != panes.end() && panes.size() > 1) return at + 1 != panes.end() ? *(at + 1) : *(at - 1);
@@ -8119,7 +8391,7 @@ std::optional<int> BrowserWindow::SuccessorOf(int id) {
   std::vector<int> loaded;
   std::optional<size_t> closing, previous;
   for (const Tab& t : tabs_) {
-    if (!t.view || (t.unloading && t.id != id)) continue;
+    if (t.id != id && !IsOpen(t)) continue;
     if (t.id == id) closing = loaded.size();
     if (previous_ && t.id == *previous_) previous = loaded.size();
     loaded.push_back(t.id);
@@ -8157,7 +8429,7 @@ void BrowserWindow::RemoveTab(int id) {
 
   // The last page closes the window, as does a close that waited for the pages;
   // favorites and pinned tabs without one don't keep it open.
-  const bool pages_left = std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.view != nullptr; });
+  const bool pages_left = std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.view || t.asleep; });
   if (!pages_left && window_) {
     if (window_closing_ || tabs_.empty()) {
       window_->Close();
@@ -8405,7 +8677,7 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
   Tab* tab = FindTab(browser);
   if (!tab) return;
   tab->loading = is_loading;
-  tab->can_go_back = can_go_back;
+  tab->can_go_back = can_go_back || !tab->earlier.empty();
   tab->can_go_forward = can_go_forward;
   if (tab->id == shown_) RefreshToolbar();
 }
@@ -8513,6 +8785,13 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     if (url != "about:blank") ahead_->status = http_status_code;
     CHECK_TRACE("lookout ahead: loaded " << http_status_code << " " << url.substr(0, 80));
     return;
+  }
+  // A tab that slept comes back where it was on the page.
+  if (Tab* tab = FindTab(browser); tab && !tab->wake_url.empty()) {
+    if (tab->wake_url == url && tab->wake_scroll > 0) {
+      frame->ExecuteJavaScript("window.scrollTo(0, " + std::to_string(tab->wake_scroll) + ")", url, 0);
+    }
+    tab->wake_url.clear();
   }
   // The sign-in guard asks before this visit goes in the history, which would make the site one the person uses.
   if (!incognito_ && http_status_code < 400) WatchSignIn(browser, url);
@@ -8644,7 +8923,7 @@ void BrowserWindow::LetClosedPageGo(int browser_id) {
   };
   if (Tab* tab = FindTabByBrowser(browser_id)) {
     if (tab->unloading) {
-      // A favorite or pinned tab's page goes: the tab stays, without it.
+      // A favorite or pinned tab's page goes, or a sleeping tab's: the tab stays, without it.
       leave(tab->view);
       tab->view = nullptr;
       tab->browser_id = 0;
@@ -8652,6 +8931,8 @@ void BrowserWindow::LetClosedPageGo(int browser_id) {
       tab->loading = false;
       RefreshTabRow(*tab);
       Relayout();
+      // Shown while its page was closing: it loads again.
+      if (tab->id == shown_) ShowTab(shown_);
     } else {
       view = tab->view;
       RemoveTab(tab->id);  // takes its view out of the window, if it's still there
@@ -8669,7 +8950,13 @@ void BrowserWindow::LetClosedPageGo(int browser_id) {
     auto it = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& t) { return t.browser_id == browser_id; });
     if (it == tabs.end()) continue;
     leave(it->view);
-    tabs.erase(it);
+    if (it->asleep) {
+      it->view = nullptr;
+      it->browser_id = 0;
+      it->unloading = it->loading = false;
+    } else {
+      tabs.erase(it);
+    }
     break;
   }
   if (ahead_ && ahead_->browser_id == browser_id) {

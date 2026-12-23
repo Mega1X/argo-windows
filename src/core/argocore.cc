@@ -127,6 +127,10 @@ struct Api {
   char* (*lookout_script)(const char*, const char*) = nullptr;
   int (*lookout_site_on)(const char*, const char*) = nullptr;
   char* (*lookout_press)(const char*, const char*, const char*, int, int) = nullptr;
+  char* (*tab_sleep)(const char*, const char*, int, double, double) = nullptr;
+  char* (*tab_sleep_probe)(const char*, int) = nullptr;
+  char* (*tab_sleep_refusal)(const char*) = nullptr;
+  int (*keeps_active)(const char*, const char*) = nullptr;
   char* (*lookout_ahead)(const char*, const char*, const char*, const char*, int, int) = nullptr;
   char* (*sidebar_pinned_home)(const char*, const char*) = nullptr;
   char* (*windows_collapsed_pinned)(const char*) = nullptr;
@@ -256,7 +260,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 87;
+constexpr int kAbi = 88;
 
 struct State {
   std::once_flag once;
@@ -496,6 +500,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_lookout_script", &api.lookout_script) &&
                      Bind(library, "argo_core_lookout_site_on", &api.lookout_site_on) &&
                      Bind(library, "argo_core_lookout_press", &api.lookout_press) &&
+                     Bind(library, "argo_core_tab_sleep", &api.tab_sleep) &&
+                     Bind(library, "argo_core_tab_sleep_probe", &api.tab_sleep_probe) &&
+                     Bind(library, "argo_core_tab_sleep_refusal", &api.tab_sleep_refusal) &&
+                     Bind(library, "argo_core_keeps_active", &api.keeps_active) &&
                      Bind(library, "argo_core_lookout_ahead", &api.lookout_ahead) &&
                      Bind(library, "argo_core_sidebar_pinned_home", &api.sidebar_pinned_home) &&
                      Bind(library, "argo_core_windows_collapsed_pinned", &api.windows_collapsed_pinned) &&
@@ -963,6 +971,43 @@ std::optional<LookoutAheadPage> LookoutAhead(const std::string& typed, const std
       '\t');
   if (parts.size() != 2 || parts[0].empty()) return std::nullopt;
   return LookoutAheadPage{parts[0], std::atoi(parts[1].c_str())};
+}
+
+SleepPass TabSleepPass(const std::vector<SleepPage>& pages, int memory_load, double since_sweep, double test_after) {
+  const State& state = Shared();
+  SleepPass pass;
+  if (!state.loaded) return pass;
+  std::string lines;
+  for (const SleepPage& page : pages) {
+    lines += (lines.empty() ? "" : "\n") + std::to_string(page.hidden) + "\t" + page.flags + "\t" + OneLine(page.url);
+  }
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  std::istringstream in(Take(state.api, state.api.tab_sleep(settings, lines.c_str(), memory_load, since_sweep, test_after)));
+  std::string line;
+  std::getline(in, line);
+  pass.swept = line == "1";
+  while (std::getline(in, line)) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() != 2) continue;
+    const size_t index = std::strtoul(parts[0].c_str(), nullptr, 10);
+    if (index < pages.size()) pass.asked.push_back({index, parts[1]});
+  }
+  return pass;
+}
+
+std::string TabSleepProbe(const std::string& mark, int frame) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.tab_sleep_probe(mark.c_str(), frame)) : std::string();
+}
+
+std::string TabSleepRefusal(const std::string& metrics) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.tab_sleep_refusal(metrics.c_str())) : std::string("no reply");
+}
+
+bool KeepsActive(const std::string& url) {
+  const State& state = Shared();
+  return state.loaded && state.api.keeps_active(state.settings_text ? state.settings_text->c_str() : nullptr, url.c_str()) != 0;
 }
 
 std::string LookoutPlanWith(const std::string& plan, const std::string& kind, const std::string& url, int limit) {

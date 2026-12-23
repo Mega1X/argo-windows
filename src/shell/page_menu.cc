@@ -70,7 +70,7 @@ void CopyPageImage(CefRefPtr<CefBrowser> browser, const std::string& url, std::f
 }
 
 void FillPageMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model,
-                  bool is_private, bool trace) {
+                  bool is_private, bool trace, bool goes_back) {
   const bool field = params->IsEditable();
   core::PageMenuPlace place;
   place.page = params->GetPageUrl().ToString();
@@ -79,7 +79,7 @@ void FillPageMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams>
   place.media = MediaKind(params->GetMediaType());
   place.selection = params->GetSelectionText().ToString();
   place.field = field;
-  place.can_go_back = browser->CanGoBack();
+  place.can_go_back = goes_back || browser->CanGoBack();
   place.can_go_forward = browser->CanGoForward();
   place.is_private = is_private;
   const std::vector<core::PageMenuRow> rows = core::PageMenuRows(place);
