@@ -907,7 +907,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Tab in the bar: a site's name searches it, "%" the open tabs (Backspace takes it back), and the empty field the
   # browser's actions.
   $checks += Test-Argo "site-search" $null "youtu||{TAB}||sea shanties{ENTER}" $null $null "loaded *" "check: bar opens search https://www.youtube.com/results?search_query=sea%20shanties" '{"searchSuggestions": false}'
-  $checks += Test-Argo "scope-tabs" $null "{%}||{TAB}||{BACKSPACE}||chord:11+4C||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: bar left its scope: '%'" '{"searchSuggestions": false}'
+  # Shift+5 key by key: SendKeys' % sometimes reached the field as 5, without its Shift.
+  $checks += Test-Argo "scope-tabs" $null "chord:10+35||{TAB}||{BACKSPACE}||chord:11+4C||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: bar left its scope: '%'" '{"searchSuggestions": false}'
   $checks += Test-Argo "scope-actions" $null "{TAB}||copy browser||{ENTER}||chord:11+4C||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: bar 'copy browser': 1 rows, completion '', in Actions" '{"searchSuggestions": false}'
   $closed = '[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]'
   # Ctrl+Shift+T key by key: SendKeys' ^+t sometimes reached the window without its Ctrl.
