@@ -787,10 +787,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "history-menu" $lookoutPage "mouse:-80||click:||back:||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-hold" $lookoutPage "mouse:-80||click:||back:||press:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-tab" $lookoutPage "mouse:-80||click:||back:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: history page in a new tab: $lookoutPage" $local $null 25
-  # A video playing with sound pops out as its tab is left, and comes home when it's back.
-  $env:ARGO_TEST_TABS = "$($lookoutPage)next"
+  # Before the checks with a second tab, whose page could finish loading first.
   $checks += Test-Argo "theme" "https://example.com/" "{F6}||edit theme{ENTER}||||$("{TAB}" * 7)||{ }" $null $null "loaded 200 https://example.com/" "check: theme: preset=0x5 saved" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "zap" "$($lookoutPage)ad" "{F6}||new boost{ENTER}||||$("{TAB}" * 13)||{ }||mouse:-200||mouse:-80||click:||zapthis:||click:" $null $null "loaded 200 $lookoutPage*" 'check: boost: zapped=["div.ad"] saved' $local $null 35
+  # A video playing with sound pops out as its tab is left, and comes home when it's back.
+  $env:ARGO_TEST_TABS = "$($lookoutPage)next"
   $checks += Test-Argo "auto-pip" "$($lookoutPage)film" "mouse:-200||mouse:-80||click:||chord:11+21||||chord:11+22" $null $null "loaded 200 $lookoutPage*" "check: automatic picture in picture: home" $local $null 25
   Remove-Item Env:ARGO_TEST_TABS
   # A tab three seconds out of sight closes its page and Ctrl+Page Up, to it, loads it again; one holding text stays.
