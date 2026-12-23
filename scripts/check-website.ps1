@@ -139,8 +139,8 @@
 #   popups   - the local server's /popup, whose script opens /popped without a click: the pop-up is held back, and
 #               Open Blocked Pop-ups from the bar opens it as a tab
 #   popups-allow - the same page, then Allow Pop-ups on This Site from the bar and Refresh the Page: it opens
-#   sidebar-right - Settings from the bar, then Space on Sidebar on the right (the seventeenth control): it moves over
-#   secure-dns - Settings from the bar, then Down on Secure DNS (the twenty-fourth control): the engine's Local State
+#   sidebar-right - Settings from the bar, then Space on Sidebar on the right (the eighteenth control): it moves over
+#   secure-dns - Settings from the bar, then Down on Secure DNS (the twenty-fifth control): the engine's Local State
 #               turns it off
 #   spell-check - Settings from the bar, then Space on Check spelling while typing (the one after it): off in the profile
 #   page-lens - example.com, then Page Lens from the bar: the lens shows the page magnified in the middle, Right moves it
@@ -182,6 +182,8 @@
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
 #               three, and a passage pressed finds itself on the page
+#   link-route - Air Traffic Control… from the bar, a new route for example.org to the first space, then Argo started
+#               again with that page: it opens in the space, not a Little Window
 #   theme    - Edit Theme Color… from the bar, then Tab past the pad to the sixth preset and Space: the space's sidebar takes it
 #   zap      - a page with an ad: New Boost, Zap in its editor, a click on the ad and "Zap this": the boost hides it
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
@@ -518,9 +520,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
   # Off, Space on Check spelling while typing turns it off.
-  # Secure DNS is the twenty-fourth control: a row added above it counts here, and above Ask About This Page for "max".
-  $toSecureDNS = "{TAB}" * 23
-  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 16)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
+  # Secure DNS is the twenty-fifth control: a row added above it counts here, and above Ask About This Page for "max".
+  $toSecureDNS = "{TAB}" * 24
+  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 17)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "spell-check" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: spell check set: off" '{"searchSuggestions": false}' $null 25
   # Page Lens from the bar: its first picture drawn in the middle of the page, Right moves it, Escape closes it.
@@ -901,10 +903,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "popups: the pop-up without a click wasn't held back"
   }
   $checks += Test-Argo "popups-allow" $popupPage "{F6}||allow pop-ups{ENTER}||{F6}||refresh the page{ENTER}" $null $null "loaded 200 $popupPage" "check: pop-up let through http://127.0.0.1:$port/popped" '{"searchSuggestions": false, "httpsOnly": false}' $null 20
-  # Settings ▸ Max: turning Ask About This Page on (the seventeenth control) sets up Windows' on-device model for Argo:
+  # Settings ▸ Max: turning Ask About This Page on (the eighteenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.
-  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 17)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 18)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
   & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
@@ -1130,6 +1132,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # A link from another app (Argo launched again with a page) opens in a Little Window, as the Mac's default; a
   # Google Meet link opens in the space in use (the Mac's seeded route).
   $checks += Test-Argo "link" "https://example.com/" "launch:https://example.org/" $null $null "loaded 200 https://example.com/" "check: little window loaded 200 https://example.org/" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "link-route" "https://example.com/" "{F6}||air traffic{ENTER}||||$("{TAB}" * 6)||{ }||example.org{TAB}||{DOWN}||launch:https://example.org/" $null $null "loaded 200 https://example.com/" "check: link from another app: https://example.org/, space" '{"searchSuggestions": false}' $null 40
+  $routed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-link-route\argo.log"
+  if (-not (Select-String -Path $routed -Pattern "link from another app: https://example.org/, space$" -Quiet)) {
+    $checks += "link-route: the link didn't go to the space its route names"
+  }
   $checks += Test-Argo "link-meet" "https://example.com/" "launch:https://meet.google.com/" $null $null "loaded 200 https://example.com/" "check: link from another app: https://meet.google.com/, space in use" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.

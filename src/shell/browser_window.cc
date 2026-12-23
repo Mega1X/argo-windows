@@ -3023,6 +3023,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     SpacesChanged();
     SwitchSpace(space);
     OpenSpaceEditor();
+  } else if (id == "linkRoutes") {
+    OpenLinkRoutes();
   } else if (id == "editTheme") {
     OpenThemeEditor();
   } else if (id == "editSpace") {
@@ -3828,6 +3830,20 @@ void BrowserWindow::OpenThemeEditor() {
   CHECK_TRACE("theme editor open");
 }
 
+void BrowserWindow::OpenLinkRoutes() {
+  const std::string state = core::LinkRoutesState();
+  if (state.empty()) return;
+  StopZap();
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  BoostWindow::Open("Air Traffic Control", core::LinkRoutesPageUrl(state, boost_token_), boost_token_, beside,
+                    [self = CefRefPtr<BrowserWindow>(this)](const std::string& key, const std::string& value) {
+                      if (key != "linkRoutes") return;
+                      const bool saved = core::ChangeSetting(key, value);
+                      CHECK_TRACE_OF(self, "link routes " << (saved ? "saved" : "unchanged"));
+                    });
+  CHECK_TRACE("link routes open");
+}
+
 void BrowserWindow::OpenAskPage(bool summary) {
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   const std::string url = browser ? browser->GetMainFrame()->GetURL().ToString() : std::string();
@@ -4255,6 +4271,10 @@ void BrowserWindow::LibraryAction(CefRefPtr<CefBrowser> browser, const std::stri
 void BrowserWindow::ApplySetting(const std::string& key, const std::string& value) {
   if (key == "clearHistory") {
     AskClearHistory();
+    return;
+  }
+  if (key == "linkRoutesOpen") {
+    OpenLinkRoutes();
     return;
   }
   if (key == "secureDNS" || key == "spellCheck") {

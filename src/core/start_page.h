@@ -103,6 +103,9 @@ std::string BoostEditorPageUrl(std::string_view state, std::string_view token);
 // Edit Theme Color…'s page, from SpaceThemeState; its changes come back through BoostEditorChange too.
 std::string ThemeEditorPageUrl(std::string_view state, std::string_view token);
 bool IsThemeEditorPage(std::string_view url);
+// Air Traffic Control's page, from LinkRoutesState; its changes come back through BoostEditorChange as well.
+std::string LinkRoutesPageUrl(std::string_view state, std::string_view token);
+bool IsLinkRoutesPage(std::string_view url);
 bool IsBoostEditorPage(std::string_view url);
 // The editor's change for `token`: {"hue", "180"}, or nullopt.
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token);

@@ -356,6 +356,11 @@ void ThemeEditorPage() {
   using Change = std::optional<std::pair<std::string, std::string>>;
   CHECK(BoostEditorChange(url + "#argo:th3m:1:pad=120x30", "th3m") == Change({"pad", "120x30"}));
   CHECK(!BoostEditorChange(url + "#argo:0000:1:pad=120x30", "th3m"));
+  // Air Traffic Control's page, the same way.
+  const std::string routes = LinkRoutesPageUrl(R"({"routes":[],"spaces":[["1","</script>"]]})", "r0ut");
+  CHECK(IsLinkRoutesPage(routes) && !IsThemeEditorPage(routes) && !IsBuiltInPage(routes));
+  CHECK(PercentDecode(routes).find("\"</script>\"") == std::string::npos);
+  CHECK(BoostEditorChange(routes + "#argo:r0ut:1:linkRoutes=7b7d", "r0ut") == Change({"linkRoutes", "7b7d"}));
 }
 
 void LibraryPage() {

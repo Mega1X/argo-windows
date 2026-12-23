@@ -79,6 +79,7 @@ struct Api {
   char* (*sidebar_profiles)(const char*) = nullptr;
   char* (*sidebar_space_profile)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*space_symbols)() = nullptr;
+  char* (*link_routes)(const char*, const char*) = nullptr;
   char* (*space_theme)(const char*, const char*) = nullptr;
   char* (*sidebar_space_theme)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
@@ -465,6 +466,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_space_engine", &api.sidebar_space_engine) &&
                      Bind(library, "argo_core_sidebar_profiles", &api.sidebar_profiles) &&
                      Bind(library, "argo_core_space_symbols", &api.space_symbols) &&
+                     Bind(library, "argo_core_link_routes", &api.link_routes) &&
                      Bind(library, "argo_core_space_theme", &api.space_theme) &&
                      Bind(library, "argo_core_sidebar_space_theme", &api.sidebar_space_theme) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
@@ -1360,6 +1362,14 @@ std::optional<std::pair<int, int>> LoadLittleSize() {
   const int width = std::atoi(parts[0].c_str()), height = std::atoi(parts[1].c_str());
   if (width <= 0 || height <= 0) return std::nullopt;
   return std::make_pair(width, height);
+}
+
+std::string LinkRoutesState() {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::optional<std::string> sidebar = ReadFile(state.data_dir / "sidebar.json");
+  return Take(state.api, state.api.link_routes(settings ? settings->c_str() : nullptr, sidebar ? sidebar->c_str() : nullptr));
 }
 
 LinkDestination LinkDestinationFor(const std::string& url) {

@@ -678,7 +678,7 @@ bool IsBoostEditorPage(std::string_view url) {
 }
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
-  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url)) return std::nullopt;
+  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url)) return std::nullopt;
   return FragmentChange(url, token);
 }
 
@@ -756,6 +756,73 @@ std::string ThemeEditorPageUrl(std::string_view state, std::string_view token) {
 bool IsThemeEditorPage(std::string_view url) {
   return url.substr(0, kThemeEditorPrefix.size()) == kThemeEditorPrefix;
 }
+
+namespace {
+
+constexpr std::string_view kLinkRoutesPrefix = "data:text/html;charset=utf-8,%3C!--argo-routes--%3E";
+
+// Air Traffic Control: the default place, then a card a route, first match first. The whole list goes back after each
+// change, as hex.
+constexpr std::string_view kLinkRoutesPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Air Traffic Control</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    ".help{color:#4B5563;margin:4px 0 16px}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 14px;margin-bottom:12px}"
+    "label{display:flex;align-items:center;gap:8px}"
+    "select,input{font:inherit;color:#111827;border:1px solid #D6D1C4;border-radius:6px;background:#fff;padding:5px 6px;"
+    "min-width:0;box-sizing:border-box}"
+    "label select{flex:1}"
+    ".row{display:flex;gap:8px;margin-bottom:8px}.row input{flex:1}"
+    ".foot{display:flex;gap:4px;justify-content:flex-end;margin-top:8px}"
+    "button{font:inherit;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}"
+    ".go{background:#1F4E79;color:#fff}"
+    ".foot button{background:none;color:#4B5563;padding:2px 8px}.foot button:hover{background:#ECE8DF}"
+    ".foot .remove{color:#7A2E2E}"
+    "button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:1px}"
+    "</style></head><body>"
+    "<h1>Air Traffic Control</h1><div class=\"help\">Where links from other apps open. The first route that fits wins.</div>"
+    "<section><label>Any other link <select id=\"rest\"></select></label></section>"
+    "<div id=\"routes\"></div><button class=\"go\" id=\"new\">New route</button>"
+    "<script>const s=JSON.parse(@STATE@);const token=@TOKEN@;let n=0,timer=0;const $=i=>document.getElementById(i);"
+    "function send(){clearTimeout(timer);const t=JSON.stringify({default:s.default,routes:s.routes});"
+    "history.replaceState(null,'','#argo:'+token+':'+(++n)+':linkRoutes='+"
+    "Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join(''))}"
+    "function places(e,at,name){e.textContent='';e.setAttribute('aria-label',name);"
+    "const add=(p,l,v)=>p.append(new Option(l,v)),spaces=s.spaces.map(([i,t])=>[i,t||'Space']);"
+    "add(e,'Most recent space','recent');for(const[i,t]of spaces)add(e,t,'space:'+i);add(e,'Little window','little');"
+    "for(const[i,t]of spaces)add(e,'Little window in '+t,'little:'+i);"
+    "if(![...e.options].some(o=>o.value===at))add(e,'A space that is gone',at);e.value=at}"
+    "function draw(){const l=$('routes');l.textContent='';s.routes.forEach((r,i)=>{const c=document.createElement('section'),"
+    "row=document.createElement('div'),m=document.createElement('select'),x=document.createElement('input'),"
+    "w=document.createElement('label'),to=document.createElement('select'),f=document.createElement('div');"
+    "row.className='row';f.className='foot';for(const[v,t]of s.matches)m.append(new Option(t,v));m.value=r.match;"
+    "m.setAttribute('aria-label','Match');m.addEventListener('change',()=>{r.match=m.value;send()});"
+    "x.value=r.text;x.placeholder='example.com';x.maxLength=500;x.spellcheck=false;x.setAttribute('aria-label','Address');"
+    "x.addEventListener('input',()=>{r.text=x.value;clearTimeout(timer);timer=setTimeout(send,400)});"
+    "x.addEventListener('change',send);row.append(m,x);places(to,r.to,'Opens in');"
+    "to.addEventListener('change',()=>{r.to=to.value;send()});w.append('Opens in',to);"
+    "const b=(t,k,d)=>{const e=document.createElement('button');e.textContent=t;e.className=k;e.addEventListener('click',d);"
+    "f.append(e)};if(i)b('Move up','',()=>{s.routes.splice(i-1,0,...s.routes.splice(i,1));draw();send()});"
+    "b('Remove','remove',()=>{s.routes.splice(i,1);draw();send()});c.append(row,w,f);l.append(c)})}"
+    "places($('rest'),s.default,'Any other link');$('rest').addEventListener('change',()=>{s.default=$('rest').value;send()});"
+    // It has an id once Argo keeps it; until then a new one is given each time, which nothing refers to.
+    "$('new').addEventListener('click',()=>{s.routes.push({id:'',match:'contains',text:'',to:'recent'});draw();"
+    "$('routes').lastChild.querySelector('input').focus()});draw();"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string LinkRoutesPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kLinkRoutesPage);
+  html.replace(html.find("@STATE@"), 7, JsonString(state));
+  html.replace(html.rfind("@TOKEN@"), 7, JsonString(token));
+  return std::string(kLinkRoutesPrefix) + PercentEncode(html);
+}
+
+bool IsLinkRoutesPage(std::string_view url) { return url.substr(0, kLinkRoutesPrefix.size()) == kLinkRoutesPrefix; }
 
 namespace {
 

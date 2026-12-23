@@ -741,6 +741,8 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenBoostEditor(const std::string& boost);
   // Edit Theme Color…: the shown space's, beside the window; each change shows in the sidebar at once.
   void OpenThemeEditor();
+  // Air Traffic Control…: where links from other apps open.
+  void OpenLinkRoutes();
   // Ask About This Page / Summarize This Page (the Mac's page assistant): the Ask window beside this one, for the
   // shown page. Off until Settings turns it on; only on web pages, never in incognito.
   void OpenAskPage(bool summary);

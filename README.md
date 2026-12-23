@@ -312,6 +312,9 @@ builds behave the same.
 - **Rename Tab…**: the bar's Rename Tab… names the shown tab, and the sidebar shows that name in
   place of the page's title while the tab goes from page to page. Clearing the name brings the
   page's title back. The name is kept in `sidebar.json`, where the Mac keeps it.
+- **Air Traffic Control…** (Settings, Links, or the bar) chooses where links from other apps open: the
+  most recent space, a space, or a Little Window, by routes you write and a default for the rest. The routes
+  are the Mac's, in `settings.json`. A typed address isn't routed yet, as it is on the Mac.
 - **Edit Theme Color…** in the bar gives the space any colour: from a pad of every hue, the Mac's
   presets, and a strength. The sidebar shows it as you choose, and `sidebar.json` keeps the theme the
   Mac's editor would make. A theme's second colour, grain and dark side show on the Mac only.

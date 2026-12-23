@@ -337,6 +337,8 @@ struct LinkDestination {
   std::string space;
 };
 LinkDestination LinkDestinationFor(const std::string& url);
+// Air Traffic Control's page: the routes and the spaces, a JSON object. Its changes are ChangeSetting's "linkRoutes".
+std::string LinkRoutesState();
 // Privacy Snapshot (the Mac's View menu): what protects the page at `address` now, as ArgoPrivacySnapshot
 // says it. Without ArgoCore only the page's own rows, and no preferences.
 struct PrivacySnapshotRows {
