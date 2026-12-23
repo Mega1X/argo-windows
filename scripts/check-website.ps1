@@ -53,6 +53,10 @@
 #               the bar, Shift+Tab to Clear and Space: the last hour's visit goes
 #   renamed   - example.com, then Rename Tab… from the bar and "Docs": the tab keeps
 #               the name, in sidebar.json
+#   tab-icon  - example.com, then Change Icon… from the bar, Tab and Space for the first symbol, and Enter back in the
+#               field: Windows draws it in colour
+#   tab-icon-kept - the same data opened again: the tab has its icon from the file
+#   tab-icon-site - then Use Site Icon: the site's is back
 #   muted     - example.com, then Mute / Unmute Tab from the bar: the engine mutes
 #               the page
 #   cookies   - example.com, then Clear Cookies and Refresh from the bar: the engine
@@ -368,6 +372,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "completed" $null "exam{ENTER}" $null $seen "loaded 200 https://example.com/"
   $checks += Test-Argo "cleared" "https://example.com/" "{F6}||clear hist{ENTER}||chord:10+09||chord:20" $null $seen "loaded 200 https://example.com/" "check: cleared history, Last hour: 1 pages" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "renamed" "https://example.com/" "{F6}||rename tab{ENTER}||Docs{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab named 'Docs'" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "tab-icon" "https://example.com/" "{F6}||change icon{ENTER}||{TAB}||{ }||chord:10+09||{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab icon: in color" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "tab-icon-kept" $null $null "tab-icon" $null "loaded 200 https://example.com/" "check: restored a tab's icon: in color"
+  $checks += Test-Argo "tab-icon-site" $null "{F6}||use site icon{ENTER}" "tab-icon" $null "loaded 200 https://example.com/" "check: tab icon: the site's" $null $null 15
   $checks += Test-Argo "muted" "https://example.com/" "{F6}||mute tab{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab muted, engine says muted" '{"searchSuggestions": false}' $null 20
   # Clear Browsing Data… (the Mac's ⇧⌘⌫): history from the time, and every cookie and cached file.
   $checks += Test-Argo "cleared-all" "https://example.com/" "{F6}||clear browsing{ENTER}||chord:10+09||chord:20" $null $seen "loaded 200 https://example.com/" "check: cleared browsing data: cookies in 1 profiles, cache through 1 windows" '{"searchSuggestions": false}' $null 20

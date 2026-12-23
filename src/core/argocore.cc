@@ -234,6 +234,8 @@ struct Api {
   char* (*page_menu)(const char*, const char*, const char*, const char*, int, const char*, int) = nullptr;
   char* (*link_click)(int, int, int) = nullptr;
   char* (*site_icon_file)(const char*) = nullptr;
+  char* (*tab_icon_pick)(const char*, std::int32_t) = nullptr;
+  char* (*tab_icon_file)(const char*) = nullptr;
   char* (*search_url)(const char*, const char*) = nullptr;
   char* (*ask_permission)(const char*, unsigned) = nullptr;
   char* (*ask_media)(const char*, unsigned) = nullptr;
@@ -265,7 +267,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 91;
+constexpr int kAbi = 92;
 
 struct State {
   std::once_flag once;
@@ -615,6 +617,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_page_menu", &api.page_menu) &&
                      Bind(library, "argo_core_link_click", &api.link_click) &&
                      Bind(library, "argo_core_site_icon_file", &api.site_icon_file) &&
+                     Bind(library, "argo_core_tab_icon_pick", &api.tab_icon_pick) &&
+                     Bind(library, "argo_core_tab_icon_file", &api.tab_icon_file) &&
                      Bind(library, "argo_core_search_url", &api.search_url) &&
                      Bind(library, "argo_core_ask_permission", &api.ask_permission) &&
                      Bind(library, "argo_core_ask_media", &api.ask_media) &&
@@ -1862,6 +1866,7 @@ std::vector<SavedTab> ParseSidebarTabs(const std::string& text) {
     if (parts.size() > 7) tab.name = parts[7];
     tab.muted = parts.size() > 8 && parts[8] == "1";
     tab.split = parts.size() > 4 && parts[4] == "split";
+    if (!tab.folder && !tab.split && parts.size() > 9) tab.icon = parts[9];
     tab.vertical = tab.split && parts.size() > 9 && parts[9] == "vertical";
     if (tab.split && parts.size() > 10) tab.focus = std::atoi(parts[10].c_str());
     if (tab.split && parts.size() > 11 && !parts[11].empty()) {
@@ -1899,6 +1904,7 @@ bool SaveSidebarTabs(std::vector<SavedTab>& tabs, const std::string& space) {
              (tab.folder ? "\tfolder\t" : tab.split ? "\tsplit\t" : "\ttab\t") + OneLine(tab.parent) + '\t' +
              (tab.last_active > 0 ? std::to_string(tab.last_active) : std::string()) + '\t' + OneLine(tab.name) +
              (tab.muted ? "\t1" : "\t");
+    if (!tab.folder && !tab.split && !tab.icon.empty()) lines += '\t' + OneLine(tab.icon);
     if (tab.split) {
       lines += std::string(tab.vertical ? "\tvertical\t" : "\thorizontal\t") + std::to_string(tab.focus) + '\t';
       for (size_t i = 0; i < tab.widths.size(); ++i) {
@@ -1976,6 +1982,18 @@ std::string LinkClick(int disposition, bool user_gesture, bool is_private) {
 std::string SiteIconFile(const std::string& url) {
   const State& state = Shared();
   return state.loaded ? Take(state.api, state.api.site_icon_file(url.c_str())) : std::string();
+}
+
+TabIconPick PickTabIcon(const std::string& typed, bool picture) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.tab_icon_pick(typed.c_str(), picture ? 1 : 0)), '\t');
+  return parts.size() == 2 ? TabIconPick{parts[0], parts[1]} : TabIconPick{};
+}
+
+std::string TabIconFile(const std::string& key) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.tab_icon_file(key.c_str())) : std::string();
 }
 
 std::string SearchFor(const std::string& words) {

@@ -66,6 +66,9 @@ public enum CommandBar {
         // The Mac's Tabs ▸ Reveal Tab in Sidebar (⌃Space), from the bar only: Alt+Space is Windows' window menu.
         Command(id: "revealTab", name: "Reveal Tab in Sidebar", triggers: ["reveal", "find tab"]),
         Command(id: "renameTab", name: "Rename Tab…", triggers: ["rename"]),
+        // The Mac's Change Icon… and Use Site Icon, from a tab's menu there.
+        Command(id: "changeTabIcon", name: "Change Icon…", triggers: ["change icon", "tab icon"]),
+        Command(id: "useSiteIcon", name: "Use Site Icon", triggers: ["site icon", "remove icon"]),
         Command(id: "muteTab", name: "Mute / Unmute Tab", triggers: ["mute", "mute tab", "unmute tab", "unmute"]),
         Command(id: "pinTab", name: "Pin/Unpin Tab", triggers: ["pin tab", "unpin tab", "pin", "unpin"]),
         // The Mac's Tabs ▸ Reset Pinned Tab: a pinned tab or favorite goes back to the page it was pinned on.

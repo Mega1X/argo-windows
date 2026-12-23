@@ -310,6 +310,10 @@ builds behave the same.
 - **Rename Tab…**: the bar's Rename Tab… names the shown tab, and the sidebar shows that name in
   place of the page's title while the tab goes from page to page. Clearing the name brings the
   page's title back. The name is kept in `sidebar.json`, where the Mac keeps it.
+- **Change Icon…** and **Use Site Icon**: the bar's Change Icon… gives the shown tab an emoji, a symbol
+  or a picture of its own in place of its site's icon, on every page it goes to. It is drawn into a
+  picture in the data folder's Favicons and named in `sidebar.json`, both as on the Mac, and it stays when
+  the history is cleared. Use Site Icon takes it away.
 - **Mute / Unmute Tab**: the bar's Mute / Unmute Tab silences the shown tab's page, and a
   crossed-out speaker shows on its row until it's pressed or the command runs again. The tab
   stays muted when it loads again and after Argo restarts, kept in `sidebar.json` as on the Mac.

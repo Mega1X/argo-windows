@@ -35,6 +35,8 @@ public enum SidebarTabs {
         public var name: String?
         /// Mute / Unmute Tab (TabData.muted): its page plays no sound.
         public var muted: Bool
+        /// Change Icon…'s picture (TabData.customIconKey), shown in place of the site's icon; nil for none.
+        public var icon: String? = nil
         /// A split's panes stacked top to bottom (SplitOrientation.vertical), not side by side.
         public var vertical: Bool = false
         /// A split's pane with the keys (SplitData.focusTabID), counted among its panes from 0.
@@ -110,6 +112,7 @@ public enum SidebarTabs {
                 if let tab = item.tab {
                     out.append(Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle, folder: folder,
                                    lastActive: tab.timeLastActiveAt, name: Tab.named(item.title), muted: tab.muted))
+                    out[out.count - 1].icon = tab.customIconKey
                 } else if plainFolder(item), section != .today {
                     out.append(.folder(section, id: item.id, name: item.displayTitle, in: folder))
                     walk(item.children, section, item.id)
@@ -250,6 +253,7 @@ public enum SidebarTabs {
                     data.noteTitle(tab.title, pinned: pinned)
                     if let at = tab.lastActive { data.timeLastActiveAt = at }
                     data.muted = tab.muted
+                    data.customIconKey = tab.icon
                     document.items[i].data = .tab(data)
                     document.items[i].parentID = parent
                     document.items[i].title = Tab.named(tab.name)
@@ -261,6 +265,7 @@ public enum SidebarTabs {
                         if pinned { data.makeCurrentPageHome() }
                         data.timeLastActiveAt = tab.lastActive
                         data.muted = tab.muted
+                        data.customIconKey = tab.icon
                         item.data = .tab(data)
                     }
                     item.title = Tab.named(tab.name)
@@ -324,7 +329,8 @@ public enum SidebarTabs {
         return tabs.map { tab in
             let active = tab.lastActive.map { String(Int64($0.timeIntervalSince1970.rounded(.down))) } ?? ""
             let widths = (tab.widths ?? []).map { $0.map { String($0) } ?? "" }.joined(separator: ",")
-            let split = tab.kind == .split ? "\t\(tab.vertical ? "vertical" : "horizontal")\t\(tab.focus)\t\(widths)" : ""
+            let split = tab.kind == .split ? "\t\(tab.vertical ? "vertical" : "horizontal")\t\(tab.focus)\t\(widths)"
+                : tab.kind == .tab && tab.icon != nil ? "\t\(flat(tab.icon ?? ""))" : ""
             return "\(tab.section.rawValue)\t\(tab.id?.uuidString ?? "")\t\(tab.url)\t\(flat(tab.title))\t\(tab.kind.rawValue)\t\(tab.folder?.uuidString ?? "")\t\(active)\t\(flat(tab.name ?? ""))\t\(tab.muted ? "1" : "")\(split)"
         }.joined(separator: "\n")
     }
@@ -347,12 +353,14 @@ public enum SidebarTabs {
                               vertical: parts.count > 9 && parts[9] == "vertical", focus: parts.count > 10 ? Int(parts[10]) ?? 0 : 0,
                               widths: parts.count > 11 ? widthList(parts[11]) : nil)
             }
-            return Tab(section: section, id: UUID(uuidString: parts[1]), url: kind == .folder ? "" : parts[2],
+            var tab = Tab(section: section, id: UUID(uuidString: parts[1]), url: kind == .folder ? "" : parts[2],
                        title: parts.count > 3 ? parts[3] : "", kind: kind,
                        folder: parts.count > 5 ? UUID(uuidString: parts[5]) : nil,
                        lastActive: parts.count > 6 ? Int64(parts[6]).map { Date(timeIntervalSince1970: TimeInterval($0)) } : nil,
                        name: kind == .tab && parts.count > 7 ? Tab.named(parts[7]) : nil,
                        muted: kind == .tab && parts.count > 8 && parts[8] == "1")
+            if kind == .tab, parts.count > 9, !parts[9].isEmpty { tab.icon = parts[9] }
+            return tab
         }
     }
 }

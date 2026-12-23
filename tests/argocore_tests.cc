@@ -1040,6 +1040,17 @@ int main(int argc, char* argv[]) {
             "a muted tab is kept muted");
       all.back().muted = false;
       Check(SaveSidebarTabs(all, added) && !LoadSidebarTabs(added).back().muted, "and unmuted");
+      // Change Icon…: the key of its picture is kept with the tab, until the site's icon is back.
+      const TabIconPick pick = PickTabIcon(" \xF0\x9F\x94\xA5 ", true);
+      Check(pick.emoji == "\xF0\x9F\x94\xA5" && TabIconFile(pick.key) == pick.key + ".png", "an emoji typed is picked");
+      Check(PickTabIcon("", true).emoji.empty() && !PickTabIcon("", true).key.empty(), "else the picture");
+      Check(PickTabIcon(" ", false).key.empty() && TabIconFile("../settings").empty(), "or the site's icon");
+      all.back().icon = pick.key;
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().icon == pick.key &&
+                LoadSidebarTabs(added)[0].icon.empty(),
+            "a tab's own icon is kept");
+      all.back().icon.clear();
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().icon.empty(), "and taken away");
       std::vector<DueTab> due = AutoArchiveDue({});
       Check(due.size() == 1 && due[0].id == all.back().id && due[0].space == added, "a tab left unused is due");
       Check(AutoArchiveDue({all.back().id}).empty(), "the shown tab isn't");
