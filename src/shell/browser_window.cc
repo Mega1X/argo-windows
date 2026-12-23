@@ -7590,8 +7590,13 @@ void BrowserWindow::AskToSleep(int id, const std::string& reason) {
   for (const auto& [mark, probe] : sleep_probes_) {
     if (probe.browser_id == browser->GetIdentifier()) return;  // still being asked
   }
-  std::vector<CefString> frames;
-  browser->GetFrameIdentifiers(frames);
+  std::vector<CefString> frame_ids;
+  browser->GetFrameIdentifiers(frame_ids);
+  // Only the frames still there owe an answer.
+  std::vector<CefRefPtr<CefFrame>> frames;
+  for (const CefString& frame_id : frame_ids) {
+    if (CefRefPtr<CefFrame> frame = browser->GetFrameByIdentifier(frame_id); frame && frame->IsValid()) frames.push_back(frame);
+  }
   static std::mt19937_64 random{std::random_device{}()};
   const std::string mark = kSleepMark + std::to_string(random()) + ":";
   SleepProbe& probe = sleep_probes_[mark];
@@ -7601,10 +7606,10 @@ void BrowserWindow::AskToSleep(int id, const std::string& reason) {
   probe.reason = reason;
   probe.left = static_cast<int>(frames.size()) + 1;
   for (size_t n = 0; n < frames.size(); ++n) {
-    CefRefPtr<CefFrame> frame = browser->GetFrameByIdentifier(frames[n]);
-    // A frame gone since leaves its answer out, and the page is asked again later.
-    if (frame) frame->ExecuteJavaScript(core::TabSleepProbe(mark, static_cast<int>(n)), "argo-sleep", 0);
+    frames[n]->ExecuteJavaScript(core::TabSleepProbe(mark, static_cast<int>(n)), "argo-sleep", 0);
   }
+  CHECK_TRACE("tab sleep asks " << tab->url.substr(0, 80) << ": " << frames.size() << " of " << frame_ids.size()
+                                << " frames");
   // A call with the camera and microphone off, which only the engine knows of.
   CefRefPtr<BrowserWindow> self(this);
   SendDevTools(browser, "Performance.enable", CefDictionaryValue::Create(), [self, browser, mark](CefRefPtr<CefDictionaryValue>) {
@@ -7619,6 +7624,7 @@ void BrowserWindow::AskToSleep(int id, const std::string& reason) {
       browser->GetHost()->ExecuteDevToolsMethod(0, "Performance.disable", nullptr);
       auto it = self->sleep_probes_.find(mark);
       if (it == self->sleep_probes_.end()) return;
+      CHECK_TRACE_OF(self, "tab sleep: the engine answered, " << json.size() << " bytes");
       if (it->second.refusal.empty()) it->second.refusal = core::TabSleepRefusal(json);
       --it->second.left;
       self->SleepAnswered(mark);
@@ -7628,6 +7634,7 @@ void BrowserWindow::AskToSleep(int id, const std::string& reason) {
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string mark) {
     auto it = self->sleep_probes_.find(mark);
     if (it == self->sleep_probes_.end()) return;
+    CHECK_TRACE_OF(self, "tab sleep: " << it->second.left << " answers missing");
     if (it->second.refusal.empty()) it->second.refusal = "no reply";
     it->second.left = 0;
     self->SleepAnswered(mark);
@@ -7652,6 +7659,7 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
   if (it->second.refusal.empty()) it->second.refusal = why;
   it->second.scroll = (std::max)(it->second.scroll, std::atoi(scroll.c_str()));
   --it->second.left;
+  CHECK_TRACE("tab sleep: frame " << frame << " answered '" << why << "'");
   // Outside the engine's call: the page may close now.
   CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::SleepAnswered, CefRefPtr<BrowserWindow>(this), mark));
   return true;
@@ -7669,8 +7677,9 @@ void BrowserWindow::SleepAnswered(const std::string& mark) {
     return;
   }
   if (!probe.refusal.empty()) {
-    // Asked again after ten minutes (the Mac's refusalBackoff).
-    tab->sleep_after = std::chrono::steady_clock::now() + std::chrono::minutes(10);
+    // Asked again after ten minutes (the Mac's refusalBackoff); a page too busy to answer refused nothing, so the
+    // next pass asks it again.
+    if (probe.refusal != "no reply") tab->sleep_after = std::chrono::steady_clock::now() + std::chrono::minutes(10);
     LOG(INFO) << "tab sleep keeps " << core::HostOf(tab->url) << " awake: " << probe.refusal;
     CHECK_TRACE("tab sleep keeps " << tab->url.substr(0, 80) << " awake: " << probe.refusal);
     return;

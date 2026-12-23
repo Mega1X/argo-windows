@@ -717,11 +717,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "page-menu: the link's items aren't all there"
   }
   # A tab three seconds out of sight closes its page and Ctrl+Page Up, to it, loads it again; one holding text stays.
+  # Either tab may be the first to finish loading.
   $env:ARGO_TEST_TAB_SLEEP = "3"
   $env:ARGO_TEST_TABS = "$($lookoutPage)next"
-  $checks += Test-Argo "tab-sleep" $lookoutPage "chord:11+21" $null $null "loaded 200 $lookoutPage" "check: tab wakes: $($lookoutPage)next" $local $null 20
+  $checks += Test-Argo "tab-sleep" $lookoutPage "||||||chord:11+21" $null $null "loaded 200 $lookoutPage*" "check: tab wakes: $($lookoutPage)next" $local $null 30
   $env:ARGO_TEST_TABS = "$($lookoutPage)typed"
-  $checks += Test-Argo "tab-sleep-typed" $lookoutPage $null $null $null "loaded 200 $lookoutPage" "check: tab sleep keeps $($lookoutPage)typed awake: typed" $local $null 15
+  $checks += Test-Argo "tab-sleep-typed" $lookoutPage $null $null $null "loaded 200 $lookoutPage*" "check: tab sleep keeps $($lookoutPage)typed awake: typed" $local $null 15
   Remove-Item Env:ARGO_TEST_TABS
   Remove-Item Env:ARGO_TEST_TAB_SLEEP
   $checks += Test-Argo "site-icon" "http://127.0.0.1:$port/icon" $null $null $null "loaded 200 http://127.0.0.1:$port/icon" "check: site icon 127.0.0.1.png" $local $null 10
