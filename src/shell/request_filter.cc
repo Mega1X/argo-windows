@@ -57,6 +57,13 @@ bool RequestFilter::GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefS
   return true;
 }
 
+void RequestFilter::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int error_code,
+                                              const CefString& error_string) {
+  // Never the address: the log gets shared.
+  LOG(ERROR) << "a page's process ended: status " << status << ", code " << error_code << " " << error_string.ToString();
+  if (asks_) asks_->PageStopped(browser, status);
+}
+
 CefRefPtr<CefResourceRequestHandler> RequestFilter::GetResourceRequestHandler(
     CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
     bool is_navigation, bool is_download, const CefString& request_initiator,

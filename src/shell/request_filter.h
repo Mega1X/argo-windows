@@ -43,6 +43,9 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
   // Each frame's navigation: its site's shield settings first (site_shield.h).
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
                       bool user_gesture, bool is_redirect) override;
+  // A page's process ended: the engine leaves its view blank, so the window asks to load it again.
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int error_code,
+                                 const CefString& error_string) override;
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
       CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
       bool is_navigation, bool is_download, const CefString& request_initiator,
