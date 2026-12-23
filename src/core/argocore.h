@@ -289,6 +289,10 @@ bool RenameSpace(const std::string& space, const std::string& title);
 // The space editor saved an icon (its first character; empty takes an emoji away)
 // and a colour (an index of SpaceSwatches(), -1 keeps the theme).
 bool StyleSpace(const std::string& space, const std::string& emoji, int swatch);
+// Edit Theme Color…: what its page shows for the space, a JSON object (empty for none), and a change it made ("pad",
+// "120x30"; "preset", "0x5"; "strength", "80"), saved.
+std::string SpaceThemeState(const std::string& space);
+bool ChangeSpaceTheme(const std::string& space, const std::string& key, const std::string& value);
 
 // Saves the space's own search engine (google, duckduckgo, bing, kagi; empty for the
 // default), as its Chromium keyword so the Mac reads it.

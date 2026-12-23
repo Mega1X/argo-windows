@@ -678,8 +678,83 @@ bool IsBoostEditorPage(std::string_view url) {
 }
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
-  if (!IsBoostEditorPage(url)) return std::nullopt;
+  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url)) return std::nullopt;
   return FragmentChange(url, token);
+}
+
+namespace {
+
+constexpr std::string_view kThemeEditorPrefix = "data:text/html;charset=utf-8,%3C!--argo-theme--%3E";
+
+// The theme editor: a pad of every hue, full in the middle and paler toward the rim, the presets and the strength.
+// The pad takes the arrow keys as well: left and right turn the hue, up and down move out and in.
+constexpr std::string_view kThemeEditorPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Theme color</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    ".space{color:#4B5563;font-size:12px;margin:2px 0 16px}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:14px;margin-bottom:12px}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 8px}"
+    "#pad{position:relative;width:240px;height:240px;margin:0 auto;border-radius:50%;touch-action:none;cursor:pointer;"
+    "background:radial-gradient(closest-side,rgba(255,255,255,0),rgba(255,255,255,.9)),"
+    "conic-gradient(from 90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}"
+    "#knob{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:3px solid #fff;"
+    "box-sizing:border-box;box-shadow:0 0 0 1px rgba(17,24,39,.35),0 2px 6px rgba(17,24,39,.25);pointer-events:none}"
+    ".row{display:flex;justify-content:space-between;margin-top:8px}"
+    ".row button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(17,24,39,.15);padding:0;cursor:pointer}"
+    ".row button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #1F4E79}"
+    "input[type=range]{width:100%;accent-color:#1F4E79;margin:0}"
+    "#pad:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:3px}"
+    "</style></head><body>"
+    "<h1>Theme color</h1><div class=\"space\" id=\"space\"></div>"
+    "<section><div id=\"pad\" tabindex=\"0\" role=\"slider\" aria-label=\"Hue\" aria-valuemin=\"0\" "
+    "aria-valuemax=\"359\"><div id=\"knob\"></div></div></section>"
+    "<section><h2>Presets</h2><div id=\"presets\"></div></section>"
+    "<section><h2 id=\"s\">Strength</h2>"
+    "<input type=\"range\" id=\"strength\" min=\"0\" max=\"100\" aria-labelledby=\"s\"></section>"
+    "<script>let t=JSON.parse(@STATE@);const token=@TOKEN@;let n=0;const $=i=>document.getElementById(i);"
+    "function send(k,v){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v)}"
+    "const pad=$('pad'),knob=$('knob');"
+    "function draw(){const a=t.hue*Math.PI/180,r=Math.min(100,t.distance)*1.2;knob.style.left=120+r*Math.cos(a)+'px';"
+    "knob.style.top=120+r*Math.sin(a)+'px';knob.style.background=t.color||'transparent';"
+    "pad.setAttribute('aria-valuenow',t.hue);pad.setAttribute('aria-valuetext',t.color);"
+    "document.querySelectorAll('.row button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===t.color))}"
+    // Argo's answer to a change: the colour it became. The knob stays where it was put, since the screen's nearest
+    // colour can be a little off it, and goes to a preset's place.
+    "let held=false,timer=0,picked=false;"
+    "function argoTheme(s){t.color=s.color;if(picked){t.hue=s.hue;t.distance=s.distance}picked=false;draw()}"
+    "function move(now){clearTimeout(timer);timer=setTimeout(()=>send('pad',t.hue+'x'+t.distance),now?0:120)}"
+    "function at(e){const b=pad.getBoundingClientRect(),x=e.clientX-b.left-120,y=e.clientY-b.top-120;"
+    "t.hue=Math.round(Math.atan2(y,x)*180/Math.PI+360)%360;t.distance=Math.min(100,Math.round(Math.hypot(x,y)/1.2));"
+    "draw()}"
+    "pad.addEventListener('pointerdown',e=>{held=true;pad.setPointerCapture(e.pointerId);at(e);move(false)});"
+    "pad.addEventListener('pointermove',e=>{if(held){at(e);move(false)}});"
+    "for(const u of['pointerup','pointercancel'])pad.addEventListener(u,()=>{if(held){held=false;move(true)}});"
+    "pad.addEventListener('keydown',e=>{const d={ArrowRight:[5,0],ArrowLeft:[-5,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];"
+    "if(!d)return;e.preventDefault();t.hue=(t.hue+d[0]+360)%360;t.distance=Math.max(0,Math.min(100,t.distance+d[1]));"
+    "draw();move(false)});"
+    "const names=['Bright','Pastel','Muted','Grey'];"
+    "t.presets.forEach((g,i)=>{const r=document.createElement('div');r.className='row';g.forEach((c,j)=>{"
+    "const b=document.createElement('button');b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label',names[i]+' '+(j+1));"
+    "b.addEventListener('click',()=>{picked=true;send('preset',i+'x'+j)});r.append(b)});$('presets').append(r)});"
+    "let later=0;$('strength').addEventListener('input',()=>{t.strength=+$('strength').value;clearTimeout(later);"
+    "later=setTimeout(()=>send('strength',$('strength').value),120)});"
+    "$('space').textContent=t.name;$('strength').value=t.strength;draw();"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string ThemeEditorPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kThemeEditorPage);
+  html.replace(html.find("@STATE@"), 7, JsonString(state));
+  html.replace(html.rfind("@TOKEN@"), 7, JsonString(token));
+  return std::string(kThemeEditorPrefix) + PercentEncode(html);
+}
+
+bool IsThemeEditorPage(std::string_view url) {
+  return url.substr(0, kThemeEditorPrefix.size()) == kThemeEditorPrefix;
 }
 
 namespace {

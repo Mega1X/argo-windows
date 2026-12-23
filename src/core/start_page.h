@@ -100,6 +100,9 @@ std::string LibraryPreviewUpdate(int item, std::string_view picture, std::string
 // once as the page's own fragment, "#argo:<token>:<n>:<key>=<value>": a whole number, a case or font name, or text
 // (name, css, js) as hex.
 std::string BoostEditorPageUrl(std::string_view state, std::string_view token);
+// Edit Theme Color…'s page, from SpaceThemeState; its changes come back through BoostEditorChange too.
+std::string ThemeEditorPageUrl(std::string_view state, std::string_view token);
+bool IsThemeEditorPage(std::string_view url);
 bool IsBoostEditorPage(std::string_view url);
 // The editor's change for `token`: {"hue", "180"}, or nullopt.
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token);

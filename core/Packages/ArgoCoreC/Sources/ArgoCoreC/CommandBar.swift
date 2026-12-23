@@ -58,6 +58,8 @@ public enum CommandBar {
         Command(id: "importBookmarks", name: "Import Bookmarks…", triggers: ["import", "bookmarks", "import bookmarks"]),
         Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
+        // The Mac's Edit Theme Color…, from a space's menu there.
+        Command(id: "editTheme", name: "Edit Theme Color…", triggers: ["theme", "space color", "edit theme"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),
         // The Mac's Spaces ▸ Manage Spaces…, with its triggers: every space, to put in order, edit or delete.
         Command(id: "manageSpaces", name: "Manage Spaces…", triggers: ["manage spaces", "reorder spaces"]),

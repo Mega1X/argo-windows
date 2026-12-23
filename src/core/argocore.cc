@@ -79,6 +79,8 @@ struct Api {
   char* (*sidebar_profiles)(const char*) = nullptr;
   char* (*sidebar_space_profile)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*space_symbols)() = nullptr;
+  char* (*space_theme)(const char*, const char*) = nullptr;
+  char* (*sidebar_space_theme)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
   char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
@@ -268,7 +270,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 92;
+constexpr int kAbi = 93;
 
 struct State {
   std::once_flag once;
@@ -463,6 +465,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_space_engine", &api.sidebar_space_engine) &&
                      Bind(library, "argo_core_sidebar_profiles", &api.sidebar_profiles) &&
                      Bind(library, "argo_core_space_symbols", &api.space_symbols) &&
+                     Bind(library, "argo_core_space_theme", &api.space_theme) &&
+                     Bind(library, "argo_core_sidebar_space_theme", &api.sidebar_space_theme) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
                      Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
                      Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
@@ -1189,6 +1193,21 @@ bool StyleSpace(const std::string& space, const std::string& emoji, int swatch) 
   if (!state.loaded) return false;
   return ChangeSidebar(state, [&](const char* json) {
     return state.api.sidebar_style_space(json, space.c_str(), emoji.c_str(), swatch);
+  });
+}
+
+std::string SpaceThemeState(const std::string& space) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  return json ? Take(state.api, state.api.space_theme(json->c_str(), space.c_str())) : std::string();
+}
+
+bool ChangeSpaceTheme(const std::string& space, const std::string& key, const std::string& value) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_space_theme(json, space.c_str(), key.c_str(), value.c_str());
   });
 }
 

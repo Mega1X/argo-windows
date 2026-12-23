@@ -3023,6 +3023,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     SpacesChanged();
     SwitchSpace(space);
     OpenSpaceEditor();
+  } else if (id == "editTheme") {
+    OpenThemeEditor();
   } else if (id == "editSpace") {
     OpenSpaceEditor();
   } else if (id == "newProfile") {
@@ -3803,10 +3805,27 @@ void BrowserWindow::OpenBoostEditor(const std::string& boost) {
   const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
   StopZap();
   CHECK_TRACE("boost editor opened for " << host);
-  BoostWindow::Open(core::BoostEditorPageUrl(state, boost_token_), boost_token_, beside,
+  BoostWindow::Open("Boost", core::BoostEditorPageUrl(state, boost_token_), boost_token_, beside,
                     [self = CefRefPtr<BrowserWindow>(this), id, host](const std::string& key, const std::string& value) {
                       self->BoostChanged(id, host, key, value);
                     });
+}
+
+void BrowserWindow::OpenThemeEditor() {
+  if (own_space_ || space_.empty()) return;
+  const std::string space = space_;
+  const std::string state = core::SpaceThemeState(space);
+  if (state.empty()) return;
+  StopZap();
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  BoostWindow::Open("Theme color", core::ThemeEditorPageUrl(state, boost_token_), boost_token_, beside,
+                    [self = CefRefPtr<BrowserWindow>(this), space](const std::string& key, const std::string& value) {
+                      const bool saved = core::ChangeSpaceTheme(space, key, value);
+                      if (saved) self->SpacesChanged();
+                      CHECK_TRACE_OF(self, "theme: " << key << "=" << value << (saved ? " saved" : " unchanged"));
+                      BoostWindow::Run("argoTheme(" + core::SpaceThemeState(space) + ")");
+                    });
+  CHECK_TRACE("theme editor open");
 }
 
 void BrowserWindow::OpenAskPage(bool summary) {

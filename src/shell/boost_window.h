@@ -22,7 +22,9 @@ class BoostWindow : public CefWindowDelegate,
   using Changed = std::function<void(const std::string& key, const std::string& value)>;
 
   // The editor on `url` (BoostEditorPageUrl, made with `token`), at the right of `beside` (screen bounds).
-  static void Open(const std::string& url, const std::string& token, const CefRect& beside, Changed on_change);
+  // The theme editor (ThemeEditorPageUrl) opens in it as well, as "Theme color".
+  static void Open(const std::string& title, const std::string& url, const std::string& token, const CefRect& beside,
+                   Changed on_change);
   static void CloseOpen();
   static bool IsOpen();
   // Runs `script` in the editor's page (argoState, argoZapping).
@@ -58,9 +60,10 @@ class BoostWindow : public CefWindowDelegate,
   }
 
  private:
-  BoostWindow(std::string url, std::string token, const CefRect& beside, Changed on_change)
-      : url_(std::move(url)), token_(std::move(token)), beside_(beside), on_change_(std::move(on_change)) {}
+  BoostWindow(std::string title, std::string url, std::string token, const CefRect& beside, Changed on_change)
+      : title_(std::move(title)), url_(std::move(url)), token_(std::move(token)), beside_(beside), on_change_(std::move(on_change)) {}
 
+  std::string title_;
   std::string url_;
   std::string token_;
   CefRect beside_;

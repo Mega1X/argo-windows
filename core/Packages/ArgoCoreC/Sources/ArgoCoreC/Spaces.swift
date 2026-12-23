@@ -51,9 +51,9 @@ public enum Spaces {
     }
 
     /// The window's light look for a theme: the sidebar in the theme's light tint (tintedLight, as the Mac's
-    /// palette builds it from the theme's colour) and the shown tab's row halfway from it to white.
+    /// palette builds it from the theme's colour), as strong as the theme editor has it, and the shown tab's row halfway from it to white.
     public static func style(_ theme: SpaceTheme) -> (sidebar: String, shown: String) {
-        let light = theme.tintedLight
+        let light = ThemeEditor.tint(theme)
         return (hex(light), hex(RGB.white.mixed(with: light, 0.5)))
     }
 

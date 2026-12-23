@@ -1045,6 +1045,11 @@ int main(int argc, char* argv[]) {
             "a muted tab is kept muted");
       all.back().muted = false;
       Check(SaveSidebarTabs(all, added) && !LoadSidebarTabs(added).back().muted, "and unmuted");
+      // Edit Theme Color…: the space's colour, saved.
+      Check(ChangeSpaceTheme(added, "preset", "0x5") && SpaceThemeState(added).find("\"color\":\"#F8D558\"") != std::string::npos,
+            "a space takes a colour from the theme editor");
+      Check(!ChangeSpaceTheme(added, "preset", "9x9") || SpaceThemeState(added).find("#F8D558") != std::string::npos,
+            "and only one it offers");
       // Change Icon…: the key of its picture is kept with the tab, until the site's icon is back.
       const TabIconPick pick = PickTabIcon(" \xF0\x9F\x94\xA5 ", true);
       Check(pick.emoji == "\xF0\x9F\x94\xA5" && TabIconFile(pick.key) == pick.key + ".png", "an emoji typed is picked");
