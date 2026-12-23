@@ -150,6 +150,9 @@
 #   tidy-groups - the same data folder again: the groups come back with their tabs
 #   preview  - a rest on a link to example.com with Shift held and 5-Second Previews on: its card opens and is
 #               answered (a stand-in for the model)
+#   site-search - "youtu", Tab and words: YouTube's own search opens
+#   scope-tabs, scope-actions - "%" Tab scopes the bar to the open tabs and Backspace takes it back; Tab on the empty
+#               field lists the browser's actions
 #   instant-links - Shift+Enter on a search with Instant Links on: its top two results from a stand-in results page
 #               open as tabs (a stand-in for the model)
 #   proof    - a draft on this PC, then Alt+Shift+P: Argo Proof's engine page loads and its two suggestions come back,
@@ -891,6 +894,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "suggested" $null "argo ship||{DOWN}{ENTER}" $null $null "loaded *" "check: bar opens row 1, search"
+  # Tab in the bar: a site's name searches it, "%" the open tabs (Backspace takes it back), and the empty field the
+  # browser's actions.
+  $checks += Test-Argo "site-search" $null "youtu||{TAB}||sea shanties{ENTER}" $null $null "loaded *" "check: bar opens search https://www.youtube.com/results?search_query=sea%20shanties" '{"searchSuggestions": false}'
+  $checks += Test-Argo "scope-tabs" $null "{%}||{TAB}||{BACKSPACE}||chord:11+4C||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: bar left its scope: '%'" '{"searchSuggestions": false}'
+  $checks += Test-Argo "scope-actions" $null "{TAB}||copy browser||{ENTER}||chord:11+4C||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: bar 'copy browser': 1 rows, completion '', in Actions" '{"searchSuggestions": false}'
   $closed = '[{"archivedAt":"2026-12-01T09:00:00Z","reason":"manual","wasPinned":false,"item":{"id":"D0000000-0000-0000-0000-0000000000C1","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.com/","savedURL":"https://example.com/","savedTitle":"Example Domain"}}}}}]'
   # Ctrl+Shift+T key by key: SendKeys' ^+t sometimes reached the window without its Ctrl.
   $checks += Test-Argo "reopened" $null "chord:11+10+54" $null $null "loaded 200 https://example.com/" "check: restored closed tab https://example.com/" $null $closed

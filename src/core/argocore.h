@@ -491,17 +491,28 @@ struct BarRow {
   std::string subtitle;
 };
 
+// What Tab scopes the bar to: a site to search ("youtube" Tab), the open tabs ("%"
+// Tab) or the browser's actions (Tab on the empty field).
+struct BarScope {
+  std::string id;     // "site:youtube.com", "tabs" or "actions"
+  std::string name;   // "YouTube"
+  std::string color;  // the pill's, "#RRGGBB", or empty
+};
+inline BarScope ActionsScope() { return {"actions", "Actions", {}}; }
+
 struct BarResult {
   std::string completion;  // what the typed text completes to, empty for nothing
+  std::optional<BarScope> scope;  // what Tab would scope the bar to
   std::vector<BarRow> rows;
 };
 
 // The rows for `query`, best first, as the Mac app ranks them (ArgoCore). Without
 // ArgoCore: only the row for what was typed. `shown` is left out.
-// `spaces` and `shown_space` give the "Switch to" and "Move Tab to" rows.
+// `spaces` and `shown_space` give the "Switch to" and "Move Tab to" rows. With a
+// `scope` (a BarScope's id), only its rows.
 BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs,
                          std::optional<size_t> shown, const std::vector<SpaceInfo>& spaces = {},
-                         const std::string& shown_space = std::string());
+                         const std::string& shown_space = std::string(), const std::string& scope = std::string());
 
 // The search engine's own suggestions, as the Mac asks for them. The address to
 // fetch for `query` (without cookies), or empty: suggestions off in settings.json,

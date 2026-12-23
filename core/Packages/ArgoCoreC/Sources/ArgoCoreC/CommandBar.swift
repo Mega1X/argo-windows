@@ -228,6 +228,7 @@ public enum CommandBar {
     /// How well the text names an action (SuggestionEngine.actionRows' nameScore): the name's start, a word's
     /// start, a trigger's start, anywhere in the name.
     static func nameScore(_ q: String, name: String, triggers: [String]) -> Double {
+        if q.isEmpty { return 1 }  // the actions scope with nothing typed: every one, in this order
         let n = name.lowercased()
         if n.hasPrefix(q) { return 80 }
         if n.split(separator: " ").contains(where: { $0.hasPrefix(q) }) { return 68 }
@@ -237,8 +238,9 @@ public enum CommandBar {
     }
 
     /// Commands, switches to the other spaces and moves of the shown tab to them, for two letters or more.
-    static func actionRows(_ q: String, spaces: [SpaceEntry], shownSpace: String?, hasTab: Bool) -> [Row] {
-        guard q.count >= 2 else { return [] }
+    static func actionRows(_ q: String, spaces: [SpaceEntry], shownSpace: String?, hasTab: Bool,
+                           all: Bool = false) -> [Row] {
+        guard all || q.count >= 2 else { return [] }
         var out: [Row] = []
         for c in commands {
             let s = nameScore(q, name: c.name, triggers: c.triggers)
@@ -298,6 +300,8 @@ public enum CommandBar {
         public var rows: [Row] = []
         /// What the typed text completes to ("github.com"), nil for nothing.
         public var completion: String?
+        /// What Tab scopes the bar to from here, nil for nothing.
+        public var scope: Scope?
     }
 
     /// Below this a text score means only scattered letters matched.
@@ -395,6 +399,8 @@ public enum CommandBar {
         }
         result.rows = Array(items.prefix(CommandBarRowWindow.maxSuggestions))
         result.completion = completion?.text
+        result.scope = TabSearchScope.isOffered(by: query) ? .tabs
+            : SiteSearch.match(q, completion: completion?.text, keywords: keywords).map(Scope.site)
         return result
     }
 
@@ -452,11 +458,13 @@ public enum CommandBar {
         return s
     }
 
-    /// The result as text: the completion on the first line (empty for none), then a line per row,
+    /// The result as text: the completion on the first line (empty for none), followed by what Tab scopes the bar to
+    /// ("\tid\tname\t#RRGGBB") when it does, then a line per row,
     /// "kind\ttab\turl\ttitle\tsubtitle" (tab: the tab's place, or -1).
     public static func lines(_ result: Result) -> String {
         func clean(_ s: String) -> String { s.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") }
         var out = [clean(result.completion ?? "")]
+        if let scope = result.scope { out[0] += "\t" + [scope.id, scope.name, scope.color ?? ""].map(clean).joined(separator: "\t") }
         for r in result.rows {
             out.append([r.kind.rawValue, String(r.tab ?? -1), clean(r.url), clean(r.title), clean(r.subtitle)].joined(separator: "\t"))
         }
@@ -492,13 +500,19 @@ enum PopularDomains {
 @_cdecl("argo_core_command_bar")
 public func argo_core_command_bar(_ query: UnsafePointer<CChar>?, _ tabs: UnsafePointer<CChar>?, _ shown: Int,
                                   _ e: UnsafePointer<CChar>?, _ spaces: UnsafePointer<CChar>?,
-                                  _ shownSpace: UnsafePointer<CChar>?, _ suggestions: Int32) -> UnsafeMutablePointer<CChar> {
+                                  _ shownSpace: UnsafePointer<CChar>?, _ suggestions: Int32,
+                                  _ scope: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     let entries = string(spaces).split(separator: "\n").compactMap { line -> CommandBar.SpaceEntry? in
         let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
         guard parts.count == 2, !parts[0].isEmpty else { return nil }
         return CommandBar.SpaceEntry(id: String(parts[0]), title: String(parts[1]))
     }
     let shownID = string(shownSpace)
+    if let scope = CommandBar.Scope(id: string(scope)) {
+        return returned(CommandBar.lines(CommandBar.rows(for: string(query), in: scope, tabs: CommandBar.tabs(string(tabs)),
+                                                         shown: shown >= 0 ? shown : nil, spaces: entries,
+                                                         shownSpace: shownID.isEmpty ? nil : shownID)))
+    }
     let result = CommandBar.rows(for: string(query), tabs: CommandBar.tabs(string(tabs)), shown: shown >= 0 ? shown : nil,
                                  history: History.newestFirst(), engine: engine(e), spaces: entries,
                                  shownSpace: shownID.isEmpty ? nil : shownID, suggestions: suggestions != 0)

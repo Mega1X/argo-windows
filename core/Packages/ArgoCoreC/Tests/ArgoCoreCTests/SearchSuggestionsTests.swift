@@ -79,7 +79,7 @@ import Testing
         defer { argo_core_free(url) }
         #expect(String(cString: url).hasPrefix("https://www.google.com/complete/search"))
         #expect(argo_core_search_suggestions_answered("argo", "google", Self.google) == 3)
-        let rows = argo_core_command_bar("argo", "", -1, "google", nil, nil, 1)
+        let rows = argo_core_command_bar("argo", "", -1, "google", nil, nil, 1, nil)
         defer { argo_core_free(rows) }
         #expect(String(cString: rows).contains("search\t-1\thttps://www.google.com/search?q=argo%20movie\targo movie\t"))
         argo_core_search_suggestions_reset()

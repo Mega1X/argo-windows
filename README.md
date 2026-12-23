@@ -23,6 +23,10 @@ builds behave the same.
 - **Address bar**: type an address or a search and press Enter. Ctrl+L or Ctrl+K puts the cursor
   there, Esc puts the page's address back. "3.14" is a search; "example.com" and
   "localhost:3000" are addresses.
+- **Tab in the address bar**, as on the Mac: type a site's name ("youtube", "wiki", "github") and press
+  Tab to search that site, "%" and Tab to search the open tabs, or Tab in the empty field to list the
+  browser's actions. Backspace in the empty field takes it back, and Esc returns to the page's address.
+  With nothing to search, Tab takes the address the field completed.
 - **Go to a tab or a space by number**, as on the Mac: Ctrl+1 to Ctrl+8 show the sidebar's first
   to eighth tab (favorites, then pinned tabs, then Today, a folder's tabs where it sits) and Ctrl+9
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and

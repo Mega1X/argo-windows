@@ -66,6 +66,7 @@
 #include "shell/spaces_window.h"
 #include "shell/updates.h"
 #include "shell/pointer_press.h"
+#include "shell/tab_key.h"
 #include "shell/proof_engine.h"
 #include "shell/proof_instruction.h"
 #include "shell/site_shield.h"
@@ -370,6 +371,7 @@ enum Command {
 constexpr int kKeyTab = 0x09;
 constexpr int kKeyReturn = 0x0D;
 constexpr int kKeyEscape = 0x1B;
+constexpr int kKeyBackspace = 0x08;
 constexpr int kKeyPageUp = 0x21;
 constexpr int kKeyPageDown = 0x22;
 constexpr int kKeyLeft = 0x25;
@@ -402,6 +404,8 @@ struct Shortcut {
   int key;
   bool shift, ctrl, alt;
 };
+// The ids the window's own accelerators go by: this and the place in kShortcuts, above every Command.
+constexpr int kShortcutIds = 10000;
 constexpr Shortcut kShortcuts[] = {
     {kCommandNewTab, 'T', false, true, false},
     {kCommandReopenClosedTab, 'T', true, true, false},
@@ -646,6 +650,13 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
   // Lookout's press: the window whose page has a link under the pointer starts it.
   WatchPointerPresses([] {
     for (BrowserWindow* window : OpenWindows()) window->LookoutPress();
+  });
+  // The command bar's scopes: Tab in the address field of the window in front.
+  WatchTabKey([] {
+    for (BrowserWindow* window : OpenWindows()) {
+      if (window->window_ && window->window_->IsActive()) return window->BarTakesTab();
+    }
+    return false;
   });
   core::EnsureSidebar();  // the first space keeps its id from here
   std::vector<std::string> spaces;
@@ -939,10 +950,13 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // high_priority: before the focused view. A page has its own window, so its keys
   // come through OnPreKeyEvent instead.
-  // Paste and Go waits for the field with the keys, which pastes with it.
-  for (const Shortcut& shortcut : kShortcuts) {
-    window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
-                           shortcut.command != kCommandPasteAndGo && !AltGrShared(shortcut.command));
+  // Paste and Go waits for the field with the keys, which pastes with it, and Ctrl+Y for the field's own Redo.
+  // Each shortcut has an id of its own: CEF keeps only the last keys given for one, and some commands have several.
+  for (size_t i = 0; i < std::size(kShortcuts); ++i) {
+    const Shortcut& shortcut = kShortcuts[i];
+    window->SetAccelerator(kShortcutIds + static_cast<int>(i), shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
+                           shortcut.command != kCommandPasteAndGo && !AltGrShared(shortcut.command) &&
+                               !(shortcut.command == kCommandViewHistory && shortcut.key == 'Y'));
   }
 
   if (blank_) {
@@ -1191,6 +1205,9 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
 }
 
 bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
+  if (command_id >= kShortcutIds && command_id < kShortcutIds + static_cast<int>(std::size(kShortcuts))) {
+    command_id = kShortcuts[command_id - kShortcutIds].command;
+  }
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   switch (command_id) {
     case kCommandNewTab:
@@ -1824,6 +1841,14 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
         return;
       }
     }
+    if (bar_pill_ && button->IsSame(bar_pill_)) {
+      // Once this press is done: the pill can't be destroyed inside it.
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+        if (self->bar_scope_) self->LeaveBarScope();
+        else if (self->bar_offer_) self->EnterBarScope(core::BarScope(*self->bar_offer_));
+      }, CefRefPtr<BrowserWindow>(this)));
+      return;
+    }
     for (size_t i = 0; i < bar_buttons_.size(); ++i) {
       if (button->IsSame(bar_buttons_[i])) {
         OpenBarRow(i);
@@ -1926,8 +1951,20 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
     return false;
   }
   const bool bar_open = bar_ && bar_->IsVisible() && !bar_rows_.empty();
+  if (bar_scope_ && address_ && textfield->IsSame(address_)) {
+    if (event.windows_key_code == kKeyEscape) {
+      CancelBarScope();
+      return true;
+    }
+    if (event.windows_key_code == kKeyBackspace && textfield->GetText().empty()) {
+      LeaveBarScope();
+      return true;
+    }
+    // With no row, Enter has nowhere to go: a scope opens nothing else.
+    if (event.windows_key_code == kKeyReturn && !bar_open) return true;
+  }
   // Instant Links: Shift+Enter on a search opens its top results.
-  if (event.windows_key_code == kKeyReturn && (event.modifiers & EVENTFLAG_SHIFT_DOWN) && address_ &&
+  if (!bar_scope_ && event.windows_key_code == kKeyReturn && (event.modifiers & EVENTFLAG_SHIFT_DOWN) && address_ &&
       textfield->IsSame(address_) && InstantLinksAvailable()) {
     const std::string typed = core::Trim(bar_open ? bar_typed_ : textfield->GetText().ToString());
     if (!typed.empty() && !core::LooksLikeUrl(typed)) {
@@ -1994,7 +2031,9 @@ void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
   // A click on a row takes the focus first: let it land before the rows go.
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
     if (self->address_ && !self->address_->HasFocus()) {
+      const bool scoped = self->bar_scope_.has_value();
       self->HideBar();
+      if (const Tab* tab = self->ShownTab(); scoped) self->SetAddressText(tab ? ShownAddress(tab->url) : std::string());
       self->SettleSidebar();
     }
   }, CefRefPtr<BrowserWindow>(this)), 200);
@@ -2467,7 +2506,7 @@ void BrowserWindow::DownloadRowAction(size_t index) {
 
 void BrowserWindow::UpdateBar(bool complete, bool keep) {
   const std::string typed = core::Trim(bar_typed_);
-  if (typed.empty()) {
+  if (typed.empty() && !bar_scope_) {
     HideBar();
     return;
   }
@@ -2484,7 +2523,9 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   // The shown space's folders go with the spaces, as places to move the tab to.
   std::vector<core::SpaceInfo> places = spaces_;
   for (const Folder& folder : folders_) places.push_back({"folder:" + folder.id, folder.name});
-  const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, places, space_);
+  const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, places, space_,
+                                                       bar_scope_ ? bar_scope_->id : std::string());
+  bar_offer_ = result.scope;
   std::optional<core::BarRow> chosen;
   if (keep && bar_selected_ < bar_rows_.size()) chosen = bar_rows_[bar_selected_];
   bar_rows_ = result.rows;
@@ -2506,7 +2547,8 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
     bar_text_ = full;
   }
   CHECK_TRACE("bar '" << bar_typed_ << "': " << bar_rows_.size() << " rows, completion '"
-                      << result.completion << "'");
+                      << result.completion << "'" << (bar_scope_ ? ", in " + bar_scope_->name : std::string())
+                      << (bar_offer_ ? ", Tab for " + bar_offer_->name : std::string()));
   ShowBarRows();
   LookoutTopRow();
   if (!chosen) return;
@@ -2515,7 +2557,72 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   }
 }
 
+bool BrowserWindow::BarTakesTab() {
+  if (!address_ || !address_->HasFocus() || bar_scope_) return false;
+  if (bar_offer_ && bar_ && bar_->IsVisible() && bar_selected_ == 0) {
+    EnterBarScope(core::BarScope(*bar_offer_));
+    return true;
+  }
+  const std::string text = address_->GetText().ToString();
+  if (bar_ && bar_->IsVisible() && !bar_typed_.empty() && text.size() > bar_typed_.size()) {
+    // The completion is taken as typed.
+    bar_typed_ = text;
+    SetAddressText(text);
+    UpdateBar(false);
+    return true;
+  }
+  if (!text.empty()) return false;
+  EnterBarScope(core::ActionsScope());
+  return true;
+}
+
+void BrowserWindow::EnterBarScope(const core::BarScope& scope) {
+  if (!address_) return;
+  const std::string typed = bar_typed_;
+  if (!address_->HasFocus()) address_->RequestFocus();  // from a press on the offer
+  if (suggest_request_) suggest_request_->Cancel();
+  suggest_request_ = nullptr;
+  bar_scope_ = scope;
+  bar_scope_typed_ = typed;
+  bar_typed_.clear();
+  SetAddressText(std::string());
+  address_->SetPlaceholderText("Search\xE2\x80\xA6");
+  UpdateBar(false);
+}
+
+void BrowserWindow::LeaveBarScope() {
+  if (!bar_scope_ || !address_) return;
+  const std::string typed = bar_scope_typed_;
+  if (!address_->HasFocus()) address_->RequestFocus();
+  HideBar();
+  bar_typed_ = typed;
+  SetAddressText(typed);
+  UpdateBar(false);
+  CHECK_TRACE("bar left its scope: '" << typed << "'");
+}
+
+void BrowserWindow::CancelBarScope() {
+  HideBar();
+  const Tab* tab = ShownTab();
+  bar_typed_.clear();
+  SetAddressText(tab ? ShownAddress(tab->url) : std::string());
+  address_->SelectAll(false);
+}
+
+void BrowserWindow::SetAddressText(const std::string& text) {
+  if (!address_) return;
+  if (text.empty()) {
+    address_->SelectAll(false);
+    address_->ExecuteCommand(CEF_TFC_DELETE);
+  } else {
+    address_->SetText(text);
+    address_->SelectRange(CefRange(FieldLength(text), FieldLength(text)));
+  }
+  bar_text_ = text;
+}
+
 void BrowserWindow::AskForSuggestions() {
+  if (bar_scope_) return;
   const std::string url = core::SearchSuggestURL(bar_typed_);
   if (url.empty()) return;
   if (suggest_request_) suggest_request_->Cancel();
@@ -2531,7 +2638,7 @@ void BrowserWindow::SearchSuggestionsAnswered(const std::string& query, const st
   const int count = core::SearchSuggestionsAnswered(query, body);
   CHECK_TRACE("search suggestions for '" << query << "': " << (body ? std::to_string(count) : "no answer"));
   // The rows again, if the bar is still open: the one chosen stays chosen.
-  if (!address_ || !address_->HasFocus() || core::Trim(bar_typed_).empty()) return;
+  if (!address_ || !address_->HasFocus() || bar_scope_ || core::Trim(bar_typed_).empty()) return;
   UpdateBar(false, true);
 }
 
@@ -2539,7 +2646,21 @@ void BrowserWindow::ShowBarRows() {
   if (!bar_) return;
   bar_->RemoveAllChildViews();
   bar_buttons_.clear();
-  const size_t shown = std::min<size_t>(bar_rows_.size(), 5);  // CommandBarRowWindow.visibleRows
+  bar_pill_ = nullptr;
+  if (bar_scope_) {
+    // The scope's pill, in the site's colour, right under the field: a press leaves it.
+    bar_pill_ = MakeButton(bar_scope_->name + "  \xC3\x97", "Leave " + bar_scope_->name + " search", false);
+    const cef_color_t color = ColorOf(bar_scope_->color);
+    bar_pill_->SetBackgroundColor(color ? color : ShownColor());
+    if (color) {
+      const double light = (0.299 * CefColorGetR(color) + 0.587 * CefColorGetG(color) + 0.114 * CefColorGetB(color)) / 255;
+      bar_pill_->SetEnabledTextColors(light > 0.6 ? CefColorSetARGB(255, 0x11, 0x18, 0x27) : CefColorSetARGB(255, 255, 255, 255));
+    }
+    bar_->AddChildView(bar_pill_);
+  }
+  // Only the rows that show, so the arrow keys never land on one that doesn't.
+  if (bar_rows_.size() > 5) bar_rows_.resize(5);  // CommandBarRowWindow.visibleRows
+  const size_t shown = bar_rows_.size();
   for (size_t i = 0; i < shown; ++i) {
     CefRefPtr<CefLabelButton> button = MakeButton(BarRowText(bar_rows_[i]), bar_rows_[i].title, false);
     button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
@@ -2547,9 +2668,23 @@ void BrowserWindow::ShowBarRows() {
     bar_->AddChildView(button);
     bar_buttons_.push_back(button);
   }
+  if (bar_scope_ && bar_scope_->id.rfind("site:", 0) != 0 && bar_buttons_.empty()) {
+    CefRefPtr<CefLabelButton> none = MakeButton(bar_scope_->id == "tabs" ? "No matching tabs" : "No matching actions",
+                                                "No results", false);
+    none->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    none->SetTextColor(CEF_BUTTON_STATE_DISABLED, Secondary());
+    none->SetEnabled(false);
+    bar_->AddChildView(none);
+  } else if (!bar_scope_ && bar_offer_) {
+    const std::string offer = bar_offer_->id == "tabs" ? "Search tabs" : "Search " + bar_offer_->name;
+    bar_pill_ = MakeButton(offer + "  \xC2\xB7  Tab", offer, false);
+    bar_pill_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    bar_pill_->SetEnabledTextColors(Secondary());
+    bar_->AddChildView(bar_pill_);
+  }
   bar_selected_ = 0;
   SelectBarRow(0);
-  bar_->SetVisible(!bar_buttons_.empty());
+  bar_->SetVisible(!bar_buttons_.empty() || bar_scope_);
   Relayout();
 }
 
@@ -2628,6 +2763,10 @@ void BrowserWindow::HideBar() {
   core::ResetSearchSuggestions();
   bar_rows_.clear();
   bar_buttons_.clear();
+  bar_pill_ = nullptr;
+  bar_offer_.reset();
+  if (bar_scope_ && address_) address_->SetPlaceholderText("Search or enter an address");
+  bar_scope_.reset();
   bar_text_.clear();
   if (!bar_ || !bar_->IsVisible()) return;
   bar_->SetVisible(false);
