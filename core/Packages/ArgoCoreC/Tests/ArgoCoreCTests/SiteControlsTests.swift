@@ -21,6 +21,7 @@ struct SiteControlsTests {
             "action\tcapturePortrait\tCapture in Portrait Mode",
             "row\tdeveloperSite\tDeveloper Mode\tOff\t0",
             "row\tfiltersSite\tAd Blocking\tOn\t1",
+            "row\tautoPictureInPictureSite\tAutomatic Picture in Picture\tOn\t1",
             "row\tlookoutSite\tLoad pages early\tOn\t1",
             "row\tthirdPartiesSite\tPage first\tOn\t1",
             "more\tclearCache\tClear Cache",

@@ -15,6 +15,13 @@ public enum MediaCommands {
         PictureInPictureRequest.script(engine: .chromium, automatic: false, request: true)
     }
 
+    /// What a page left for another tab runs, empty where it's off: the video playing aloud goes out (the Mac's
+    /// AutoPictureInPicture). A switch to another space never asks; its page stays there, still playing.
+    public static func automaticScript(url: String, settings: AppSettings) -> String {
+        settings.allowsAutoPictureInPicture(url: url)
+            ? PictureInPictureRequest.script(engine: .chromium, automatic: true, request: true) : ""
+    }
+
     /// The log's line for the page's answer (nil: none came), empty when the video went out.
     public static func pictureInPictureNote(_ answer: String?) -> String {
         let a = PictureInPictureRequest.Answer(answer)
@@ -52,6 +59,13 @@ public enum MediaCommands {
         }
         return report
     }
+}
+
+/// Automatic Picture in Picture (ABI 91): what the page at `url` runs as its tab is left, "" where it's off.
+@_cdecl("argo_core_auto_picture_in_picture")
+public func argo_core_auto_picture_in_picture(_ settings: UnsafePointer<CChar>?, _ url: UnsafePointer<CChar>?)
+    -> UnsafeMutablePointer<CChar> {
+    returned(MediaCommands.automaticScript(url: string(url), settings: settingsLoaded(settings.map { String(cString: $0) }).settings))
 }
 
 /// Picture in Picture (ABI 39): the expression the shown page runs as the user's gesture.

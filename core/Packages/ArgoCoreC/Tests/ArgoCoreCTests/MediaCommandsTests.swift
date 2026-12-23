@@ -51,3 +51,34 @@ struct MediaCommandsTests {
         #expect(r.rows.first?.url == "pauseAllMedia")
     }
 }
+
+/// Automatic Picture in Picture: the setting, a site's own choice, and what a page left behind runs.
+struct AutomaticPictureInPictureTests {
+    func script(_ settings: String?, _ url: String) -> String {
+        let p = argo_core_auto_picture_in_picture(settings, url)
+        defer { argo_core_free(p) }
+        return String(cString: p)
+    }
+
+    @Test func onUnlessTurnedOff() throws {
+        let page = "https://www.example.com/watch"
+        #expect(script(nil, page).hasSuffix("(true, true)"))
+        #expect(script(nil, page).contains("!v.muted"))
+        let row = try #require(SettingsPage.rows(nil).first { $0.key == "autoPictureInPicture" })
+        #expect(row.section == "Advanced" && row.value == "1")
+        let off = try #require(SettingsPage.setting("autoPictureInPicture", to: "0", in: nil))
+        #expect(script(off, page) == "")
+        #expect(SettingsPage.setting("autoPictureInPicture", to: "maybe", in: nil) == nil)
+    }
+
+    @Test func aSiteHasItsOwnChoice() throws {
+        let off = try #require(SettingsPage.setting("autoPictureInPictureSite", to: "https://example.com/a", in: nil))
+        #expect(script(off, "https://example.com/b") == "")
+        #expect(script(off, "https://other.org/") != "")
+        let back = try #require(SettingsPage.setting("autoPictureInPictureSite", to: "https://example.com/", in: off))
+        #expect(script(back, "https://example.com/b") != "")
+        #expect(SettingsPage.setting("autoPictureInPictureSite", to: "data:text/html,x", in: nil) == nil)
+        #expect(SiteControls.lines(address: "https://example.com/", settings: off, boosts: nil, shield: .none)
+            .contains("row\tautoPictureInPictureSite\tAutomatic Picture in Picture\tOff\t0"))
+    }
+}
