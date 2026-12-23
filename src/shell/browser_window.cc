@@ -404,6 +404,8 @@ struct Shortcut {
   int key;
   bool shift, ctrl, alt;
 };
+// The ids the window's own accelerators go by: this and the place in kShortcuts, above every Command.
+constexpr int kShortcutIds = 10000;
 constexpr Shortcut kShortcuts[] = {
     {kCommandNewTab, 'T', false, true, false},
     {kCommandReopenClosedTab, 'T', true, true, false},
@@ -948,10 +950,13 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // high_priority: before the focused view. A page has its own window, so its keys
   // come through OnPreKeyEvent instead.
-  // Paste and Go waits for the field with the keys, which pastes with it.
-  for (const Shortcut& shortcut : kShortcuts) {
-    window->SetAccelerator(shortcut.command, shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
-                           shortcut.command != kCommandPasteAndGo && !AltGrShared(shortcut.command));
+  // Paste and Go waits for the field with the keys, which pastes with it, and Ctrl+Y for the field's own Redo.
+  // Each shortcut has an id of its own: CEF keeps only the last keys given for one, and some commands have several.
+  for (size_t i = 0; i < std::size(kShortcuts); ++i) {
+    const Shortcut& shortcut = kShortcuts[i];
+    window->SetAccelerator(kShortcutIds + static_cast<int>(i), shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
+                           shortcut.command != kCommandPasteAndGo && !AltGrShared(shortcut.command) &&
+                               !(shortcut.command == kCommandViewHistory && shortcut.key == 'Y'));
   }
 
   if (blank_) {
@@ -1200,6 +1205,9 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
 }
 
 bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
+  if (command_id >= kShortcutIds && command_id < kShortcutIds + static_cast<int>(std::size(kShortcuts))) {
+    command_id = kShortcuts[command_id - kShortcutIds].command;
+  }
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   switch (command_id) {
     case kCommandNewTab:
