@@ -178,19 +178,34 @@ class SiteDataCleared : public CefDevToolsMessageObserver {
 class DevToolsReply : public CefDevToolsMessageObserver {
  public:
   explicit DevToolsReply(std::function<void(bool, std::string)> answered) : answered_(std::move(answered)) {}
-  void Await(int message_id) { message_id_ = message_id; }
+  // A command the browser process answers itself (Page.getNavigationHistory) has its answer before the call that sends
+  // it returns, so before its id is known here: kept until then.
+  void Await(int message_id) {
+    message_id_ = message_id;
+    const auto early = early_.find(message_id);
+    if (early != early_.end()) Answer(early->second.first, early->second.second);
+    early_.clear();
+  }
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success,
                               const void* result, size_t result_size) override {
-    if (message_id != message_id_ || message_id_ == 0 || !answered_) return;
-    message_id_ = 0;
+    if (!answered_) return;
     std::string text(static_cast<const char*>(result), result_size);
-    CefPostTask(TID_UI, base::BindOnce([](std::function<void(bool, std::string)> f, bool ok,
-                                          std::string text) { f(ok, std::move(text)); },
-                                       std::move(answered_), success, std::move(text)));
+    if (message_id_ == 0) {
+      early_[message_id] = {success, std::move(text)};
+    } else if (message_id == message_id_) {
+      Answer(success, std::move(text));
+    }
   }
 
  private:
+  void Answer(bool success, std::string text) {
+    CefPostTask(TID_UI, base::BindOnce([](std::function<void(bool, std::string)> f, bool ok,
+                                          std::string text) { f(ok, std::move(text)); },
+                                       std::exchange(answered_, nullptr), success, std::move(text)));
+  }
+
   std::function<void(bool, std::string)> answered_;
+  std::map<int, std::pair<bool, std::string>> early_;  // by message, until Await
   int message_id_ = 0;
   IMPLEMENT_REFCOUNTING(DevToolsReply);
 };
@@ -8232,7 +8247,10 @@ void BrowserWindow::ReadHistory(
   const std::vector<std::string> earlier = tab->earlier;
   SendDevTools(browser, "Page.getNavigationHistory", CefDictionaryValue::Create(),
                [browser, forward, earlier, read](CefRefPtr<CefDictionaryValue> answer) {
-                 if (!answer) return;
+                 if (!answer) {
+                   LOG(WARNING) << "history menu: the page's history didn't come";
+                   return;
+                 }
                  CefRefPtr<CefValue> value = CefValue::Create();
                  value->SetDictionary(answer);
                  read(browser, core::PagesBehind(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString(), forward, earlier));
