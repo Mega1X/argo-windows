@@ -242,6 +242,8 @@ struct Api {
   char* (*ask_app)(const char*, const char*) = nullptr;
   char* (*app_link_handed)(const char*) = nullptr;
   char* (*full_screen_notice)(const char*) = nullptr;
+  char* (*page_trouble)(const char*, int) = nullptr;
+  char* (*history_rows)(const char*, int, const char*) = nullptr;
   char* (*proof_desk)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*proof_desk_message)(const char*) = nullptr;
   char* (*proof_instruction_page)(const char*, const char*, const char*) = nullptr;
@@ -262,7 +264,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 89;
+constexpr int kAbi = 90;
 
 struct State {
   std::once_flag once;
@@ -617,6 +619,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ask_app", &api.ask_app) &&
                      Bind(library, "argo_core_app_link_handed", &api.app_link_handed) &&
                      Bind(library, "argo_core_full_screen_notice", &api.full_screen_notice) &&
+                     Bind(library, "argo_core_page_trouble", &api.page_trouble) &&
+                     Bind(library, "argo_core_history_rows", &api.history_rows) &&
                      Bind(library, "argo_core_proof_desk", &api.proof_desk) &&
                      Bind(library, "argo_core_proof_desk_message", &api.proof_desk_message) &&
                      Bind(library, "argo_core_proof_instruction_page", &api.proof_instruction_page) &&
@@ -3199,6 +3203,27 @@ std::string AppLinkHanded(const std::string& url) {
 std::string FullScreenNotice(const std::string& page) {
   const State& state = Shared();
   return state.loaded ? Take(state.api, state.api.full_screen_notice(page.c_str())) : "Press Esc to leave full screen";
+}
+
+PageQuestion AskPageTrouble(const std::string& url, int kind) {
+  const State& state = Shared();
+  if (state.loaded) return QuestionFrom(Take(state.api, state.api.page_trouble(url.c_str(), kind)));
+  return kind == kPageHung ? PageQuestion{"This page isn\u2019t responding", "", "Reload", "Wait"}
+                           : PageQuestion{"This page stopped working", "", "Reload", "Not Now"};
+}
+
+std::vector<PageBehind> PagesBehind(const std::string& history, bool forward, const std::vector<std::string>& earlier) {
+  const State& state = Shared();
+  std::vector<PageBehind> rows;
+  if (!state.loaded) return rows;
+  std::string before;
+  for (const std::string& url : earlier) before += url + "\n";
+  for (const std::string& line :
+       Split(Take(state.api, state.api.history_rows(history.c_str(), forward ? 1 : 0, before.c_str())), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() == 3) rows.push_back({std::atoi(parts[0].c_str()), parts[1], parts[2]});
+  }
+  return rows;
 }
 
 std::string ProofDeskPage(const std::filesystem::path& folder) {

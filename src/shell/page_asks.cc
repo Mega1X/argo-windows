@@ -157,10 +157,24 @@ void PageAsks::Drop(const std::function<bool(const Ask&)>& which) {
 }
 
 void PageAsks::TabShown() {
+  for (auto it = stopped_.begin(); host_.shown && it != stopped_.end();) {
+    const CefRefPtr<CefBrowser> browser = it->second;
+    if (!host_.shown(browser)) {
+      ++it;
+      continue;
+    }
+    it = stopped_.erase(it);
+    ASKS_TRACE("page trouble: loads again, shown");
+    LoadAgain(browser);
+  }
   if (!asks_.empty()) Next();
 }
 
-void PageAsks::PageLeft(int browser_id) {
+void PageAsks::PageLeft(int browser_id, bool closed) {
+  if (loading_again_.erase(browser_id) && !closed) ASKS_TRACE("page trouble: loaded again");
+  stopped_.erase(browser_id);
+  waiting_.erase(browser_id);
+  restarting_.erase(browser_id);
   app_asked_.erase(browser_id);
   std::erase_if(dismissed_, [&](const auto& d) { return d.first == browser_id; });
   Drop([&](const Ask& a) { return a.browser->GetIdentifier() == browser_id; });
@@ -170,6 +184,100 @@ void PageAsks::Close() {
   host_ = Host();
   Drop([](const Ask&) { return true; });
   navigated_.clear();
+  stopped_.clear();
+}
+
+// ---- Pages that stop, or don't answer ---------------------------------------------
+
+void PageAsks::PageStopped(CefRefPtr<CefBrowser> browser, int status) {
+  CEF_REQUIRE_UI_THREAD();
+  if (!Known(browser)) return;
+  const int browser_id = browser->GetIdentifier();
+  // Its other questions went with it, and it no longer keeps anyone waiting.
+  Drop([&](const Ask& a) { return a.browser->GetIdentifier() == browser_id; });
+  waiting_.erase(browser_id);
+  if (restarting_.erase(browser_id)) {
+    ASKS_TRACE("page trouble: ended, loads again");
+    LoadAgain(browser);
+    return;
+  }
+  if (!host_.shown(browser)) {
+    ASKS_TRACE("page trouble: stopped behind (" << status << ")");
+    stopped_[browser_id] = browser;
+    return;
+  }
+  Ask ask;
+  ask.kind = Kind::kStopped;
+  ask.browser = browser;
+  ask.question = core::AskPageTrouble(browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToString() : "", status);
+  CefRefPtr<PageAsks> self(this);
+  ask.answered = [self, browser](AskAnswer answer, const std::string&, const std::string&) {
+    if (answer == AskAnswer::kYes) self->LoadAgain(browser);
+  };
+  Add(std::move(ask));
+}
+
+void PageAsks::LoadAgain(CefRefPtr<CefBrowser> browser) {
+  loading_again_.insert(browser->GetIdentifier());
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> page) { page->Reload(); }, browser));
+}
+
+void PageAsks::WatchPages() {
+  CEF_REQUIRE_UI_THREAD();
+  if (!host_.window) return;
+  // The engine tells no one about a hung page that has a DevTools session, as every page of Argo's has (its scripts),
+  // but it still knows: input it sent fifteen seconds ago has no answer. A page's own dialog doesn't count.
+  constexpr int64_t kEvery = 3000;
+  CefPostDelayedTask(TID_UI, base::BindOnce(&PageAsks::WatchPages, CefRefPtr<PageAsks>(this)), kEvery);
+  if (!host_.pages) return;
+  const CefRefPtr<CefWindow> window = host_.window();
+  if (!window) return;
+#if defined(_WIN32)
+  // A window of Windows' own is up over it (printing, choosing a file), and the page waits for that.
+  if (!IsWindowEnabled(window->GetWindowHandle())) return;
+#endif
+  for (const CefRefPtr<CefBrowser>& browser : host_.pages()) {
+    if (!browser) continue;
+    const int browser_id = browser->GetIdentifier();
+    const bool hung = browser->GetHost()->IsRenderProcessUnresponsive();
+    const auto asked = [&](const Ask& a) { return a.kind == Kind::kHung && a.browser->GetIdentifier() == browser_id; };
+    if (!hung) {
+      // It answers again: nothing to ask.
+      waiting_.erase(browser_id);
+      Drop(asked);
+      continue;
+    }
+    // One stopped in the developer tools' debugger doesn't answer either.
+    if (browser->GetHost()->HasDevTools() || restarting_.count(browser_id) ||
+        std::any_of(asks_.begin(), asks_.end(), asked)) {
+      continue;
+    }
+    if (const auto until = waiting_.find(browser_id);
+        until != waiting_.end() && std::chrono::steady_clock::now() < until->second) {
+      continue;
+    }
+    AskHung(browser);
+  }
+}
+
+void PageAsks::AskHung(CefRefPtr<CefBrowser> browser) {
+  Ask ask;
+  ask.kind = Kind::kHung;
+  ask.browser = browser;
+  ask.question = core::AskPageTrouble(browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToString() : "",
+                                      core::kPageHung);
+  CefRefPtr<PageAsks> self(this);
+  ask.answered = [self, browser](AskAnswer answer, const std::string&, const std::string&) {
+    const int browser_id = browser->GetIdentifier();
+    if (answer != AskAnswer::kYes) {
+      self->waiting_[browser_id] = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+      return;
+    }
+    // A page that doesn't answer can't be loaded again in its process: the process ends first (PageStopped).
+    self->restarting_.insert(browser_id);
+    browser->GetHost()->ExecuteDevToolsMethod(0, "Page.crash", nullptr);
+  };
+  Add(std::move(ask));
 }
 
 // ---- Permissions ---------------------------------------------------------------

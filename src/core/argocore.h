@@ -1106,6 +1106,17 @@ PageQuestion AskOpenApp(const std::string& app, const std::string& page);
 // The address as Windows gets it, empty for one it doesn't.
 std::string AppLinkHanded(const std::string& url);
 std::string FullScreenNotice(const std::string& page);
+// A page whose process ended, by the engine's cef_termination_status_t, or that doesn't answer (kPageHung).
+constexpr int kPageHung = -1;
+PageQuestion AskPageTrouble(const std::string& url, int kind);
+// Back's or Forward's menu from a Page.getNavigationHistory reply, nearest first. `earlier`: what Back led to before the
+// tab slept, oldest first; those rows have ids from -1 down, -1 the newest.
+struct PageBehind {
+  int id = 0;
+  std::string url;
+  std::string title;
+};
+std::vector<PageBehind> PagesBehind(const std::string& history, bool forward, const std::vector<std::string>& earlier);
 
 // Proof's writing desk (ArgoCoreC ProofDesk.swift): its page from resources/proof's files, empty when one is missing,
 // and its message as the page's lint it stands for (for ProofRequestFrom and ProofReplyFor), empty for any other.

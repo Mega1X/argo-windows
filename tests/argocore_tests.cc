@@ -747,6 +747,25 @@ int main(int argc, char* argv[]) {
           "nothing asked without ArgoCore");
   }
 
+  // A page that stopped or doesn't answer, and the menu of Back.
+  {
+    const PageQuestion hung = AskPageTrouble("https://a.example/", kPageHung);
+    Check(hung.yes == "Reload" && hung.no == "Wait" && AskPageTrouble("https://a.example/", 2).no == "Not Now",
+          "a page in trouble is asked about, with or without ArgoCore");
+    const std::string history =
+        R"({"currentIndex": 1, "entries": [{"id": 4, "url": "https://a.example/", "title": "A"},)"
+        R"( {"id": 5, "url": "https://b.example/", "title": "B"}]})";
+    const std::vector<PageBehind> rows = PagesBehind(history, false, {"https://old.example/"});
+    if (require) {
+      Check(hung.title.starts_with("a.example isn"), "by its site");
+      Check(rows.size() == 2 && rows[0].id == 4 && rows[0].title == "A" && rows[1].id == -1 &&
+                rows[1].url == "https://old.example/" && PagesBehind(history, true, {}).empty(),
+            "Back's menu, then what it led to before a sleep");
+    } else {
+      Check(rows.empty(), "no menu without ArgoCore");
+    }
+  }
+
   // Argo Proof: a website outside private windows, the engine's call for a page's paragraph, the page's answer and
   // a learned word that stops being suggested.
   if (require) {

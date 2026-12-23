@@ -407,6 +407,8 @@ struct Shortcut {
 };
 // The ids the window's own accelerators go by: this and the place in kShortcuts, above every Command.
 constexpr int kShortcutIds = 10000;
+// The rows of Back's and Forward's menu, above the pop-ups menu's.
+constexpr int kHistoryCommand = 2000;
 constexpr Shortcut kShortcuts[] = {
     {kCommandNewTab, 'T', false, true, false},
     {kCommandReopenClosedTab, 'T', true, true, false},
@@ -653,6 +655,18 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
   // Lookout's press: the window whose page has a link under the pointer starts it.
   WatchPointerPresses([] {
     for (BrowserWindow* window : OpenWindows()) window->LookoutPress();
+  });
+  WatchRightPresses([] {
+    for (BrowserWindow* window : OpenWindows()) {
+      for (const bool forward : {false, true}) {
+        const CefRefPtr<CefLabelButton> button = forward ? window->forward_ : window->back_;
+        if (!button || button->GetState() != CEF_BUTTON_STATE_HOVERED) continue;
+        // Outside the hook, which a menu would hold up.
+        CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ShowHistoryMenu, CefRefPtr<BrowserWindow>(window), forward));
+        return true;
+      }
+    }
+    return false;
   });
   // The command bar's scopes: Tab in the address field of the window in front.
   WatchTabKey([] {
@@ -1795,9 +1809,19 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   }
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   if (button->IsSame(back_)) {
-    if (browser) GoBack(browser);
+    if (std::exchange(nav_held_, false)) return;
+    if (ControlHeld()) {
+      OpenHistoryPage(false);
+    } else if (browser) {
+      GoBack(browser);
+    }
   } else if (button->IsSame(forward_)) {
-    if (browser) browser->GoForward();
+    if (std::exchange(nav_held_, false)) return;
+    if (ControlHeld()) {
+      OpenHistoryPage(true);
+    } else if (browser) {
+      browser->GoForward();
+    }
   } else if (popups_ && button->IsSame(popups_)) {
     ShowPopupsMenu();
   } else if (button->IsSame(reload_)) {
@@ -2296,10 +2320,22 @@ void BrowserWindow::MakeAsks() {
   // A page of a space not shown is known too: its question waits for it.
   host.known = [this](CefRefPtr<CefBrowser> browser) { return !IsAhead(browser); };
   host.shown = [this](CefRefPtr<CefBrowser> browser) { return PageShown(browser); };
+  host.pages = [this] {
+    std::vector<CefRefPtr<CefBrowser>> pages;
+    const Tab* shown = ShownTab();
+    for (const Tab& tab : tabs_) {
+      if (shown && tab.view && (tab.id == shown->id || (shown->split && tab.split == shown->split))) {
+        pages.push_back(tab.view->GetBrowser());
+      }
+    }
+    if (const Peek* peek = ShownPeek()) pages.push_back(peek->view->GetBrowser());
+    return pages;
+  };
   host.before = [this] { LeavePageFullScreen(true); };
   host.notice = [this](const std::string& text) { ShowNotice(text); };
   asks_ = new PageAsks(std::move(host), checking_);
   request_filter_->set_asks(asks_);
+  asks_->WatchPages();
   request_filter_->set_link_clicked([this](CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool gesture) {
     return LinkClicked(browser, url, disposition, gesture);
   });
@@ -7738,9 +7774,20 @@ void BrowserWindow::GoBack(CefRefPtr<CefBrowser> browser) {
     browser->GoBack();
     return;
   }
+  GoToEarlier(browser, 0);
+}
+
+void BrowserWindow::GoToEarlier(CefRefPtr<CefBrowser> browser, size_t index) {
+  Tab* tab = FindTab(browser);
+  if (!tab || index >= tab->earlier.size()) return;
+  const std::string url = tab->earlier[tab->earlier.size() - 1 - index];
+  if (browser->CanGoBack()) {
+    // Pages since the sleep lie between: it opens after them, and Back leads through them all still.
+    browser->GetMainFrame()->LoadURL(url);
+    return;
+  }
   // Back past where the tab slept: the page it led to takes this one's place, so the next Back goes on from there.
-  const std::string url = tab->earlier.back();
-  tab->earlier.pop_back();
+  tab->earlier.resize(tab->earlier.size() - 1 - index);
   CefRefPtr<CefValue> quoted = CefValue::Create();
   quoted->SetString(url);
   CHECK_TRACE("back past its sleep: " << url.substr(0, 80));
@@ -8177,8 +8224,83 @@ void BrowserWindow::ShowPopupsMenu() {
   window_->ShowMenu(model, CefPoint(bounds.x, bounds.y + bounds.height), CEF_MENU_ANCHOR_TOPLEFT);
 }
 
+void BrowserWindow::ReadHistory(
+    bool forward, std::function<void(CefRefPtr<CefBrowser>, std::vector<core::PageBehind>)> read) {
+  const Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser) return;
+  const std::vector<std::string> earlier = tab->earlier;
+  SendDevTools(browser, "Page.getNavigationHistory", CefDictionaryValue::Create(),
+               [browser, forward, earlier, read](CefRefPtr<CefDictionaryValue> answer) {
+                 if (!answer) return;
+                 CefRefPtr<CefValue> value = CefValue::Create();
+                 value->SetDictionary(answer);
+                 read(browser, core::PagesBehind(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString(), forward, earlier));
+               });
+}
+
+void BrowserWindow::ShowHistoryMenu(bool forward) {
+  CefRefPtr<BrowserWindow> self(this);
+  ReadHistory(forward, [self, forward](CefRefPtr<CefBrowser> browser, std::vector<core::PageBehind> rows) {
+    const CefRefPtr<CefLabelButton> button = forward ? self->forward_ : self->back_;
+    if (!self->window_ || !button || self->window_closing_ || rows.empty()) return;
+    CefRefPtr<CefMenuModel> model = CefMenuModel::CreateMenuModel(self);
+    for (size_t i = 0; i < rows.size(); ++i) {
+      // The menu reads "&" as the letter to press for a row; twice is the character.
+      std::string title;
+      for (const char c : rows[i].title) title += c == '&' ? std::string("&&") : std::string(1, c);
+      model->AddItem(kHistoryCommand + static_cast<int>(i), title);
+    }
+    if (self->checking_) LOG(WARNING) << "check: history menu: " << rows.size() << " pages, " << rows.front().title;
+    self->history_menu_ = std::move(rows);
+    self->history_browser_ = browser->GetIdentifier();
+    const CefRect at = button->GetBoundsInScreen();
+    self->window_->ShowMenu(model, CefPoint(at.x, at.y + at.height), CEF_MENU_ANCHOR_TOPLEFT);
+  });
+}
+
+void BrowserWindow::GoToHistory(const core::PageBehind& row) {
+  const Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser || browser->GetIdentifier() != history_browser_) return;
+  CHECK_TRACE("history menu goes to " << row.url.substr(0, 80));
+  if (row.id < 0) {
+    GoToEarlier(browser, static_cast<size_t>(-1 - row.id));
+    return;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetInt("entryId", row.id);
+  SendDevTools(browser, "Page.navigateToHistoryEntry", params, [](CefRefPtr<CefDictionaryValue>) {});
+}
+
+void BrowserWindow::OpenHistoryPage(bool forward) {
+  CefRefPtr<BrowserWindow> self(this);
+  ReadHistory(forward, [self](CefRefPtr<CefBrowser>, std::vector<core::PageBehind> rows) {
+    if (!self->window_ || self->window_closing_ || rows.empty()) return;
+    if (self->checking_) LOG(WARNING) << "check: history page in a new tab: " << rows.front().url.substr(0, 80);
+    self->OpenLink(rows.front().url, true);
+  });
+}
+
+void BrowserWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) {
+  const bool forward = forward_ && button->IsSame(forward_);
+  if (!forward && !(back_ && button->IsSame(back_))) return;
+  const int press = ++nav_press_;
+  if (button->GetState() != CEF_BUTTON_STATE_PRESSED) return;
+  nav_held_ = false;
+  // Held as long as Chromium's own Back button waits for its menu.
+  constexpr int64_t kHold = 500;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, bool forward_button, int serial) {
+                       if (self->nav_press_ != serial || !self->window_ || self->window_closing_) return;
+                       self->nav_held_ = true;
+                       self->ShowHistoryMenu(forward_button);
+                     }, CefRefPtr<BrowserWindow>(this), forward, press), kHold);
+}
+
 void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
-  if (command_id == 1000) {
+  if (command_id >= kHistoryCommand && command_id < kHistoryCommand + static_cast<int>(history_menu_.size())) {
+    GoToHistory(history_menu_[command_id - kHistoryCommand]);
+  } else if (command_id == 1000) {
     OpenBlockedPopups(shown_, std::nullopt);
   } else if (command_id == 1001) {
     TogglePopupsSite();
@@ -8724,6 +8846,10 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
   tab->can_go_back = can_go_back || !tab->earlier.empty();
   tab->can_go_forward = can_go_forward;
   if (tab->id == shown_) RefreshToolbar();
+  if (checking_ && !is_loading && tab->can_go_back && tab->id == shown_ && back_) {
+    const CefRect at = back_->GetBoundsInScreen();
+    CHECK_TRACE("back is at " << at.x + at.width / 2 << " " << at.y + at.height / 2);
+  }
 }
 
 // ---- The lists on the page ----------------------------------------------------
@@ -9013,7 +9139,7 @@ void BrowserWindow::LetClosedPageGo(int browser_id) {
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   if (IsAhead(browser)) ahead_.reset();  // closed with the window
   if (full_screen_browser_ == browser->GetIdentifier()) LeavePageFullScreen(false);
-  if (asks_) asks_->PageLeft(browser->GetIdentifier());
+  if (asks_) asks_->PageLeft(browser->GetIdentifier(), true);
   script_observers_.erase(browser->GetIdentifier());
   page_filters_.erase(browser->GetIdentifier());
   if (find_browser_ && find_browser_->IsSame(browser)) find_browser_ = nullptr;

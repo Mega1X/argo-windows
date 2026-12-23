@@ -130,6 +130,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefButtonDelegate
   void OnButtonPressed(CefRefPtr<CefButton> button) override;
+  void OnButtonStateChanged(CefRefPtr<CefButton> button) override;
 
   // CefTextfieldDelegate
   bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override;
@@ -400,6 +401,8 @@ class BrowserWindow : public CefWindowDelegate,
   Tab* FindHeldTab(int id);  // among the shown space's tabs and the parked ones
   // Back, which past where a tab slept loads what it led to.
   void GoBack(CefRefPtr<CefBrowser> browser);
+  // Back past where the tab slept, `index` pages (0: the nearest).
+  void GoToEarlier(CefRefPtr<CefBrowser> browser, size_t index);
   void ToggleKeepActiveSite();
   struct SleepProbe {
     int tab = 0;
@@ -557,6 +560,13 @@ class BrowserWindow : public CefWindowDelegate,
   // Pop-ups) opens one or all as tabs, or always allows the site (Chromium's own pop-up setting for it).
   void RefreshPopupsButton();
   void ShowPopupsMenu();
+  // The pages behind Back or Forward, as the Mac's menu: a right click or a press held on the button.
+  void ShowHistoryMenu(bool forward);
+  void GoToHistory(const core::PageBehind& row);
+  // Ctrl held: the nearest page that way opens in a new tab, and this one stays.
+  void OpenHistoryPage(bool forward);
+  // The rows for either, from the shown page's own history.
+  void ReadHistory(bool forward, std::function<void(CefRefPtr<CefBrowser>, std::vector<core::PageBehind>)> read);
   void OpenBlockedPopups(int tab_id, std::optional<int> popup);
   void TogglePopupsSite();
   bool PopupsAllowed(CefRefPtr<CefBrowser> browser, const std::string& page);
@@ -990,6 +1000,10 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> reload_;
   CefRefPtr<CefLabelButton> popups_;  // shown while the shown page has held back pop-ups; opens their menu
   int next_popup_ = 0;                // the last blocked pop-up's id, unique in the window
+  std::vector<core::PageBehind> history_menu_;  // Back's or Forward's menu, by command (kHistoryCommand on)
+  int history_browser_ = 0;                     // the page it is for
+  int nav_press_ = 0;                           // counts presses on Back and Forward, for one held
+  bool nav_held_ = false;                       // this one opened the menu: letting go isn't a click
   std::vector<int> popup_menu_;       // the menu's pop-up ids by command (1 on), as it was shown
   CefRefPtr<CefLabelButton> new_tab_;
   CefRefPtr<CefLabelButton> space_label_;     // the shown space's name; opens the editor

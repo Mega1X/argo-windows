@@ -83,6 +83,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   host.window = [this] { return window_; };
   host.known = [this](CefRefPtr<CefBrowser> browser) { return Browser() && Browser()->IsSame(browser); };
   host.shown = host.known;
+  host.pages = [this] { return std::vector<CefRefPtr<CefBrowser>>{Browser()}; };
   host.before = [this] {
     if (CefRefPtr<CefBrowser> browser = Browser(); browser && browser->GetHost()->IsFullscreen()) {
       browser->GetHost()->ExitFullscreen(true);
@@ -91,6 +92,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   host.notice = [](const std::string& text) { BrowserWindow::NoticeInFront(text); };
   asks_ = new PageAsks(std::move(host), checking_);
   request_filter_->set_asks(asks_);
+  asks_->WatchPages();
   request_filter_->set_link_clicked([this](CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool gesture) {
     // No tabs here: a link for one goes to the space, a window's to a Little Window of its own.
     const std::string where = core::LinkClick(disposition, gesture, false);
@@ -421,7 +423,7 @@ bool LittleWindow::DoClose(CefRefPtr<CefBrowser> browser) {
 }
 
 void LittleWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
-  asks_->PageLeft(browser->GetIdentifier());
+  asks_->PageLeft(browser->GetIdentifier(), true);
   if (page_ && page_->GetBrowser() && !page_->GetBrowser()->IsSame(browser)) return;
   if (closing_ && window_) {
     page_ = nullptr;

@@ -167,6 +167,10 @@ builds behave the same.
 - **Site icons** show beside their tabs. They come from the page itself, never an icon service, and
   are kept in `Favicons` until Clear History for all time. Incognito windows keep none.
 - **Print** is also Ctrl+P.
+- **Back and Forward** list the pages that way, as on the Mac: right-click either button or hold it
+  down, and pick one to go straight to it. Ctrl-click opens the nearest one in a new tab.
+- **Pages that stop**: when a page crashes, runs out of memory or doesn't answer for fifteen seconds,
+  Argo says so and offers to load it again. One that stopped behind another tab loads again when you open it.
 - **What a page asks for** comes up in a small window over it, in the Mac's words: the camera and
   microphone, a location, notifications and the engine's other permissions. An answer is kept for
   the site; **Reset Permissions for This Site** in the bar asks again. Sharing the screen shares all

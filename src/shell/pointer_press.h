@@ -1,6 +1,7 @@
-// Presses of the mouse's left button anywhere in Argo's windows, pages included,
+// Presses of the mouse anywhere in Argo's windows, pages included. The left button,
 // for Lookout: a press on a link starts its page before the click lands, as on the
-// Mac. Windows only; elsewhere nothing is watched.
+// Mac. The right one, for the menus of Back and Forward: a CEF button hears only the left.
+// Windows only; elsewhere nothing is watched.
 //
 // Runs on CEF's UI thread, where Argo's windows and its pages' windows live.
 #pragma once
@@ -13,5 +14,11 @@ namespace argo {
 // open the link in another tab or window, where a speculation in this page can't
 // be used), before the page has it.
 void WatchPointerPresses(std::function<void()> pressed);
+
+// `pressed` runs at each right press; true takes the press, and what is under it never sees it.
+void WatchRightPresses(std::function<bool()> pressed);
+
+// Whether Ctrl is down now. Always false off Windows.
+bool ControlHeld();
 
 }  // namespace argo
