@@ -167,6 +167,7 @@ struct SavedTab {
   // Its panes' shares of its length (the Mac's width factors), in pane order, negative
   // for a pane without one; none at all for equal shares. Expand Current Split: 0 and 1.
   std::vector<double> widths;
+  std::string icon;  // a tab's own icon from Change Icon… (its key, TabIconFile), empty for its site's
 };
 
 // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only): a browser
@@ -931,6 +932,11 @@ std::string BoostForSite(const std::string& url);
 std::string BoostEditorState(const std::string& id);
 // The editor's change to boost `id` ("hue", "180"; "delete", "1"; ...), saved; false for none.
 bool ChangeBoost(const std::string& id, const std::string& key, const std::string& value);
+// Zap (the Mac's BoostZap): what runs in the page, in a world of Argo's own. kRun, again and again while it's on, answers
+// with what was hidden since the last time (for ChangeBoost's "zapped"); kDim and kUndim follow the pointer on something
+// hidden, in the editor; kState is what it shows, for the checks.
+enum class ZapStep { kRun = 0, kStop = 1, kDim = 2, kUndim = 3, kState = 4 };
+std::string BoostZapScript(ZapStep step);
 // View Boosts…: every boost, by host.
 struct BoostRow {
   std::string id;
@@ -1088,6 +1094,15 @@ std::string LinkClick(int disposition, bool user_gesture, bool is_private);
 bool LinksOpenInFront();
 // The file name a site's icon is kept under, empty for an address without a site.
 std::string SiteIconFile(const std::string& url);
+// Change Icon…'s Save: a fresh key and the emoji to draw for what was typed, or a key and no emoji for a picture
+// (`picture`, when nothing was typed). No key for neither: the site's icon.
+struct TabIconPick {
+  std::string key;
+  std::string emoji;
+};
+TabIconPick PickTabIcon(const std::string& typed, bool picture);
+// The file name a tab's own icon is kept under, empty for a key that isn't one.
+std::string TabIconFile(const std::string& key);
 // The shown space's search engine's address for `words`.
 std::string SearchFor(const std::string& words);
 

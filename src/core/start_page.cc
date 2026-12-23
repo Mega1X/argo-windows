@@ -600,6 +600,9 @@ constexpr std::string_view kBoostEditorStart =
     "button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #1F4E79;"
     "outline-offset:2px}"
     ".row{display:flex;gap:8px;align-items:center;margin-top:6px}"
+    ".help{color:#4B5563;margin:0 0 8px}"
+    "#zapped button{display:flex;gap:8px;width:100%;margin-top:6px;text-align:left}"
+    "#zapped span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
     "</style></head><body>"
     "<header><input id=\"name\" aria-label=\"Name\" maxlength=\"80\">"
     "<label><input type=\"checkbox\" id=\"enabled\"> On</label></header><div class=\"host\" id=\"host\"></div>"
@@ -615,6 +618,8 @@ constexpr std::string_view kBoostEditorStart =
     "<label><span>Font</span><select id=\"font\"></select></label>"
     "<label><span>Size</span><input type=\"range\" id=\"size\" min=\"50\" max=\"200\" step=\"5\"></label>"
     "<label><span>Case</span><select id=\"textCase\"></select></label></section>"
+    "<section><h2>Zap</h2><p class=\"help\" id=\"zaphelp\"></p>"
+    "<button class=\"quiet\" id=\"zap\" aria-pressed=\"false\">Zap</button><div id=\"zapped\"></div></section>"
     "<section><h2>Code</h2>"
     "<label for=\"css\">CSS</label><textarea id=\"css\" spellcheck=\"false\"></textarea>"
     "<label for=\"js\">JavaScript</label><textarea id=\"js\" spellcheck=\"false\"></textarea>"
@@ -645,6 +650,17 @@ constexpr std::string_view kBoostEditorEnd =
     "$('invert').checked=false;for(const k of['contrast','brightness','saturation'])$(k).value=50});"
     "$('apply').addEventListener('click',()=>send('code',hex($('css').value)+'x'+hex($('js').value)));"
     "$('delete').addEventListener('click',()=>send('delete',1));"
+    // Zap: on, what's clicked on the page is hidden. Each thing hidden is a button that brings it back; the page dims
+    // while the pointer is on one. Argo answers with argoZapping and argoState.
+    "let zapping=false;"
+    "function argoZapping(on){zapping=on;$('zap').textContent=on?'Done':'Zap';$('zap').setAttribute('aria-pressed',on);"
+    "$('zaphelp').textContent=on?'Click something on the page to hide it.':'Hide parts of the page.'}"
+    "function argoState(s){const l=$('zapped');l.textContent='';s.zapped.forEach((z,i)=>{"
+    "const r=document.createElement('button'),t=document.createElement('span');r.className='quiet';t.textContent=z;"
+    "r.title=z;r.append(t,'Restore');r.addEventListener('click',()=>send('unzap',i));"
+    "r.addEventListener('mouseenter',()=>{if(zapping)send('dim',1)});"
+    "r.addEventListener('mouseleave',()=>{if(zapping)send('dim',0)});l.append(r)})}"
+    "$('zap').addEventListener('click',()=>send('zap',zapping?0:1));argoZapping(false);argoState({zapped:b.zapped||[]});"
     "</script></body></html>";
 
 }  // namespace

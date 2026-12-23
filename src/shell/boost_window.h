@@ -25,6 +25,10 @@ class BoostWindow : public CefWindowDelegate,
   static void Open(const std::string& url, const std::string& token, const CefRect& beside, Changed on_change);
   static void CloseOpen();
   static bool IsOpen();
+  // Runs `script` in the editor's page (argoState, argoZapping).
+  static void Run(const std::string& script);
+  // Zap: the editor stays over the page clicked behind it.
+  static void StayOnTop(bool on);
 
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;

@@ -121,6 +121,33 @@ struct BoostsTests {
         #expect(take(argo_core_boosts_change(json, boost.id.uuidString, "enabled", "1")).isEmpty)
     }
 
+    /// Zap: what the page's popover hid is kept, and one is brought back from the editor.
+    @Test func zapHidesAndRestores() throws {
+        let boost = Boost(host: "example.com")
+        let id = boost.id.uuidString
+        let hid = try #require(WindowsBoosts.changing([boost], id: id, key: "zapped", value: #"["div.ad","h1","a{}b"]"#))
+        #expect(hid[0].zapped == ["div.ad", "h1"])  // never a rule of the page's own
+        #expect(WindowsBoosts.stylesheet(hid[0]).contains("div.ad, h1 { display: none !important; }"))
+        #expect(WindowsBoosts.changing(hid, id: id, key: "zapped", value: #"["h1"]"#) == nil)
+        #expect(WindowsBoosts.changing(hid, id: id, key: "zapped", value: "") == nil)
+        let back = try #require(WindowsBoosts.changing(hid, id: id, key: "unzap", value: "0"))
+        #expect(back[0].zapped == ["h1"])
+        #expect(WindowsBoosts.changing(back, id: id, key: "unzap", value: "1") == nil)
+        let state = try #require(try JSONSerialization.jsonObject(with: Data(WindowsBoosts.editorState(back[0]).utf8)) as? [String: Any])
+        #expect(state["zapped"] as? [String] == ["h1"])
+    }
+
+    /// The Mac's script without what a site's content policy refuses (a <style>, innerHTML), in Windows' font.
+    @Test func zapRunsInThePage() {
+        let run = take(argo_core_boost_zap(0))
+        #expect(run.contains("sheet.replaceSync(`") && run.contains("root.adoptedStyleSheets=[sheet];const make="))
+        #expect(!run.contains("innerHTML") && !run.contains("<style>") && !run.contains("</style>") && !run.contains("-apple-system"))
+        #expect(run.hasSuffix(BoostZap.takeExpression))
+        #expect(take(argo_core_boost_zap(1)) == BoostZap.stopExpression)
+        #expect(take(argo_core_boost_zap(2)).contains("dim(true)") && take(argo_core_boost_zap(3)).contains("dim(false)"))
+        #expect(take(argo_core_boost_zap(9)).isEmpty)
+    }
+
     @Test func theBarHasThem() {
         #expect(CommandBar.rows(for: "new boost", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "newBoost")
         #expect(CommandBar.rows(for: "boost", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "newBoost")

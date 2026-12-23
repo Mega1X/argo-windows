@@ -333,6 +333,7 @@ void BoostEditorPage() {
   CHECK(html.find("<title>Boost</title>") != std::string::npos);
   CHECK(html.find("\"</script>\"") == std::string::npos);  // the state can't end the page's script
   CHECK(html.find(";const token=\"b00s\";let n=0;") != std::string::npos);
+  CHECK(html.find("id=\"zap\"") != std::string::npos && html.find("function argoState(s)") != std::string::npos);
   using Change = std::optional<std::pair<std::string, std::string>>;
   CHECK(BoostEditorChange(url + "#argo:b00s:1:hue=180", "b00s") == Change({"hue", "180"}));
   CHECK(BoostEditorChange(url + "#argo:b00s:2:code=617b7dx", "b00s") == Change({"code", "617b7dx"}));

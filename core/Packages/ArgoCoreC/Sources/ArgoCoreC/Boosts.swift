@@ -8,7 +8,8 @@ import Foundation
 ///
 /// The engine on Windows draws no tint of its own (the Mac's Chromium engine does, #602), so the tint is the
 /// stylesheet's filter, as on the Mac's WebKit and CEF pages. The editor's fonts are Windows' own in the Mac's 20 slots
-/// (`fonts`). Not on Windows yet: Zap and the code panel's picker, and sharing a boost.
+/// (`fonts`). Zap is the Mac's, with what it hid listed in the editor in place of the Mac's shelf under the page. Not on
+/// Windows yet: the code panel's picker, and sharing a boost.
 public enum WindowsBoosts {
     /// The Mac's 20 font slots (Boost.fonts) as Windows draws them: a font every Windows has, or Office's with one
     /// that is everywhere after it.
@@ -76,7 +77,7 @@ public enum WindowsBoosts {
             "brightness": Int(boost.brightness.rounded()), "saturation": Int(boost.saturation.rounded()),
             "font": boost.font ?? -1, "size": Int((boost.textScale * 100).rounded()),
             "textCase": boost.textCase.rawValue, "cases": Boost.TextCase.allCases.map { [$0.rawValue, $0.title] },
-            "css": boost.css, "js": boost.js, "fonts": fonts.indices.map(fontName),
+            "zapped": boost.zapped, "css": boost.css, "js": boost.js, "fonts": fonts.indices.map(fontName),
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
@@ -97,7 +98,7 @@ public enum WindowsBoosts {
     }
 
     /// The boosts after the editor's change to boost `id`: `key` one of the editor's controls (name, enabled, hue,
-    /// strength, invert, contrast, brightness, saturation, resetColors, font, size, textCase, css, js, code, delete), `value`
+    /// strength, invert, contrast, brightness, saturation, resetColors, font, size, textCase, css, js, code, zapped, unzap, delete), `value`
     /// its whole number ("none" for the site's own font), case name or hex text. nil for no change, or a key or value
     /// it doesn't take.
     public static func changing(_ boosts: [Boost], id: String, key: String, value: String) -> [Boost]? {
@@ -134,6 +135,12 @@ public enum WindowsBoosts {
             }
         case "size": guard let n = within(50, 200) else { return nil }; b.textScale = n / 100
         case "textCase": guard let c = Boost.TextCase(rawValue: value) else { return nil }; b.textCase = c
+        case "zapped":
+            // What Zap's popover hid, as the page answered it: only plain selectors pass.
+            for selector in BoostZap.parseTaken(value) { b.zap(selector) }
+        case "unzap":
+            guard let n = number, b.zapped.indices.contains(n) else { return nil }
+            b.unzap(b.zapped[n])
         case "css": guard let text = unhex(value) else { return nil }; b.css = text
         case "js": guard let text = unhex(value) else { return nil }; b.js = text
         case "code":
@@ -148,6 +155,37 @@ public enum WindowsBoosts {
         var changed = boosts
         changed[i] = b
         return changed
+    }
+
+    /// Zap's script for a page (BoostZap.script), which runs in a world of Argo's own there, so the page can't answer
+    /// for it. A site's content policy drops a <style> and, with trusted types, refuses innerHTML from any world: here
+    /// the styles are adopted and the popover is made element by element. Its text is in Windows' font.
+    static let zapScript: String = {
+        let script = BoostZap.script.replacingOccurrences(of: "-apple-system,BlinkMacSystemFont", with: "'Segoe UI',system-ui")
+        guard let open = script.range(of: "root.innerHTML=`<style>"), let styled = script.range(of: "</style>"),
+              let end = script.range(of: "</div></div>`;", range: styled.upperBound..<script.endIndex) else { return script }
+        let made = """
+        const make=(tag,name,...inside)=>{const e=document.createElement(tag);if(name)e.className=name;e.append(...inside);return e};
+        root.append(make('div','dim'),make('div','hls'),make('div','pop',make('div','row',make('button','this','\(BoostZap.zapThis)'),
+        make('button','rel',make('i'),make('span','','\(BoostZap.zapRelated)')),make('button','cancel','\(BoostZap.cancel)')),
+        make('div','foot',make('b'),make('span'))));
+        """
+        return script[..<open.lowerBound] + "const sheet=new CSSStyleSheet();sheet.replaceSync(`"
+            + script[open.upperBound..<styled.lowerBound] + "`);root.adoptedStyleSheets=[sheet];" + made + script[end.upperBound...]
+    }()
+
+    /// What the shell runs in the page: 0 every little while with Zap on (the script, which stays once it is there, then
+    /// what the popover hid since the last time), 1 Zap ends, 2 and 3 the pointer is on or off something it hid, 4 what
+    /// it shows, for the checks.
+    public static func zapExpression(_ step: Int) -> String {
+        switch step {
+        case 0: return zapScript + ";" + BoostZap.takeExpression
+        case 1: return BoostZap.stopExpression
+        case 2: return BoostZap.dimExpression(true)
+        case 3: return BoostZap.dimExpression(false)
+        case 4: return "window.__argoZap?window.__argoZap.state():''"
+        default: return ""
+        }
     }
 
     /// The Library's Boosts: "id\tname\thost\ton (1/0)" a line, by host.
@@ -199,6 +237,12 @@ public func argo_core_boosts_change(_ boosts: UnsafePointer<CChar>?, _ id: Unsaf
     guard let changed = WindowsBoosts.changing(WindowsBoosts.read(boosts.map { String(cString: $0) }), id: string(id),
                                                key: string(key), value: string(value)) else { return returned("") }
     return returned(WindowsBoosts.write(changed))
+}
+
+/// Zap's expressions for the page, as WindowsBoosts.zapExpression.
+@_cdecl("argo_core_boost_zap")
+public func argo_core_boost_zap(_ step: Int32) -> UnsafeMutablePointer<CChar> {
+    returned(WindowsBoosts.zapExpression(Int(step)))
 }
 
 /// The Library's Boosts, as WindowsBoosts.list.

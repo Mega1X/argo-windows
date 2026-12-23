@@ -66,6 +66,7 @@
 #include "shell/spaces_window.h"
 #include "shell/updates.h"
 #include "shell/pointer_press.h"
+#include "shell/tab_icon.h"
 #include "shell/tab_key.h"
 #include "shell/proof_engine.h"
 #include "shell/proof_instruction.h"
@@ -1854,7 +1855,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     OpenSpaceEditor();
   } else if (button->IsSame(space_confirm_)) {
     if (space_panel_mode_ == SpacePanel::kEdit || space_panel_mode_ == SpacePanel::kFolder ||
-        space_panel_mode_ == SpacePanel::kTab || space_panel_mode_ == SpacePanel::kLanguages) {
+        space_panel_mode_ == SpacePanel::kTab || space_panel_mode_ == SpacePanel::kTabIcon ||
+        space_panel_mode_ == SpacePanel::kLanguages) {
       SaveSpaceName();
     } else if (space_panel_mode_ == SpacePanel::kDelete) {
       DeleteShownSpace();
@@ -3083,6 +3085,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     }
   } else if (id == "renameTab") {
     if (page) OpenTabEditor(tab->id);
+  } else if (id == "changeTabIcon") {
+    if (page) OpenTabIconEditor(tab->id);
+  } else if (id == "useSiteIcon") {
+    if (page) SetTabIcon(*tab, std::string());
   } else if (id == "muteTab") {
     if (page) SetMuted(*tab, !tab->muted);
   } else if (id == "duplicateTab") {
@@ -3795,6 +3801,7 @@ void BrowserWindow::OpenBoostEditor(const std::string& boost) {
     host = read->GetString("host").ToString();
   }
   const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  StopZap();
   CHECK_TRACE("boost editor opened for " << host);
   BoostWindow::Open(core::BoostEditorPageUrl(state, boost_token_), boost_token_, beside,
                     [self = CefRefPtr<BrowserWindow>(this), id, host](const std::string& key, const std::string& value) {
@@ -3942,13 +3949,136 @@ void BrowserWindow::ShowAskPassages(const std::string& evaluation, const std::st
 
 void BrowserWindow::BoostChanged(const std::string& id, const std::string& host, const std::string& key,
                                  const std::string& value) {
+  if (key == "zap") {
+    if (value == "1") {
+      StartZap(id, host);
+    } else {
+      StopZap();
+    }
+    return;
+  }
+  if (key == "dim") {
+    ZapEvaluate(value == "1" ? core::ZapStep::kDim : core::ZapStep::kUndim, nullptr);
+    return;
+  }
   const bool saved = core::ChangeBoost(id, key, value);
   const bool code = key == "code" || key == "js";
   CHECK_TRACE("boost: " << key << "=" << (code || key == "css" || key == "name" ? std::to_string(value.size()) + " hex"
                                                                                   : value)
                         << (saved ? " saved" : " unchanged"));
   if (key == "delete") BoostWindow::CloseOpen();
+  if (saved && (key == "zapped" || key == "unzap")) {
+    BoostWindow::Run("argoState(" + core::BoostEditorState(id) + ")");
+    ZapEvaluate(core::ZapStep::kUndim, nullptr);
+  }
   if (saved) ReapplyBoosts(host, code || key == "delete" || key == "enabled");
+}
+
+namespace {
+constexpr int kZapPollMs = 150;  // as the Mac asks the page what was hidden
+}  // namespace
+
+void BrowserWindow::StartZap(const std::string& boost, const std::string& host) {
+  StopZap();
+  const Tab* tab = ShownTab();
+  if (!tab || !tab->view || !ShownBrowser()) return;
+  Zap zap;
+  zap.boost = boost;
+  zap.host = host;
+  zap.tab = tab->id;
+  zap.serial = ++zap_serial_;
+  zap_ = zap;
+  BoostWindow::StayOnTop(true);
+  BoostWindow::Run("argoZapping(true)");
+  CHECK_TRACE("zap on for " << host);
+  ZapTick(zap.serial);
+}
+
+void BrowserWindow::StopZap() {
+  if (!zap_) return;
+  ZapEvaluate(core::ZapStep::kStop, nullptr);
+  zap_.reset();
+  BoostWindow::StayOnTop(false);
+  BoostWindow::Run("argoZapping(false)");
+  CHECK_TRACE("zap off");
+}
+
+void BrowserWindow::ZapEvaluate(core::ZapStep step, std::function<void(bool, const std::string&)> answered) {
+  const Tab* tab = zap_ ? FindTab(zap_->tab) : nullptr;
+  CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser || !zap_->world) return;
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", core::BoostZapScript(step));
+  params->SetInt("contextId", zap_->world);
+  params->SetBool("returnByValue", true);
+  SendDevTools(browser, "Runtime.evaluate", params, [answered](CefRefPtr<CefDictionaryValue> answer) {
+    if (!answered) return;
+    CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+    answered(inner != nullptr, inner && inner->GetType("value") == VTYPE_STRING ? inner->GetString("value").ToString()
+                                                                                 : std::string());
+  });
+}
+
+void BrowserWindow::ZapTick(int serial) {
+  if (!zap_ || zap_->serial != serial) return;
+  const Tab* tab = FindTab(zap_->tab);
+  CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  // It belongs to the page it started on, and to the editor.
+  if (!browser || shown_ != zap_->tab || !BoostWindow::IsOpen()) {
+    StopZap();
+    return;
+  }
+  CefRefPtr<BrowserWindow> self(this);
+  auto on = [self, serial] { return self->zap_ && self->zap_->serial == serial; };
+  if (!zap_->in_flight && !zap_->world) {
+    // The page's first time, or a new page in the tab: a world of Argo's own in its top frame.
+    zap_->in_flight = true;
+    SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(), [self, browser, on](CefRefPtr<CefDictionaryValue> tree) {
+      if (!on()) return;
+      CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
+      CefRefPtr<CefDictionaryValue> frame = frame_tree ? frame_tree->GetDictionary("frame") : nullptr;
+      if (!frame) {
+        self->zap_->in_flight = false;
+        return;
+      }
+      CefRefPtr<CefDictionaryValue> world = CefDictionaryValue::Create();
+      world->SetString("frameId", frame->GetString("id"));
+      world->SetString("worldName", "argo-zap");
+      self->SendDevTools(browser, "Page.createIsolatedWorld", world, [self, on](CefRefPtr<CefDictionaryValue> made) {
+        if (!on()) return;
+        self->zap_->in_flight = false;
+        if (made && made->GetType("executionContextId") == VTYPE_INT) self->zap_->world = made->GetInt("executionContextId");
+      });
+    });
+  } else if (!zap_->in_flight) {
+    zap_->in_flight = true;
+    ZapEvaluate(core::ZapStep::kRun, [self, on](bool answered, const std::string& hidden) {
+      if (!on()) return;
+      self->zap_->in_flight = false;
+      if (!answered) {
+        self->zap_->world = 0;
+      } else if (!hidden.empty()) {
+        // Copied out: what changes the boost may end Zap.
+        const std::string boost = self->zap_->boost, host = self->zap_->host;
+        self->BoostChanged(boost, host, "zapped", hidden);
+      }
+    });
+    if (checking_) {
+      ZapEvaluate(core::ZapStep::kState, [self, on](bool, const std::string& shown) {
+        if (!on() || shown == self->zap_->asks) return;
+        self->zap_->asks = shown;
+        CefRefPtr<CefValue> read = CefParseJSON(shown, JSON_PARSER_RFC);
+        CefRefPtr<CefDictionaryValue> state = read && read->GetType() == VTYPE_DICTIONARY ? read->GetDictionary() : nullptr;
+        CefRefPtr<CefListValue> popover = state && state->GetType("popover") == VTYPE_LIST ? state->GetList("popover") : nullptr;
+        const Tab* zapped = self->FindTab(self->zap_->tab);
+        if (!popover || popover->GetSize() < 2 || !zapped || !zapped->view) return;
+        CefPoint at(popover->GetInt(0) + 40, popover->GetInt(1) + 28);  // on "Zap this"
+        zapped->view->ConvertPointToScreen(at);
+        CHECK_TRACE_OF(self, "zap asks at " << at.x << " " << at.y << ": " << state->GetString("footer").ToString());
+      });
+    }
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce(&BrowserWindow::ZapTick, self, serial), kZapPollMs);
 }
 
 // static
@@ -4503,7 +4633,7 @@ void BrowserWindow::ChoosePicture() {
 }
 
 void BrowserWindow::PictureChosen(const std::string& path) {
-  if (space_panel_mode_ != SpacePanel::kEdit || !space_picture_) return;
+  if ((space_panel_mode_ != SpacePanel::kEdit && space_panel_mode_ != SpacePanel::kTabIcon) || !space_picture_) return;
   std::ifstream in(core::PathFromUtf8(path), std::ios::binary);
   const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   if (bytes.empty()) return;
@@ -4766,6 +4896,10 @@ void BrowserWindow::CloseSpacePanel() {
 void BrowserWindow::SaveSpaceName() {
   if (space_panel_mode_ == SpacePanel::kLanguages) {
     SaveLanguages();
+    return;
+  }
+  if (space_panel_mode_ == SpacePanel::kTabIcon) {
+    SaveTabIcon();
     return;
   }
   if (space_panel_mode_ == SpacePanel::kTab && space_name_) {
@@ -6027,6 +6161,73 @@ void BrowserWindow::OpenTabEditor(int id) {
   CHECK_TRACE("tab editor open");
 }
 
+void BrowserWindow::OpenTabIconEditor(int id) {
+  if (!space_panel_ || !FindTab(id) || !core::ArgoCoreLoaded()) return;
+  editing_tab_ = id;
+  space_panel_mode_ = SpacePanel::kTabIcon;
+  space_heading_->SetText("Change icon");
+  space_icon_->SetText(std::string());
+  space_icon_->SetVisible(true);
+  space_name_->SetVisible(false);
+  space_swatches_->SetVisible(false);
+  space_profile_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
+  chosen_symbol_.clear();
+  chosen_picture_.clear();
+  RefreshSymbols();
+  space_symbols_->SetVisible(!symbol_buttons_.empty());
+  space_picture_->SetText("Choose picture\xE2\x80\xA6");
+  space_picture_->SetVisible(true);
+  space_note_->SetText("Leave it empty for the site\xE2\x80\x99s icon.");
+  space_note_->SetVisible(true);
+  space_note_more_->SetVisible(false);
+  space_confirm_->SetText("Save");
+  space_cancel_->SetVisible(true);
+  PeekSidebar();
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_icon_->RequestFocus();
+  CHECK_TRACE("tab icon editor open");
+}
+
+void BrowserWindow::SaveTabIcon() {
+  Tab* tab = FindTab(editing_tab_);
+  if (!tab || !space_icon_) {
+    CloseSpacePanel();
+    return;
+  }
+  // What's typed, else the symbol pressed (as the emoji it shows), else the picture.
+  std::string emoji = space_icon_->GetText().ToString();
+  for (const auto& [symbol, shown] : symbols_) {
+    if (core::Trim(emoji).empty() && symbol == chosen_symbol_) emoji = shown;
+  }
+  std::string picture;
+  if (!chosen_picture_.empty()) {
+    if (CefRefPtr<CefBinaryValue> bytes = CefBase64Decode(chosen_picture_); bytes && bytes->GetSize()) {
+      picture.resize(bytes->GetSize());
+      bytes->GetData(picture.data(), picture.size(), 0);
+    }
+  }
+  const core::TabIconPick pick = core::PickTabIcon(emoji, !picture.empty());
+  if (!pick.key.empty() && !MakeTabIcon(pick.key, pick.emoji, picture, !own_space_)) {
+    space_note_->SetText("Argo can\xE2\x80\x99t use that picture.");
+    CHECK_TRACE("tab icon not drawn");
+    return;
+  }
+  SetTabIcon(*tab, pick.key);
+  editing_tab_ = 0;
+  CloseSpacePanel();
+}
+
+void BrowserWindow::SetTabIcon(Tab& tab, const std::string& key) {
+  const std::string before = tab.own_icon;
+  tab.own_icon = key;
+  RefreshTabRow(tab);
+  SaveTabs();
+  if (!before.empty() && before != key) RemoveTabIcon(before);
+  CHECK_TRACE("tab icon: " << (key.empty() ? std::string("the site's") : DescribeTabIcon(key)));
+}
+
 namespace {
 
 // The profile's intl.accept_languages, as Chromium keeps it ("en-US,en").
@@ -6505,6 +6706,7 @@ void BrowserWindow::ReloadFavorites(bool show_another) {
       tab->title = s.title;
       tab->name = s.name;
       tab->muted = s.muted;
+      tab->own_icon = s.icon;
       tab->saved_id = s.id;
       tab->last_active = s.last_active;
     }
@@ -6586,6 +6788,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     tab->title = saved.title;
     tab->name = saved.name;
     tab->muted = saved.muted;
+    tab->own_icon = saved.icon;
     tab->saved_id = saved.id;
     tab->last_active = saved.last_active;
     if (saved.section != "today" && FindFolder(saved.parent)) {
@@ -6602,6 +6805,7 @@ std::optional<int> BrowserWindow::RestoreTabs() {
       }
     }
     RefreshTabRow(*tab);
+    if (!tab->own_icon.empty()) CHECK_TRACE("restored a tab's icon: " << DescribeTabIcon(tab->own_icon));
     if (!view) CHECK_TRACE("restored the " << saved.section << " tab " << saved.url.substr(0, 80) << ", not loaded");
     if (!first && view) first = id;
   }
@@ -6641,6 +6845,7 @@ void BrowserWindow::SaveTabs() {
     if (!savable(tab)) return;
     saved.push_back({tab.saved_id, tab.url, tab.title, tab.section, false, parent, tab.last_active, tab.name,
                      tab.muted});
+    saved.back().icon = tab.own_icon;
     kept.push_back(&tab);
   };
   // Favorites and pinned tabs with their folders, in the sidebar's order, then Today.
@@ -8750,7 +8955,10 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
     tab.icon_file = file;
     if (!tab.icon) tab.icon = KeptSiteIcon(file);
   }
-  if (CefRefPtr<CefImage> icon = tab.icon ? tab.icon : BlankSiteIcon(); icon != tab.icon_drawn) {
+  // The tab's own from Change Icon… wins, wherever it goes.
+  CefRefPtr<CefImage> icon = KeptTabIcon(tab.own_icon);
+  if (!icon) icon = tab.icon ? tab.icon : BlankSiteIcon();
+  if (icon != tab.icon_drawn) {
     tab.label->SetImage(CEF_BUTTON_STATE_NORMAL, icon);
     tab.icon_drawn = icon;
   }

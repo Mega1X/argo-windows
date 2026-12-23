@@ -124,7 +124,12 @@ void ForgetSiteIcons() {
   CEF_REQUIRE_UI_THREAD();
   Icons().clear();
   std::error_code error;
-  std::filesystem::remove_all(Folder(), error);
+  // A tab's own icon names no site: it stays with its tab.
+  for (std::filesystem::directory_iterator it(Folder(), error), end; !error && it != end; it.increment(error)) {
+    if (!core::TabIconFile(core::PathToUtf8(it->path().stem())).empty()) continue;
+    std::error_code left;
+    std::filesystem::remove_all(it->path(), left);
+  }
 }
 
 }  // namespace argo

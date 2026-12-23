@@ -236,6 +236,7 @@ class BrowserWindow : public CefWindowDelegate,
     std::string title;
     std::string name;                     // its own name from Rename Tab…, shown in place of the title
     bool muted = false;                   // Mute / Unmute Tab, kept in sidebar.json
+    std::string own_icon;                 // Change Icon…'s key (shell/tab_icon.h), empty for its site's icon
     std::string url;
     std::string saved_id;                 // its item in sidebar.json, once saved
     std::string section = "today";        // favorite, pinned or today; tabs_ keeps them in that order
@@ -328,6 +329,10 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenTabEditor(int id);
   // Mute / Unmute Tab: its page plays no sound, now and whenever it loads again.
   void SetMuted(Tab& tab, bool muted);
+  // Change Icon…: the space editor's emoji, symbols and picture, for a tab. Save with none is Use Site Icon.
+  void OpenTabIconEditor(int id);
+  void SaveTabIcon();
+  void SetTabIcon(Tab& tab, const std::string& key);
   void RefreshFolderRow(const Folder& folder);
   // Opens or closes it and saves which are open (windows.json, as on the Mac).
   void SetFolderOpen(Folder& folder, bool open);
@@ -945,6 +950,23 @@ class BrowserWindow : public CefWindowDelegate,
   std::string ask_token_ = NewSettingsToken();
   void BoostChanged(const std::string& id, const std::string& host, const std::string& key, const std::string& value);
   static void ReapplyBoosts(const std::string& host, bool run_script);
+  // Zap, while its button in the boost editor is on: the shown page highlights what's under the pointer and asks before
+  // it hides it (ArgoCore's BoostZap); what it hid goes into the boost. It ends with the tab or the editor.
+  struct Zap {
+    std::string boost;
+    std::string host;
+    int tab = 0;
+    int world = 0;           // Argo's isolated world in the page; 0 before it's made, and again on the next page
+    bool in_flight = false;  // the page is answering
+    int serial = 0;
+    std::string asks;        // the checks: where its popover is
+  };
+  std::optional<Zap> zap_;
+  int zap_serial_ = 0;
+  void StartZap(const std::string& boost, const std::string& host);
+  void StopZap();
+  void ZapTick(int serial);
+  void ZapEvaluate(core::ZapStep step, std::function<void(bool, const std::string&)> answered);
   std::string boost_token_ = NewSettingsToken();
   std::vector<std::pair<std::string, std::string>> library_downloads_;
   std::vector<std::string> library_spaces_;
@@ -1072,7 +1094,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
   CefRefPtr<CefLabelButton> space_cancel_;
-  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kClearHistory, kImport, kLanguages };
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kTabIcon, kClearHistory, kImport, kLanguages };
   // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only), in the same
   // place: a browser to choose, pressed through as Clear History's time, then Import.
   void AskImportBookmarks();

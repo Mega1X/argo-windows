@@ -886,6 +886,11 @@ int main(int argc, char* argv[]) {
       const std::optional<BoostPage> page = BoostsForPage("https://news.example.com/");
       Check(page && page->css.find("invert(1)") != std::string::npos && page->js.empty(), "its pages get it");
       Check(BoostEditorState(id).find("\"invert\":true") != std::string::npos, "the editor reads it");
+      Check(ChangeBoost(id, "zapped", "[\"div.ad\"]") && BoostEditorState(id).find("\"zapped\":[\"div.ad\"]") != std::string::npos &&
+                BoostsForPage("https://example.com/")->css.find("div.ad { display: none") != std::string::npos,
+            "Zap hides part of the page");
+      Check(ChangeBoost(id, "unzap", "0") && !ChangeBoost(id, "unzap", "0"), "and Restore brings it back");
+      Check(BoostZapScript(ZapStep::kRun).find("__argoZap") != std::string::npos, "Zap has its script");
       const std::vector<BoostRow> rows = BoostList();
       Check(rows.size() == 1 && rows[0].host == "example.com" && rows[0].enabled, "View Boosts lists it");
       Check(ChangeBoost(id, "delete", "1") && BoostList().empty() && !BoostsForPage("https://example.com/"),
@@ -1040,6 +1045,17 @@ int main(int argc, char* argv[]) {
             "a muted tab is kept muted");
       all.back().muted = false;
       Check(SaveSidebarTabs(all, added) && !LoadSidebarTabs(added).back().muted, "and unmuted");
+      // Change Icon…: the key of its picture is kept with the tab, until the site's icon is back.
+      const TabIconPick pick = PickTabIcon(" \xF0\x9F\x94\xA5 ", true);
+      Check(pick.emoji == "\xF0\x9F\x94\xA5" && TabIconFile(pick.key) == pick.key + ".png", "an emoji typed is picked");
+      Check(PickTabIcon("", true).emoji.empty() && !PickTabIcon("", true).key.empty(), "else the picture");
+      Check(PickTabIcon(" ", false).key.empty() && TabIconFile("../settings").empty(), "or the site's icon");
+      all.back().icon = pick.key;
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().icon == pick.key &&
+                LoadSidebarTabs(added)[0].icon.empty(),
+            "a tab's own icon is kept");
+      all.back().icon.clear();
+      Check(SaveSidebarTabs(all, added) && LoadSidebarTabs(added).back().icon.empty(), "and taken away");
       std::vector<DueTab> due = AutoArchiveDue({});
       Check(due.size() == 1 && due[0].id == all.back().id && due[0].space == added, "a tab left unused is due");
       Check(AutoArchiveDue({all.back().id}).empty(), "the shown tab isn't");
