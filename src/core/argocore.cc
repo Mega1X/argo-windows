@@ -170,6 +170,7 @@ struct Api {
   char* (*boosts_editor)(const char*, const char*) = nullptr;
   char* (*boosts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*boosts_list)(const char*) = nullptr;
+  char* (*boost_zap)(std::int32_t) = nullptr;
   char* (*developer_subtitle)(const char*, const char*) = nullptr;
   char* (*ask_script)() = nullptr;
   int (*ask_can_offer)(const char*, int) = nullptr;
@@ -553,6 +554,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_boosts_editor", &api.boosts_editor) &&
                      Bind(library, "argo_core_boosts_change", &api.boosts_change) &&
                      Bind(library, "argo_core_boosts_list", &api.boosts_list) &&
+                     Bind(library, "argo_core_boost_zap", &api.boost_zap) &&
                      Bind(library, "argo_core_developer_subtitle", &api.developer_subtitle) &&
                      Bind(library, "argo_core_ask_script", &api.ask_script) &&
                      Bind(library, "argo_core_ask_can_offer", &api.ask_can_offer) &&
@@ -3008,6 +3010,11 @@ bool ChangeBoost(const std::string& id, const std::string& key, const std::strin
       Take(state.api, state.api.boosts_change(boosts->c_str(), id.c_str(), key.c_str(), value.c_str()));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::string BoostZapScript(ZapStep step) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.boost_zap(static_cast<std::int32_t>(step))) : std::string();
 }
 
 std::vector<BoostRow> BoostList() {

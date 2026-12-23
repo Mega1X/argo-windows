@@ -223,7 +223,9 @@ builds behave the same.
   lightness, contrast, brightness and saturation, one of 20 fonts, text size and case, and your own
   CSS and JavaScript, in an editor beside the window. Every page on the site shows each change at
   once, and `boosts.json` keeps them as the Mac does. **View Boosts…** lists them in the Library,
-  where one opens its editor or is deleted. Zap and sharing a boost aren't on Windows yet.
+  where one opens its editor or is deleted. **Zap** in the editor hides parts of the
+  site: what the pointer is on lights up, a click asks whether to hide it alone or everything like it, and the
+  editor lists what's hidden with a Restore for each. Sharing a boost isn't on Windows yet.
 - **Open Task Manager** in the bar shows each of Argo's processes with its memory and processor
   use, updated every two seconds, and End Process for one that can end.
 - **Share…** in the bar opens Windows' Share window with the page's title and link, to send it to

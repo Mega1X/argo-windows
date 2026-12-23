@@ -886,6 +886,11 @@ int main(int argc, char* argv[]) {
       const std::optional<BoostPage> page = BoostsForPage("https://news.example.com/");
       Check(page && page->css.find("invert(1)") != std::string::npos && page->js.empty(), "its pages get it");
       Check(BoostEditorState(id).find("\"invert\":true") != std::string::npos, "the editor reads it");
+      Check(ChangeBoost(id, "zapped", "[\"div.ad\"]") && BoostEditorState(id).find("\"zapped\":[\"div.ad\"]") != std::string::npos &&
+                BoostsForPage("https://example.com/")->css.find("div.ad { display: none") != std::string::npos,
+            "Zap hides part of the page");
+      Check(ChangeBoost(id, "unzap", "0") && !ChangeBoost(id, "unzap", "0"), "and Restore brings it back");
+      Check(BoostZapScript(ZapStep::kRun).find("__argoZap") != std::string::npos, "Zap has its script");
       const std::vector<BoostRow> rows = BoostList();
       Check(rows.size() == 1 && rows[0].host == "example.com" && rows[0].enabled, "View Boosts lists it");
       Check(ChangeBoost(id, "delete", "1") && BoostList().empty() && !BoostsForPage("https://example.com/"),

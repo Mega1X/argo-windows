@@ -950,6 +950,23 @@ class BrowserWindow : public CefWindowDelegate,
   std::string ask_token_ = NewSettingsToken();
   void BoostChanged(const std::string& id, const std::string& host, const std::string& key, const std::string& value);
   static void ReapplyBoosts(const std::string& host, bool run_script);
+  // Zap, while its button in the boost editor is on: the shown page highlights what's under the pointer and asks before
+  // it hides it (ArgoCore's BoostZap); what it hid goes into the boost. It ends with the tab or the editor.
+  struct Zap {
+    std::string boost;
+    std::string host;
+    int tab = 0;
+    int world = 0;           // Argo's isolated world in the page; 0 before it's made, and again on the next page
+    bool in_flight = false;  // the page is answering
+    int serial = 0;
+    std::string asks;        // the checks: where its popover is
+  };
+  std::optional<Zap> zap_;
+  int zap_serial_ = 0;
+  void StartZap(const std::string& boost, const std::string& host);
+  void StopZap();
+  void ZapTick(int serial);
+  void ZapEvaluate(core::ZapStep step, std::function<void(bool, const std::string&)> answered);
   std::string boost_token_ = NewSettingsToken();
   std::vector<std::pair<std::string, std::string>> library_downloads_;
   std::vector<std::string> library_spaces_;

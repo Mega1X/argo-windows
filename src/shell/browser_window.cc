@@ -3801,6 +3801,7 @@ void BrowserWindow::OpenBoostEditor(const std::string& boost) {
     host = read->GetString("host").ToString();
   }
   const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  StopZap();
   CHECK_TRACE("boost editor opened for " << host);
   BoostWindow::Open(core::BoostEditorPageUrl(state, boost_token_), boost_token_, beside,
                     [self = CefRefPtr<BrowserWindow>(this), id, host](const std::string& key, const std::string& value) {
@@ -3948,13 +3949,136 @@ void BrowserWindow::ShowAskPassages(const std::string& evaluation, const std::st
 
 void BrowserWindow::BoostChanged(const std::string& id, const std::string& host, const std::string& key,
                                  const std::string& value) {
+  if (key == "zap") {
+    if (value == "1") {
+      StartZap(id, host);
+    } else {
+      StopZap();
+    }
+    return;
+  }
+  if (key == "dim") {
+    ZapEvaluate(value == "1" ? core::ZapStep::kDim : core::ZapStep::kUndim, nullptr);
+    return;
+  }
   const bool saved = core::ChangeBoost(id, key, value);
   const bool code = key == "code" || key == "js";
   CHECK_TRACE("boost: " << key << "=" << (code || key == "css" || key == "name" ? std::to_string(value.size()) + " hex"
                                                                                   : value)
                         << (saved ? " saved" : " unchanged"));
   if (key == "delete") BoostWindow::CloseOpen();
+  if (saved && (key == "zapped" || key == "unzap")) {
+    BoostWindow::Run("argoState(" + core::BoostEditorState(id) + ")");
+    ZapEvaluate(core::ZapStep::kUndim, nullptr);
+  }
   if (saved) ReapplyBoosts(host, code || key == "delete" || key == "enabled");
+}
+
+namespace {
+constexpr int kZapPollMs = 150;  // as the Mac asks the page what was hidden
+}  // namespace
+
+void BrowserWindow::StartZap(const std::string& boost, const std::string& host) {
+  StopZap();
+  const Tab* tab = ShownTab();
+  if (!tab || !tab->view || !ShownBrowser()) return;
+  Zap zap;
+  zap.boost = boost;
+  zap.host = host;
+  zap.tab = tab->id;
+  zap.serial = ++zap_serial_;
+  zap_ = zap;
+  BoostWindow::StayOnTop(true);
+  BoostWindow::Run("argoZapping(true)");
+  CHECK_TRACE("zap on for " << host);
+  ZapTick(zap.serial);
+}
+
+void BrowserWindow::StopZap() {
+  if (!zap_) return;
+  ZapEvaluate(core::ZapStep::kStop, nullptr);
+  zap_.reset();
+  BoostWindow::StayOnTop(false);
+  BoostWindow::Run("argoZapping(false)");
+  CHECK_TRACE("zap off");
+}
+
+void BrowserWindow::ZapEvaluate(core::ZapStep step, std::function<void(bool, const std::string&)> answered) {
+  const Tab* tab = zap_ ? FindTab(zap_->tab) : nullptr;
+  CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  if (!browser || !zap_->world) return;
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", core::BoostZapScript(step));
+  params->SetInt("contextId", zap_->world);
+  params->SetBool("returnByValue", true);
+  SendDevTools(browser, "Runtime.evaluate", params, [answered](CefRefPtr<CefDictionaryValue> answer) {
+    if (!answered) return;
+    CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+    answered(inner != nullptr, inner && inner->GetType("value") == VTYPE_STRING ? inner->GetString("value").ToString()
+                                                                                 : std::string());
+  });
+}
+
+void BrowserWindow::ZapTick(int serial) {
+  if (!zap_ || zap_->serial != serial) return;
+  const Tab* tab = FindTab(zap_->tab);
+  CefRefPtr<CefBrowser> browser = tab && tab->view ? tab->view->GetBrowser() : nullptr;
+  // It belongs to the page it started on, and to the editor.
+  if (!browser || shown_ != zap_->tab || !BoostWindow::IsOpen()) {
+    StopZap();
+    return;
+  }
+  CefRefPtr<BrowserWindow> self(this);
+  auto on = [self, serial] { return self->zap_ && self->zap_->serial == serial; };
+  if (!zap_->in_flight && !zap_->world) {
+    // The page's first time, or a new page in the tab: a world of Argo's own in its top frame.
+    zap_->in_flight = true;
+    SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(), [self, browser, on](CefRefPtr<CefDictionaryValue> tree) {
+      if (!on()) return;
+      CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
+      CefRefPtr<CefDictionaryValue> frame = frame_tree ? frame_tree->GetDictionary("frame") : nullptr;
+      if (!frame) {
+        self->zap_->in_flight = false;
+        return;
+      }
+      CefRefPtr<CefDictionaryValue> world = CefDictionaryValue::Create();
+      world->SetString("frameId", frame->GetString("id"));
+      world->SetString("worldName", "argo-zap");
+      self->SendDevTools(browser, "Page.createIsolatedWorld", world, [self, on](CefRefPtr<CefDictionaryValue> made) {
+        if (!on()) return;
+        self->zap_->in_flight = false;
+        if (made && made->GetType("executionContextId") == VTYPE_INT) self->zap_->world = made->GetInt("executionContextId");
+      });
+    });
+  } else if (!zap_->in_flight) {
+    zap_->in_flight = true;
+    ZapEvaluate(core::ZapStep::kRun, [self, on](bool answered, const std::string& hidden) {
+      if (!on()) return;
+      self->zap_->in_flight = false;
+      if (!answered) {
+        self->zap_->world = 0;
+      } else if (!hidden.empty()) {
+        // Copied out: what changes the boost may end Zap.
+        const std::string boost = self->zap_->boost, host = self->zap_->host;
+        self->BoostChanged(boost, host, "zapped", hidden);
+      }
+    });
+    if (checking_) {
+      ZapEvaluate(core::ZapStep::kState, [self, on](bool, const std::string& shown) {
+        if (!on() || shown == self->zap_->asks) return;
+        self->zap_->asks = shown;
+        CefRefPtr<CefValue> read = CefParseJSON(shown, JSON_PARSER_RFC);
+        CefRefPtr<CefDictionaryValue> state = read && read->GetType() == VTYPE_DICTIONARY ? read->GetDictionary() : nullptr;
+        CefRefPtr<CefListValue> popover = state && state->GetType("popover") == VTYPE_LIST ? state->GetList("popover") : nullptr;
+        const Tab* zapped = self->FindTab(self->zap_->tab);
+        if (!popover || popover->GetSize() < 2 || !zapped || !zapped->view) return;
+        CefPoint at(popover->GetInt(0) + 40, popover->GetInt(1) + 28);  // on "Zap this"
+        zapped->view->ConvertPointToScreen(at);
+        CHECK_TRACE_OF(self, "zap asks at " << at.x << " " << at.y << ": " << state->GetString("footer").ToString());
+      });
+    }
+  }
+  CefPostDelayedTask(TID_UI, base::BindOnce(&BrowserWindow::ZapTick, self, serial), kZapPollMs);
 }
 
 // static

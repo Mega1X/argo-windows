@@ -932,6 +932,11 @@ std::string BoostForSite(const std::string& url);
 std::string BoostEditorState(const std::string& id);
 // The editor's change to boost `id` ("hue", "180"; "delete", "1"; ...), saved; false for none.
 bool ChangeBoost(const std::string& id, const std::string& key, const std::string& value);
+// Zap (the Mac's BoostZap): what runs in the page, in a world of Argo's own. kRun, again and again while it's on, answers
+// with what was hidden since the last time (for ChangeBoost's "zapped"); kDim and kUndim follow the pointer on something
+// hidden, in the editor; kState is what it shows, for the checks.
+enum class ZapStep { kRun = 0, kStop = 1, kDim = 2, kUndim = 3, kState = 4 };
+std::string BoostZapScript(ZapStep step);
 // View Boosts…: every boost, by host.
 struct BoostRow {
   std::string id;

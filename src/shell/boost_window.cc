@@ -45,6 +45,18 @@ void BoostWindow::CloseOpen() {
 // static
 bool BoostWindow::IsOpen() { return Shown() != nullptr; }
 
+// static
+void BoostWindow::Run(const std::string& script) {
+  CefRefPtr<BoostWindow> shown = Shown();
+  CefRefPtr<CefBrowser> browser = shown && shown->page_ ? shown->page_->GetBrowser() : nullptr;
+  if (browser) browser->GetMainFrame()->ExecuteJavaScript(script, "", 0);
+}
+
+// static
+void BoostWindow::StayOnTop(bool on) {
+  if (CefRefPtr<BoostWindow> shown = Shown(); shown && shown->window_) shown->window_->SetAlwaysOnTop(on);
+}
+
 void BoostWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   SetArgoIcon(window);
   window_ = window;
