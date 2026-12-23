@@ -295,6 +295,8 @@ builds behave the same.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
   in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
   pastes instead, so a stray press never leaves what you write.
+- **Sidebar on the right**: Settings, Appearance has the Mac's switch. The page takes the left side, in
+  every open window at once.
 - **Hide Sidebar**: Ctrl+S (or the bar's Hide Sidebar) hides the sidebar so the page takes the
   window, and Ctrl+S shows it again; Argo opens the way it was left. While it's hidden, Ctrl+L,
   Ctrl+K, F6 and a new tab bring it back for typing an address, and it hides again once the page

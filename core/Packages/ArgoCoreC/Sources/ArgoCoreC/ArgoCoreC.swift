@@ -126,7 +126,7 @@ public func argo_core_settings_search_engine(_ json: UnsafePointer<CChar>?) -> U
 
 /// Settings ▸ Privacy's switches the shell applies itself, as "name=0|1" lines, and the most panes a split holds
 /// (splitPanes, SplitPaneLimit: four, eight with splitMorePanes), and the websites' appearance as Chromium's colour mode
-/// (websiteAppearance, WebsiteAppearance.chromiumMode: 0 Windows', 1 light, 2 dark): httpsOnly ("Always use secure
+/// (websiteAppearance, WebsiteAppearance.chromiumMode: 0 Windows', 1 light, 2 dark), and the sidebar's side (sidebarRight): httpsOnly ("Always use secure
 /// connections", Chrome's HTTPS-Only Mode), blockCookieBanners and blockAdsAndTrackers. The Mac's defaults when
 /// settings.json is missing or unreadable.
 public func privacySwitches(_ json: String?) -> String {
@@ -136,7 +136,8 @@ public func privacySwitches(_ json: String?) -> String {
             "blockAdsAndTrackers=\(bit(s.blockAdsAndTrackers))", "searchSuggestions=\(bit(s.searchSuggestions))",
             "splitPanes=\(SplitPaneLimit.maximum(morePanes: s.splitMorePanes))",
             "linksInFront=\(bit(s.openLinksInForeground))",
-            "websiteAppearance=\(s.websiteAppearance.chromiumMode)"].joined(separator: "\n")
+            "websiteAppearance=\(s.websiteAppearance.chromiumMode)",
+            "sidebarRight=\(bit(s.sidebarSide == .right))"].joined(separator: "\n")
 }
 
 @_cdecl("argo_core_settings_privacy")

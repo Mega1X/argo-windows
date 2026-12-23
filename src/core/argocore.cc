@@ -293,6 +293,7 @@ struct State {
   int split_panes = 4;
   int website_appearance = 0;
   bool links_in_front = false;
+  bool sidebar_right = false;
   std::string cookie_banner_script;
   // sidebar.json and settings.json as the shield last read them (times are too coarse
   // to tell two quick writes apart).
@@ -384,12 +385,14 @@ void ReadSettings(State& state) {
   state.split_panes = 4;
   state.website_appearance = 0;
   state.links_in_front = false;
+  state.sidebar_right = false;
   for (const std::string& line : Split(Take(api, api.settings_privacy(text)), '\n')) {
     if (line == "httpsOnly=0") state.https_only = false;
     if (line == "blockCookieBanners=1") state.block_cookie_banners = true;
     if (line == "searchSuggestions=0") state.search_suggestions = false;
     if (line.rfind("splitPanes=", 0) == 0) state.split_panes = (std::max)(2, std::atoi(line.c_str() + 11));
     if (line == "linksInFront=1") state.links_in_front = true;
+    if (line == "sidebarRight=1") state.sidebar_right = true;
     if (line.rfind("websiteAppearance=", 0) == 0) {
       const int mode = std::atoi(line.c_str() + 18);
       state.website_appearance = mode >= 0 && mode <= 2 ? mode : 0;
@@ -1937,6 +1940,8 @@ std::string ArgoCoreLastSave() { return Shared().last_save; }
 int SplitPaneLimit() { return Shared().split_panes; }
 
 int WebsiteAppearance() { return Shared().website_appearance; }
+
+bool SidebarOnRight() { return Shared().sidebar_right; }
 
 bool LinksOpenInFront() { return Shared().links_in_front; }
 
