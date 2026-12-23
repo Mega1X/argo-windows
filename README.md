@@ -146,6 +146,17 @@ builds behave the same.
 - **Pop-ups** a page opens without a click are held back, as on the Mac. A button by Reload shows
   while the page has some; its menu opens one or all of them as tabs, or always allows the site.
   The bar's Open Blocked Pop-ups and Allow Pop-ups on This Site do the same.
+- **What a page asks for** comes up in a small window over it, in the Mac's words: the camera and
+  microphone, a location, notifications and the engine's other permissions. An answer is kept for
+  the site; **Reset Permissions for This Site** in the bar asks again. Sharing the screen shares all
+  of it and is asked every time. A question waits for its tab to be shown and goes with its page.
+- **A server's own sign-in** (HTTP Basic and the like) asks for its user name and password there too,
+  only for the page being opened, never for something inside it.
+- **Links to other apps** (`zoommtg:`, `spotify:`) ask "Open Zoom?" first and mail links open the mail
+  app, without a blank tab. Without a click a page may ask once. Schemes known to run things on
+  Windows (`ms-msdt:`, `search-ms:`) are never handed over.
+- **Full screen**: a video fills the screen, and Esc always leaves it. **Enter / Exit Full Screen**
+  (F11, the Mac's ⌃⌘F) is the window's own.
 - **Toggle Developer Mode for this Site** (Ctrl+Shift+D, the Mac's ⌃D) shows the site's host and
   port beside its tabs' titles, as Arc's developer mode does. localhost, 127.0.0.1 and `*.localhost`
   are in it by themselves until turned off.

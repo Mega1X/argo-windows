@@ -186,6 +186,9 @@ set(ARGO_SHELL_SRCS
   src/shell/essentials_window.cc
   src/shell/essentials_window.h
   src/shell/sign_in_warning.cc
+  src/shell/ask_sheet.cc
+  src/shell/page_asks.cc
+  src/shell/full_screen_hint.cc
   src/shell/default_browser.cc
   src/shell/default_browser.h
   src/shell/devtools.cc
@@ -213,6 +216,9 @@ set(ARGO_SHELL_SRCS
   src/shell/library.cc
   src/shell/library.h
   src/shell/sign_in_warning.h
+  src/shell/ask_sheet.h
+  src/shell/page_asks.h
+  src/shell/full_screen_hint.h
 )
 
 if(OS_WINDOWS)

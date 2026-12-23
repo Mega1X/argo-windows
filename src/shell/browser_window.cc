@@ -357,6 +357,7 @@ enum Command {
   kCommandSiteControls,
   kCommandProofCheck,
   kCommandProofRewrite,
+  kCommandFullScreen,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
@@ -376,6 +377,7 @@ constexpr int kKeyDelete = 0x2E;
 constexpr int kKeyF3 = 0x72;
 constexpr int kKeyF5 = 0x74;
 constexpr int kKeyF6 = 0x75;
+constexpr int kKeyF11 = 0x7A;
 constexpr int kKeyF12 = 0x7B;
 constexpr int kKeyNumpad0 = 0x60;
 constexpr int kKeyNumpadAdd = 0x6B;
@@ -477,6 +479,8 @@ constexpr Shortcut kShortcuts[] = {
     {kCommandOpenLibrary, 'L', true, true, false},
     // Toggle Developer Mode for this Site, the Mac's ⌃D (Ctrl+Shift+D: Alt+D is Windows browsers' address field).
     {kCommandToggleDeveloperMode, 'D', true, true, false},
+    // Enter Full Screen, the Mac's ⌃⌘F, as Windows browsers have it.
+    {kCommandFullScreen, kKeyF11, false, false, false},
     // Site Controls, the Mac's ⌘E.
     {kCommandSiteControls, 'E', false, true, false},
     // Argo Proof's Check This Draft and Fix Selected Text, the Mac's ⌥⇧P and ⌥⇧R.
@@ -911,6 +915,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     }
   }
   window->SetTitle("Argo");
+  MakeAsks();
   TakeIncognitoLook();
   DarkenFields(window, true);
 
@@ -1052,6 +1057,8 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   }
   // Counts by type only: what was stopped, never where it was going.
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
+  if (asks_) asks_->Close();
+  full_screen_hint_.Forget();
   if (lens_) {
     if (lens_->page) lens_->page->Detach();
     lens_.reset();
@@ -1142,6 +1149,11 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
   if (SpeakTakesKey(event, browser)) return true;
   if (LensTakesKey(event)) return true;
+  if (event.windows_key_code == kKeyEscape && full_screen_browser_ && browser->GetIdentifier() == full_screen_browser_) {
+    // Esc leaves full screen before the page sees it, so no page can keep it.
+    LeavePageFullScreen(true);
+    return true;
+  }
   // The open switcher takes every key but its own (Tab and `, which come back as its shortcuts, and the modifiers):
   // it reads Escape, Enter and the arrows itself.
   if (switcher_ && event.windows_key_code != kKeyTab && event.windows_key_code != kKeyBacktick &&
@@ -1302,6 +1314,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       return true;
     case kCommandProofCheck:
       RunCommand("proofCheck");
+      return true;
+    case kCommandFullScreen:
+      ToggleFullScreen();
       return true;
     case kCommandProofRewrite:
       RunCommand("proofRewrite");
@@ -2202,8 +2217,94 @@ void BrowserWindow::ShowDownloads(bool open) {
   if (!open) SettleSidebar();
 }
 
+// ---- What pages ask for, and full screen -------------------------------------
+
+void BrowserWindow::MakeAsks() {
+  PageAsks::Host host;
+  host.window = [this] { return window_; };
+  // A page of a space not shown is known too: its question waits for it.
+  host.known = [this](CefRefPtr<CefBrowser> browser) { return !IsAhead(browser); };
+  host.shown = [this](CefRefPtr<CefBrowser> browser) { return PageShown(browser); };
+  host.before = [this] { LeavePageFullScreen(true); };
+  host.notice = [this](const std::string& text) { ShowNotice(text); };
+  asks_ = new PageAsks(std::move(host), checking_);
+  request_filter_->set_asks(asks_);
+}
+
+bool BrowserWindow::PageShown(CefRefPtr<CefBrowser> browser) {
+  const Tab* tab = FindTab(browser);
+  const Tab* shown = ShownTab();
+  return tab && shown && (tab->id == shown->id || (shown->split && tab->split == shown->split));
+}
+
+void BrowserWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) {
+  const int browser_id = browser->GetIdentifier();
+  if (!fullscreen) {
+    if (full_screen_browser_ == browser_id) LeavePageFullScreen(false);
+    return;
+  }
+  if (!window_ || window_closing_ || !content_ || !PageShown(browser)) {
+    // A page behind can't take the screen.
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> page) { page->GetHost()->ExitFullscreen(true); }, browser));
+    return;
+  }
+  if (full_screen_browser_) return;
+  full_screen_browser_ = browser_id;
+  full_screen_window_ = window_->IsFullscreen();
+  full_screen_sidebar_ = sidebar_ && sidebar_->IsVisible();
+  ClosePreview();
+  if (lens_) ClosePageLens(false);
+  HideBar();
+  if (find_visible_) HideFindBar();
+  if (sidebar_) sidebar_->SetVisible(false);
+  for (const Tab& tab : tabs_) {
+    if (tab.view && tab.browser_id != browser_id) tab.view->SetVisible(false);
+  }
+  LayoutContent();
+  if (!full_screen_window_) window_->SetFullscreen(true);
+  Relayout();
+  const std::string notice = core::FullScreenNotice(browser->GetMainFrame()->GetURL().ToString());
+  full_screen_hint_.Show(window_, notice);
+  CHECK_TRACE("full screen: " << notice << ", window " << (window_->IsFullscreen() ? "full" : "not full"));
+}
+
+void BrowserWindow::LeavePageFullScreen(bool tell_page) {
+  if (!full_screen_browser_) return;
+  const int browser_id = std::exchange(full_screen_browser_, 0);
+  full_screen_hint_.Hide();
+  if (tell_page) {
+    if (const Tab* tab = FindTabByBrowser(browser_id); tab && tab->view && tab->view->GetBrowser()) {
+      tab->view->GetBrowser()->GetHost()->ExitFullscreen(true);
+    }
+  }
+  if (!window_ || window_closing_) return;
+  if (sidebar_) sidebar_->SetVisible(full_screen_sidebar_);
+  const Tab* shown = ShownTab();
+  for (const Tab& tab : tabs_) {
+    if (tab.view) tab.view->SetVisible(tab.id == shown_ || (shown && shown->split && tab.split == shown->split));
+  }
+  LayoutContent();
+  if (!full_screen_window_) window_->SetFullscreen(false);
+  Relayout();
+  CHECK_TRACE("full screen: left, window " << (window_->IsFullscreen() ? "full" : "not full"));
+}
+
+void BrowserWindow::ToggleFullScreen() {
+  if (!window_) return;
+  if (full_screen_browser_) {
+    full_screen_window_ = false;
+    LeavePageFullScreen(true);
+    return;
+  }
+  const bool full = !window_->IsFullscreen();
+  window_->SetFullscreen(full);
+  Relayout();
+  CHECK_TRACE("full screen: window " << (window_->IsFullscreen() ? "full" : "not full"));
+}
+
 void BrowserWindow::ToggleSidebar() {
   if (!sidebar_) return;
+  LeavePageFullScreen(true);
   sidebar_shown_ = !sidebar_shown_;
   core::SaveSidebarShown(sidebar_shown_);
   SaveWindows();
@@ -2221,6 +2322,7 @@ void BrowserWindow::ToggleSidebar() {
 }
 
 void BrowserWindow::PeekSidebar() {
+  LeavePageFullScreen(true);
   if (!sidebar_ || sidebar_->IsVisible()) return;
   CHECK_TRACE("sidebar peeks");
   sidebar_->SetVisible(true);
@@ -2642,6 +2744,17 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "proofSettings") {
     // The Mac's Argo Proof Settings: its switch is on the settings page.
     RunCommand("settings");
+  } else if (id == "toggleFullScreen") {
+    ToggleFullScreen();
+  } else if (id == "resetSitePermissions") {
+    CefRefPtr<CefBrowser> asker = ShownBrowser();
+    const std::string url = asker ? asker->GetMainFrame()->GetURL().ToString() : std::string();
+    if (PageAsks::ResetSite(asker, url)) {
+      CHECK_TRACE("permissions reset for " << core::OriginOf(url));
+      ShowNotice(core::HostOf(url) + " will ask again");
+    } else {
+      ShowNotice("This page has no permissions");
+    }
   } else if (id == "privacySnapshot") {
     // View ▸ Privacy Snapshot: what protects the page shown, now.
     const Tab* shown = ShownTab();
@@ -3851,6 +3964,7 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
 
 void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   if (space == space_ || !core::ArgoCoreLoaded() || own_space_) return;
+  LeavePageFullScreen(true);
   // A space shows in one window at a time: the window showing it comes to the front.
   if (BrowserWindow* holder = HolderOf(space, true)) {
     CHECK_TRACE("space " << space << " is in another window");
@@ -6367,6 +6481,7 @@ void BrowserWindow::ArchiveUnusedTabsLater() {
 void BrowserWindow::ShowTab(int id) {
   ClosePreview();
   if (lens_ && lens_->tab != id) ClosePageLens(false);
+  if (id != shown_) LeavePageFullScreen(true);
   Tab* tab = FindTab(id);
   if (!tab) return;
   if (!tab->view) {
@@ -6410,6 +6525,8 @@ void BrowserWindow::ShowTab(int id) {
   if (!core::IsStartPage(tab->url)) tab->view->RequestFocus();
   // The find bar stays and finds its text on the page now in front.
   if (find_visible_) FindOnShownPage(true);
+  // Its page's questions come up, and the last tab's wait there.
+  if (asks_) asks_->TabShown();
 }
 
 // ---- Split View ------------------------------------------------------------
@@ -7454,7 +7571,8 @@ bool BrowserWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFr
     // Opened with a click: a pop-up of the same address held back earlier is no longer offered.
     if (core::PopupOpened(tab->popups, url) && tab->id == shown_) RefreshPopupsButton();
     if (!user_gesture) CHECK_TRACE("pop-up let through " << url.substr(0, 80));
-    return false;
+    // A link to another app opens no tab for itself.
+    return asks_ && asks_->TakesAppLink(browser, url, user_gesture);
   }
   // Only addresses a tab can open are listed (a javascript: or data: pop-up is held back and dropped).
   if (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0) {
@@ -8123,6 +8241,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     tab->popups.clear();
     if (tab->id == shown_) RefreshPopupsButton();
   }
+  if (asks_) asks_->PageLeft(browser->GetIdentifier());
   ApplyPageFilter(browser, frame->GetURL().ToString(), false);
   // A new page has none of the last one's worlds, nor the selection an instruction was for.
   if (ShownBrowser() && ShownBrowser()->IsSame(browser) && ProofInstruction::OpenOver(window_)) {
@@ -8308,6 +8427,8 @@ void BrowserWindow::LetClosedPageGo(int browser_id) {
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   if (IsAhead(browser)) ahead_.reset();  // closed with the window
+  if (full_screen_browser_ == browser->GetIdentifier()) LeavePageFullScreen(false);
+  if (asks_) asks_->PageLeft(browser->GetIdentifier());
   script_observers_.erase(browser->GetIdentifier());
   page_filters_.erase(browser->GetIdentifier());
   if (find_browser_ && find_browser_->IsSame(browser)) find_browser_ = nullptr;

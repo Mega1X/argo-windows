@@ -30,6 +30,8 @@
 #include "include/views/cef_window.h"
 #include "core/argocore.h"
 #include "core/zoom.h"
+#include "shell/full_screen_hint.h"
+#include "shell/page_asks.h"
 #include "shell/page_lens.h"
 #include "shell/proof_engine.h"
 #include "shell/speak.h"
@@ -154,11 +156,14 @@ class BrowserWindow : public CefWindowDelegate,
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event,
                      bool* is_keyboard_shortcut) override;
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return asks_; }
 
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                        const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+  // A page fills the screen, or stops.
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
   // The link under the pointer, for Lookout.
   void OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) override;
 
@@ -550,6 +555,19 @@ class BrowserWindow : public CefWindowDelegate,
   // for what lives in it (the address field, the space editor, the downloads
   // list) and hides once that's done.
   void ToggleSidebar();
+  // What the window's pages ask for: permissions, sign-ins, links to other apps (src/shell/page_asks).
+  void MakeAsks();
+  bool PageShown(CefRefPtr<CefBrowser> browser);
+  CefRefPtr<PageAsks> asks_;
+  // Full screen: a page's own (a video) hides the sidebar and the split's other panes until it, Esc or anything that
+  // needs the window ends it; F11 (Enter / Exit Full Screen) is the window's, sidebar and all.
+  void ToggleFullScreen();
+  // Ends the page's full screen; `tell_page` when the page doesn't know yet.
+  void LeavePageFullScreen(bool tell_page);
+  int full_screen_browser_ = 0;           // the page filling the screen
+  bool full_screen_window_ = false;       // the window filled it already (F11)
+  bool full_screen_sidebar_ = false;      // the sidebar was in sight
+  FullScreenHint full_screen_hint_;
   void PeekSidebar();
   void SettleSidebar();
   // Clear Cache and Refresh (`cookies` false) or Clear Cookies and Refresh on the shown page.

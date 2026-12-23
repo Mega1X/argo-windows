@@ -16,6 +16,8 @@
 #include "include/views/cef_panel.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
+#include "shell/full_screen_hint.h"
+#include "shell/page_asks.h"
 #include "shell/request_filter.h"
 
 namespace argo {
@@ -70,10 +72,13 @@ class LittleWindow : public CefWindowDelegate,
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return request_filter_; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return asks_; }
 
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+  // The page fills the screen, or stops: the bar goes and the window with it.
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
 
   // CefKeyboardHandler
   bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event,
@@ -90,6 +95,7 @@ class LittleWindow : public CefWindowDelegate,
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
   // CefLoadHandler
+  void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType transition_type) override;
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) override;
 
  private:
@@ -116,6 +122,8 @@ class LittleWindow : public CefWindowDelegate,
   std::vector<std::string> menu_spaces_;     // the shown menu's spaces, by command id
   CefRefPtr<CefBrowserView> page_;
   CefRefPtr<RequestFilter> request_filter_;
+  CefRefPtr<PageAsks> asks_;  // what its page asks for
+  FullScreenHint full_screen_hint_;
 
   IMPLEMENT_REFCOUNTING(LittleWindow);
 };

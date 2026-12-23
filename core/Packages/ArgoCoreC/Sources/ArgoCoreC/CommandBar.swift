@@ -194,6 +194,10 @@ public enum CommandBar {
                 triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"]),
         // The Mac's site control center (⌘E, its "Open Extensions" with the trigger "site controls"): Ctrl+E here.
         Command(id: "siteControls", name: "Site Controls", triggers: ["site controls", "site settings", "site menu"]),
+        // The Mac's View ▸ Enter Full Screen: F11 here.
+        Command(id: "toggleFullScreen", name: "Enter / Exit Full Screen", triggers: ["full screen", "fullscreen"]),
+        // What the site was allowed or blocked (camera, location, notifications) is asked again.
+        Command(id: "resetSitePermissions", name: "Reset Permissions for This Site", triggers: ["reset permissions", "site permissions", "permissions"]),
         // The Mac's View ▸ Privacy Snapshot, with its triggers.
         Command(id: "privacySnapshot", name: "Privacy Snapshot",
                 triggers: ["privacy", "privacy snapshot", "privacy report", "site privacy", "tracking protection"]),

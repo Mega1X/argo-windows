@@ -224,6 +224,13 @@ struct Api {
   char* (*proof_learned)(const char*, const char*) = nullptr;
   char* (*proof_command)(const char*) = nullptr;
   char* (*proof_notice)(const char*, const char*) = nullptr;
+  char* (*ask_permission)(const char*, unsigned) = nullptr;
+  char* (*ask_media)(const char*, unsigned) = nullptr;
+  char* (*ask_sign_in)(const char*, int, int, const char*, const char*) = nullptr;
+  char* (*app_link)(const char*) = nullptr;
+  char* (*ask_app)(const char*, const char*) = nullptr;
+  char* (*app_link_handed)(const char*) = nullptr;
+  char* (*full_screen_notice)(const char*) = nullptr;
   char* (*proof_desk)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*proof_desk_message)(const char*) = nullptr;
   char* (*proof_instruction_page)(const char*, const char*, const char*) = nullptr;
@@ -244,7 +251,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 84;
+constexpr int kAbi = 85;
 
 struct State {
   std::once_flag once;
@@ -579,6 +586,13 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_proof_learned", &api.proof_learned) &&
                      Bind(library, "argo_core_proof_command", &api.proof_command) &&
                      Bind(library, "argo_core_proof_notice", &api.proof_notice) &&
+                     Bind(library, "argo_core_ask_permission", &api.ask_permission) &&
+                     Bind(library, "argo_core_ask_media", &api.ask_media) &&
+                     Bind(library, "argo_core_ask_sign_in", &api.ask_sign_in) &&
+                     Bind(library, "argo_core_app_link", &api.app_link) &&
+                     Bind(library, "argo_core_ask_app", &api.ask_app) &&
+                     Bind(library, "argo_core_app_link_handed", &api.app_link_handed) &&
+                     Bind(library, "argo_core_full_screen_notice", &api.full_screen_notice) &&
                      Bind(library, "argo_core_proof_desk", &api.proof_desk) &&
                      Bind(library, "argo_core_proof_desk_message", &api.proof_desk_message) &&
                      Bind(library, "argo_core_proof_instruction_page", &api.proof_instruction_page) &&
@@ -3006,6 +3020,59 @@ std::string ProofNotice(const std::string& command, const std::string* answer) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.proof_notice(command.c_str(), answer ? answer->c_str() : nullptr));
+}
+
+namespace {
+
+PageQuestion QuestionFrom(const std::string& text) {
+  PageQuestion question;
+  const std::vector<std::string> parts = Split(text, '\n');
+  if (parts.size() != 4) return question;
+  question.title = parts[0];
+  question.detail = parts[1];
+  question.yes = parts[2];
+  question.no = parts[3];
+  return question;
+}
+
+}  // namespace
+
+PageQuestion AskPermission(const std::string& origin, unsigned bits) {
+  const State& state = Shared();
+  return state.loaded ? QuestionFrom(Take(state.api, state.api.ask_permission(origin.c_str(), bits))) : PageQuestion();
+}
+
+PageQuestion AskMedia(const std::string& origin, unsigned bits) {
+  const State& state = Shared();
+  return state.loaded ? QuestionFrom(Take(state.api, state.api.ask_media(origin.c_str(), bits))) : PageQuestion();
+}
+
+PageQuestion AskSignIn(const std::string& host, int port, bool is_proxy, const std::string& navigated,
+                       const std::string& origin) {
+  const State& state = Shared();
+  if (!state.loaded) return PageQuestion();
+  return QuestionFrom(
+      Take(state.api, state.api.ask_sign_in(host.c_str(), port, is_proxy ? 1 : 0, navigated.c_str(), origin.c_str())));
+}
+
+std::string AppLinkKind(const std::string& url) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.app_link(url.c_str())) : std::string("page");
+}
+
+PageQuestion AskOpenApp(const std::string& app, const std::string& page) {
+  const State& state = Shared();
+  return state.loaded ? QuestionFrom(Take(state.api, state.api.ask_app(app.c_str(), page.c_str()))) : PageQuestion();
+}
+
+std::string AppLinkHanded(const std::string& url) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.app_link_handed(url.c_str())) : std::string();
+}
+
+std::string FullScreenNotice(const std::string& page) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.full_screen_notice(page.c_str())) : "Press Esc to leave full screen";
 }
 
 std::string ProofDeskPage(const std::filesystem::path& folder) {

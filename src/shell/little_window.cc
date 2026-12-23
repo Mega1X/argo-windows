@@ -77,6 +77,18 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   SetArgoIcon(window);
   window_ = window;
   OpenLittle().push_back(this);
+  PageAsks::Host host;
+  host.window = [this] { return window_; };
+  host.known = [this](CefRefPtr<CefBrowser> browser) { return Browser() && Browser()->IsSame(browser); };
+  host.shown = host.known;
+  host.before = [this] {
+    if (CefRefPtr<CefBrowser> browser = Browser(); browser && browser->GetHost()->IsFullscreen()) {
+      browser->GetHost()->ExitFullscreen(true);
+    }
+  };
+  host.notice = [](const std::string& text) { BrowserWindow::NoticeInFront(text); };
+  asks_ = new PageAsks(std::move(host), checking_);
+  request_filter_->set_asks(asks_);
   window->SetTitle("Little Window");
 
   CefBoxLayoutSettings column;
@@ -141,6 +153,8 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 void LittleWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   std::erase(OpenLittle(), this);
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
+  asks_->Close();
+  full_screen_hint_.Forget();
   window_ = nullptr;
   bar_ = nullptr;
   address_ = nullptr;
@@ -247,6 +261,13 @@ bool LittleWindow::TakeKey(const CefKeyEvent& event) {
   const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
   const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
+  if (event.windows_key_code == kKeyEscape && !ctrl && !shift && !alt) {
+    // Esc leaves full screen before the page sees it.
+    CefRefPtr<CefBrowser> browser = Browser();
+    if (!browser || !browser->GetHost()->IsFullscreen()) return false;
+    browser->GetHost()->ExitFullscreen(true);
+    return true;
+  }
   if (ctrl && shift && !alt && event.windows_key_code == 'O') {
     // The Mac's Show Little Window "Open In" Menu, ⇧⌘O.
     // After the key is done with: a menu opened while the key is still being handled closes again at once.
@@ -307,6 +328,23 @@ void LittleWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString&
   if (window_) window_->SetTitle(title.empty() ? CefString("Little Window") : title);
 }
 
+void LittleWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) {
+  if (!window_ || !bar_ || !Browser() || !Browser()->IsSame(browser)) return;
+  LITTLE_TRACE("full screen " << (fullscreen ? "on" : "off"));
+  bar_->SetVisible(!fullscreen);
+  window_->SetFullscreen(fullscreen);
+  window_->Layout();
+  if (fullscreen) {
+    full_screen_hint_.Show(window_, core::FullScreenNotice(browser->GetMainFrame()->GetURL().ToString()));
+  } else {
+    full_screen_hint_.Hide();
+  }
+}
+
+void LittleWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType transition_type) {
+  if (frame->IsMain()) asks_->PageLeft(browser->GetIdentifier());
+}
+
 bool LittleWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
                                  const CefString& target_url, const CefString& target_frame_name,
                                  CefLifeSpanHandler::WindowOpenDisposition target_disposition, bool user_gesture,
@@ -316,6 +354,8 @@ bool LittleWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
   // A Little Window has no tabs: a link asking for a new tab or window loads here
   // (the Mac's LittleWindowLinks); a sign-in window opens as a window of its own.
   const std::string url = target_url.ToString();
+  // A link to another app opens no window for itself.
+  if (asks_->TakesAppLink(browser, url, user_gesture)) return true;
   const bool shift_click = target_disposition == CEF_WOD_NEW_WINDOW;
   const bool new_tab = target_disposition == CEF_WOD_NEW_FOREGROUND_TAB;
   if (core::LoadsInLittleWindow(url, shift_click, new_tab)) {
@@ -337,6 +377,7 @@ bool LittleWindow::DoClose(CefRefPtr<CefBrowser> browser) {
 }
 
 void LittleWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  asks_->PageLeft(browser->GetIdentifier());
   if (page_ && page_->GetBrowser() && !page_->GetBrowser()->IsSame(browser)) return;
   if (closing_ && window_) {
     page_ = nullptr;

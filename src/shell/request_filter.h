@@ -11,6 +11,7 @@
 
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
+#include "shell/page_asks.h"
 
 namespace argo {
 
@@ -21,7 +22,14 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
   // A window the check opens later (incognito, blank, Stronghold) logs its steps too.
   void set_trace(bool trace) { trace_ = trace; }
 
+  // Who asks the person for the window: links to other apps and servers' sign-ins. Set once, before any page.
+  void set_asks(CefRefPtr<PageAsks> asks) { asks_ = asks; }
+
   // CefRequestHandler
+  // A server wants a user name and password. IO thread.
+  bool GetAuthCredentials(CefRefPtr<CefBrowser> browser, const CefString& origin_url, bool isProxy, const CefString& host,
+                          int port, const CefString& realm, const CefString& scheme,
+                          CefRefPtr<CefAuthCallback> callback) override;
   // Each frame's navigation: its site's shield settings first (site_shield.h).
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
                       bool user_gesture, bool is_redirect) override;
@@ -42,6 +50,7 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
   static constexpr size_t kTypes = 32;
   std::array<std::atomic<int>, kTypes> blocked_{};
   bool trace_;
+  CefRefPtr<PageAsks> asks_;
 
   IMPLEMENT_REFCOUNTING(RequestFilter);
 };
