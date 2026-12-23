@@ -570,9 +570,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
       "/update-current.json" = "{`"version`": `"0.0.1`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
     }
     $until = (Get-Date).AddMinutes(40)
+    $open = New-Object System.Collections.Generic.List[System.Net.Sockets.TcpClient]
     while ((Get-Date) -lt $until) {
-      if (-not $listener.Pending()) { Start-Sleep -Milliseconds 50; continue }
-      $client = $listener.AcceptTcpClient()
+      # The engine opens spare connections that say nothing: answer whichever has asked, so none holds up the rest.
+      while ($listener.Pending()) { $open.Add($listener.AcceptTcpClient()) }
+      $client = $open | Where-Object { $_.Available -gt 0 } | Select-Object -First 1
+      if (-not $client) { Start-Sleep -Milliseconds 50; continue }
+      [void]$open.Remove($client)
+      $client.ReceiveTimeout = 5000
       try {
         $stream = $client.GetStream()
         $reader = New-Object System.IO.StreamReader $stream
