@@ -89,6 +89,10 @@ public enum SettingsPage {
                 label: "Website appearance",
                 detail: "Pages that offer light and dark looks show the one picked here; Automatic follows Windows.",
                 options: WebsiteAppearance.allCases.map { ($0.rawValue, $0.title) }),
+            // The Mac's Settings ▸ Tabs: the window's layout in a mirror (SidebarSide). Windows keeps its own buttons
+            // where every window has them.
+            Row(section: "Appearance", key: "sidebarOnRight", kind: .toggle, value: bit(s.sidebarSide == .right),
+                label: "Sidebar on the right", detail: "The sidebar sits on the right of the window, and pages on its left."),
             // Settings ▸ Max: off until turned on. Without an on-device model Argo answers with the page's own passages.
             Row(section: "Max", key: "askOnPage", kind: .toggle, value: bit(s.askOnPage),
                 label: "Ask About This Page",
@@ -150,6 +154,7 @@ public enum SettingsPage {
         case "websiteAppearance":
             guard let appearance = WebsiteAppearance(rawValue: value) else { return nil }
             s.websiteAppearance = appearance
+        case "sidebarOnRight": guard let v = on() else { return nil }; s.sidebarSide = v ? .right : .left
         case "searchSuggestions": guard let v = on() else { return nil }; s.searchSuggestions = v
         case "blockAdsAndTrackers": guard let v = on() else { return nil }; s.blocksAdsAndTrackers = v
         case "blockCookieBanners": guard let v = on() else { return nil }; s.blockCookieBanners = v

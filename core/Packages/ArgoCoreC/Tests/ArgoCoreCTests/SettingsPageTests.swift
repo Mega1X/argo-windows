@@ -76,6 +76,17 @@ struct SettingsPageTests {
         }
     }
 
+    /// The Mac's Settings ▸ Tabs ▸ Sidebar on the right, in the Mac's key (sidebarSide).
+    @Test func theSidebarGoesToTheRight() throws {
+        #expect(SettingsPage.rows(nil).first { $0.key == "sidebarOnRight" }?.value == "0")
+        let right = try #require(SettingsPage.setting("sidebarOnRight", to: "1", in: nil))
+        #expect(settingsLoaded(right).settings.sidebarSide == .right)
+        #expect(privacySwitches(right).contains("sidebarRight=1"))
+        let left = try #require(SettingsPage.setting("sidebarOnRight", to: "0", in: right))
+        #expect(settingsLoaded(left).settings.sidebarSide == .left)
+        #expect(SettingsPage.setting("sidebarOnRight", to: "right", in: nil) == nil)
+    }
+
     @Test func unknownKeysAndValuesAreRefused() {
         #expect(SettingsPage.setting("httpsOnly", to: "maybe", in: nil) == nil)
         #expect(SettingsPage.setting("searchEngine", to: "altavista", in: nil) == nil)

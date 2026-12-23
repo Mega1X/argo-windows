@@ -980,6 +980,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
   BuildFindBar();
+  PlaceSidebar();
 
   // high_priority: before the focused view. A page has its own window, so its keys
   // come through OnPreKeyEvent instead.
@@ -1796,6 +1797,7 @@ void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
 void BrowserWindow::Relayout() {
   if (!window_) return;
   window_->Layout();
+  PlaceFindBar();
   if (tab_scroll_) OnLayoutChanged(tab_scroll_, tab_scroll_->GetBounds());
 }
 
@@ -2132,7 +2134,7 @@ void BrowserWindow::BuildFindBar() {
   find_previous_ = action(ChevronUpGlyph(), "Previous match");
   find_next_ = action(ChevronDownGlyph(), "Next match");
   find_close_ = action(CloseIcon(), "Close Find");
-  // The sidebar is on the left, so the window's top right corner is the page's.
+  // PlaceFindBar keeps it off a sidebar on the right.
   find_overlay_ = window_->AddOverlayView(find_panel_, CEF_DOCKING_MODE_TOP_RIGHT, true);
   find_overlay_->SetInsets(CefInsets(core::kFindBarInset, 0, 0, core::kFindBarInset));
   find_overlay_->SetVisible(false);
@@ -2445,6 +2447,27 @@ void BrowserWindow::ToggleSidebar() {
   }
   sidebar_->SetVisible(sidebar_shown_);
   Relayout();
+}
+
+void BrowserWindow::PlaceSidebar() {
+  if (!window_ || !sidebar_ || !content_) return;
+  const bool right = core::SidebarOnRight();
+  window_->ReorderChildView(sidebar_, right ? 1 : 0);
+  Relayout();
+  PlacePeeks();
+  if (checking_) {
+    CefPoint sidebar(0, 0), page(0, 0);
+    sidebar_->ConvertPointToWindow(sidebar);
+    content_->ConvertPointToWindow(page);
+    LOG(WARNING) << "check: sidebar on the " << (right ? "right" : "left") << ", "
+                 << (!sidebar_->IsVisible() ? "hidden" : sidebar.x > page.x ? "after the page" : "before the page");
+  }
+}
+
+void BrowserWindow::PlaceFindBar() {
+  if (!find_overlay_) return;
+  const int beside = core::SidebarOnRight() && sidebar_ && sidebar_->IsVisible() ? kSidebarWidth : 0;
+  find_overlay_->SetInsets(CefInsets(core::kFindBarInset, 0, 0, core::kFindBarInset + beside));
 }
 
 void BrowserWindow::PeekSidebar() {
@@ -4126,6 +4149,8 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
                              });
       }, CefRefPtr<BrowserWindow>(this), value), 1500);
     }
+  } else if (key == "sidebarOnRight") {
+    for (BrowserWindow* window : OpenWindows()) window->PlaceSidebar();
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
   } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads" || key == "tidyTabs" ||

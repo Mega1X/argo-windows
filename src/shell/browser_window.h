@@ -669,6 +669,10 @@ class BrowserWindow : public CefWindowDelegate,
   bool full_screen_sidebar_ = false;      // the sidebar was in sight
   FullScreenHint full_screen_hint_;
   void PeekSidebar();
+  // The sidebar goes to the side Settings has it on.
+  void PlaceSidebar();
+  // The find bar over the page's corner, beside a sidebar on the right.
+  void PlaceFindBar();
   void SettleSidebar();
   // Clear Cache and Refresh (`cookies` false) or Clear Cookies and Refresh on the shown page.
   void ClearSiteDataAndReload(bool cookies);
