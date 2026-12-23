@@ -27,6 +27,12 @@ constexpr char kPageHost[] = "argo-proof.invalid";
 constexpr char kPageSite[] = "https://argo-proof.invalid/";
 constexpr char kPage[] = "https://argo-proof.invalid/index.html";
 constexpr int kReleaseSeconds = 45;  // as the Mac's ProofHarper lets its page go
+
+// ARGO_TEST_PROOF_RELEASE: the seconds a website check waits instead.
+int ReleaseMs(bool checking) {
+  const char* text = checking ? std::getenv("ARGO_TEST_PROOF_RELEASE") : nullptr;
+  return (text && *text ? std::atoi(text) : kReleaseSeconds) * 1000;
+}
 constexpr int kJobSeconds = 30;      // the first paragraph compiles the engine, which takes a few seconds
 
 // A mark the page can't guess, so only Argo's own line counts as an answer.
@@ -261,7 +267,7 @@ void ProofEngine::ScheduleRelease() {
       if (self->trace_) LOG(WARNING) << "check: proof: engine page released";
       self->Reset();
     }
-  }, CefRefPtr<ProofEngine>(this), generation, ticket), kReleaseSeconds * 1000);
+  }, CefRefPtr<ProofEngine>(this), generation, ticket), ReleaseMs(trace_));
 }
 
 void ProofEngine::Reset() {
@@ -277,11 +283,11 @@ void ProofEngine::Reset() {
   view_ = nullptr;
   if (browser_) browser_->GetHost()->CloseBrowser(true);
   browser_ = nullptr;
-  // The view goes once the engine is done with the page, as Instant Links' hidden page's does.
+  // The page goes with its view (DoClose).
   if (view) {
-    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefPanel> host, CefRefPtr<CefBrowserView> view) {
-      if (host && host->IsValid()) host->RemoveChildView(view);
-    }, host_, view), 1000);
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefPanel> host, CefRefPtr<CefBrowserView> gone) {
+      if (host && host->IsValid()) host->RemoveChildView(gone);
+    }, host_, view));
   }
   for (Job& job : failed) job.done(std::nullopt, false);
 }
@@ -291,6 +297,8 @@ void ProofEngine::Close() {
   Reset();
   host_ = nullptr;
 }
+
+bool ProofEngine::DoClose(CefRefPtr<CefBrowser> browser) { return true; }
 
 void ProofEngine::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   if (browser_ && browser->IsSame(browser_)) browser_ = nullptr;

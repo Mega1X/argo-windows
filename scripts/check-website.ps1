@@ -170,6 +170,7 @@
 #               open as tabs (a stand-in for the model)
 #   proof    - a draft on this PC, then Alt+Shift+P: Argo Proof's engine page loads and its two suggestions come back,
 #               and the draft never reaches the log
+#   proof-release - the engine's page goes after a while, and the window stays
 #   proof-auto - the same with the site in proofSites and no key: the draft is checked by itself
 #   proof-site - Check Writing on This Site from the bar: settings.json keeps the site and the draft is checked
 #   proof-off - Alt+Shift+P with Settings ▸ Argo Proof off: nothing runs, even on a site turned on
@@ -366,6 +367,15 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   }
   if ($text.StartsWith("loaded 200 ")) { return $null }
   return "$name`: $text"
+}
+
+# Argo's window stayed open until the check was done with it: a hidden page closing must not take it along.
+function Test-StaysOpen($name) {
+  $log = Join-Path $out "$name.log"
+  if (-not (Test-Path $log)) { return "$name`: no log" }
+  $first = Select-String -Path $log -Pattern "check: check done", "check: window closes" | Select-Object -First 1
+  if (-not $first -or $first.Line -notlike "*check done*") { return "$name`: the window closed by itself" }
+  return $null
 }
 
 # The checks on spaces' data start on the first space: Argo reopens its window on the
@@ -699,6 +709,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TIDY_FAKE_MODEL = "1"
   $env:ARGO_INSTANT_LINKS_SEARCH = "http://127.0.0.1:$port/results?q={searchTerms}"
   $checks += Test-Argo "instant-links" "http://127.0.0.1:$port/marsh" "{F6}||top 2 marsh birds||chord:10+0D" $null $null "loaded 200 http://127.0.0.1:$port/marsh" "check: instant links: opened 2 tabs as tab" '{"searchSuggestions": false, "httpsOnly": false, "instantLinks": true}' $null 25
+  $checks += Test-StaysOpen "instant-links"
   Remove-Item Env:ARGO_INSTANT_LINKS_SEARCH
   Remove-Item Env:ARGO_TIDY_FAKE_MODEL
   # 5-Second Previews (Settings ▸ Max): the pointer rests on a link to example.com with Shift held (the check holds it
@@ -811,6 +822,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # with the session cookie of the page before.
   $liveKeys = "{F6}||new live folder{ENTER}||||{TAB}{TAB}{TAB}||http||chord:10+BA||//127.0.0.1||chord:10+BA||$port{ENTER}"
   $checks += Test-Argo "live-folder" "http://127.0.0.1:$port/gitlab" $liveKeys $null $null "loaded 200 http://127.0.0.1:$port/gitlab" "check: live folder Merge Requests read: 2 tabs" $local $null 40
+  $checks += Test-StaysOpen "live-folder"
   $liveSaved = Get-Content -Raw -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-live-folder\sidebar.json") -ErrorAction SilentlyContinue
   if ($liveSaved -notmatch 'merge_requests' -or $liveSaved -notmatch 'argo\.gitlab') { $checks += "live-folder: sidebar.json doesn't hold the folder" }
   if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-site-icon\Favicons\127.0.0.1.png"))) {
@@ -823,6 +835,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # call on now; the bar's Join Meeting reads it in a hidden page and opens the call. Without a calendar it says so.
   $env:ARGO_TEST_CALENDAR = "http://127.0.0.1:$port/calendar"
   $checks += Test-Argo "join-meeting" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: Standup http://127.0.0.1:$port/meet" '{"searchSuggestions": false, "httpsOnly": false}' $null 25
+  $checks += Test-StaysOpen "join-meeting"
   $env:ARGO_TEST_CALENDAR = ""
   $checks += Test-Argo "join-meeting-none" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: no calendar" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   # Argo Proof: Alt+Shift+P in /draft's text area checks its paragraph with the Harper engine in Argo's hidden page
@@ -830,6 +843,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # the bar; Alt+Shift+R on /draft-select's selected words opens Fix just this.
   $draftPage = "http://127.0.0.1:$port/draft"
   $checks += Test-Argo "proof" $draftPage "chord:12+10+50" $null $null "loaded 200 $draftPage" "check: proof: 2 suggestions, first an " '{"searchSuggestions": false, "httpsOnly": false}' $null 30
+  # The engine's page goes when nothing has asked for a while, and only it.
+  $env:ARGO_TEST_PROOF_RELEASE = "3"
+  $checks += Test-Argo "proof-release" $draftPage "chord:12+10+50" $null $null "loaded 200 $draftPage" "check: proof: engine page released" '{"searchSuggestions": false, "httpsOnly": false}' $null 35
+  Remove-Item Env:ARGO_TEST_PROOF_RELEASE
+  $checks += Test-StaysOpen "proof-release"
   $proofLog = Join-Path $out "proof.log"
   if ((Test-Path $proofLog) -and -not (Select-String -Path $proofLog -SimpleMatch "check: proof: engine page ready" -Quiet)) {
     $checks += "proof: the engine page never loaded"

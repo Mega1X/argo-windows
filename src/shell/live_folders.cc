@@ -217,14 +217,22 @@ void LivePage::Finish(const std::string& answer) {
   if (done) done(answer);
 }
 
+bool LivePage::DoClose(CefRefPtr<CefBrowser> browser) {
+  // Outside the engine's call; the last reference to the view ends the page.
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<LivePage> page) {
+    CefRefPtr<CefBrowserView> view = page->view_;
+    page->view_ = nullptr;
+    if (page->host_ && view && page->host_->IsValid()) page->host_->RemoveChildView(view);
+    page->host_ = nullptr;
+  }, CefRefPtr<LivePage>(this)));
+  return true;
+}
+
 void LivePage::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   browser_ = nullptr;
-  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<LivePage> page) {
-    if (page->host_ && page->view_ && page->host_->IsValid()) page->host_->RemoveChildView(page->view_);
-    page->view_ = nullptr;
-    page->host_ = nullptr;
-    page->Finish(std::string());
-  }, CefRefPtr<LivePage>(this)));
+  view_ = nullptr;
+  host_ = nullptr;
+  Finish(std::string());  // the window it was in closed first
 }
 
 }  // namespace argo

@@ -9585,6 +9585,7 @@ void BrowserWindow::CloseAfterCheck(int waited_ms) {
   // The model's setup, started by a key the check typed, finishes first (Windows' package registration).
   const bool model_busy = ModelBridge::State().setting_up && waited_ms < 200000;
   if (waited_ms >= 5000 && waited_ms >= linger_ms && (lists_in || waited_ms >= 25000) && !model_busy) {
+    CHECK_TRACE("check done");
     // Every window the check opened, so Argo ends, as Quit Argo does: they open again next time.
     Quit();
     return;

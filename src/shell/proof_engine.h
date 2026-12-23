@@ -62,6 +62,8 @@ class ProofEngine : public CefBrowserViewDelegate,
 
   // CefLifeSpanHandler: it opens nothing and plays nothing.
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
+  // Its view leaves the window and the page goes with it: the engine's default would close the window it is in.
+  bool DoClose(CefRefPtr<CefBrowser> browser) override;
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
   bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int popup_id,
                      const CefString& target_url, const CefString& target_frame_name,

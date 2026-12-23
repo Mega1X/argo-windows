@@ -91,14 +91,22 @@ void SearchPage::Finish(const std::string& answer) {
   if (done) done(answer);
 }
 
-void SearchPage::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
-  browser_ = nullptr;
-  // The view goes once the engine is done with it.
+bool SearchPage::DoClose(CefRefPtr<CefBrowser> browser) {
+  // Outside the engine's call; the last reference to the view ends the page.
   CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<SearchPage> page) {
-    if (page->host_ && page->view_ && page->host_->IsValid()) page->host_->RemoveChildView(page->view_);
+    CefRefPtr<CefBrowserView> view = page->view_;
     page->view_ = nullptr;
+    if (page->host_ && view && page->host_->IsValid()) page->host_->RemoveChildView(view);
     page->host_ = nullptr;
   }, CefRefPtr<SearchPage>(this)));
+  return true;
+}
+
+void SearchPage::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  browser_ = nullptr;
+  view_ = nullptr;
+  host_ = nullptr;
+  Finish(std::string());  // the window it was in closed first
 }
 
 }  // namespace argo
