@@ -614,12 +614,6 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Left moves back to the tab on screen, and letting go keeps it (Ctrl+Escape is Windows' Start, so not that here).
   $checks += Test-Argo "switcher-arrow" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||hold:11+09+25" $null $null "loaded 200 https://example.com/" "check: tab switcher picked 1/2" '{"searchSuggestions": false}' $null 30
-  # New Live Folder…, GitLab at this PC's server: Tab to its address, typed with the colons as keys. The folder fills
-  # with the session cookie of the page before.
-  $liveKeys = "{F6}||new live folder{ENTER}||||{TAB}{TAB}{TAB}||http||chord:10+BA||//127.0.0.1||chord:10+BA||$port{ENTER}"
-  $checks += Test-Argo "live-folder" "http://127.0.0.1:$port/gitlab" $liveKeys $null $null "loaded 200 http://127.0.0.1:$port/gitlab" "check: live folder Merge Requests read: 2 tabs" '{"searchSuggestions": false}' $null 40
-  $liveSaved = Get-Content -Raw -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-live-folder\sidebar.json") -ErrorAction SilentlyContinue
-  if ($liveSaved -notmatch 'merge_requests' -or $liveSaved -notmatch 'argo\.gitlab') { $checks += "live-folder: sidebar.json doesn't hold the folder" }
   # Close Tab (Ctrl+W, as the sidebar's x does): example.org's tab goes, and example.com is shown again.
   $checks += Test-Argo "tab-closed" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+57" $null $null "loaded 200 https://example.com/" "check: closed tab, 1 left, showing https://example.com/" '{"searchSuggestions": false}' $null 25
   # Lookout: a page from a small server on this PC whose link fills it; the pointer rests on it and
@@ -813,6 +807,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_TEST_TABS
   Remove-Item Env:ARGO_TEST_TAB_SLEEP
   $checks += Test-Argo "site-icon" "http://127.0.0.1:$port/icon" $null $null $null "loaded 200 http://127.0.0.1:$port/icon" "check: site icon 127.0.0.1.png" $local $null 10
+  # New Live Folder…, GitLab at this PC's server: Tab to its address, typed with the colons as keys. The folder fills
+  # with the session cookie of the page before.
+  $liveKeys = "{F6}||new live folder{ENTER}||||{TAB}{TAB}{TAB}||http||chord:10+BA||//127.0.0.1||chord:10+BA||$port{ENTER}"
+  $checks += Test-Argo "live-folder" "http://127.0.0.1:$port/gitlab" $liveKeys $null $null "loaded 200 http://127.0.0.1:$port/gitlab" "check: live folder Merge Requests read: 2 tabs" $local $null 40
+  $liveSaved = Get-Content -Raw -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-live-folder\sidebar.json") -ErrorAction SilentlyContinue
+  if ($liveSaved -notmatch 'merge_requests' -or $liveSaved -notmatch 'argo\.gitlab') { $checks += "live-folder: sidebar.json doesn't hold the folder" }
   if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-site-icon\Favicons\127.0.0.1.png"))) {
     $checks += "site-icon: the icon wasn't kept"
   }
