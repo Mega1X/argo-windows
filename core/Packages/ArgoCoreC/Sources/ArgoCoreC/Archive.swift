@@ -68,6 +68,15 @@ public enum Archive {
         }.prefix(max(0, limit)).joined(separator: "\n")
     }
 
+    /// Tabs the archive pass took that sync brought back to the sidebar leave the archive (forgetAutoArchived).
+    @discardableResult public static func forget(_ ids: Set<UUID>) -> Int {
+        change { entries in
+            let count = entries.count
+            entries.removeAll { $0.reason == .auto && ids.contains($0.id) }
+            return count - entries.count
+        }
+    }
+
     /// Clear Archive (SidebarStore.clearArchive): every entry goes. The number that went.
     @discardableResult public static func clear() -> Int {
         change { entries in
@@ -142,4 +151,10 @@ public func argo_core_archive_list(_ limit: Int32) -> UnsafeMutablePointer<CChar
 @_cdecl("argo_core_archive_clear")
 public func argo_core_archive_clear() -> Int32 {
     Int32(clamping: Archive.clear())
+}
+
+/// Archive.forget for the ids, one to a line: how many went.
+@_cdecl("argo_core_archive_forget")
+public func argo_core_archive_forget(_ ids: UnsafePointer<CChar>?) -> Int32 {
+    Int32(Archive.forget(Set(string(ids).split(whereSeparator: { $0 == "\n" }).compactMap { UUID(uuidString: String($0)) })))
 }

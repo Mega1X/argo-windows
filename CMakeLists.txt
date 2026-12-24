@@ -177,6 +177,8 @@ set(ARGO_SHELL_SRCS
   src/shell/site_shield.h
   src/shell/files.h
   src/shell/pc_state.cc
+  src/shell/sync.cc
+  src/shell/sync.h
   src/shell/pc_state.h
   src/shell/block_lists.h
   src/shell/request_filter.cc

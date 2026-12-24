@@ -490,6 +490,18 @@ char *argo_core_popups_opened(const char *list, const char *url);
  * Window's under the id "blank"; `system_dark`: Windows shows apps dark, which a space on Auto follows. */
 char *argo_core_dark_spaces(const char *json, int system_dark);
 
+/* Settings > Sync (ABI 98): the sidebar, settings and shortcuts through a folder a service syncs. Load sync.json's and
+   sync-history.json's texts (NULL: none) with the PC's name and what tells it from others; give each file's text for
+   the next action, "local/<name>" or "folder/<name>" (NULL: not there; arriving: still on its way); then act. "write"
+   or "apply" say argo_core_sync_take holds files to write, "folder/<name>" or "local/<name>"; act "written" or
+   "applied" after, with what went wrong or "". take also answers "sync" (the folder, "" while off), "status" and, after
+   an apply, "forget": ids for argo_core_archive_forget, which takes tabs sync brought back out of the archive. */
+void argo_core_sync_load(const char *state, const char *history, const char *device, const char *seed);
+void argo_core_sync_file(const char *name, const char *text, int arriving);
+char *argo_core_sync_act(const char *action, const char *argument, double now);
+char *argo_core_sync_take(const char *name);
+int argo_core_archive_forget(const char *ids);
+
 #ifdef __cplusplus
 }
 #endif

@@ -2,6 +2,8 @@
 // and how much memory is in use. Read on the UI thread, kept 30 seconds.
 #pragma once
 
+#include <string>
+
 namespace argo {
 
 struct PCState {
@@ -22,5 +24,9 @@ WindowsVersion CurrentWindowsVersion();
 
 // Whether Windows shows apps dark (Settings > Personalization > Colors), read now. False elsewhere.
 bool WindowsAppsDark();
+
+// The PC's name, as other computers show it, and what tells it from them after a reinstall (Windows' machine id).
+std::string PcName();
+std::string PcSeed();
 
 }  // namespace argo

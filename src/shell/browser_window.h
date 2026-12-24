@@ -371,7 +371,9 @@ class BrowserWindow : public CefWindowDelegate,
   // OnBrowserCreated adds the banner script and then loads `url`.
   std::string FirstLoad(const std::string& url);
   // Opens the tabs sidebar.json kept, without showing them. Returns the first one's id.
-  std::optional<int> RestoreTabs();
+  // `kept`: the tabs the space had, by their items; one the file still lists stays as it is, with its page, and is
+  // taken out of `kept`. Tabs the window hasn't had then wait without their pages.
+  std::optional<int> RestoreTabs(std::map<std::string, Tab>* kept = nullptr);
   // The shown space's favorites again from sidebar.json, keeping the pages of the
   // ones still there: another space may have changed a list they share, or the
   // space now shows another (Share Favorites, a new profile).
@@ -470,6 +472,12 @@ class BrowserWindow : public CefWindowDelegate,
   // quotes with a link that scrolls to it, or a note to select some first.
   void CopyURLAsQuote(CefRefPtr<CefBrowser> browser, const std::string& url);
  public:
+  // Every open settings page shows today's values again (the model's state changed).
+  static void RefreshSettingsPages();
+  // Settings > Sync: what every window has goes to sidebar.json before a look at the folder, and every window shows
+  // the sidebar and settings a look brought, its open pages staying open.
+  static void SaveEveryWindow();
+  static void ShowSynced(bool settings);
   // Save Page As (Ctrl+Shift+S, the Mac's ⇧⌘S): a dialog for where, then the page
   // as one MHTML file, or its HTML for a .html name, as on the Mac.
   void SavePageAs();
@@ -734,8 +742,9 @@ class BrowserWindow : public CefWindowDelegate,
   static std::vector<core::SettingRow> SettingsRowsWithModel(CefRefPtr<CefRequestContext> context);
   // Secure DNS ("secureDNS") and spell check ("spellCheck") from the settings page, written to the engine.
   void ApplyEngineSetting(const std::string& key, const std::string& value);
-  // Every open settings page shows today's values again (the model's state changed).
-  static void RefreshSettingsPages();
+  void SyncSetting(const std::string& key);
+  void ShowSyncedSpace();
+  void ReloadSpaceTabs();
   void ApplySetting(const std::string& key, const std::string& value);
   std::string settings_token_ = NewSettingsToken();
   // Open Library… and View Media…: Argo's own page of downloads, media, archived tabs and spaces, at `start`.
@@ -1248,8 +1257,10 @@ class BrowserWindow : public CefWindowDelegate,
     int shown = 0;
     std::vector<Folder> folders;
     std::vector<std::string> order;
+    bool stale = false;  // sync changed sidebar.json since: its tabs are read again as the space shows
   };
   std::map<std::string, Parked> parked_;
+  bool showing_synced_ = false;  // the file is newer than the tabs here: nothing is saved over it
   std::string space_;               // the shown space's id in sidebar.json
   std::vector<core::SpaceInfo> spaces_;
   int shown_ = 0;

@@ -17,6 +17,7 @@
 #include "shell/little_window.h"
 #include "shell/proof_engine.h"
 #include "shell/site_shield.h"
+#include "shell/sync.h"
 #include "shell/updates.h"
 
 namespace argo {
@@ -231,6 +232,8 @@ void ArgoApp::OnContextInitialized() {
   StartAgents(!check_file_.empty());
   // Every window open when Argo last closed comes back, as on the Mac.
   BrowserWindow::OpenAtLaunch(first_page_, check_file_);
+  // Settings > Sync, for the person who chose a folder.
+  StartSync(!check_file_.empty());
 }
 
 bool ArgoApp::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line,

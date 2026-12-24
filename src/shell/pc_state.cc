@@ -83,4 +83,38 @@ bool WindowsAppsDark() {
 #endif
 }
 
+#ifdef _WIN32
+namespace {
+std::string Utf8(const wchar_t* text) {
+  const int size = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+  if (size <= 1) return std::string();
+  std::string out(static_cast<size_t>(size), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, text, -1, out.data(), size, nullptr, nullptr);
+  out.pop_back();
+  return out;
+}
+}  // namespace
+#endif
+
+std::string PcName() {
+#ifdef _WIN32
+  wchar_t name[256] = {};
+  DWORD size = 256;
+  if (GetComputerNameExW(ComputerNamePhysicalDnsHostname, name, &size)) return Utf8(name);
+#endif
+  return "PC";
+}
+
+std::string PcSeed() {
+#ifdef _WIN32
+  wchar_t id[128] = {};
+  DWORD size = sizeof(id);
+  if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Cryptography", L"MachineGuid",
+                   RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, id, &size) == ERROR_SUCCESS) {
+    return Utf8(id);
+  }
+#endif
+  return PcName();
+}
+
 }  // namespace argo

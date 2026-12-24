@@ -101,6 +101,11 @@ struct Api {
   char* (*space_theme)(const char*, const char*) = nullptr;
   char* (*sidebar_space_theme)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*dark_spaces)(const char*, std::int32_t) = nullptr;
+  std::int32_t (*archive_forget)(const char*) = nullptr;
+  void (*sync_load)(const char*, const char*, const char*, const char*) = nullptr;
+  void (*sync_file)(const char*, const char*, std::int32_t) = nullptr;
+  char* (*sync_act)(const char*, const char*, double) = nullptr;
+  char* (*sync_take)(const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
   char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
@@ -291,7 +296,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 97;
+constexpr int kAbi = 98;
 
 struct State {
   std::once_flag once;
@@ -508,6 +513,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_space_theme", &api.space_theme) &&
                      Bind(library, "argo_core_sidebar_space_theme", &api.sidebar_space_theme) &&
                      Bind(library, "argo_core_dark_spaces", &api.dark_spaces) &&
+                     Bind(library, "argo_core_archive_forget", &api.archive_forget) &&
+                     Bind(library, "argo_core_sync_load", &api.sync_load) &&
+                     Bind(library, "argo_core_sync_file", &api.sync_file) &&
+                     Bind(library, "argo_core_sync_act", &api.sync_act) &&
+                     Bind(library, "argo_core_sync_take", &api.sync_take) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
                      Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
                      Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
@@ -2437,6 +2447,115 @@ void SaveArchive(State& state) {
   }
 }
 }  // namespace
+
+// ---- Settings sync ---------------------------------------------------------
+
+namespace {
+constexpr const char* kSyncLocal[] = {"settings.json", "keybindings.json", "sidebar.json"};
+
+// This PC's files as they are now, for the next action.
+void GiveSyncFiles(const State& state) {
+  for (const char* name : kSyncLocal) {
+    const std::optional<std::string> text = ReadFile(state.data_dir / name);
+    state.api.sync_file((std::string("local/") + name).c_str(), text ? text->c_str() : nullptr, 0);
+  }
+  state.api.sync_file("local/archive.json", Take(state.api, state.api.archive_json()).c_str(), 0);
+}
+
+// Writes what the action left for this PC under `names`; what went wrong, empty for nothing.
+std::string KeepSyncFiles(const State& state, std::initializer_list<const char*> names) {
+  for (const char* name : names) {
+    const std::string text = Take(state.api, state.api.sync_take((std::string("local/") + name).c_str()));
+    std::string note = name;
+    if (!text.empty() && !WriteAtomically(state.data_dir / name, text, &note)) return note;
+  }
+  return std::string();
+}
+
+void KeepSyncState(const State& state) {
+  const std::string failure = KeepSyncFiles(state, {"sync-history.json", "sync.json"});
+  if (!failure.empty()) Shared().last_save = failure;
+}
+}  // namespace
+
+void LoadSync(const std::string& device, const std::string& seed) {
+  const State& state = Shared();
+  if (!state.loaded) return;
+  const std::optional<std::string> kept = ReadFile(state.data_dir / "sync.json");
+  const std::optional<std::string> history = ReadFile(state.data_dir / "sync-history.json");
+  state.api.sync_load(kept ? kept->c_str() : nullptr, history ? history->c_str() : nullptr, device.c_str(), seed.c_str());
+}
+
+std::string SyncFolder() {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.sync_take("sync")) : std::string();
+}
+
+std::string SyncStatus() {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.sync_take("status")) : std::string();
+}
+
+std::string SyncShape() {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  GiveSyncFiles(state);
+  return Take(state.api, state.api.sync_act("shape", "", 0));
+}
+
+SyncAnswer SyncAct(const std::string& action, const std::string& argument, const std::vector<SyncFile>& folder) {
+  SyncAnswer answer;
+  State& state = Shared();
+  if (!state.loaded) return answer;
+  GiveSyncFiles(state);
+  for (const SyncFile& file : folder) {
+    state.api.sync_file(("folder/" + file.name).c_str(), file.text ? file.text->c_str() : nullptr, file.arriving ? 1 : 0);
+  }
+  answer.does = Take(state.api, state.api.sync_act(action.c_str(), argument.c_str(), 0));
+  if (answer.does == "write") {
+    // The manifest last: a computer that reads it finds the files it names.
+    for (const char* name : {"sidebar.json", "settings.json", "keybindings.json", "manifest.json"}) {
+      answer.bundle.emplace_back(name, Take(state.api, state.api.sync_take((std::string("folder/") + name).c_str())));
+    }
+    KeepSyncFiles(state, {"keybindings.json"});
+  } else if (answer.does == "apply") {
+    // A sidebar the person replaces whole stays beside the new one, in case that was a slip.
+    if (action != "poll") {
+      std::error_code error;
+      std::filesystem::copy_file(state.data_dir / "sidebar.json", state.data_dir / "sidebar-before-sync.json",
+                                 std::filesystem::copy_options::overwrite_existing, error);
+    }
+    const std::string back = Take(state.api, state.api.sync_take("forget"));
+    const std::string failure = KeepSyncFiles(state, {"settings.json", "keybindings.json", "sidebar.json"});
+    if (!failure.empty()) {
+      Take(state.api, state.api.sync_act("applied", failure.c_str(), 0));
+      answer.does.clear();
+      return answer;
+    }
+    if (!back.empty() && state.api.archive_forget(back.c_str()) > 0) SaveArchive(state);
+    const std::optional<std::string> before = state.settings_text;
+    ReadSettings(state);
+    answer.settings = state.settings_text != before;
+    return answer;
+  }
+  KeepSyncState(state);
+  return answer;
+}
+
+void SyncApplied() {
+  const State& state = Shared();
+  if (!state.loaded) return;
+  GiveSyncFiles(state);
+  Take(state.api, state.api.sync_act("applied", "", 0));
+  KeepSyncState(state);
+}
+
+void SyncWritten(const std::string& failure) {
+  const State& state = Shared();
+  if (!state.loaded) return;
+  Take(state.api, state.api.sync_act("written", failure.c_str(), 0));
+  KeepSyncState(state);
+}
 
 void ArchiveTab(const std::string& url, const std::string& title, const std::string& saved_id,
                 const std::string& space, const std::string& reason) {
