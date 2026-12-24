@@ -362,6 +362,13 @@ void ThemeEditorPage() {
     CHECK(BoostEditorChange(live + "#argo:l1ve:2:add=6162x", "l1ve") == Change({"add", "6162x"}));
     CHECK(PercentDecode(live).find("@STATE@") == std::string::npos && PercentDecode(live).find("@TOKEN@") == std::string::npos);
   }
+  // Agents in Argo's page; its values come as hex, since an agent's name can be a path.
+  const std::string agents = AgentsPageUrl(R"({"agents":[{"name":"</script>@TOKEN@"}]})", "ag3nt");
+  CHECK(IsAgentsPage(agents) && !IsLinkRoutesPage(agents) && !IsBuiltInPage(agents));
+  CHECK(PercentDecode(agents).find("</script>@") == std::string::npos);
+  CHECK(PercentDecode(agents).find("token=\"ag3nt\"") != std::string::npos);
+  CHECK(BoostEditorChange(agents + "#argo:ag3nt:3:forget=433a5c61", "ag3nt") == Change({"forget", "433a5c61"}));
+  CHECK(TextFromHex("433a5c61") == "C:\\a" && TextFromHex("4").empty() && TextFromHex("zz").empty());
   // Air Traffic Control's page, the same way.
   const std::string routes = LinkRoutesPageUrl(R"({"routes":[],"spaces":[["1","</script>"]]})", "r0ut");
   CHECK(IsLinkRoutesPage(routes) && !IsThemeEditorPage(routes) && !IsBuiltInPage(routes));

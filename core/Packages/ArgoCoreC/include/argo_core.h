@@ -486,6 +486,10 @@ char *argo_core_popups_menu(const char *list, const char *page);
 char *argo_core_popups_open(const char *list, int id);
 char *argo_core_popups_opened(const char *list, const char *url);
 
+/* The spaces that show their dark side now (ABI 97): "id\tsidebar\tshown\tink\tsecondary\tdivider" lines, the Blank
+ * Window's under the id "blank"; `system_dark`: Windows shows apps dark, which a space on Auto follows. */
+char *argo_core_dark_spaces(const char *json, int system_dark);
+
 #ifdef __cplusplus
 }
 #endif

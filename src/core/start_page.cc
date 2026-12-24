@@ -678,7 +678,8 @@ bool IsBoostEditorPage(std::string_view url) {
 }
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
-  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url)) {
+  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url) &&
+      !IsAgentsPage(url)) {
     return std::nullopt;
   }
   return FragmentChange(url, token);
@@ -708,11 +709,13 @@ constexpr std::string_view kThemeEditorPage =
     ".row button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(17,24,39,.15);padding:0;cursor:pointer}"
     ".row button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #1F4E79}"
     "input[type=range]{width:100%;accent-color:#1F4E79;margin:0}"
+    "#sides{display:flex;gap:16px}#sides label{display:flex;gap:6px;align-items:center}#sides input{accent-color:#1F4E79;margin:0}"
     "#pad:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:3px}"
     "</style></head><body>"
     "<h1>Theme color</h1><div class=\"space\" id=\"space\"></div>"
     "<section><div id=\"pad\" tabindex=\"0\" role=\"slider\" aria-label=\"Hue\" aria-valuemin=\"0\" "
     "aria-valuemax=\"359\"><div id=\"knob\"></div></div></section>"
+    "<section><h2 id=\"a\">Appearance</h2><div id=\"sides\" role=\"radiogroup\" aria-labelledby=\"a\"></div></section>"
     "<section><h2>Presets</h2><div id=\"presets\"></div></section>"
     "<section><h2 id=\"s\">Strength</h2>"
     "<input type=\"range\" id=\"strength\" min=\"0\" max=\"100\" aria-labelledby=\"s\"></section>"
@@ -743,6 +746,9 @@ constexpr std::string_view kThemeEditorPage =
     "b.addEventListener('click',()=>{picked=true;send('preset',i+'x'+j)});r.append(b)});$('presets').append(r)});"
     "let later=0;$('strength').addEventListener('input',()=>{t.strength=+$('strength').value;clearTimeout(later);"
     "later=setTimeout(()=>send('strength',$('strength').value),120)});"
+    "for(const[v,l]of[['auto','Automatic'],['light','Light'],['dark','Dark']]){const w=document.createElement('label'),"
+    "r=document.createElement('input');r.type='radio';r.name='side';r.checked=t.appearance===v;"
+    "r.addEventListener('change',()=>send('appearance',v));w.append(r,l);$('sides').append(w)}"
     "$('space').textContent=t.name;$('strength').value=t.strength;draw();"
     "</script></body></html>";
 
@@ -825,6 +831,88 @@ std::string LinkRoutesPageUrl(std::string_view state, std::string_view token) {
 }
 
 bool IsLinkRoutesPage(std::string_view url) { return url.substr(0, kLinkRoutesPrefix.size()) == kLinkRoutesPrefix; }
+
+namespace {
+
+constexpr std::string_view kAgentsPrefix = "data:text/html;charset=utf-8,%3C!--argo-agents--%3E";
+
+// Agents in Argo: the switch, the agents found on this PC, the ones that asked, and what they may do.
+constexpr std::string_view kAgentsPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Agents in Argo</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 6px}"
+    ".help{color:#4B5563;margin:4px 0 16px}p{margin:4px 0 0;color:#4B5563}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 14px;margin-bottom:12px}"
+    "label{display:flex;align-items:center;gap:8px;padding:3px 0}"
+    "input[type=checkbox]{accent-color:#1F4E79;margin:0;flex:none}"
+    ".row{display:flex;gap:8px;align-items:center;padding:5px 0}.row div{flex:1;min-width:0;overflow-wrap:anywhere}"
+    ".row span{display:block;color:#4B5563;font-size:12px}"
+    "textarea{box-sizing:border-box;width:100%;height:120px;resize:vertical;font:12px/1.4 Consolas,monospace;color:#111827;"
+    "border:1px solid #D6D1C4;border-radius:6px;padding:6px;margin:6px 0}"
+    "button{font:inherit;border:0;border-radius:6px;padding:5px 12px;cursor:pointer;background:#ECE8DF;color:#111827}"
+    ".go{background:#1F4E79;color:#fff}#said:empty{display:none}#said{margin:0 0 12px}.failed{color:#7A2E2E}"
+    "button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #1F4E79;outline-offset:1px}"
+    "</style></head><body>"
+    "<h1>Agents in Argo</h1><div class=\"help\">AI agents on this PC, such as Claude Code and Cursor, can work in your "
+    "tabs, signed in as you. Argo asks before an agent does the first time.</div>"
+    "<section><label><input type=\"checkbox\" id=\"enabled\">Let agents on this PC use Argo</label>"
+    "<p id=\"status\" role=\"status\"></p></section>"
+    "<p id=\"said\" role=\"status\"></p>"
+    "<section id=\"apps\"></section><section id=\"agents\"></section>"
+    "<section><h2>What agents may do</h2>"
+    "<label><input type=\"checkbox\" id=\"scripts\">Let agents run JavaScript in pages</label>"
+    "<label><input type=\"checkbox\" id=\"history\">Let agents read your history</label></section>"
+    "<section><h2>Another agent</h2><p>Paste this into its MCP settings.</p>"
+    "<textarea id=\"configuration\" readonly spellcheck=\"false\" aria-label=\"Configuration\"></textarea>"
+    "<button id=\"copy\">Copy</button></section>"
+    "<script>const token=@TOKEN@;let n=0;const $=i=>document.getElementById(i);"
+    "const hex=t=>Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join('');"
+    "const send=(k,v)=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+hex(v));"
+    "const make=(t,p,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;p.append(e);return e};"
+    "function list(e,title,rows,none){const at=e.contains(document.activeElement)?document.activeElement.id:'';"
+    "e.textContent='';make('h2',e,'',title);if(!rows.length)make('p',e,'',none);"
+    "for(const[id,name,about,buttons]of rows){const r=make('div',e,'row'),t=make('div',r,'',name);if(about)make('span',t,'',about);"
+    "for(const[label,key,go]of buttons){const b=make('button',r,go?'go':'',label);b.id=key+':'+id;"
+    "b.setAttribute('aria-label',label+' '+name);b.addEventListener('click',()=>send(key,id))}}"
+    "if(at)($(at)||e.querySelector('button'))?.focus()}"
+    "function argoAgents(s){for(const k of['enabled','scripts','history'])$(k).checked=s[k];$('status').textContent=s.status;"
+    "$('said').textContent=s.said;$('said').className=s.failed?'failed':'';"
+    "if($('configuration').value!==s.configuration)$('configuration').value=s.configuration;"
+    "list($('apps'),'Add Argo to an agent',s.apps.map(a=>[a.id,a.name,a.state==='unreadable'?'Can\xE2\x80\x99" "t edit its settings':a.detail,"
+    "a.state==='added'?[['Remove','remove']]:a.state==='outdated'?[['Update','add',1],['Remove','remove']]:"
+    "a.state==='absent'?[['Add','add',1]]:[]]),'Argo found none on this PC.');"
+    "list($('agents'),'Agents that asked',s.agents.map(a=>[a.id,a.name,a.allowed?'Allowed':'Not allowed',[['Forget','forget']]]),"
+    "'None yet.')}"
+    "for(const k of['enabled','scripts','history'])$(k).addEventListener('change',e=>send(k,e.target.checked?'1':'0'));"
+    "$('copy').addEventListener('click',()=>{$('configuration').select();document.execCommand('copy');"
+    "$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',2000)});"
+    "argoAgents(JSON.parse(@STATE@));$('enabled').focus()</script></body></html>";
+
+}  // namespace
+
+std::string AgentsPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kAgentsPage);
+  html.replace(html.find("@TOKEN@"), 7, JsonString(token));
+  html.replace(html.rfind("@STATE@"), 7, JsonString(state));
+  return std::string(kAgentsPrefix) + PercentEncode(html);
+}
+
+bool IsAgentsPage(std::string_view url) { return url.substr(0, kAgentsPrefix.size()) == kAgentsPrefix; }
+
+std::string TextFromHex(std::string_view hex) {
+  auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+  std::string text;
+  if (hex.size() % 2) return text;
+  for (size_t i = 0; i < hex.size(); i += 2) {
+    const int high = digit(hex[i]), low = digit(hex[i + 1]);
+    if (high < 0 || low < 0) return {};
+    text += static_cast<char>(high * 16 + low);
+  }
+  return text;
+}
 
 namespace {
 

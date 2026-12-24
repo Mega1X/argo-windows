@@ -319,12 +319,18 @@ builds behave the same.
   doesn't come back, and one whose request is merged or closed goes two minutes later. The ⋯ on its row has its
   filters, its projects and its sign-in. Installing other plugins isn't here yet, and a request you just opened
   or reviewed shows with the next read.
+- **Agents in Argo** (Settings, or Agents… in the bar) lets AI agents on this PC, such as Claude Code and Cursor,
+  work in your tabs through `argo-mcp.exe`. It is off until you turn it on, Argo asks before an agent does the first
+  time, a pill says what it is doing, and Ctrl+. takes over. They can tidy the sidebar too: move tabs and make folders. Agents never reach incognito or Stronghold windows, or
+  Argo's own pages; running JavaScript and reading history are off until you allow them.
 - **Air Traffic Control…** (Settings, Links, or the bar) chooses where links from other apps open: the
   most recent space, a space, or a Little Window, by routes you write and a default for the rest. The routes
-  are the Mac's, in `settings.json`. A typed address isn't routed yet, as it is on the Mac.
+  are the Mac's, in `settings.json`. An address typed in a new tab goes to the space its route names too.
 - **Edit Theme Color…** in the bar gives the space any colour: from a pad of every hue, the Mac's
   presets, and a strength. The sidebar shows it as you choose, and `sidebar.json` keeps the theme the
-  Mac's editor would make. A theme's second colour, grain and dark side show on the Mac only.
+  Mac's editor would make. A theme's second colour and grain show on the Mac only. Appearance keeps the
+  space Light or Dark, with light text over a dark sidebar in its colour; on Automatic, which spaces start
+  with, it goes dark while Windows shows apps dark.
 - **Change Icon…** and **Use Site Icon**: the bar's Change Icon… gives the shown tab an emoji, a symbol
   or a picture of its own in place of its site's icon, on every page it goes to. It is drawn into a
   picture in the data folder's Favicons and named in `sidebar.json`, both as on the Mac, and it stays when

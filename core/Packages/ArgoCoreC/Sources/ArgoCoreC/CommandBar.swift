@@ -60,6 +60,8 @@ public enum CommandBar {
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
         // The Mac's Settings ▸ Links ▸ Air Traffic Control….
         Command(id: "linkRoutes", name: "Air Traffic Control…", triggers: ["link routes", "links from other apps"]),
+        // The Mac's Settings ▸ Advanced ▸ Agents.
+        Command(id: "agents", name: "Agents…", triggers: ["agents", "mcp"]),
         // The Mac's Edit Theme Color…, from a space's menu there.
         Command(id: "editTheme", name: "Edit Theme Color…", triggers: ["theme", "space color", "edit theme"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),

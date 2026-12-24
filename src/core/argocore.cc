@@ -8,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -90,8 +91,16 @@ struct Api {
   char* (*live_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*live_state)(const char*, const char*, long long) = nullptr;
   char* (*link_routes)(const char*, const char*) = nullptr;
+  void (*agents_start)(const char*, const char*, const char*, AgentsCall) = nullptr;
+  void (*agents_connected)(long long, const char*, const char*) = nullptr;
+  void (*agents_received)(long long, const char*) = nullptr;
+  void (*agents_disconnected)(long long) = nullptr;
+  void (*agents_answer)(long long, int, const char*) = nullptr;
+  void (*agents_event)(long long, const char*, const char*) = nullptr;
+  void (*agents_change)(const char*, const char*) = nullptr;
   char* (*space_theme)(const char*, const char*) = nullptr;
   char* (*sidebar_space_theme)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*dark_spaces)(const char*, std::int32_t) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
   char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
@@ -155,6 +164,7 @@ struct Api {
   char* (*windows_little_size)(const char*) = nullptr;
   char* (*windows_set_little_size)(const char*, int, int) = nullptr;
   char* (*link_destination)(const char*, const char*) = nullptr;
+  char* (*typed_space)(const char*, const char*, const char*) = nullptr;
   char* (*privacy_snapshot)(const char*, const char*, int) = nullptr;
   char* (*signin_lookalike)(const char*) = nullptr;
   char* (*signin_watch)() = nullptr;
@@ -281,7 +291,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 94;
+constexpr int kAbi = 97;
 
 struct State {
   std::once_flag once;
@@ -302,6 +312,7 @@ struct State {
   std::string blocker = "blocker off: ArgoCore isn't loaded";
   std::filesystem::path blocklist_folder;
   std::atomic<bool> blocking{false};
+  std::atomic<bool> system_dark{false};  // Windows shows apps dark
   bool https_only = true;
   std::optional<std::string> settings_text;  // settings.json as last read, for Lookout
   bool block_cookie_banners = false;
@@ -487,8 +498,16 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_live_change", &api.live_change) &&
                      Bind(library, "argo_core_live_state", &api.live_state) &&
                      Bind(library, "argo_core_link_routes", &api.link_routes) &&
+                     Bind(library, "argo_core_agents_start", &api.agents_start) &&
+                     Bind(library, "argo_core_agents_connected", &api.agents_connected) &&
+                     Bind(library, "argo_core_agents_received", &api.agents_received) &&
+                     Bind(library, "argo_core_agents_disconnected", &api.agents_disconnected) &&
+                     Bind(library, "argo_core_agents_answer", &api.agents_answer) &&
+                     Bind(library, "argo_core_agents_event", &api.agents_event) &&
+                     Bind(library, "argo_core_agents_change", &api.agents_change) &&
                      Bind(library, "argo_core_space_theme", &api.space_theme) &&
                      Bind(library, "argo_core_sidebar_space_theme", &api.sidebar_space_theme) &&
+                     Bind(library, "argo_core_dark_spaces", &api.dark_spaces) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
                      Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
                      Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
@@ -552,6 +571,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_little_size", &api.windows_little_size) &&
                      Bind(library, "argo_core_windows_set_little_size", &api.windows_set_little_size) &&
                      Bind(library, "argo_core_link_destination", &api.link_destination) &&
+                     Bind(library, "argo_core_typed_space", &api.typed_space) &&
                      Bind(library, "argo_core_privacy_snapshot", &api.privacy_snapshot) &&
                      Bind(library, "argo_core_signin_lookalike", &api.signin_lookalike) &&
                      Bind(library, "argo_core_signin_watch", &api.signin_watch) &&
@@ -1099,11 +1119,32 @@ std::vector<SavedTab> LoadTodayTabs(const std::string& space) {
   return ParseTabs(Take(state.api, state.api.sidebar_today_tabs(json->c_str(), space.c_str())));
 }
 
+namespace {
+
+// The spaces that are dark now, by id, and the Blank Window as "blank": {sidebar, shown, ink, secondary, divider}.
+std::map<std::string, std::vector<std::string>> DarkLooks(const State& state, const char* json) {
+  std::map<std::string, std::vector<std::string>> looks;
+  for (const std::string& line : Split(Take(state.api, state.api.dark_spaces(json, state.system_dark ? 1 : 0)), '\n')) {
+    std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() != 6) continue;
+    const std::string id = parts[0];
+    parts.erase(parts.begin());
+    looks[id] = std::move(parts);
+  }
+  return looks;
+}
+
+}  // namespace
+
+void SetSystemDark(bool dark) { Shared().system_dark = dark; }
+bool SystemDark() { return Shared().system_dark; }
+
 std::vector<SpaceInfo> LoadSpaces() {
   const State& state = Shared();
   if (!state.loaded) return {};
   const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
   std::vector<SpaceInfo> spaces;
+  const auto dark = DarkLooks(state, json ? json->c_str() : nullptr);
   for (const std::string& line :
        Split(Take(state.api, state.api.sidebar_spaces(json ? json->c_str() : nullptr)), '\n')) {
     const std::vector<std::string> parts = Split(line, '\t');
@@ -1121,6 +1162,14 @@ std::vector<SpaceInfo> LoadSpaces() {
       space.symbol = parts[8];
       space.glyph = parts[9];
       space.picture = parts[10] == "1";
+    }
+    if (const auto look = dark.find(space.id); look != dark.end()) {
+      space.dark = true;
+      space.sidebar = look->second[0];
+      space.shown = look->second[1];
+      space.ink = look->second[2];
+      space.secondary = look->second[3];
+      space.divider = look->second[4];
     }
     spaces.push_back(std::move(space));
   }
@@ -1492,6 +1541,37 @@ bool ChangeLiveFolder(const std::string& folder, const std::string& key, const s
   });
 }
 
+bool StartAgents(const std::string& command, const std::string& pipe, AgentsCall call) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  state.api.agents_start(PathToUtf8(state.data_dir).c_str(), command.c_str(), pipe.c_str(), call);
+  return true;
+}
+
+void AgentConnected(long long client, const std::string& signer, const std::string& via) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_connected(client, signer.c_str(), via.c_str());
+}
+
+void AgentSaid(long long client, const std::string& line) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_received(client, line.c_str());
+}
+
+void AgentLeft(long long client) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_disconnected(client);
+}
+
+void AnswerAgents(long long id, bool ok, const std::string& json) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_answer(id, ok ? 1 : 0, json.c_str());
+}
+
+void AgentsPageEvent(long long page, const std::string& method, const std::string& params) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_event(page, method.c_str(), params.c_str());
+}
+
+void ChangeAgents(const std::string& key, const std::string& value) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_change(key.c_str(), value.c_str());
+}
+
 std::string LinkRoutesState() {
   const State& state = Shared();
   if (!state.loaded) return {};
@@ -1512,6 +1592,15 @@ LinkDestination LinkDestinationFor(const std::string& url) {
   if (parts[0] == "space" && parts.size() > 1) destination.kind = LinkDestination::kSpace;
   if (parts.size() > 1) destination.space = parts[1];
   return destination;
+}
+
+std::string TypedSpaceFor(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::optional<std::string> sidebar = ReadFile(state.data_dir / "sidebar.json");
+  return Take(state.api, state.api.typed_space(settings ? settings->c_str() : nullptr,
+                                               sidebar ? sidebar->c_str() : nullptr, url.c_str()));
 }
 
 std::optional<Lookalike> LookalikeFor(const std::string& host) {
@@ -1624,6 +1713,15 @@ BlankLook BlankWindowLook() {
   if (parts.size() > 0 && !parts[0].empty()) look.title = parts[0];
   if (parts.size() > 1) look.sidebar = parts[1];
   if (parts.size() > 2) look.shown = parts[2];
+  const auto looks = DarkLooks(state, nullptr);
+  if (const auto dark = looks.find("blank"); dark != looks.end()) {
+    look.dark = true;
+    look.sidebar = dark->second[0];
+    look.shown = dark->second[1];
+    look.ink = dark->second[2];
+    look.secondary = dark->second[3];
+    look.divider = dark->second[4];
+  }
   return look;
 }
 

@@ -133,6 +133,9 @@ public enum SettingsPage {
                 label: "Check writing with Argo Proof",
                 detail: "Press Alt+Shift+P in a draft to check it on this PC, or Alt+Shift+R to fix the words you "
                     + "selected. Check Writing on This Site in the bar checks a site by itself."),
+            Row(section: "Agents in Argo", key: "agentsOpen", kind: .button, value: "", label: "Agents in Argo",
+                detail: "Let AI agents on this PC, such as Claude Code and Cursor, work in your tabs. Off until you turn it on.",
+                options: [("", "Agents…")]),
         ]
     }
 

@@ -31,6 +31,17 @@ void SignInWarning::Open(CefRefPtr<CefWindow> parent, const std::string& title, 
   CefWindow::CreateTopLevelWindow(new SignInWarning(parent, title, detail, go, stay, checking, std::move(chose)));
 }
 
+// static
+void SignInWarning::Ask(CefRefPtr<CefWindow> parent, const std::string& title, const std::string& detail,
+                        const std::string& go, const std::string& stay, bool checking,
+                        std::function<void(std::optional<bool>)> answered) {
+  CEF_REQUIRE_UI_THREAD();
+  if (!parent) return;
+  CefRefPtr<SignInWarning> sheet = new SignInWarning(parent, title, detail, go, stay, checking, nullptr);
+  sheet->answered_ = std::move(answered);
+  CefWindow::CreateTopLevelWindow(sheet);
+}
+
 void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
   SetArgoIcon(window);
   window_ = window;
@@ -49,14 +60,19 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
   title->SetFocusable(false);
   title->SetInkDropEnabled(false);
   window->AddChildView(title);
-  // CEF has no label that wraps: the words stay on one line, and the sheet is as wide as they are.
-  CefRefPtr<CefLabelButton> detail = CefLabelButton::CreateLabelButton(this, detail_);
-  detail->SetEnabledTextColors(kSecondary);
-  detail->SetFontList("Segoe UI, 13px");
-  detail->SetFocusable(false);
-  detail->SetInkDropEnabled(false);
-  detail->SetAccessibleName(detail_);
-  window->AddChildView(detail);
+  // CEF has no label that wraps: each line of the words is one, and the sheet is as wide as the longest.
+  for (size_t from = 0; from <= detail_.size();) {
+    const size_t end = (std::min)(detail_.find('\n', from), detail_.size());
+    const std::string words = detail_.substr(from, end - from);
+    from = end + 1;
+    CefRefPtr<CefLabelButton> detail = CefLabelButton::CreateLabelButton(this, words);
+    detail->SetEnabledTextColors(kSecondary);
+    detail->SetFontList("Segoe UI, 13px");
+    detail->SetFocusable(false);
+    detail->SetInkDropEnabled(false);
+    detail->SetAccessibleName(words);
+    window->AddChildView(detail);
+  }
 
   CefRefPtr<CefPanel> buttons = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings line;
@@ -83,7 +99,7 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->CenterWindow(CefSize((std::max)(kWidth, window->GetPreferredSize().width), height > 0 ? height : 180));
   window->Show();
   // The way to the real site has the keys: Return takes it.
-  go_->RequestFocus();
+  (answered_ && stay_ ? stay_ : go_)->RequestFocus();
   if (checking_) {
     LOG(WARNING) << "check: sign-in guard: " << title_ << " / " << go_text_
                  << (stay_text_.empty() ? std::string() : " / " + stay_text_);
@@ -91,7 +107,7 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
 }
 
 void SignInWarning::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
-  Choose(false);
+  Closed();
   window_ = nullptr;
   parent_ = nullptr;
   go_ = nullptr;
@@ -100,7 +116,7 @@ void SignInWarning::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
 
 bool SignInWarning::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
   if (command_id != kStay) return false;
-  Choose(false);
+  Closed();
   window->Close();
   return true;
 }
@@ -113,9 +129,22 @@ void SignInWarning::OnButtonPressed(CefRefPtr<CefButton> button) {
   if (window_) window_->Close();
 }
 
+void SignInWarning::Closed() {
+  if (!answered_) {
+    Choose(false);
+  } else if (!chosen_) {
+    chosen_ = true;
+    answered_(std::nullopt);
+  }
+}
+
 void SignInWarning::Choose(bool go) {
   if (chosen_) return;
   chosen_ = true;
+  if (answered_) {
+    answered_(go);
+    return;
+  }
   if (checking_) {
     LOG(WARNING) << "check: sign-in guard: "
                  << (stay_text_.empty() ? "closed" : go ? "went to the real site" : "stayed");

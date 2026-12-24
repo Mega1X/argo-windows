@@ -21,3 +21,13 @@ public func argo_core_link_destination(_ settings: UnsafePointer<CChar>?, _ url:
     -> UnsafeMutablePointer<CChar> {
     returned(ExternalLinks.destination(string(url), settings: settings.map { String(cString: $0) }))
 }
+
+/// An address typed for a new tab (ABI 96): the space Air Traffic Control sends it to, by settings.json's and
+/// sidebar.json's text (either NULL: none); empty to stay in the space in use.
+@_cdecl("argo_core_typed_space")
+public func argo_core_typed_space(_ settings: UnsafePointer<CChar>?, _ sidebar: UnsafePointer<CChar>?, _ url: UnsafePointer<CChar>?)
+    -> UnsafeMutablePointer<CChar> {
+    let space = settingsLoaded(settings.map { String(cString: $0) }).settings.space(forTypedURL: string(url))
+    // A route to a space that is gone keeps the address where it was typed.
+    return returned(Spaces.ordered(document(sidebar)).contains { $0.id == space } ? space?.uuidString ?? "" : "")
+}

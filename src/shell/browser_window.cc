@@ -42,6 +42,8 @@
 #include "include/cef_task_manager.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/agent_pill.h"
+#include "shell/agents.h"
 #include "shell/app_icon.h"
 #include "shell/link_preview.h"
 #include "shell/search_page.h"
@@ -693,6 +695,9 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
     return false;
   });
   SleepTabsLater(!check_file.empty());
+  // Windows' own light or dark, or the website check's.
+  const char* test_dark = check_file.empty() ? nullptr : std::getenv("ARGO_TEST_DARK");
+  core::SetSystemDark(test_dark ? std::string_view(test_dark) == "1" : WindowsAppsDark());
   core::EnsureSidebar();  // the first space keeps its id from here
   std::vector<std::string> spaces;
   for (const core::SpaceInfo& space : core::LoadSpaces()) spaces.push_back(space.id);
@@ -748,6 +753,9 @@ void BrowserWindow::OpenBlank(bool checking) {
   window->space_ = "blank:" + window->window_id_;
   CefWindow::CreateTopLevelWindow(window);
 }
+
+// static
+const std::vector<BrowserWindow*>& BrowserWindow::Windows() { return OpenWindows(); }
 
 // static
 bool BrowserWindow::AnyOpen() { return !OpenWindows().empty(); }
@@ -863,6 +871,7 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const Cef
   if (!window->IsMaximized() && !window->IsMinimized() && !window->IsFullscreen() && new_bounds.width > 0) {
     last_bounds_ = new_bounds;
   }
+  AgentPill::Place(window);
 }
 
 BrowserWindow* BrowserWindow::HolderOf(const std::string& space, bool shown_only) {
@@ -968,7 +977,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->SetTitle("Argo");
   MakeAsks();
   TakeIncognitoLook();
-  DarkenFields(window, true);
+  ThemeFields(window, true);
 
   CefBoxLayoutSettings row;
   row.horizontal = true;
@@ -982,6 +991,11 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
   BuildFindBar();
+  // Before there are tabs, folders or bar rows, which colour themselves.
+  CollectControls(tidy_row_);
+  CollectControls(instant_row_);
+  CollectControls(sidebar_);
+  CollectControls(find_panel_);
   PlaceSidebar();
 
   // high_priority: before the focused view. A page has its own window, so its keys
@@ -1116,6 +1130,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   if (asks_) asks_->Close();
   request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
+  AgentPill::Forget(window);
   if (lens_) {
     if (lens_->page) lens_->page->Detach();
     lens_.reset();
@@ -1203,7 +1218,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
 
 bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                                   CefEventHandle os_event, bool* is_keyboard_shortcut) {
-  if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
+  if (event.type != KEYEVENT_RAWKEYDOWN || !window_ || IsAgentKey(os_event)) return false;
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
   if (SpeakTakesKey(event, browser)) return true;
   if (LensTakesKey(event)) return true;
@@ -1278,7 +1293,8 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       if (browser) browser->Reload();
       return true;
     case kCommandStopLoading:
-      StopLoading();
+      // Ctrl+. takes over from an agent at work, as on the Mac.
+      if (!TakeOverFromAgent()) StopLoading();
       return true;
     case kCommandDevTools:
       if (browser) RunDevTools(browser, DevToolsCommand::kToggle, checking_);
@@ -1451,25 +1467,66 @@ void BrowserWindow::TakeIncognitoLook() {
   ink_color_ = ColorOf(look.ink);
   secondary_color_ = ColorOf(look.secondary);
   divider_color_ = ColorOf(look.divider);
+  dark_look_ = true;
 }
 
-void BrowserWindow::DarkenFields(CefRefPtr<CefWindow> window, bool changed) {
-  if (!incognito_) return;
-  // Text fields take their colours from the window's theme: the incognito window's
-  // own, before any is made, and again whenever Windows' theme comes back.
+void BrowserWindow::ThemeFields(CefRefPtr<CefWindow> window, bool changed) {
+  // A light window on a light Windows has the engine's own colours.
+  if (!dark_look_ && !fields_themed_ && !core::SystemDark()) return;
+  fields_themed_ = true;
+  // Text fields take their colours from the window's theme: the window's own,
+  // before any is made, and again whenever Windows' theme comes back.
   window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
   // A scroll view's viewport (the tab list's) paints the dialog background.
-  window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());  window->SetThemeColor(CEF_ColorTextfieldBackground, ShownColor());
+  window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());
+  window->SetThemeColor(CEF_ColorTextfieldBackground, dark_look_ ? ShownColor() : kShownRow);
   window->SetThemeColor(CEF_ColorTextfieldForeground, Ink());
   window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, Secondary());
-  window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, Secondary());
-  window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, SidebarColor());
+  window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, dark_look_ ? Secondary() : kAegean);
+  window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, dark_look_ ? SidebarColor() : kShownRow);
   window->SetThemeColor(CEF_ColorTextfieldOutline, DividerColor());
   if (changed) window->ThemeChanged();
 }
 
 void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) {
-  DarkenFields(window, false);
+  const bool dark = checking_ && std::getenv("ARGO_TEST_DARK") ? core::SystemDark() : WindowsAppsDark();
+  const bool turned = dark != core::SystemDark();
+  core::SetSystemDark(dark);
+  ThemeFields(window, false);
+  // Windows went dark or light: the spaces on Auto go with it, in every window, once this one has its theme.
+  if (turned) {
+    CefPostTask(TID_UI, base::BindOnce([] {
+      if (!OpenWindows().empty()) CefRefPtr<BrowserWindow>(OpenWindows().front())->SpacesChanged();
+    }));
+  }
+}
+
+void BrowserWindow::CollectControls(CefRefPtr<CefView> view) {
+  if (!view) return;
+  if (CefRefPtr<CefButton> button = view->AsButton()) {
+    if (CefRefPtr<CefLabelButton> label = button->AsLabelButton()) controls_.push_back(label);
+  } else if (CefRefPtr<CefPanel> panel = view->AsPanel()) {
+    for (size_t i = 0; i < panel->GetChildViewCount(); ++i) CollectControls(panel->GetChildViewAt(static_cast<int>(i)));
+  }
+}
+
+void BrowserWindow::InkControls() {
+  for (const CefRefPtr<CefLabelButton>& button : controls_) {
+    button->SetEnabledTextColors(Ink());
+    button->SetTextColor(CEF_BUTTON_STATE_DISABLED, Secondary());
+  }
+  for (const CefRefPtr<CefLabelButton>& quiet :
+       {space_cancel_, new_tab_, tidy_, instant_label_, downloads_close_, notice_, find_previous_, find_next_, find_close_}) {
+    if (quiet) quiet->SetEnabledTextColors(Secondary());
+  }
+  for (const CefRefPtr<CefLabelButton>& heading : {space_heading_, downloads_title_}) {
+    if (heading) heading->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
+  }
+  RefreshSwatches();
+  RefreshSymbols();
+  // The downloads list's rows are made again.
+  download_rows_.clear();
+  RefreshDownloads();
 }
 
 void BrowserWindow::OnThemeChanged(CefRefPtr<CefView> view) {
@@ -1490,6 +1547,7 @@ void BrowserWindow::PaintSidebar() {
 void BrowserWindow::Recolor() {
   if (!sidebar_) return;
   PaintSidebar();
+  if (dark_look_ || fields_themed_) InkControls();
   if (find_panel_) find_panel_->SetBackgroundColor(SidebarColor());
   if (tab_divider_) tab_divider_->SetBackgroundColor(DividerColor());
   if (content_) content_->SetBackgroundColor(SidebarColor());
@@ -1498,7 +1556,7 @@ void BrowserWindow::Recolor() {
   for (const SplitView& split : splits_) RefreshSplitRow(split);
   for (const TodayGroup& group : groups_) RefreshGroupRow(group);
   if (tidy_row_) tidy_row_->SetBackgroundColor(SidebarColor());
-  CHECK_TRACE("sidebar colours set again, " << (incognito_ ? "dark" : "light"));
+  CHECK_TRACE("sidebar colours set again, " << (dark_look_ ? "dark" : "light"));
 }
 
 void BrowserWindow::BuildSidebar() {
@@ -1687,14 +1745,14 @@ void BrowserWindow::BuildSidebar() {
   head_row.horizontal = true;
   head_row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
   CefRefPtr<CefBoxLayout> head_layout = downloads_head->SetToBoxLayout(head_row);
-  CefRefPtr<CefLabelButton> downloads_title = MakeButton("Downloads", "Downloads", false);
-  downloads_title->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  downloads_title->SetFontList("Segoe UI, Bold 12px");
-  downloads_title->SetInkDropEnabled(false);
-  downloads_title->SetEnabled(false);
-  downloads_title->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
-  downloads_head->AddChildView(downloads_title);
-  head_layout->SetFlexForView(downloads_title, 1);
+  downloads_title_ = MakeButton("Downloads", "Downloads", false);
+  downloads_title_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  downloads_title_->SetFontList("Segoe UI, Bold 12px");
+  downloads_title_->SetInkDropEnabled(false);
+  downloads_title_->SetEnabled(false);
+  downloads_title_->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
+  downloads_head->AddChildView(downloads_title_);
+  head_layout->SetFlexForView(downloads_title_, 1);
   downloads_close_ = MakeButton(CloseIcon(), "Close Downloads", true);
   downloads_close_->SetEnabledTextColors(Secondary());
   downloads_head->AddChildView(downloads_close_);
@@ -2860,6 +2918,7 @@ void BrowserWindow::OpenBarRow(size_t index) {
   // An address entered or a visited page picked counts towards completing it next
   // time, as Chromium's typed_count does; a search doesn't.
   if (row.kind != "search" && !incognito_) core::RecordTyped(row.url);
+  if (row.kind != "search" && RouteTyped(row.url)) return;
   OpenInShownTab(row.url);
 }
 
@@ -3032,6 +3091,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenSpaceEditor();
   } else if (id == "linkRoutes") {
     OpenLinkRoutes();
+  } else if (id == "agents") {
+    StopZap();
+    OpenAgentsPage(boost_token_, window_ ? window_->GetBoundsInScreen() : CefRect());
   } else if (id == "editTheme") {
     OpenThemeEditor();
   } else if (id == "editSpace") {
@@ -4444,6 +4506,10 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     OpenLinkRoutes();
     return;
   }
+  if (key == "agentsOpen") {
+    RunCommand("agents");
+    return;
+  }
   if (key == "secureDNS" || key == "spellCheck") {
     ApplyEngineSetting(key, value);
     return;
@@ -4699,19 +4765,38 @@ void BrowserWindow::RefreshSpaceLabel() {
   }
   if (shown && shown->picture) CHECK_TRACE("space picture " << (picture ? "shown" : "not shown"));
   space_label_->SetVisible(!title.empty());
-  // The space's light tint over the sidebar, as its theme colours the Mac's; an
+  // The space's light tint over the sidebar, as its theme colours the Mac's, or its dark side; an
   // incognito window keeps its dark look.
-  if (blank_) {
-    sidebar_color_ = blank.sidebar.empty() ? 0 : ColorOf(blank.sidebar);
-    shown_color_ = blank.shown.empty() ? 0 : ColorOf(blank.shown);
-  } else if (!incognito_) {
-    sidebar_color_ = shown ? ColorOf(shown->sidebar) : 0;
-    shown_color_ = shown ? ColorOf(shown->shown) : 0;
+  if (!incognito_) {
+    const auto color = [](const std::string& hex) { return hex.empty() ? 0 : ColorOf(hex); };
+    const bool was_dark = dark_look_;
+    const cef_color_t was = sidebar_color_;
+    if (blank_) {
+      dark_look_ = blank.dark;
+      sidebar_color_ = color(blank.sidebar);
+      shown_color_ = color(blank.shown);
+      ink_color_ = color(blank.ink);
+      secondary_color_ = color(blank.secondary);
+      divider_color_ = color(blank.divider);
+    } else {
+      const core::SpaceInfo look = shown ? *shown : core::SpaceInfo{};
+      dark_look_ = look.dark;
+      sidebar_color_ = color(look.sidebar);
+      shown_color_ = color(look.shown);
+      ink_color_ = color(look.ink);
+      secondary_color_ = color(look.secondary);
+      divider_color_ = color(look.divider);
+    }
+    // The fields' colours are the window's; the views' own come back in Recolor, after the window's theme.
+    if (dark_look_ != was_dark || (dark_look_ && sidebar_color_ != was)) {
+      ThemeFields(window_, true);
+      Recolor();
+    }
   }
   PaintSidebar();
   for (const Tab& tab : tabs_) RefreshTabRow(tab);
   for (const Folder& folder : folders_) RefreshFolderRow(folder);
-  if (shown) CHECK_TRACE("space look '" << shown->emoji << "' " << shown->sidebar);
+  if (shown) CHECK_TRACE("space look '" << shown->emoji << "' " << shown->sidebar << (shown->dark ? ", dark" : ""));
 }
 
 cef_color_t BrowserWindow::SidebarColor() const { return sidebar_color_ ? sidebar_color_ : kSidebar; }
@@ -4810,7 +4895,7 @@ void BrowserWindow::OpenSpaceEditor() {
 
 void BrowserWindow::RefreshSymbols() {
   for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
-    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? kAegean : Secondary());
+    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? (dark_look_ ? Ink() : kAegean) : Secondary());
   }
 }
 
@@ -5460,6 +5545,29 @@ void BrowserWindow::MoveToSection(int id, const std::string& section, const std:
   SaveTabs();
   CHECK_TRACE("tab moved to " << section << folder_name);
   if (pinning) TidyTitle(id, false);
+}
+
+void BrowserWindow::MoveAfter(int id, int after) {
+  const Tab* target = FindTab(after);
+  if (id == after || !target || target->split) return;
+  MoveToSection(id, target->section, target->parent);
+  auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
+  target = FindTab(after);
+  if (it == tabs_.end() || !target || it->section != target->section || it->split) return;
+  Tab tab = *it;
+  tab.group = target->group;
+  tabs_.erase(it);
+  it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == after; });
+  tabs_.insert(it + 1, tab);
+  const std::string key = "t" + std::to_string(id);
+  if (const auto place = std::find(order_.begin(), order_.end(), "t" + std::to_string(after)); place != order_.end()) {
+    std::erase(order_, key);
+    order_.insert(std::find(order_.begin(), order_.end(), "t" + std::to_string(after)) + 1, key);
+  }
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("tab moved after another");
 }
 
 namespace {
@@ -8598,6 +8706,10 @@ bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string
 void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                         CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model) {
   const Tab* tab = FindTab(browser);
+  if (AgentHoldsMenu(browser->GetIdentifier())) {
+    model->Clear();
+    return;
+  }
   FillPageMenu(browser, params, model, own_space_, checking_, tab && !tab->earlier.empty());
 }
 
@@ -9121,8 +9233,32 @@ void BrowserWindow::Navigate(const std::string& typed) {
   const std::string url = core::NavigationForTyped(typed);
   if (url.empty()) return;
   HideBar();
-  if (core::LooksLikeUrl(core::Trim(typed)) && !incognito_) core::RecordTyped(url);
+  const bool address = core::LooksLikeUrl(core::Trim(typed));
+  if (address && !incognito_) core::RecordTyped(url);
+  if (address && RouteTyped(url)) return;
   OpenInShownTab(url);
+}
+
+bool BrowserWindow::RouteTyped(const std::string& url) {
+  // An address typed over a page stays in its tab, and so does a pane's.
+  const Tab* tab = ShownTab();
+  if (own_space_ || !tab || !core::IsStartPage(tab->url) || tab->split) return false;
+  const std::string space = core::TypedSpaceFor(url);
+  if (space.empty() || space == space_) return false;
+  CHECK_TRACE("typed address goes to space " << space << ": " << url.substr(0, 80));
+  // Once this keystroke is done: the window changes under the field.
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string address, std::string to, int start) {
+    if (!self->window_ || self->window_closing_) return;
+    // The start page it was typed in made way for it, unless it is the space's only tab.
+    if (self->tabs_.size() > 1 && self->FindTab(start)) self->CloseTab(start);
+    if (self->HolderOf(to, true)) {
+      OpenInSpace(address, to, self->checking_);
+      return;
+    }
+    self->SwitchSpace(to);
+    self->NewTab(address);
+  }, CefRefPtr<BrowserWindow>(this), url, space, tab->id));
+  return true;
 }
 
 void BrowserWindow::OpenInShownTab(const std::string& url) {
@@ -9198,6 +9334,10 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
     }
   }
   tab.label->SetEnabledTextColors(shown ? Ink() : Secondary());
+  // Spaces differ, and a tab can move between them.
+  tab.close->SetEnabledTextColors(Ink());
+  tab.mute->SetEnabledTextColors(Secondary());
+  tab.developer->SetEnabledTextColors(Secondary());
 }
 
 void BrowserWindow::RefreshToolbar() {
@@ -9296,6 +9436,7 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   }
   // The blank start of a page that loads after the banner script.
   if (url.ToString() == "about:blank" && !core::CookieBannerScript().empty()) return;
+  AgentPageAddress(browser->GetIdentifier(), url.ToString());
   CHECK_TRACE("address " << url.ToString().substr(0, 80));
   if (Peek* peek = PeekOf(browser)) {
     peek->url = url.ToString();
@@ -9666,6 +9807,7 @@ void BrowserWindow::LetClosedPageGo(int browser_id) {
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   if (IsAhead(browser)) ahead_.reset();  // closed with the window
+  AgentPageClosed(browser->GetIdentifier());
   if (full_screen_browser_ == browser->GetIdentifier()) LeavePageFullScreen(false);
   if (asks_) asks_->PageLeft(browser->GetIdentifier(), true);
   script_observers_.erase(browser->GetIdentifier());

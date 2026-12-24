@@ -41,7 +41,7 @@ $install = Start-Process (Resolve-Path $Setup).Path -ArgumentList "/VERYSILENT",
 if ($install.ExitCode -ne 0) { throw "the installer ended with $($install.ExitCode)" }
 $app = Join-Path $env:LOCALAPPDATA "Programs\Argo"
 $exe = Join-Path $app "argo.exe"
-foreach ($file in @("argo.exe", "libcef.dll", "ArgoCoreC.dll", "icudtl.dat", "proof\harper\engine.wasm", "proof\bridge.js", "live-folder-plugins\github\main.js")) {
+foreach ($file in @("argo.exe", "argo-mcp.exe", "libcef.dll", "ArgoCoreC.dll", "icudtl.dat", "proof\harper\engine.wasm", "proof\bridge.js", "live-folder-plugins\github\main.js")) {
   if (-not (Test-Path (Join-Path $app $file))) { Fail "$file wasn't installed" }
 }
 if (Get-ChildItem $app -Recurse -Include *.pdb, *_tests.exe, argocore_tests.exe, set_exe_icon.exe -ErrorAction SilentlyContinue) {

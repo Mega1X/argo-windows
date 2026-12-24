@@ -109,6 +109,12 @@ std::optional<std::string> FromHex(std::string_view hex);
 std::string LiveFolderPageUrl(std::string_view state, std::string_view token);
 std::string NewLiveFolderPageUrl(std::string_view services, std::string_view token);
 bool IsLiveFolderPage(std::string_view url);
+// Agents in Argo's page; `state` is what the agents' server last sent for it, and argoAgents(state) draws it again. Its
+// changes come back through BoostEditorChange, their values as hex.
+std::string AgentsPageUrl(std::string_view state, std::string_view token);
+bool IsAgentsPage(std::string_view url);
+// The text a page sent as hex; empty when it isn't.
+std::string TextFromHex(std::string_view hex);
 // Air Traffic Control's page, from LinkRoutesState; its changes come back through BoostEditorChange as well.
 std::string LinkRoutesPageUrl(std::string_view state, std::string_view token);
 bool IsLinkRoutesPage(std::string_view url);

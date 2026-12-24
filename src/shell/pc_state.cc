@@ -73,4 +73,14 @@ WindowsVersion CurrentWindowsVersion() {
   return version;
 }
 
+bool WindowsAppsDark() {
+#ifdef _WIN32
+  DWORD light = 1, size = sizeof(light);
+  return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                      L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size) == ERROR_SUCCESS && light == 0;
+#else
+  return false;
+#endif
+}
+
 }  // namespace argo

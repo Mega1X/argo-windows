@@ -1,7 +1,6 @@
 import Foundation
 
 /// One MCP connection's handshake and request validation, independent of browser I/O.
-@MainActor
 public final class MCPSession {
     private enum Phase { case fresh, initializing, ready }
     private var phase = Phase.fresh
