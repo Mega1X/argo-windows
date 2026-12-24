@@ -557,6 +557,8 @@ class BrowserWindow : public CefWindowDelegate,
   void CloseSpacePanel();
   void SaveSpaceName();
   void DeleteShownSpace();
+  // Closes the pages parked for a space that has gone.
+  void CloseParked(const std::string& space);
   // The space's name with its emoji, and its colours over the sidebar.
   void RefreshSpaceLabel();
   void RefreshSwatches();
@@ -1216,9 +1218,16 @@ class BrowserWindow : public CefWindowDelegate,
   // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only), in the same
   // place: a browser to choose, pressed through as Clear History's time, then Import.
   void AskImportBookmarks();
+  // The browsers on this PC with something to bring over; the website check's own folder in a check.
+  std::vector<core::ImportSource> ImportSources();
   void RefreshImportChoice();
   void ImportChosenBookmarks();
   std::vector<core::ImportSource> import_sources_;
+  // The first launch's welcome (welcome.cc).
+  void OpenWelcome();
+  void WelcomeChanged(const std::string& key, const std::string& value);
+  void WelcomeImport(size_t index);
+  std::vector<core::ImportSource> welcome_sources_;
   size_t chosen_import_ = 0;
   std::vector<std::pair<int, std::string>> clear_choices_;  // Clear History's times
   size_t chosen_clear_ = 0;

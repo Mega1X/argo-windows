@@ -123,6 +123,11 @@ bool IsLinkRoutesPage(std::string_view url);
 // "useFilters" and "update", each value as hex.
 std::string BlockListsPageUrl(std::string_view state, std::string_view token);
 bool IsBlockListsPage(std::string_view url);
+// The first launch's welcome (core::WelcomeState's object), a step at a time. Its changes, each value as hex: "default",
+// "import" (a browser's place), "sites" (places, by commas), "color" (group x index), "done", or a setting's key.
+// argoWelcome({note}) says how an import went.
+std::string WelcomePageUrl(std::string_view state, std::string_view token);
+bool IsWelcomePage(std::string_view url);
 std::string ShortcutsPageUrl(std::string_view state, std::string_view token);
 bool IsShortcutsPage(std::string_view url);
 bool IsBoostEditorPage(std::string_view url);

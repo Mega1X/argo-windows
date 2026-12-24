@@ -20,6 +20,10 @@ builds behave the same.
   and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous
   tab in the sidebar. Closing the shown tab goes back to the tab shown before it, else its
   neighbour. Closing the last tab closes Argo.
+- **The first launch** opens a welcome over the window, as the Mac's does: opening links with Argo, ads, cookie banners
+  and secure connections, bringing bookmarks and open tabs from another browser on this PC, favorites, and the space's
+  colour and the sidebar's side. Skip or close it any time; it shows once. Nothing of another browser is read until
+  you press Import, beyond which ones are there and the names of their profiles.
 - **The sidebar with the mouse**, as on the Mac: right-click a tab, a pinned tab or favorite, a split or its
   panes, a group, a folder or the space for its menu. Drag a tab or folder to another place, into a folder, or between
   Today and the pinned tabs; a line shows where it lands, and Esc calls it off. Drag the sidebar's edge to make it wider or
@@ -466,6 +470,6 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 
 ## Not yet
 
-Code signing, the first launch's welcome and import, previews of folders and favorites, page info, exporting a
+Code signing, importing passwords, previews of folders and favorites, page info, exporting a
 space, and picking several tabs at once. Translate, Cast and Chrome extensions need Chrome's own browser layer, which
 CEF doesn't have. The Mac app's `ArgoCore` and its tests are the specification to port from.

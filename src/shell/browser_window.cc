@@ -501,6 +501,14 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
   g_front_at_launch = true;
   Open(first, check_file, std::string(), &windows.front());
   g_front_at_launch = false;
+  // A fresh install's welcome, once the window behind it is up. A website check asks for it, so many seconds in.
+  const char* test_welcome = check_file.empty() ? "" : std::getenv("ARGO_TEST_WELCOME");
+  if (test_welcome && core::WelcomeDue()) {
+    const int64_t delay = check_file.empty() ? 600 : 1000 * std::atoi(test_welcome);
+    CefPostDelayedTask(TID_UI, base::BindOnce([] {
+      if (!OpenWindows().empty()) OpenWindows().back()->OpenWelcome();
+    }), delay);
+  }
 }
 
 // static
@@ -927,6 +935,8 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
 void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   std::erase(OpenWindows(), this);
+  // Argo ends with its last window, and a panel open beside it isn't what was closed.
+  if (OpenWindows().empty()) BoostWindow::CloseOpen();
   // The last incognito window takes its profile with it: the next starts empty.
   if (incognito_ && !stronghold_ && std::none_of(OpenWindows().begin(), OpenWindows().end(), [](const BrowserWindow* w) {
         return w->incognito_ && !w->stronghold_;
@@ -5059,15 +5069,19 @@ std::filesystem::path EnvFolder(const char* name) {
 }
 }  // namespace
 
-void BrowserWindow::AskImportBookmarks() {
-  if (!space_panel_ || !core::ArgoCoreLoaded()) return;
+std::vector<core::ImportSource> BrowserWindow::ImportSources() {
   // The website check brings its own browser folder, so it never reads the PC's.
   std::filesystem::path local = EnvFolder("LOCALAPPDATA");
   std::filesystem::path roaming = EnvFolder("APPDATA");
   if (checking_) {
     if (const std::filesystem::path test = EnvFolder("ARGO_TEST_LOCALAPPDATA"); !test.empty()) local = roaming = test;
   }
-  import_sources_ = core::BookmarkSources(local, roaming);
+  return core::BookmarkSources(local, roaming);
+}
+
+void BrowserWindow::AskImportBookmarks() {
+  if (!space_panel_ || !core::ArgoCoreLoaded()) return;
+  import_sources_ = ImportSources();
   chosen_import_ = 0;
   space_name_->SetVisible(false);
   space_icon_->SetVisible(false);
@@ -5236,6 +5250,12 @@ void BrowserWindow::DeleteShownSpace() {
   SwitchSpace(next);
   if (space_ == leaving || !core::DeleteSpace(leaving)) return;
   for (const core::SavedTab& tab : held) core::ArchiveTab(tab.url, tab.title, tab.id, leaving, "spaceDeleted");
+  CloseParked(leaving);
+  SpacesChanged();
+  CHECK_TRACE("deleted space " << leaving << ", " << held.size() << " tabs archived");
+}
+
+void BrowserWindow::CloseParked(const std::string& leaving) {
   // Its pages, parked by the switch, close; OnBeforeClose lets them go.
   if (auto it = parked_.find(leaving); it != parked_.end()) {
     for (const Tab& tab : it->second.tabs) {
@@ -5246,8 +5266,6 @@ void BrowserWindow::DeleteShownSpace() {
     std::erase_if(it->second.tabs, [](const Tab& tab) { return !tab.view; });
     if (it->second.tabs.empty()) parked_.erase(it);
   }
-  SpacesChanged();
-  CHECK_TRACE("deleted space " << leaving << ", " << held.size() << " tabs archived");
 }
 
 void BrowserWindow::MoveBlankTo(const std::string& space) {
