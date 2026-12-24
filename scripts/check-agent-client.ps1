@@ -1,7 +1,7 @@
 # An agent for the website check "agents": it finds the pipe in Argo's log, starts argo-mcp.exe as an agent does and
 # works in Argo's tabs over it. A line for each step, "ok ..." or "FAILED ...", goes to -Out.
 #
-#   scripts/check-agent-client.ps1 -Bridge argo-mcp.exe -Log <data folder>\argo.log -Page http://127.0.0.1:1234/speak -Out out.txt
+#   scripts/check-agent-client.ps1 -Bridge argo-mcp.exe -Log <data folder>\argo.log -Page http://127.0.0.1:1234/agent -Out out.txt
 #   -TakeOver: allowed already, it clicks in its tab until the person takes over with Ctrl+. and the bridge ends.
 param([string]$Bridge, [string]$Log, [string]$Page, [string]$Out, [switch]$TakeOver)
 $ErrorActionPreference = "Stop"
@@ -10,16 +10,16 @@ $script:next = 0
 function Say($text) { [System.IO.File]::AppendAllText($Out, "$text`r`n") }
 function Step($name, $good, $seen) { Say "$(if ($good) { "ok" } else { "FAILED" }) $name$(if (-not $good) { ": $("$seen" -replace '\s+', ' ')" })" }
 
-function Send($message) { $script:bridge.StandardInput.WriteLine(($message | ConvertTo-Json -Depth 12 -Compress)); $script:bridge.StandardInput.Flush() }
+function Send($message) { $script:agent.StandardInput.WriteLine(($message | ConvertTo-Json -Depth 12 -Compress)); $script:agent.StandardInput.Flush() }
 
 # The answer to a request, its notifications passed over.
 function Ask($method, $params) {
   $id = ++$script:next
   Send @{ jsonrpc = "2.0"; id = $id; method = $method; params = $params }
   while ($true) {
-    $read = $script:bridge.StandardOutput.ReadLineAsync()
+    $read = $script:agent.StandardOutput.ReadLineAsync()
     if (-not $read.Wait(40000)) { throw "no answer to $method" }
-    if ($null -eq $read.Result) { throw "the bridge closed: $($script:bridge.StandardError.ReadToEnd())" }
+    if ($null -eq $read.Result) { throw "the bridge closed: $($script:agent.StandardError.ReadToEnd())" }
     $answer = $read.Result | ConvertFrom-Json
     if ($answer.id -eq $id) { return $answer }
   }
@@ -44,17 +44,18 @@ try {
   $start.CreateNoWindow = $true
   $start.RedirectStandardInput = $start.RedirectStandardOutput = $start.RedirectStandardError = $true
   $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
-  $script:bridge = [System.Diagnostics.Process]::Start($start)
+  $script:agent = [System.Diagnostics.Process]::Start($start)
   $hello = Ask "initialize" @{ protocolVersion = "2025-06-18"; capabilities = @{}; clientInfo = @{ name = "check-agent"; version = "1" } }
   Step "initialize" ($hello.result.serverInfo.name) ($hello | ConvertTo-Json -Depth 6 -Compress)
   Send @{ jsonrpc = "2.0"; method = "notifications/initialized" }
   if ($TakeOver) {
-    $tab = (Words (Tool "tab_open" @{ url = $Page }) | ConvertFrom-Json).tabId
-    for ($i = 0; $i -lt 40 -and -not $script:bridge.HasExited; $i++) {
+    do { Start-Sleep 1; $opened = Tool "tab_open" @{ url = $Page } } while ($opened.isError -and ++$i -lt 20)
+    $tab = (Words $opened | ConvertFrom-Json).tabId
+    for ($i = 0; $i -lt 40 -and -not $script:agent.HasExited; $i++) {
       try { $null = Tool "page_click" @{ tabId = $tab; selector = "textarea" } } catch { break }
       Start-Sleep 1
     }
-    Step "taken over, the bridge ends" ($script:bridge.WaitForExit(5000)) "it still runs"
+    Step "taken over, the bridge ends" ($script:agent.WaitForExit(5000)) "it still runs"
     Say "done"
     exit
   }
@@ -78,8 +79,8 @@ try {
   Step "reads the page" ($snapshot -match "Notes") $snapshot
   $typed = Tool "page_type" @{ tabId = $tab; selector = "textarea"; text = "Fair winds" }
   Step "types" (-not $typed.isError) (Words $typed)
-  $snapshot = Words (Tool "page_snapshot" @{ tabId = $tab })
-  Step "the page has what it typed" ($snapshot -match "Fair winds") $snapshot
+  $text = Words (Tool "page_read" @{ tabId = $tab })
+  Step "the page has what it typed" ($text -match "Fair winds") $text
   # Its keys are the page's: Ctrl+W must not close the person's tab, nor this one.
   $null = Tool "page_press" @{ tabId = $tab; key = "w"; modifiers = "Control" }
   Start-Sleep 1
@@ -100,11 +101,11 @@ try {
   $listed = Words (Tool "tabs_list" @{})
   Step "the person's tab stays" ($listed -match "example\.com" -and $listed -notmatch [regex]::Escape($tab)) $listed
   # The agent is done: the bridge ends by itself.
-  $script:bridge.StandardInput.Close()
-  Step "the bridge ends" ($script:bridge.WaitForExit(10000)) "it still runs"
+  $script:agent.StandardInput.Close()
+  Step "the bridge ends" ($script:agent.WaitForExit(10000)) "it still runs"
   Say "done"
 } catch {
   Say "FAILED $_"
 } finally {
-  if ($script:bridge -and -not $script:bridge.HasExited) { $script:bridge.Kill() }
+  if ($script:agent -and -not $script:agent.HasExited) { $script:agent.Kill() }
 }
