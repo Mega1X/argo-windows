@@ -73,6 +73,8 @@ public enum SettingsPage {
                 label: "Peek at links to other sites in every tab",
                 detail: "Today tabs peek too, while the switch above is on."),
             // The Mac's Settings ▸ Tabs ▸ Memory; its Sites… list is the bar's Keep This Site Active here.
+            Row(section: "Links", key: "linkRoutesOpen", kind: .button, value: "", label: "Links from other apps",
+                detail: "Choose the space or window they open in, for each site.", options: [("", "Air Traffic Control…")]),
             Row(section: "Memory", key: "tabSleepTimerEnabled", kind: .toggle, value: bit(s.tabSleepTimerEnabled),
                 label: "Free memory from unused tabs",
                 detail: "A tab you haven’t used for a while is forced out of memory and reloads when you open it. Tabs "
@@ -154,6 +156,7 @@ public enum SettingsPage {
         case "websiteAppearance":
             guard let appearance = WebsiteAppearance(rawValue: value) else { return nil }
             s.websiteAppearance = appearance
+        case "linkRoutes": guard let edited = LinkRoutes.saving(value, in: s) else { return nil }; s = edited
         case "sidebarOnRight": guard let v = on() else { return nil }; s.sidebarSide = v ? .right : .left
         case "searchSuggestions": guard let v = on() else { return nil }; s.searchSuggestions = v
         case "blockAdsAndTrackers": guard let v = on() else { return nil }; s.blocksAdsAndTrackers = v

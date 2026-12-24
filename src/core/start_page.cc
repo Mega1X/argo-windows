@@ -678,9 +678,239 @@ bool IsBoostEditorPage(std::string_view url) {
 }
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
-  if (!IsBoostEditorPage(url)) return std::nullopt;
+  if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url)) {
+    return std::nullopt;
+  }
   return FragmentChange(url, token);
 }
+
+namespace {
+
+constexpr std::string_view kThemeEditorPrefix = "data:text/html;charset=utf-8,%3C!--argo-theme--%3E";
+
+// The theme editor: a pad of every hue, full in the middle and paler toward the rim, the presets and the strength.
+// The pad takes the arrow keys as well: left and right turn the hue, up and down move out and in.
+constexpr std::string_view kThemeEditorPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Theme color</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    ".space{color:#4B5563;font-size:12px;margin:2px 0 16px}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:14px;margin-bottom:12px}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 8px}"
+    "#pad{position:relative;width:240px;height:240px;margin:0 auto;border-radius:50%;touch-action:none;cursor:pointer;"
+    "background:radial-gradient(closest-side,rgba(255,255,255,0),rgba(255,255,255,.9)),"
+    "conic-gradient(from 90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}"
+    "#knob{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:3px solid #fff;"
+    "box-sizing:border-box;box-shadow:0 0 0 1px rgba(17,24,39,.35),0 2px 6px rgba(17,24,39,.25);pointer-events:none}"
+    ".row{display:flex;justify-content:space-between;margin-top:8px}"
+    ".row button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(17,24,39,.15);padding:0;cursor:pointer}"
+    ".row button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #1F4E79}"
+    "input[type=range]{width:100%;accent-color:#1F4E79;margin:0}"
+    "#pad:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:3px}"
+    "</style></head><body>"
+    "<h1>Theme color</h1><div class=\"space\" id=\"space\"></div>"
+    "<section><div id=\"pad\" tabindex=\"0\" role=\"slider\" aria-label=\"Hue\" aria-valuemin=\"0\" "
+    "aria-valuemax=\"359\"><div id=\"knob\"></div></div></section>"
+    "<section><h2>Presets</h2><div id=\"presets\"></div></section>"
+    "<section><h2 id=\"s\">Strength</h2>"
+    "<input type=\"range\" id=\"strength\" min=\"0\" max=\"100\" aria-labelledby=\"s\"></section>"
+    "<script>let t=JSON.parse(@STATE@);const token=@TOKEN@;let n=0;const $=i=>document.getElementById(i);"
+    "function send(k,v){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v)}"
+    "const pad=$('pad'),knob=$('knob');"
+    "function draw(){const a=t.hue*Math.PI/180,r=Math.min(100,t.distance)*1.2;knob.style.left=120+r*Math.cos(a)+'px';"
+    "knob.style.top=120+r*Math.sin(a)+'px';knob.style.background=t.color||'transparent';"
+    "pad.setAttribute('aria-valuenow',t.hue);pad.setAttribute('aria-valuetext',t.color);"
+    "document.querySelectorAll('.row button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===t.color))}"
+    // Argo's answer to a change: the colour it became. The knob stays where it was put, since the screen's nearest
+    // colour can be a little off it, and goes to a preset's place.
+    "let held=false,timer=0,picked=false;"
+    "function argoTheme(s){t.color=s.color;if(picked){t.hue=s.hue;t.distance=s.distance}picked=false;draw()}"
+    "function move(now){clearTimeout(timer);timer=setTimeout(()=>send('pad',t.hue+'x'+t.distance),now?0:120)}"
+    "function at(e){const b=pad.getBoundingClientRect(),x=e.clientX-b.left-120,y=e.clientY-b.top-120;"
+    "t.hue=Math.round(Math.atan2(y,x)*180/Math.PI+360)%360;t.distance=Math.min(100,Math.round(Math.hypot(x,y)/1.2));"
+    "draw()}"
+    "pad.addEventListener('pointerdown',e=>{held=true;pad.setPointerCapture(e.pointerId);at(e);move(false)});"
+    "pad.addEventListener('pointermove',e=>{if(held){at(e);move(false)}});"
+    "for(const u of['pointerup','pointercancel'])pad.addEventListener(u,()=>{if(held){held=false;move(true)}});"
+    "pad.addEventListener('keydown',e=>{const d={ArrowRight:[5,0],ArrowLeft:[-5,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];"
+    "if(!d)return;e.preventDefault();t.hue=(t.hue+d[0]+360)%360;t.distance=Math.max(0,Math.min(100,t.distance+d[1]));"
+    "draw();move(false)});"
+    "const names=['Bright','Pastel','Muted','Grey'];"
+    "t.presets.forEach((g,i)=>{const r=document.createElement('div');r.className='row';g.forEach((c,j)=>{"
+    "const b=document.createElement('button');b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label',names[i]+' '+(j+1));"
+    "b.addEventListener('click',()=>{picked=true;send('preset',i+'x'+j)});r.append(b)});$('presets').append(r)});"
+    "let later=0;$('strength').addEventListener('input',()=>{t.strength=+$('strength').value;clearTimeout(later);"
+    "later=setTimeout(()=>send('strength',$('strength').value),120)});"
+    "$('space').textContent=t.name;$('strength').value=t.strength;draw();"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string ThemeEditorPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kThemeEditorPage);
+  html.replace(html.find("@STATE@"), 7, JsonString(state));
+  html.replace(html.rfind("@TOKEN@"), 7, JsonString(token));
+  return std::string(kThemeEditorPrefix) + PercentEncode(html);
+}
+
+bool IsThemeEditorPage(std::string_view url) {
+  return url.substr(0, kThemeEditorPrefix.size()) == kThemeEditorPrefix;
+}
+
+namespace {
+
+constexpr std::string_view kLinkRoutesPrefix = "data:text/html;charset=utf-8,%3C!--argo-routes--%3E";
+
+// Air Traffic Control: the default place, then a card a route, first match first. The whole list goes back after each
+// change, as hex.
+constexpr std::string_view kLinkRoutesPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Air Traffic Control</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    ".help{color:#4B5563;margin:4px 0 16px}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 14px;margin-bottom:12px}"
+    "label{display:flex;align-items:center;gap:8px}"
+    "select,input{font:inherit;color:#111827;border:1px solid #D6D1C4;border-radius:6px;background:#fff;padding:5px 6px;"
+    "min-width:0;box-sizing:border-box}"
+    "label select{flex:1}"
+    ".row{display:flex;gap:8px;margin-bottom:8px}.row input{flex:1}"
+    ".foot{display:flex;gap:4px;justify-content:flex-end;margin-top:8px}"
+    "button{font:inherit;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}"
+    ".go{background:#1F4E79;color:#fff}"
+    ".foot button{background:none;color:#4B5563;padding:2px 8px}.foot button:hover{background:#ECE8DF}"
+    ".foot .remove{color:#7A2E2E}"
+    "button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:1px}"
+    "</style></head><body>"
+    "<h1>Air Traffic Control</h1><div class=\"help\">Where links from other apps open. The first route that fits wins.</div>"
+    "<section><label>Any other link <select id=\"rest\"></select></label></section>"
+    "<div id=\"routes\"></div><button class=\"go\" id=\"new\">New route</button>"
+    "<script>const s=JSON.parse(@STATE@);const token=@TOKEN@;let n=0,timer=0;const $=i=>document.getElementById(i);"
+    "function send(){clearTimeout(timer);const t=JSON.stringify({default:s.default,routes:s.routes});"
+    "history.replaceState(null,'','#argo:'+token+':'+(++n)+':linkRoutes='+"
+    "Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join(''))}"
+    "function places(e,at,name){e.textContent='';e.setAttribute('aria-label',name);"
+    "const add=(p,l,v)=>p.append(new Option(l,v)),spaces=s.spaces.map(([i,t])=>[i,t||'Space']);"
+    "add(e,'Most recent space','recent');for(const[i,t]of spaces)add(e,t,'space:'+i);add(e,'Little window','little');"
+    "for(const[i,t]of spaces)add(e,'Little window in '+t,'little:'+i);"
+    "if(![...e.options].some(o=>o.value===at))add(e,'A space that is gone',at);e.value=at}"
+    "function draw(){const l=$('routes');l.textContent='';s.routes.forEach((r,i)=>{const c=document.createElement('section'),"
+    "row=document.createElement('div'),m=document.createElement('select'),x=document.createElement('input'),"
+    "w=document.createElement('label'),to=document.createElement('select'),f=document.createElement('div');"
+    "row.className='row';f.className='foot';for(const[v,t]of s.matches)m.append(new Option(t,v));m.value=r.match;"
+    "m.setAttribute('aria-label','Match');m.addEventListener('change',()=>{r.match=m.value;send()});"
+    "x.value=r.text;x.placeholder='example.com';x.maxLength=500;x.spellcheck=false;x.setAttribute('aria-label','Address');"
+    "x.addEventListener('input',()=>{r.text=x.value;clearTimeout(timer);timer=setTimeout(send,400)});"
+    "x.addEventListener('change',send);row.append(m,x);places(to,r.to,'Opens in');"
+    "to.addEventListener('change',()=>{r.to=to.value;send()});w.append('Opens in',to);"
+    "const b=(t,k,d)=>{const e=document.createElement('button');e.textContent=t;e.className=k;e.addEventListener('click',d);"
+    "f.append(e)};if(i)b('Move up','',()=>{s.routes.splice(i-1,0,...s.routes.splice(i,1));draw();send()});"
+    "b('Remove','remove',()=>{s.routes.splice(i,1);draw();send()});c.append(row,w,f);l.append(c)})}"
+    "places($('rest'),s.default,'Any other link');$('rest').addEventListener('change',()=>{s.default=$('rest').value;send()});"
+    // It has an id once Argo keeps it; until then a new one is given each time, which nothing refers to.
+    "$('new').addEventListener('click',()=>{s.routes.push({id:'',match:'contains',text:'',to:'recent'});draw();"
+    "$('routes').lastChild.querySelector('input').focus()});draw();"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string LinkRoutesPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kLinkRoutesPage);
+  html.replace(html.find("@STATE@"), 7, JsonString(state));
+  html.replace(html.rfind("@TOKEN@"), 7, JsonString(token));
+  return std::string(kLinkRoutesPrefix) + PercentEncode(html);
+}
+
+bool IsLinkRoutesPage(std::string_view url) { return url.substr(0, kLinkRoutesPrefix.size()) == kLinkRoutesPrefix; }
+
+namespace {
+
+constexpr std::string_view kLiveFolderPrefix = "data:text/html;charset=utf-8,%3C!--argo-live-folder--%3E";
+
+constexpr std::string_view kLiveFolderStart =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Live folder</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 6px}"
+    ".help{color:#4B5563;margin:4px 0 16px}p{margin:0 0 8px;color:#4B5563}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 14px;margin-bottom:12px}"
+    "section:empty{display:none}"
+    "label{display:flex;align-items:center;gap:8px;padding:3px 0;overflow-wrap:anywhere}"
+    "input[type=checkbox]{accent-color:#1F4E79;margin:0;flex:none}"
+    ".row{display:flex;gap:8px;align-items:center}"
+    "input[type=text]{flex:1;min-width:0;font:inherit;color:#111827;border:1px solid #D6D1C4;border-radius:6px;padding:5px 6px}"
+    "button{font:inherit;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;background:#ECE8DF;color:#111827}"
+    ".go{background:#1F4E79;color:#fff}.remove{background:none;color:#7A2E2E;padding:6px 0}"
+    ".error{color:#7A2E2E;margin:0 0 12px}.error:empty{display:none}"
+    "button:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:1px}"
+    "</style></head><body>";
+
+// Sends a change to the shell; text goes as hex.
+constexpr std::string_view kLiveFolderSend =
+    "<script>const token=@TOKEN@;let n=0;const $=i=>document.getElementById(i);"
+    "const hex=t=>Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join('');"
+    "const send=(k,v)=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v);"
+    "const make=(t,p,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;p.append(e);return e};";
+
+// One folder: when it was last read, what it holds and what stays out of it. argoLive draws it again.
+constexpr std::string_view kLiveFolderBody =
+    "<h1 id=\"title\"></h1><div class=\"help\" id=\"status\" role=\"status\"></div><section id=\"notes\"></section>"
+    "<section id=\"filters\"></section><section id=\"groups\"></section>"
+    "<div class=\"row\"><button class=\"go\" id=\"refresh\">Refresh</button></div>"
+    "<button class=\"remove\" id=\"delete\">Delete live folder\xE2\x80\xA6</button>";
+constexpr std::string_view kLiveFolderScript =
+    "function boxes(e,title,about,rows,key){const at=e.contains(document.activeElement)?document.activeElement.id:'';"
+    "e.textContent='';if(!rows.length)return;make('h2',e,'',title);if(about)make('p',e,'',about);"
+    "for(const[id,name,on]of rows){const l=make('label',e),b=document.createElement('input');b.type='checkbox';"
+    "b.checked=on;b.id=key+':'+id;b.addEventListener('change',()=>send(key,hex(id)));l.append(b,name)}if(at)$(at)?.focus()}"
+    "function argoLive(s){$('title').textContent=s.title;$('status').textContent=(s.detail?s.detail+' \xC2\xB7 ':'')+"
+    "(s.refreshing?'Updating\xE2\x80\xA6':s.status);const o=$('notes');o.textContent='';"
+    "if(s.note||s.empty)make('p',o,'',s.note||s.empty);"
+    "s.links.forEach(([t],i)=>make('button',o,'',t).addEventListener('click',()=>send('open',i)));"
+    "boxes($('filters'),'Show','',s.filters,'filter');"
+    "boxes($('groups'),s.groupsTitle,s.groupsAbout,s.groups.map(([g,on])=>[g,g,on]),'group')}"
+    "$('refresh').addEventListener('click',()=>send('refresh',1));let sure=false;"
+    "$('delete').addEventListener('click',()=>{if(sure)send('delete','');sure=true;"
+    "$('delete').textContent='Delete it and its tabs'});argoLive(JSON.parse(@STATE@));</script></body></html>";
+
+// The services, each with its button and, where it has servers of its own, the address.
+constexpr std::string_view kNewLiveFolderBody =
+    "<h1>New live folder</h1><div class=\"help\">It fills itself, signed in as you are in this space.</div>"
+    "<div class=\"error\" id=\"error\" role=\"alert\"></div><div id=\"list\"></div>";
+constexpr std::string_view kNewLiveFolderScript =
+    "function argoLiveError(t){$('error').textContent=t}"
+    "for(const s of JSON.parse(@STATE@)){const c=make('section',$('list'));make('h2',c,'',s.name);make('p',c,'',s.about);"
+    "const r=make('div',c,'row');let a=null;if(s.address){a=make('input',r);a.type='text';a.spellcheck=false;"
+    "a.placeholder=s.name==='GitLab'?'https://gitlab.com':'Its address';a.setAttribute('aria-label',s.name+' address')}"
+    "const b=make('button',r,'go','Add'),add=()=>{argoLiveError('');send('add',hex(s.id)+'x'+hex(a?a.value:''))};"
+    "b.setAttribute('aria-label','Add '+s.name);b.addEventListener('click',add);"
+    "a?.addEventListener('keydown',e=>{if(e.key==='Enter')add()})}"
+    "document.querySelector('#list input,#list button')?.focus();</script></body></html>";
+
+std::string LivePage(std::string_view body, std::string_view script, std::string_view state, std::string_view token) {
+  std::string head(kLiveFolderSend);
+  head.replace(head.find("@TOKEN@"), 7, JsonString(token));
+  std::string tail(script);
+  tail.replace(tail.find("@STATE@"), 7, JsonString(state));
+  return std::string(kLiveFolderPrefix) + PercentEncode(std::string(kLiveFolderStart) + std::string(body) + head + tail);
+}
+
+}  // namespace
+
+std::string LiveFolderPageUrl(std::string_view state, std::string_view token) {
+  return LivePage(kLiveFolderBody, kLiveFolderScript, state, token);
+}
+
+std::string NewLiveFolderPageUrl(std::string_view services, std::string_view token) {
+  return LivePage(kNewLiveFolderBody, kNewLiveFolderScript, services, token);
+}
+
+bool IsLiveFolderPage(std::string_view url) { return url.substr(0, kLiveFolderPrefix.size()) == kLiveFolderPrefix; }
 
 namespace {
 
@@ -750,6 +980,8 @@ constexpr std::string_view kAskEnd =
     "if(first==='summary'){reading();send('summary',1)}else $('q').focus();"
     "</script></body></html>";
 
+}  // namespace
+
 std::optional<std::string> FromHex(std::string_view hex) {
   if (hex.size() % 2 != 0) return std::nullopt;
   std::string text;
@@ -768,8 +1000,6 @@ std::optional<std::string> FromHex(std::string_view hex) {
   }
   return text;
 }
-
-}  // namespace
 
 std::string AskPageUrl(std::string_view token, bool summary, bool model) {
   std::string html(kAskStart);

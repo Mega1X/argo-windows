@@ -58,6 +58,10 @@ public enum CommandBar {
         Command(id: "importBookmarks", name: "Import Bookmarks…", triggers: ["import", "bookmarks", "import bookmarks"]),
         Command(id: "newSpace", name: "New Space…", triggers: ["space"]),
         Command(id: "editSpace", name: "Edit Space…", triggers: ["edit space", "rename space"]),
+        // The Mac's Settings ▸ Links ▸ Air Traffic Control….
+        Command(id: "linkRoutes", name: "Air Traffic Control…", triggers: ["link routes", "links from other apps"]),
+        // The Mac's Edit Theme Color…, from a space's menu there.
+        Command(id: "editTheme", name: "Edit Theme Color…", triggers: ["theme", "space color", "edit theme"]),
         Command(id: "deleteSpace", name: "Delete Space…", triggers: ["delete space", "remove space"]),
         // The Mac's Spaces ▸ Manage Spaces…, with its triggers: every space, to put in order, edit or delete.
         Command(id: "manageSpaces", name: "Manage Spaces…", triggers: ["manage spaces", "reorder spaces"]),
@@ -81,6 +85,9 @@ public enum CommandBar {
         // pinned tab or favorite.
         Command(id: "joinNextMeeting", name: "Join Meeting", triggers: ["join", "meeting", "video call", "join next video conference"]),
         Command(id: "newFolder", name: "New Folder…", triggers: ["folder"]),
+        // The Mac's Live Folders ▸ GitHub, GitLab…, Jira… and Azure DevOps…, on a page of their own.
+        Command(id: "newLiveFolder", name: "New Live Folder…",
+                triggers: ["live folder", "pull requests", "merge requests", "jira folder", "devops folder"]),
         // The space editor with New profile chosen (Space ▸ Profile on the Mac).
         Command(id: "newProfile", name: "New Profile for This Space…", triggers: ["profile"]),
         // The space's own engine (Space ▸ Search Engine on the Mac).

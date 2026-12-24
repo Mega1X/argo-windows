@@ -25,10 +25,11 @@ CefRefPtr<BoostWindow>& Shown() {
 }  // namespace
 
 // static
-void BoostWindow::Open(const std::string& url, const std::string& token, const CefRect& beside, Changed on_change) {
+void BoostWindow::Open(const std::string& title, const std::string& url, const std::string& token, const CefRect& beside,
+                       Changed on_change) {
   CEF_REQUIRE_UI_THREAD();
   CloseOpen();
-  CefRefPtr<BoostWindow> made = new BoostWindow(url, token, beside, std::move(on_change));
+  CefRefPtr<BoostWindow> made = new BoostWindow(title, url, token, beside, std::move(on_change));
   Shown() = made;
   CefWindow::CreateTopLevelWindow(made);
 }
@@ -60,7 +61,7 @@ void BoostWindow::StayOnTop(bool on) {
 void BoostWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   SetArgoIcon(window);
   window_ = window;
-  window->SetTitle("Boost");
+  window->SetTitle(title_);
   CefBrowserSettings settings;
   page_ = CefBrowserView::CreateBrowserView(this, url_, settings, nullptr, nullptr, this);
   window->AddChildView(page_);

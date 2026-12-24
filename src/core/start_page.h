@@ -100,6 +100,18 @@ std::string LibraryPreviewUpdate(int item, std::string_view picture, std::string
 // once as the page's own fragment, "#argo:<token>:<n>:<key>=<value>": a whole number, a case or font name, or text
 // (name, css, js) as hex.
 std::string BoostEditorPageUrl(std::string_view state, std::string_view token);
+// Edit Theme Color…'s page, from SpaceThemeState; its changes come back through BoostEditorChange too.
+std::string ThemeEditorPageUrl(std::string_view state, std::string_view token);
+bool IsThemeEditorPage(std::string_view url);
+// The text a page sent as hex; none when it isn't.
+std::optional<std::string> FromHex(std::string_view hex);
+// A live folder's page from LiveFolderState, and the one that adds one from LiveServices; changes as above.
+std::string LiveFolderPageUrl(std::string_view state, std::string_view token);
+std::string NewLiveFolderPageUrl(std::string_view services, std::string_view token);
+bool IsLiveFolderPage(std::string_view url);
+// Air Traffic Control's page, from LinkRoutesState; its changes come back through BoostEditorChange as well.
+std::string LinkRoutesPageUrl(std::string_view state, std::string_view token);
+bool IsLinkRoutesPage(std::string_view url);
 bool IsBoostEditorPage(std::string_view url);
 // The editor's change for `token`: {"hue", "180"}, or nullopt.
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token);

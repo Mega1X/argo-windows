@@ -167,6 +167,7 @@ struct SavedTab {
   // Its panes' shares of its length (the Mac's width factors), in pane order, negative
   // for a pane without one; none at all for equal shares. Expand Current Split: 0 and 1.
   std::vector<double> widths;
+  bool live = false;  // a folder that fills itself (LiveFolders)
   std::string icon;  // a tab's own icon from Change Icon… (its key, TabIconFile), empty for its site's
 };
 
@@ -289,6 +290,10 @@ bool RenameSpace(const std::string& space, const std::string& title);
 // The space editor saved an icon (its first character; empty takes an emoji away)
 // and a colour (an index of SpaceSwatches(), -1 keeps the theme).
 bool StyleSpace(const std::string& space, const std::string& emoji, int swatch);
+// Edit Theme Color…: what its page shows for the space, a JSON object (empty for none), and a change it made ("pad",
+// "120x30"; "preset", "0x5"; "strength", "80"), saved.
+std::string SpaceThemeState(const std::string& space);
+bool ChangeSpaceTheme(const std::string& space, const std::string& key, const std::string& value);
 
 // Saves the space's own search engine (google, duckduckgo, bing, kagi; empty for the
 // default), as its Chromium keyword so the Mac reads it.
@@ -333,6 +338,41 @@ struct LinkDestination {
   std::string space;
 };
 LinkDestination LinkDestinationFor(const std::string& url);
+// Live folders: pinned folders that fill themselves from GitHub, GitLab, Jira or Azure DevOps, by the plugins in
+// `plugins` (the Mac's, resources/live-folder-plugins). The shell runs their scripts (shell/live_folders.h).
+struct LiveFolderInfo {
+  std::string id;
+  bool due = false;     // time to refresh it
+  std::string warning;  // what its row warns of, empty for nothing
+};
+std::vector<LiveFolderInfo> LoadLiveFolders(const std::string& space);
+// The services a new one can come from: a JSON array of {"id", "name", "about", "address"}.
+std::string LiveServices(const std::filesystem::path& plugins);
+// A refresh's script, for a page that says what it needs as console lines starting with `mark`, and what it was asked
+// with, which ApplyLiveRefresh checks. Empty for none.
+struct LiveRun {
+  std::string script;
+  std::string context;
+};
+LiveRun LiveRefresh(const std::string& folder, const std::filesystem::path& plugins, const std::string& mark);
+// Whether the folder's plugin may fetch `ask` ({"url", "headers"}) from `url` (empty: the address it names, filled
+// in), and with which "Name: value" headers.
+bool LivePermits(const std::string& folder, const std::string& ask, std::string& url, std::vector<std::string>& headers);
+// sidebar.json with the refresh's answer (empty: it never came); false when it is out of date.
+bool ApplyLiveRefresh(const std::string& folder, const std::string& context, const std::string& answer);
+// Takes out the space's tabs whose items left the results two minutes ago, but for those in `open`; false for none.
+bool ExpireLiveTabs(const std::string& space, const std::vector<std::string>& open);
+// A new one: the script that asks the plugin how it looks, for the address typed ("" for the plugin's own), then the
+// folder from its answer: its id, or why there is none in `error`.
+std::string LiveAddScript(const std::filesystem::path& plugins, const std::string& service, const std::string& address,
+                          const std::string& mark);
+std::string AddLiveFolder(const std::string& space, const std::filesystem::path& plugins, const std::string& service,
+                          const std::string& answer, std::string* error);
+// Its page: what it shows as JSON, and a change ("filter", "group" or "delete", its value in hex).
+std::string LiveFolderState(const std::string& folder);
+bool ChangeLiveFolder(const std::string& folder, const std::string& key, const std::string& value);
+// Air Traffic Control's page: the routes and the spaces, a JSON object. Its changes are ChangeSetting's "linkRoutes".
+std::string LinkRoutesState();
 // Privacy Snapshot (the Mac's View menu): what protects the page at `address` now, as ArgoPrivacySnapshot
 // says it. Without ArgoCore only the page's own rows, and no preferences.
 struct PrivacySnapshotRows {

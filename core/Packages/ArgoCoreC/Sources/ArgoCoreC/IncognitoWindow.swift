@@ -13,8 +13,8 @@ public enum IncognitoWindow {
     /// The commands an incognito window leaves out: what edits or switches spaces, keeps a tab in the sidebar (pins,
     /// favorites, folders, splits), brings back a closed tab or imports into a new space. Everything else runs there.
     static let leftOut: Set<String> = [
-        "newSpace", "editSpace", "deleteSpace", "newProfile", "changeProfile", "shareFavorites", "importBookmarks",
-        "pinTab", "favoriteTab", "newFolder", "renameFolder", "collapseAllFolders", "expandAllFolders",
+        "newSpace", "editSpace", "editTheme", "deleteSpace", "newProfile", "changeProfile", "shareFavorites", "importBookmarks",
+        "pinTab", "favoriteTab", "newFolder", "newLiveFolder", "renameFolder", "collapseAllFolders", "expandAllFolders",
         "addSplitView", "closeSplitPane", "separateFromSplit", "flipSplitOrientation", "reopenClosedTab",
     ]
 

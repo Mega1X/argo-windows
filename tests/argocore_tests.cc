@@ -1045,6 +1045,40 @@ int main(int argc, char* argv[]) {
             "a muted tab is kept muted");
       all.back().muted = false;
       Check(SaveSidebarTabs(all, added) && !LoadSidebarTabs(added).back().muted, "and unmuted");
+      // Live folders: GitHub's, added, permitted its own site only, refreshed and gone again.
+      const std::filesystem::path plugins = std::filesystem::path(ARGO_SOURCE_DIR) / "resources" / "live-folder-plugins";
+      Check(LiveServices(plugins).find("argo.github") != std::string::npos, "the live folders' services are listed");
+      Check(LiveAddScript(plugins, "argo.gitlab", "", "m:").find("describe()") != std::string::npos, "a new one asks its plugin");
+      std::string why;
+      Check(AddLiveFolder(added, plugins, "argo.gitlab", "{}", &why).empty() && !why.empty(), "no answer, no folder");
+      const std::string live = AddLiveFolder(added, plugins, "argo.github",
+          R"({"describe":{"folderTitle":"Pull Requests","menuTitle":"Pull Requests","icon":"icon.svg","filters":[{"id":"authored","title":"Mine","enabledByDefault":true}],"statusMessages":{}},"address":"","signIn":null})",
+          &why);
+      const std::vector<LiveFolderInfo> lives = LoadLiveFolders(added);
+      auto line = [&](const std::string& title) {
+        for (const SavedTab& tab : LoadSidebarTabs(added)) if (tab.title == title) return tab;
+        return SavedTab();
+      };
+      Check(lives.size() == 1 && lives[0].id == live && lives[0].due && line("Pull Requests").live, "a live folder is added, due a refresh");
+      const LiveRun run = LiveRefresh(live, plugins, "m:");
+      Check(run.script.find("github.com/pulls") != std::string::npos && !run.context.empty(), "its refresh has a script");
+      std::string to;
+      std::vector<std::string> headers;
+      Check(LivePermits(live, R"({"url":"https://github.com/pulls","headers":{"Accept":"text/html"}})", to, headers) &&
+                to == "https://github.com/pulls" && headers == std::vector<std::string>{"Accept: text/html"}, "it may read GitHub");
+      to = "https://example.com/";
+      Check(!LivePermits(live, R"({"url":"https://github.com/pulls"})", to, headers), "but no other site it is sent to");
+      Check(ApplyLiveRefresh(live, run.context, R"({"snapshot":{"items":[{"id":"1","url":"https://github.com/a/b/pull/1","title":"One"}],"actions":[],"preservedGroups":[]}})") &&
+                line("One").parent == live && !LoadLiveFolders(added)[0].due,
+            "a refresh fills it");
+      Check(!ApplyLiveRefresh(live, "other", "{}") && !ExpireLiveTabs(added, {}), "an old answer and a kept tab change nothing");
+      Check(LiveFolderState(live).find("Pull Requests") != std::string::npos, "its page has its name");
+      Check(ChangeLiveFolder(live, "delete", "") && LoadLiveFolders(added).empty(), "and it is deleted with its tabs");
+      // Edit Theme Color…: the space's colour, saved.
+      Check(ChangeSpaceTheme(added, "preset", "0x5") && SpaceThemeState(added).find("\"color\":\"#F8D558\"") != std::string::npos,
+            "a space takes a colour from the theme editor");
+      Check(!ChangeSpaceTheme(added, "preset", "9x9") || SpaceThemeState(added).find("#F8D558") != std::string::npos,
+            "and only one it offers");
       // Change Icon…: the key of its picture is kept with the tab, until the site's icon is back.
       const TabIconPick pick = PickTabIcon(" \xF0\x9F\x94\xA5 ", true);
       Check(pick.emoji == "\xF0\x9F\x94\xA5" && TabIconFile(pick.key) == pick.key + ".png", "an emoji typed is picked");

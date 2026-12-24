@@ -212,6 +212,8 @@ set(ARGO_SHELL_SRCS
   src/shell/link_preview.h
   src/shell/page_lens.cc
   src/shell/page_lens.h
+  src/shell/live_folders.cc
+  src/shell/live_folders.h
   src/shell/proof_engine.cc
   src/shell/proof_engine.h
   src/shell/proof_instruction.cc
@@ -282,6 +284,9 @@ if(OS_WINDOWS)
   # Argo Proof: the Harper engine, its page and the scripts for Argo's world in a page (src/shell/proof_engine.cc).
   add_custom_command(TARGET argo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources/proof" "${CEF_TARGET_OUT_DIR}/proof"
+    # Live folders' plugins (src/shell/live_folders.cc).
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources/live-folder-plugins"
+            "${CEF_TARGET_OUT_DIR}/live-folder-plugins"
     VERBATIM)
   if(ARGO_SWIFT_CORE)
     add_dependencies(argo argocore_swift)
@@ -307,6 +312,8 @@ elseif(OS_LINUX)
   add_custom_command(TARGET argo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.png" "${CEF_TARGET_OUT_DIR}/argo.png"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources/proof" "${CEF_TARGET_OUT_DIR}/proof"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources/live-folder-plugins"
+            "${CEF_TARGET_OUT_DIR}/live-folder-plugins"
     VERBATIM)
 else()
   message(FATAL_ERROR "Argo for Windows builds on Windows, and on Linux for development.")

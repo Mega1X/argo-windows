@@ -292,6 +292,9 @@ class BrowserWindow : public CefWindowDelegate,
     bool open = true;
     CefRefPtr<CefPanel> row;
     CefRefPtr<CefLabelButton> label;  // opens and closes it
+    bool live = false;                // it fills itself (LiveFolders)
+    std::string warning;              // what a live one warns of
+    CefRefPtr<CefLabelButton> more;   // a live one's page
   };
 
   BrowserWindow(std::string first, std::string check_file)
@@ -366,6 +369,8 @@ class BrowserWindow : public CefWindowDelegate,
   // space now shows another (Share Favorites, a new profile).
   // `show_another`: when the shown tab went with them, another is shown.
   void ReloadFavorites(bool show_another = true);
+  // The same for favorites or pinned tabs, once sidebar.json's were changed under the window (live folders).
+  void ReloadPlace(const std::string& place, bool show_another);
   // Writes the open tabs to sidebar.json, as the Mac's Today tabs (ArgoCore only).
   void SaveTabs();
   // Archives the Today tabs left unused (the Mac's archive clock), in every space;
@@ -739,6 +744,22 @@ class BrowserWindow : public CefWindowDelegate,
   // window. Its changes are saved and go to every page on the site, in every window; `run_script` runs its script
   // again there (Apply code, on, delete).
   void OpenBoostEditor(const std::string& boost);
+  // Edit Theme Color…: the shown space's, beside the window; each change shows in the sidebar at once.
+  void OpenThemeEditor();
+  // Air Traffic Control…: where links from other apps open.
+  void OpenLinkRoutes();
+  // Live folders: every 15 s, and as the window comes forward, the shown space's that are due are read again
+  // (never in the background, as on the Mac); New Live Folder…; and one's own page.
+  void TickLiveFolders();
+  void LiveFoldersLater();
+  void RefreshLiveFolder(const std::string& id);
+  void ShowLiveState(const std::string& id);
+  void OpenNewLiveFolder();
+  void OpenLiveFolder(const std::string& id);
+  void LiveFolderChanged(const std::string& id, const std::string& key, const std::string& value);
+  std::set<std::string> live_refreshing_;  // being read now
+  std::set<std::string> live_again_;       // changed meanwhile: read again after
+  std::string live_open_;                  // the folder whose page is open
   // Ask About This Page / Summarize This Page (the Mac's page assistant): the Ask window beside this one, for the
   // shown page. Off until Settings turns it on; only on web pages, never in incognito.
   void OpenAskPage(bool summary);

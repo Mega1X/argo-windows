@@ -347,6 +347,28 @@ void BoostEditorPage() {
   CHECK(BoostSheetScript("").find("if(true)return;") != std::string::npos);
 }
 
+void ThemeEditorPage() {
+  const std::string url = ThemeEditorPageUrl(R"({"name":"</script>","presets":[]})", "th3m");
+  CHECK(IsThemeEditorPage(url) && !IsBoostEditorPage(url) && !IsBuiltInPage(url));
+  const std::string html = PercentDecode(url);
+  CHECK(html.find("\"</script>\"") == std::string::npos);
+  CHECK(html.find(";const token=\"th3m\";let n=0;") != std::string::npos && html.find("@STATE@") == std::string::npos);
+  using Change = std::optional<std::pair<std::string, std::string>>;
+  CHECK(BoostEditorChange(url + "#argo:th3m:1:pad=120x30", "th3m") == Change({"pad", "120x30"}));
+  CHECK(!BoostEditorChange(url + "#argo:0000:1:pad=120x30", "th3m"));
+  // A live folder's two pages.
+  for (const std::string& live : {LiveFolderPageUrl(R"({"title":"</script>"})", "l1ve"), NewLiveFolderPageUrl("[]", "l1ve")}) {
+    CHECK(IsLiveFolderPage(live) && !IsLinkRoutesPage(live) && !IsBuiltInPage(live));
+    CHECK(BoostEditorChange(live + "#argo:l1ve:2:add=6162x", "l1ve") == Change({"add", "6162x"}));
+    CHECK(PercentDecode(live).find("@STATE@") == std::string::npos && PercentDecode(live).find("@TOKEN@") == std::string::npos);
+  }
+  // Air Traffic Control's page, the same way.
+  const std::string routes = LinkRoutesPageUrl(R"({"routes":[],"spaces":[["1","</script>"]]})", "r0ut");
+  CHECK(IsLinkRoutesPage(routes) && !IsThemeEditorPage(routes) && !IsBuiltInPage(routes));
+  CHECK(PercentDecode(routes).find("\"</script>\"") == std::string::npos);
+  CHECK(BoostEditorChange(routes + "#argo:r0ut:1:linkRoutes=7b7d", "r0ut") == Change({"linkRoutes", "7b7d"}));
+}
+
 void LibraryPage() {
   LibraryList media{"media", "Media", "file", "files", "Search media", {}};
   media.items.push_back({"shot.png", "", "", "data:image/png;base64,AAAA", 1700000000, false});
@@ -781,6 +803,7 @@ int main() {
       {"settings page", SettingsPage},
       {"library page", LibraryPage},
       {"boost editor page", BoostEditorPage},
+      {"theme editor page", ThemeEditorPage},
       {"ask page", AskPage},
       {"max explains", MaxExplains},
       {"task manager page", TaskManagerPage},

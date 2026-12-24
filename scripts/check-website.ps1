@@ -139,8 +139,8 @@
 #   popups   - the local server's /popup, whose script opens /popped without a click: the pop-up is held back, and
 #               Open Blocked Pop-ups from the bar opens it as a tab
 #   popups-allow - the same page, then Allow Pop-ups on This Site from the bar and Refresh the Page: it opens
-#   sidebar-right - Settings from the bar, then Space on Sidebar on the right (the seventeenth control): it moves over
-#   secure-dns - Settings from the bar, then Down on Secure DNS (the twenty-fourth control): the engine's Local State
+#   sidebar-right - Settings from the bar, then Space on Sidebar on the right (the eighteenth control): it moves over
+#   secure-dns - Settings from the bar, then Down on Secure DNS (the twenty-fifth control): the engine's Local State
 #               turns it off
 #   spell-check - Settings from the bar, then Space on Check spelling while typing (the one after it): off in the profile
 #   page-lens - example.com, then Page Lens from the bar: the lens shows the page magnified in the middle, Right moves it
@@ -170,6 +170,7 @@
 #               open as tabs (a stand-in for the model)
 #   proof    - a draft on this PC, then Alt+Shift+P: Argo Proof's engine page loads and its two suggestions come back,
 #               and the draft never reaches the log
+#   proof-release - the engine's page goes after a while, and the window stays
 #   proof-auto - the same with the site in proofSites and no key: the draft is checked by itself
 #   proof-site - Check Writing on This Site from the bar: settings.json keeps the site and the draft is checked
 #   proof-off - Alt+Shift+P with Settings ▸ Argo Proof off: nothing runs, even on a site turned on
@@ -182,6 +183,11 @@
 #   ask-off  - a page on this PC, then Ask About This Page from the bar: off until Settings turns it on
 #   ask      - the same with askOnPage on: the Ask window finds the question's passage, Summarize This Page the page's
 #               three, and a passage pressed finds itself on the page
+#   live-folder - New Live Folder… from the bar, GitLab at a server on this PC: signed in by the page's cookie, the
+#               folder fills with its two merge requests and sidebar.json keeps them
+#   link-route - Air Traffic Control… from the bar, a new route for example.org to the first space, then Argo started
+#               again with that page: it opens in the space, not a Little Window
+#   theme    - Edit Theme Color… from the bar, then Tab past the pad to the sixth preset and Space: the space's sidebar takes it
 #   zap      - a page with an ad: New Boost, Zap in its editor, a click on the ad and "Zap this": the boost hides it
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
 #               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
@@ -200,7 +206,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # A chord pressed key by key ("chord:11+31" is Ctrl+1), each key down before the
 # next and up in reverse: SendKeys can let Ctrl up before the key it holds.
-Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);'
+Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
 function Send-Chord($keys) {
   $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
   foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
@@ -268,6 +274,19 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
     $shell = New-Object -ComObject WScript.Shell
     $null = $shell.AppActivate($argo.Id)
     Start-Sleep 1
+    # Now and then that leaves another window in front, or one of Argo's own without a title, and every key is lost.
+    for ($try = 1; $try -le 5; $try++) {
+      $front = [Argo.Keys]::GetForegroundWindow()
+      [uint32]$owner = 0
+      $null = [Argo.Keys]::GetWindowThreadProcessId($front, [ref]$owner)
+      if ($owner -eq $argo.Id -and [Argo.Keys]::GetWindowTextLength($front) -gt 0) { break }
+      Write-Host "$name`: process $owner is in front, not Argo's window ($($argo.Id)): bringing it back, try $try"
+      # Windows lets the program that sent the last key choose the window in front; F24 does nothing.
+      [Argo.Keys]::keybd_event(0x87, 0, 0, [UIntPtr]::Zero); [Argo.Keys]::keybd_event(0x87, 0, 2, [UIntPtr]::Zero)
+      $argo.Refresh()
+      $null = [Argo.Keys]::SetForegroundWindow($argo.MainWindowHandle)
+      Start-Sleep 1
+    }
     # "||" between keystrokes waits two seconds there.
     foreach ($part in ($typed -split '\|\|')) {
       if ($part.StartsWith("chord:")) { Send-Chord $part.Substring(6) }
@@ -361,6 +380,15 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   }
   if ($text.StartsWith("loaded 200 ")) { return $null }
   return "$name`: $text"
+}
+
+# Argo's window stayed open until the check was done with it: a hidden page closing must not take it along.
+function Test-StaysOpen($name) {
+  $log = Join-Path $out "$name.log"
+  if (-not (Test-Path $log)) { return "$name`: no log" }
+  $first = Select-String -Path $log -Pattern "check: check done", "check: window closes" | Select-Object -First 1
+  if (-not $first -or $first.Line -notlike "*check done*") { return "$name`: the window closed by itself" }
+  return $null
 }
 
 # The checks on spaces' data start on the first space: Argo reopens its window on the
@@ -517,9 +545,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
   # Off, Space on Check spelling while typing turns it off.
-  # Secure DNS is the twenty-fourth control: a row added above it counts here, and above Ask About This Page for "max".
-  $toSecureDNS = "{TAB}" * 23
-  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 16)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
+  # Secure DNS is the twenty-fifth control: a row added above it counts here, and above Ask About This Page for "max".
+  $toSecureDNS = "{TAB}" * 24
+  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 17)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "spell-check" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: spell check set: off" '{"searchSuggestions": false}' $null 25
   # Page Lens from the bar: its first picture drawn in the middle of the page, Right moves it, Escape closes it.
@@ -645,10 +673,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $stream = $client.GetStream()
         $reader = New-Object System.IO.StreamReader $stream
         $request = $reader.ReadLine()
-        $purpose = ""; $authorization = ""; $status = "200 OK"
-        while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line }; if ($line -like "Authorization:*") { $authorization = $line } }
+        $purpose = ""; $authorization = ""; $cookie = ""; $status = "200 OK"
+        while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line }; if ($line -like "Authorization:*") { $authorization = $line }; if ($line -like "Cookie:*") { $cookie = $line } }
         Add-Content -Path $log -Value "$request | $purpose"
-        $body = if ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /camera *") { '<!doctype html><title>Camera</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{document.title=`Camera on ${s.getTracks().length}`},e=>{document.title=`Camera ${e.name}`})">Call</button>' } elseif ($request -like "GET /location *") { '<!doctype html><title>Location</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.geolocation.getCurrentPosition(()=>{document.title=`Location given`},e=>{document.title=`Location refused ${e.code}`})">Find</button>' } elseif ($request -like "GET /screen *") { '<!doctype html><title>Screen</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="document.documentElement.requestFullscreen()">Fill</button><script>document.onfullscreenchange=()=>{document.title=document.fullscreenElement?`Screen full`:`Screen left`}</script>' } elseif ($request -like "GET /hang *") { '<!doctype html><title>Hang</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="for(;;){}">Hang</button>' } elseif ($request -like "GET /film *") { '<!doctype html><title>Film</title><video id="v" playsinline style="position:fixed;inset:0;width:100%;height:100%"></video><script>const c=document.createElement("canvas"),x=c.getContext("2d"),v=document.getElementById("v");c.width=320;c.height=240;let n=0;setInterval(()=>{x.fillStyle="hsl("+(n++*7%360)+",60%,50%)";x.fillRect(0,0,320,240)},50);v.srcObject=c.captureStream(20);v.onclick=()=>{v.play().then(()=>{document.title="Film playing"},e=>{document.title="Film "+e.name})}</script>' } elseif ($request -like "GET /ad *") { '<!doctype html><title>Ad</title><div class="ad" style="position:fixed;left:0;top:0;width:400px;height:70%;background:#eee">Ad</div>' } elseif ($request -like "GET /app-link *") { '<!doctype html><title>App link</title><a href="argo-check:hello" style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%">Open the app</a>' } elseif ($request -like "GET /members *") { if ($authorization -eq "Authorization: Basic YXJnbzpib2F0") { '<!doctype html><title>Members in</title><p>Signed in</p>' } else { $status = "401 Unauthorized`r`nWWW-Authenticate: Basic realm=`"Members`""; '<!doctype html><title>Members out</title><p>Not signed in</p>' } } elseif ($request -like "GET /typed *") { '<!doctype html><title>Typed</title><textarea id="d"></textarea><script>document.getElementById("d").value="A line not sent yet"</script>' } elseif ($request -like "GET /icon *") { '<!doctype html><title>Icon</title><link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mOQ96ukKWIYtWDUglELRi0YtWDUglELRi0YtWDUglELhooFAGrnmC7RuLL6AAAAAElFTkSuQmCC"><p>A page with an icon</p>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
+        $merge = { param($n) "{`"iid`": $n, `"title`": `"Change $n`", `"web_url`": `"http://127.0.0.1:$port/team/app/-/merge_requests/$n`", `"state`": `"opened`", `"author`": {`"username`": `"ana`"}, `"created_at`": `"2026-12-0${n}T10:00:00Z`"}" }
+        $body = if ($request -like "GET /gitlab *") { $status = "200 OK`r`nSet-Cookie: gitlab=in; Path=/; SameSite=Strict"; '<!doctype html><title>Signed in</title><p>Signed in</p>' } elseif ($request -like "GET /api/v4/*" -and $cookie -notlike "*gitlab=in*") { $status = "401 Unauthorized"; '{}' } elseif ($request -like "GET /api/v4/user *") { '{"id": 7}' } elseif ($request -like "GET /api/v4/merge_requests*reviewer_id=7*") { "[$(& $merge 2)]" } elseif ($request -like "GET /api/v4/merge_requests*") { "[$(& $merge 1)]" } elseif ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /camera *") { '<!doctype html><title>Camera</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{document.title=`Camera on ${s.getTracks().length}`},e=>{document.title=`Camera ${e.name}`})">Call</button>' } elseif ($request -like "GET /location *") { '<!doctype html><title>Location</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.geolocation.getCurrentPosition(()=>{document.title=`Location given`},e=>{document.title=`Location refused ${e.code}`})">Find</button>' } elseif ($request -like "GET /screen *") { '<!doctype html><title>Screen</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="document.documentElement.requestFullscreen()">Fill</button><script>document.onfullscreenchange=()=>{document.title=document.fullscreenElement?`Screen full`:`Screen left`}</script>' } elseif ($request -like "GET /hang *") { '<!doctype html><title>Hang</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="for(;;){}">Hang</button>' } elseif ($request -like "GET /film *") { '<!doctype html><title>Film</title><video id="v" playsinline style="position:fixed;inset:0;width:100%;height:100%"></video><script>const c=document.createElement("canvas"),x=c.getContext("2d"),v=document.getElementById("v");c.width=320;c.height=240;let n=0;setInterval(()=>{x.fillStyle="hsl("+(n++*7%360)+",60%,50%)";x.fillRect(0,0,320,240)},50);v.srcObject=c.captureStream(20);v.onclick=()=>{v.play().then(()=>{document.title="Film playing"},e=>{document.title="Film "+e.name})}</script>' } elseif ($request -like "GET /ad *") { '<!doctype html><title>Ad</title><div class="ad" style="position:fixed;left:0;top:0;width:400px;height:70%;background:#eee">Ad</div>' } elseif ($request -like "GET /app-link *") { '<!doctype html><title>App link</title><a href="argo-check:hello" style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%">Open the app</a>' } elseif ($request -like "GET /members *") { if ($authorization -eq "Authorization: Basic YXJnbzpib2F0") { '<!doctype html><title>Members in</title><p>Signed in</p>' } else { $status = "401 Unauthorized`r`nWWW-Authenticate: Basic realm=`"Members`""; '<!doctype html><title>Members out</title><p>Not signed in</p>' } } elseif ($request -like "GET /typed *") { '<!doctype html><title>Typed</title><textarea id="d"></textarea><script>document.getElementById("d").value="A line not sent yet"</script>' } elseif ($request -like "GET /icon *") { '<!doctype html><title>Icon</title><link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mOQ96ukKWIYtWDUglELRi0YtWDUglELRi0YtWDUglELhooFAGrnmC7RuLL6AAAAAElFTkSuQmCC"><p>A page with an icon</p>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
@@ -693,6 +722,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TIDY_FAKE_MODEL = "1"
   $env:ARGO_INSTANT_LINKS_SEARCH = "http://127.0.0.1:$port/results?q={searchTerms}"
   $checks += Test-Argo "instant-links" "http://127.0.0.1:$port/marsh" "{F6}||top 2 marsh birds||chord:10+0D" $null $null "loaded 200 http://127.0.0.1:$port/marsh" "check: instant links: opened 2 tabs as tab" '{"searchSuggestions": false, "httpsOnly": false, "instantLinks": true}' $null 25
+  $checks += Test-StaysOpen "instant-links"
   Remove-Item Env:ARGO_INSTANT_LINKS_SEARCH
   Remove-Item Env:ARGO_TIDY_FAKE_MODEL
   # 5-Second Previews (Settings ▸ Max): the pointer rests on a link to example.com with Shift held (the check holds it
@@ -784,9 +814,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "history-menu" $lookoutPage "mouse:-80||click:||back:||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-hold" $lookoutPage "mouse:-80||click:||back:||press:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-tab" $lookoutPage "mouse:-80||click:||back:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: history page in a new tab: $lookoutPage" $local $null 25
+  # Before the checks with a second tab, whose page could finish loading first.
+  $checks += Test-Argo "theme" "https://example.com/" "{F6}||edit theme{ENTER}||||$("{TAB}" * 7)||{ }" $null $null "loaded 200 https://example.com/" "check: theme: preset=0x5 saved" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "zap" "$($lookoutPage)ad" "{F6}||new boost{ENTER}||||$("{TAB}" * 13)||{ }||mouse:-200||mouse:-80||click:||zapthis:||click:" $null $null "loaded 200 $lookoutPage*" 'check: boost: zapped=["div.ad"] saved' $local $null 35
   # A video playing with sound pops out as its tab is left, and comes home when it's back.
   $env:ARGO_TEST_TABS = "$($lookoutPage)next"
-  $checks += Test-Argo "zap" "$($lookoutPage)ad" "{F6}||new boost{ENTER}||||$("{TAB}" * 13)||{ }||mouse:-200||mouse:-80||click:||zapthis:||click:" $null $null "loaded 200 $lookoutPage*" 'check: boost: zapped=["div.ad"] saved' $local $null 35
   $checks += Test-Argo "auto-pip" "$($lookoutPage)film" "mouse:-200||mouse:-80||click:||chord:11+21||||chord:11+22" $null $null "loaded 200 $lookoutPage*" "check: automatic picture in picture: home" $local $null 25
   Remove-Item Env:ARGO_TEST_TABS
   # A tab three seconds out of sight closes its page and Ctrl+Page Up, to it, loads it again; one holding text stays.
@@ -799,6 +831,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_TEST_TABS
   Remove-Item Env:ARGO_TEST_TAB_SLEEP
   $checks += Test-Argo "site-icon" "http://127.0.0.1:$port/icon" $null $null $null "loaded 200 http://127.0.0.1:$port/icon" "check: site icon 127.0.0.1.png" $local $null 10
+  # New Live Folder…, GitLab at this PC's server: Tab to its address, typed with the colons as keys. The folder fills
+  # with the session cookie of the page before.
+  $liveKeys = "{F6}||new live folder{ENTER}||||{TAB}{TAB}{TAB}||http||chord:10+BA||//127.0.0.1||chord:10+BA||$port{ENTER}"
+  $checks += Test-Argo "live-folder" "http://127.0.0.1:$port/gitlab" $liveKeys $null $null "loaded 200 http://127.0.0.1:$port/gitlab" "check: live folder Merge Requests read: 2 tabs" $local $null 40
+  $checks += Test-StaysOpen "live-folder"
+  $liveSaved = Get-Content -Raw -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-live-folder\sidebar.json") -ErrorAction SilentlyContinue
+  if ($liveSaved -notmatch 'merge_requests' -or $liveSaved -notmatch 'argo\.gitlab') { $checks += "live-folder: sidebar.json doesn't hold the folder" }
   if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-site-icon\Favicons\127.0.0.1.png"))) {
     $checks += "site-icon: the icon wasn't kept"
   }
@@ -809,6 +848,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # call on now; the bar's Join Meeting reads it in a hidden page and opens the call. Without a calendar it says so.
   $env:ARGO_TEST_CALENDAR = "http://127.0.0.1:$port/calendar"
   $checks += Test-Argo "join-meeting" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: Standup http://127.0.0.1:$port/meet" '{"searchSuggestions": false, "httpsOnly": false}' $null 25
+  $checks += Test-StaysOpen "join-meeting"
   $env:ARGO_TEST_CALENDAR = ""
   $checks += Test-Argo "join-meeting-none" $marshPage "{F6}||join meeting{ENTER}" $null $null "loaded 200 $marshPage" "check: join meeting: no calendar" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   # Argo Proof: Alt+Shift+P in /draft's text area checks its paragraph with the Harper engine in Argo's hidden page
@@ -816,6 +856,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # the bar; Alt+Shift+R on /draft-select's selected words opens Fix just this.
   $draftPage = "http://127.0.0.1:$port/draft"
   $checks += Test-Argo "proof" $draftPage "chord:12+10+50" $null $null "loaded 200 $draftPage" "check: proof: 2 suggestions, first an " '{"searchSuggestions": false, "httpsOnly": false}' $null 30
+  # The engine's page goes when nothing has asked for a while, and only it.
+  $env:ARGO_TEST_PROOF_RELEASE = "3"
+  $checks += Test-Argo "proof-release" $draftPage "chord:12+10+50" $null $null "loaded 200 $draftPage" "check: proof: engine page released" '{"searchSuggestions": false, "httpsOnly": false}' $null 35
+  Remove-Item Env:ARGO_TEST_PROOF_RELEASE
+  $checks += Test-StaysOpen "proof-release"
   $proofLog = Join-Path $out "proof.log"
   if ((Test-Path $proofLog) -and -not (Select-String -Path $proofLog -SimpleMatch "check: proof: engine page ready" -Quiet)) {
     $checks += "proof: the engine page never loaded"
@@ -899,10 +944,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "popups: the pop-up without a click wasn't held back"
   }
   $checks += Test-Argo "popups-allow" $popupPage "{F6}||allow pop-ups{ENTER}||{F6}||refresh the page{ENTER}" $null $null "loaded 200 $popupPage" "check: pop-up let through http://127.0.0.1:$port/popped" '{"searchSuggestions": false, "httpsOnly": false}' $null 20
-  # Settings ▸ Max: turning Ask About This Page on (the seventeenth control) sets up Windows' on-device model for Argo:
+  # Settings ▸ Max: turning Ask About This Page on (the eighteenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.
-  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 17)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 18)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
   & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
@@ -1128,6 +1173,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # A link from another app (Argo launched again with a page) opens in a Little Window, as the Mac's default; a
   # Google Meet link opens in the space in use (the Mac's seeded route).
   $checks += Test-Argo "link" "https://example.com/" "launch:https://example.org/" $null $null "loaded 200 https://example.com/" "check: little window loaded 200 https://example.org/" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "link-route" "https://example.com/" "{F6}||air traffic{ENTER}||||$("{TAB}" * 6)||{ }||example.org{TAB}||{DOWN}||launch:https://example.org/" $null $null "loaded 200 https://example.com/" "check: link from another app: https://example.org/, space" '{"searchSuggestions": false}' $null 40
+  $routed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-link-route\argo.log"
+  if (-not (Select-String -Path $routed -Pattern "link from another app: https://example.org/, space$" -Quiet)) {
+    $checks += "link-route: the link didn't go to the space its route names"
+  }
   $checks += Test-Argo "link-meet" "https://example.com/" "launch:https://meet.google.com/" $null $null "loaded 200 https://example.com/" "check: link from another app: https://meet.google.com/, space in use" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
