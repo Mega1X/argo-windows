@@ -113,16 +113,33 @@ import Testing
         #expect(clear.rows.first?.kind == .command && clear.rows.first?.url == "clearArchive")
     }
 
+    /// Settings ▸ "Reopen tabs from this Space only".
+    @Test func theLastTabClosedInThisSpace() throws {
+        let here = "D0000000-0000-0000-0000-0000000000A1", there = "D0000000-0000-0000-0000-0000000000A2"
+        func last(_ json: String?) -> String {
+            let text = argo_core_archive_restore_last(json, here)
+            defer { argo_core_free(text) }
+            return String(cString: text)
+        }
+        Archive.load(nil)
+        Archive.add(url: "https://here.example/", title: "H", id: nil, space: here, reason: .manual)
+        Archive.add(url: "https://there.example/", title: "T", id: nil, space: there, reason: .manual)
+        let only = try #require(SettingsPage.setting("reopenClosedTabCurrentSpaceOnly", to: "1", in: nil))
+        #expect(last(only) == "https://here.example/\tH")
+        #expect(last(only) == "")
+        #expect(last(nil) == "https://there.example/\tT")
+    }
+
     @Test func throughTheCFunctions() {
         argo_core_archive_load(nil)
         argo_core_archive_add("https://zephyr.test/c", "Zephyr C", "", "", "clear")
         let json = argo_core_archive_json()
         defer { argo_core_free(json) }
         #expect(String(cString: json).contains("\"reason\" : \"clear\""))
-        let last = argo_core_archive_restore_last()
+        let last = argo_core_archive_restore_last(nil, nil)
         defer { argo_core_free(last) }
         #expect(String(cString: last) == "https://zephyr.test/c\tZephyr C")
-        let none = argo_core_archive_restore_last()
+        let none = argo_core_archive_restore_last(nil, nil)
         defer { argo_core_free(none) }
         #expect(String(cString: none) == "")
     }

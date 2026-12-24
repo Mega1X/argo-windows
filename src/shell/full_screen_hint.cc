@@ -1,5 +1,7 @@
 #include "shell/full_screen_hint.h"
 
+#include <utility>
+
 #include "include/base/cef_callback.h"
 #include "include/cef_task.h"
 #include "include/views/cef_fill_layout.h"
@@ -15,23 +17,28 @@ constexpr int kBelowTop = 40;
 constexpr cef_color_t kBack = 0xFF1C2541;   // Midnight
 constexpr cef_color_t kWords = 0xFFFFFFFF;
 
-class Quiet : public CefButtonDelegate {
+class Words : public CefButtonDelegate {
  public:
-  void OnButtonPressed(CefRefPtr<CefButton> button) override {}
+  explicit Words(std::function<void()> pressed) : pressed_(std::move(pressed)) {}
+  // Outside the button's own call, which hiding it would end.
+  void OnButtonPressed(CefRefPtr<CefButton> button) override {
+    if (pressed_) CefPostTask(TID_UI, base::BindOnce([](std::function<void()> pressed) { pressed(); }, pressed_));
+  }
 
  private:
-  IMPLEMENT_REFCOUNTING(Quiet);
+  std::function<void()> pressed_;
+  IMPLEMENT_REFCOUNTING(Words);
 };
 
 }  // namespace
 
-void FullScreenHint::Show(CefRefPtr<CefWindow> window, const std::string& text) {
+void FullScreenHint::Show(CefRefPtr<CefWindow> window, const std::string& text, std::function<void()> pressed) {
   Hide();
   if (!window) return;
   CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(nullptr);
   panel->SetToFillLayout();
   panel->SetBackgroundColor(kBack);
-  CefRefPtr<CefLabelButton> words = CefLabelButton::CreateLabelButton(new Quiet(), text);
+  CefRefPtr<CefLabelButton> words = CefLabelButton::CreateLabelButton(new Words(std::move(pressed)), text);
   words->SetEnabledTextColors(kWords);
   words->SetFontList("Segoe UI, 15px");
   words->SetFocusable(false);

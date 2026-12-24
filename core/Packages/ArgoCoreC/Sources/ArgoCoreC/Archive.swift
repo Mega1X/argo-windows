@@ -40,9 +40,10 @@ public enum Archive {
     }
 
     /// Takes the newest tab back out (Restore Last Closed Tab): its address and title, nil for an empty archive.
-    public static func restoreLast() -> (url: String, title: String)? {
+    /// `space`: only a tab closed there (Settings ▸ "Reopen tabs from this Space only").
+    public static func restoreLast(space: UUID? = nil) -> (url: String, title: String)? {
         change { entries in
-            guard let i = entries.firstIndex(where: { $0.item.tab != nil }), let tab = entries[i].item.tab else { return nil }
+            guard let i = entries.firstIndex(where: { $0.item.tab != nil && (space == nil || $0.sourceSpaceID == space) }), let tab = entries[i].item.tab else { return nil }
             let title = entries[i].item.displayTitle
             entries.remove(at: i)
             return (tab.url, title)
@@ -127,8 +128,9 @@ public func argo_core_archive_add(_ url: UnsafePointer<CChar>?, _ title: UnsafeP
 
 /// "url\ttitle" of the tab taken back out, or "" for none.
 @_cdecl("argo_core_archive_restore_last")
-public func argo_core_archive_restore_last() -> UnsafeMutablePointer<CChar> {
-    guard let tab = Archive.restoreLast() else { return returned("") }
+public func argo_core_archive_restore_last(_ settings: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let here = settingsLoaded(settings.map { String(cString: $0) }).settings.reopenClosedTabCurrentSpaceOnly
+    guard let tab = Archive.restoreLast(space: here ? UUID(uuidString: string(space)) : nil) else { return returned("") }
     return returned(tab.url + "\t" + tab.title.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " "))
 }
 

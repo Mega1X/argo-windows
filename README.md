@@ -368,6 +368,14 @@ builds behave the same.
   A name opens its file, Show shows it in File Explorer, and the cross cancels a
   running download. Ctrl+J (or Ctrl+Shift+J, and the bar's View Downloads…) opens the list.
   Finished downloads are kept in `downloads.json`, as the Mac keeps them.
+  Settings, Downloads picks another folder for the space's profile, or asks where to save each file.
+- **Block lists** (Settings, Content blocking): Standard or Strict, or Advanced… to pick each of the Mac's
+  lists, add one by its address, fetch them all again and write filters of your own.
+- **Tabs from links**: Back in a tab a link opened returns to the tab it came from once the page has nothing
+  behind it. Settings, Links can open background tabs right below the current one, and with the sidebar hidden
+  a short notice says that a tab opened; a click on it shows the tab.
+- **Starting and quitting**: Settings can start Argo on a new tab, ask before Argo quits (it always asks while files
+  download), and keep Restore Last Closed Tab to the space you're in.
 - **Shared favorites**: the bar's "Share Favorites across Spaces with the Same Profile" turns
   on the Mac's setting of that name. Every space on a profile then shows one list of
   favorites; turned off, each space keeps a copy of its own.

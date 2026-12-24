@@ -30,6 +30,10 @@ public final class Blocker: @unchecked Sendable {
     /// (customBlocklists), as on the Mac.
     public init(domains: String, filters: String, settings: AppSettings, lists: [CachedBlocklist] = []) {
         let own = settings.blockAdsAndTrackers
+        // The person's own filters (the block lists page's My filters) apply beside the lists, with a switch of their own.
+        let personal = (settings.activePersonalFilters ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let count = lists.count
+        let lists = personal.isEmpty ? lists : lists + [DesktopHidingRules.read(personal, address: "", fetched: .distantPast)]
         let listed = CustomBlocklist.merged((own ? [MobileBlocklist(text: domains).domains] : []) + lists.map(\.plainDomains))
         self.domains = MobileBlocklist(text: listed.joined(separator: "\n"))
         var rules = FilterList(text: own ? filters : "")
@@ -43,7 +47,7 @@ public final class Blocker: @unchecked Sendable {
         scriptlets = ScriptletRules(lines: hidingRules)
         hidingLines = hidingRules.count
         paused = settings.pausedFilterHosts ?? []
-        self.lists = lists.count
+        self.lists = count
         enabled = own || !lists.isEmpty
     }
 

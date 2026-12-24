@@ -46,8 +46,8 @@ struct PeekTests {
 
     @Test func settingsPageHasTheMacsLinksRows() throws {
         let rows = SettingsPage.rows(nil).filter { $0.section == "Links" && $0.kind == .toggle }
-        #expect(rows.map(\.key) == ["peekOnShiftClick", "peekLinksToOtherSites", "peekInEveryTab"])
-        #expect(rows.map(\.value) == ["1", "1", "0"])
+        #expect(rows.map(\.key) == ["peekOnShiftClick", "peekLinksToOtherSites", "peekInEveryTab", "backgroundTabsBelowCurrent"])
+        #expect(rows.map(\.value) == ["1", "1", "0", "0"])
         for row in rows {
             let changed = try #require(SettingsPage.setting(row.key, to: row.value == "1" ? "0" : "1", in: nil))
             #expect(SettingsPage.rows(changed).first { $0.key == row.key }?.value != row.value)

@@ -119,6 +119,10 @@ std::string TextFromHex(std::string_view hex);
 std::string LinkRoutesPageUrl(std::string_view state, std::string_view token);
 bool IsLinkRoutesPage(std::string_view url);
 // Settings > Shortcuts' page, from ShortcutsState; argoShortcuts(state) draws it again after a change.
+// Settings > Block lists (core::BlockListsState's object); its changes are "on", "off", "add", "remove", "filters",
+// "useFilters" and "update", each value as hex.
+std::string BlockListsPageUrl(std::string_view state, std::string_view token);
+bool IsBlockListsPage(std::string_view url);
 std::string ShortcutsPageUrl(std::string_view state, std::string_view token);
 bool IsShortcutsPage(std::string_view url);
 bool IsBoostEditorPage(std::string_view url);

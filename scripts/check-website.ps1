@@ -424,6 +424,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "completed" $null "exam{ENTER}" $null $seen "loaded 200 https://example.com/"
   $checks += Test-Argo "cleared" "https://example.com/" "{F6}||clear hist{ENTER}||chord:10+09||chord:20" $null $seen "loaded 200 https://example.com/" "check: cleared history, Last hour: 1 pages" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "renamed" "https://example.com/" "{F6}||rename tab{ENTER}||Docs{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab named 'Docs'" '{"searchSuggestions": false}' $null 20
+  # Settings > "Start on a new tab": that tab is in the sidebar, and a new one is shown.
+  $checks += Test-Argo "start-new-tab" $null "example.com{ENTER}" "renamed" $null "loaded 200 https://example.com/" "check: starts on a new tab" '{"searchSuggestions": false, "startOnNewTab": true}' $null 15
+  # Settings > "Warn before quitting": Quit asks, and Escape calls it off.
+  $checks += Test-Argo "quit-asks" "https://example.com/" "{F6}||quit{ENTER}||until:check: quit asks: Quit Argo?||{ESC}" $null $null "loaded 200 https://example.com/" "check: quit called off" '{"searchSuggestions": false, "warnBeforeQuitting": true}' $null 25
   $checks += Test-Argo "tab-icon" "https://example.com/" "{F6}||change icon{ENTER}||{TAB}||{ }||chord:10+09||{ENTER}" $null $null "loaded 200 https://example.com/" "check: tab icon: in color" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "tab-icon-kept" $null $null "tab-icon" $null "loaded 200 https://example.com/" "check: restored a tab's icon: in color"
   $checks += Test-Argo "tab-icon-site" $null "{F6}||use site icon{ENTER}" "tab-icon" $null "loaded 200 https://example.com/" "check: tab icon: the site's" $null $null 15
@@ -562,9 +566,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
   # Off, Space on Check spelling while typing turns it off.
-  # Secure DNS is the twenty-fifth control: a row added above it counts here, and above Ask About This Page for "max".
-  $toSecureDNS = "{TAB}" * 24
-  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 17)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
+  # Secure DNS is the twenty-ninth control: a row added above it counts here, and above Ask About This Page for "max".
+  $toSecureDNS = "{TAB}" * 28
+  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 21)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
+  # Block lists' Advanced…: the page's first control, Argo's own list, has the keys, and Space turns it off.
+  $checks += Test-Argo "block-lists" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 5)||{ }||until:check: block lists open||||{ }" $null $null "loaded 200 https://example.com/" "check: block lists: off saved" '{"searchSuggestions": false}' $null 30
   $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "spell-check" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS{TAB}||{ }" $null $null "loaded 200 https://example.com/" "check: spell check set: off" '{"searchSuggestions": false}' $null 25
   # Page Lens from the bar: its first picture drawn in the middle of the page, Right moves it, Escape closes it.
@@ -804,6 +810,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # A link clicked with Ctrl held opens in a tab behind the page; a right click on it lists what can be done with it,
   # and Down and Return take the first, Open Link in New Tab. A page's icon goes to its tab and is kept.
   $checks += Test-Argo "ctrl-click" $lookoutPage "mouse:-80||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: link opened behind: $($lookoutPage)next" $local $null 15
+  # Settings > "Open background tabs below the current tab": a new tab last in Today, then a link of the page before it.
+  $checks += Test-Argo "links-below" $lookoutPage "chord:11+54||chord:11+21||mouse:-200||mouse:-80||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: placed 1 below its page's tab" '{"searchSuggestions": false, "httpsOnly": false, "lookout": false, "backgroundTabsBelowCurrent": true}' $null 25
+  # Back in a tab a link opened returns to the page's tab; with the sidebar hidden, words say a tab opened behind.
+  $checks += Test-Argo "link-back" $lookoutPage "mouse:-200||mouse:-80||ctrlclick:||chord:11+22||chord:12+25" $null $null "loaded 200 $lookoutPage" "check: back to the tab it came from" $local $null 25
+  $checks += Test-Argo "link-toast" $lookoutPage "chord:11+53||mouse:-200||mouse:-80||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: toast: new tab created" $local $null 20
   $checks += Test-Argo "page-menu" $lookoutPage "mouse:-80||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: page menu: picked linkTab" $local $null 20
   $menuLog = Join-Path $out "page-menu.log"
   if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "check: page menu: linkTab, linkSplit, linkLittle, linkIncognito, linkSave, linkCopy, inspect" -Quiet)) {
@@ -1017,7 +1028,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Settings ▸ Max: turning Ask About This Page on (the eighteenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.
-  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 18)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 22)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
   & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
@@ -1306,6 +1317,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $download = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-download.html"
   [System.IO.File]::WriteAllText($download, '<!doctype html><title>Download</title><a id="d" href="data:text/plain,Argo" download="argo-check.txt">Download</a><script>document.getElementById("d").click()</script>')
   $checks += Test-Argo "downloaded" ([System.Uri]$download).AbsoluteUri $null $null $null "loaded * file:*" "check: download finished, kept: argo-check"
+  # A folder of the profile's own (Settings > Download location), kept with a "/" in front.
+  $saved = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-saved"
+  Remove-Item $saved -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $saved | Out-Null
+  $savedSetting = "/" + (Resolve-Path $saved).Path.Replace("\", "/")
+  $checks += Test-Argo "download-folder" ([System.Uri]$download).AbsoluteUri $null $null $null "loaded * file:*" "check: download finished, kept: argo-check" "{`"downloadLocations`": {`"Default`": {`"folder`": `"$savedSetting`", `"askWhereToSave`": false}}}"
+  if (-not (Test-Path (Join-Path $saved "argo-check.txt"))) { $checks += "download-folder: the file isn't in the chosen folder" }
   # Tidy Downloads (Settings ▸ Max): the finished file gets a readable name, here from the check's stand-in for the
   # model (ARGO_TIDY_FAKE_MODEL, as on the Mac): "report_2026_884.txt" becomes "Report.txt".
   $tidyDownload = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-tidy-download.html"

@@ -61,7 +61,7 @@ struct Api {
   void (*search_suggestions_reset)() = nullptr;
   void (*archive_load)(const char*) = nullptr;
   void (*archive_add)(const char*, const char*, const char*, const char*, const char*) = nullptr;
-  char* (*archive_restore_last)() = nullptr;
+  char* (*archive_restore_last)(const char*, const char*) = nullptr;
   int (*archive_restore)(const char*) = nullptr;
   char* (*archive_json)() = nullptr;
   char* (*sidebar_rename_space)(const char*, const char*, const char*) = nullptr;
@@ -107,6 +107,11 @@ struct Api {
   char* (*sync_act)(const char*, const char*, double) = nullptr;
   char* (*sync_take)(const char*) = nullptr;
   char* (*shortcuts)(const char*, const char*) = nullptr;
+  char* (*download_location)(const char*, const char*) = nullptr;
+  char* (*quit_question)(const char*, int) = nullptr;
+  char* (*setting_value)(const char*, const char*) = nullptr;
+  char* (*block_lists_state)(const char*, const char*, const char*, int) = nullptr;
+  char* (*block_lists_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*shortcuts_state)(const char*, const char*, const char*) = nullptr;
   char* (*shortcuts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
@@ -135,7 +140,7 @@ struct Api {
   int (*shield_visit)(const char*, double) = nullptr;
   char* (*shield_decide)(const char*) = nullptr;
   char* (*shield_json)() = nullptr;
-  char* (*settings_page)(const char*) = nullptr;
+  char* (*settings_page)(const char*, const char*) = nullptr;
   char* (*settings_set)(const char*, const char*, const char*) = nullptr;
   char* (*windows_restore)(const char*, const char*, const char*, double) = nullptr;
   char* (*windows_set_open)(const char*, const char*, double) = nullptr;
@@ -299,7 +304,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 99;
+constexpr int kAbi = 100;
 
 struct State {
   std::once_flag once;
@@ -522,6 +527,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sync_act", &api.sync_act) &&
                      Bind(library, "argo_core_sync_take", &api.sync_take) &&
                      Bind(library, "argo_core_shortcuts", &api.shortcuts) &&
+                     Bind(library, "argo_core_download_location", &api.download_location) &&
+                     Bind(library, "argo_core_quit_question", &api.quit_question) &&
+                     Bind(library, "argo_core_setting_value", &api.setting_value) &&
+                     Bind(library, "argo_core_block_lists_state", &api.block_lists_state) &&
+                     Bind(library, "argo_core_block_lists_change", &api.block_lists_change) &&
                      Bind(library, "argo_core_shortcuts_state", &api.shortcuts_state) &&
                      Bind(library, "argo_core_shortcuts_change", &api.shortcuts_change) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
@@ -879,14 +889,14 @@ std::filesystem::path DataFolder() { return Shared().data_dir; }
 
 std::filesystem::path BlockListFolder() { return Shared().data_dir / "Blocklists"; }
 
-std::vector<std::string> BlockListsDue(bool at_launch) {
+std::vector<std::string> BlockListsDue(ListsDue when) {
   State& state = Shared();
   if (!state.loaded) return {};
   const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
   const std::string folder = PathToUtf8(BlockListFolder());
   std::vector<std::string> due;
   for (std::string& address : Split(Take(state.api, state.api.block_lists_due(
-           settings ? settings->c_str() : nullptr, folder.c_str(), at_launch ? 1 : 0)), '\n')) {
+           settings ? settings->c_str() : nullptr, folder.c_str(), static_cast<int>(when))), '\n')) {
     if (!address.empty()) due.push_back(std::move(address));
   }
   return due;
@@ -1616,6 +1626,60 @@ bool ChangeShortcuts(const std::string& shell, const std::string& key, const std
   if (WriteAtomically(path, answer.substr(end + 1), &failure)) return true;
   *note = "The shortcuts could not be saved.";
   return false;
+}
+
+DownloadPlace DownloadPlaceOf(const std::string& profile) {
+  const State& state = Shared();
+  DownloadPlace place;
+  if (!state.loaded) return place;
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  const std::string answer = Take(state.api, state.api.download_location(settings, profile.c_str()));
+  place.ask = !answer.empty() && answer[0] == '1';
+  if (answer.size() > 2) place.folder = answer.substr(2);
+  return place;
+}
+
+std::optional<PageQuestion> QuitQuestion(bool downloads_running) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.quit_question(settings, downloads_running ? 1 : 0)), '\t');
+  if (parts.size() < 4) return std::nullopt;
+  return PageQuestion{parts[0], parts[1], parts[2], parts[3]};
+}
+
+bool SettingOn(const std::string& key) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  return Take(state.api, state.api.setting_value(settings, key.c_str())) == "1";
+}
+
+std::string BlockListsState(const std::string& note, bool busy) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  return Take(state.api, state.api.block_lists_state(settings ? settings->c_str() : nullptr, PathToUtf8(BlockListFolder()).c_str(),
+                                                     note.c_str(), busy ? 1 : 0));
+}
+
+bool ChangeBlockLists(const std::string& key, const std::string& value, std::string* note) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "settings.json";
+  const std::optional<std::string> settings = ReadFile(path);
+  const std::string answer = Take(state.api, state.api.block_lists_change(settings ? settings->c_str() : nullptr,
+                                                                         PathToUtf8(BlockListFolder()).c_str(), key.c_str(), value.c_str()));
+  const size_t end = answer.find('\n');
+  *note = answer.substr(0, end);
+  if (end == std::string::npos || end + 1 >= answer.size()) return false;
+  std::string failure;
+  if (!WriteAtomically(path, answer.substr(end + 1), &failure)) {
+    *note = "The change could not be saved.";
+    return false;
+  }
+  ReadSettings(state);
+  return true;
 }
 
 std::string LinkRoutesState() {
@@ -2601,10 +2665,11 @@ void ArchiveTab(const std::string& url, const std::string& title, const std::str
   SaveArchive(state);
 }
 
-std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab() {
+std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab(const std::string& space) {
   State& state = Shared();
   if (!state.loaded) return std::nullopt;
-  const std::string answer = Take(state.api, state.api.archive_restore_last());
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  const std::string answer = Take(state.api, state.api.archive_restore_last(settings, space.c_str()));
   if (answer.empty()) return std::nullopt;
   SaveArchive(state);
   const size_t tab = answer.find('\t');
@@ -2741,12 +2806,12 @@ std::string QuoteLink(const std::string& selection, const std::string& url) {
   return Take(state.api, state.api.quote_link(selection.c_str(), url.c_str()));
 }
 
-std::vector<SettingRow> SettingsRows() {
+std::vector<SettingRow> SettingsRows(const std::string& profile) {
   const State& state = Shared();
   if (!state.loaded) return {};
   const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
   std::vector<SettingRow> rows;
-  for (const std::string& line : Split(Take(state.api, state.api.settings_page(settings ? settings->c_str() : nullptr)), '\n')) {
+  for (const std::string& line : Split(Take(state.api, state.api.settings_page(settings ? settings->c_str() : nullptr, profile.c_str())), '\n')) {
     const std::vector<std::string> f = Split(line, '\t');
     if (f.size() < 7 || f[1].empty()) continue;
     SettingRow row{f[0], f[1], f[2], f[3], f[4], f[5], {}};
