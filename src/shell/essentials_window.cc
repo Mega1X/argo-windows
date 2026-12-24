@@ -1,6 +1,5 @@
 #include "shell/essentials_window.h"
 
-#include "shell/app_icon.h"
 #include <string>
 
 #include "core/essentials.h"
@@ -8,6 +7,8 @@
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_display.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/app_icon.h"
+#include "shell/shortcuts.h"
 
 namespace argo {
 
@@ -94,7 +95,7 @@ void EssentialsWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     row->GetLayout()->AsBoxLayout()->SetFlexForView(words, 1);
     CefRefPtr<CefPanel> caps = Plain(kSheet, true, {0, 0, 0, 0}, 4);
     std::string keys;
-    for (const std::string& key : shortcut.keys) {
+    for (const std::string& key : ShortcutCaps(shortcut.id)) {
       CefRefPtr<CefPanel> cap = Plain(kCap, true, {2, 8, 2, 8}, 0);
       cap->AddChildView(Words(this, key, kAegean, "Segoe UI, Semi-Bold 12px"));
       caps->AddChildView(cap);

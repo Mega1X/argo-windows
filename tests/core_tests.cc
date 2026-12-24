@@ -374,6 +374,12 @@ void ThemeEditorPage() {
   CHECK(IsLinkRoutesPage(routes) && !IsThemeEditorPage(routes) && !IsBuiltInPage(routes));
   CHECK(PercentDecode(routes).find("\"</script>\"") == std::string::npos);
   CHECK(BoostEditorChange(routes + "#argo:r0ut:1:linkRoutes=7b7d", "r0ut") == Change({"linkRoutes", "7b7d"}));
+  // Settings > Shortcuts' page.
+  const std::string keys = ShortcutsPageUrl(R"({"actions":[{"name":"</script>@TOKEN@"}]})", "k3ys");
+  CHECK(IsShortcutsPage(keys) && !IsLinkRoutesPage(keys) && !IsBuiltInPage(keys));
+  CHECK(PercentDecode(keys).find("</script>@") == std::string::npos);
+  CHECK(PercentDecode(keys).find("token=\"k3ys\"") != std::string::npos);
+  CHECK(BoostEditorChange(keys + "#argo:k3ys:2:set=12x3x84", "k3ys") == Change({"set", "12x3x84"}));
 }
 
 void LibraryPage() {
@@ -718,12 +724,12 @@ void About() {
 void Essentials() {
   const std::vector<EssentialShortcut> rows = EssentialShortcuts();
   CHECK(rows.size() == 5);
-  // The Mac's five, in its order, with the keys the window answers to on Windows.
-  CHECK(rows[0].title == "Open a New Tab" && rows[0].keys == std::vector<std::string>({"Ctrl", "T"}));
-  CHECK(rows[1].title == "Switch to a Recent Tab" && rows[1].keys == std::vector<std::string>({"Ctrl", "Tab"}));
-  CHECK(rows[2].title == "Copy Page URL" && rows[2].keys == std::vector<std::string>({"Ctrl", "Shift", "C"}));
-  CHECK(rows[3].title == "Add Split View" && rows[3].keys == std::vector<std::string>({"Alt", "Shift", "="}));
-  CHECK(rows[4].title == "Open Little Window" && rows[4].keys == std::vector<std::string>({"Ctrl", "Alt", "N"}));
+  // The Mac's five, in its order, by the actions whose keys the window shows.
+  CHECK(rows[0].title == "Open a New Tab" && rows[0].id == "newTab");
+  CHECK(rows[1].title == "Switch to a Recent Tab" && rows[1].id == "recentTab");
+  CHECK(rows[2].title == "Copy Page URL" && rows[2].id == "copyURL");
+  CHECK(rows[3].title == "Add Split View" && rows[3].id == "addSplitView");
+  CHECK(rows[4].title == "Open Little Window" && rows[4].id == "newLittleWindow");
   for (const EssentialShortcut& row : rows) CHECK(!row.detail.empty() && row.detail.find('!') == std::string::npos);
 }
 

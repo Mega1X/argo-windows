@@ -197,6 +197,8 @@ set(ARGO_SHELL_SRCS
   src/shell/site_controls.h
   src/shell/essentials_window.cc
   src/shell/essentials_window.h
+  src/shell/shortcuts.cc
+  src/shell/shortcuts.h
   src/shell/sign_in_warning.cc
   src/shell/ask_sheet.cc
   src/shell/page_asks.cc

@@ -10,6 +10,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/agents.h"
 #include "shell/browser_window.h"
+#include "shell/shortcuts.h"
 
 #define CHECK_TRACE(msg)                               \
   do {                                                 \
@@ -114,7 +115,7 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   peek.heading->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   peek.heading->SetInkDropEnabled(false);
   peek.heading->SetFocusable(false);
-  peek.expand = MakeButton("Open as Tab", "Open as Tab (Ctrl+O)", false);
+  peek.expand = MakeButton("Open as Tab", "Open as Tab" + ShortcutHint("expandPeek"), false);
   peek.split = MakeButton("Split", "Add to Split View", false);
   peek.split->SetVisible(!own_space_);
   peek.close = MakeButton("\xC3\x97", "Close Peek (Esc)", true);
@@ -235,7 +236,8 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent&
   // What a page left of an agent's key goes no further: Ctrl+W would close the tab.
   if (IsAgentKey(os_event)) return true;
   // The page saw it first and left it alone, so an Esc that closes the page's own menu keeps the Peek.
-  if (event.type != KEYEVENT_RAWKEYDOWN || event.windows_key_code != kKeyEscape) return false;
+  if (event.type != KEYEVENT_RAWKEYDOWN) return false;
+  if (event.windows_key_code != kKeyEscape) return window_ && PageShortcut(browser, event, true);
   const Peek* peek = PeekOf(browser);
   if (!peek) return false;
   CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ClosePeek, CefRefPtr<BrowserWindow>(this), peek->tab));

@@ -501,6 +501,12 @@ void argo_core_sync_file(const char *name, const char *text, int arriving);
 char *argo_core_sync_act(const char *action, const char *argument, double now);
 char *argo_core_sync_take(const char *name);
 int argo_core_archive_forget(const char *ids);
+/* Settings > Shortcuts (ABI 99). `shell`: the window's own actions, "id<TAB>name<TAB>modifiers,key ..." to a line
+   (Ctrl 1, Shift 2, Alt 4; virtual-key codes); `json`: shortcuts.json's text or NULL. The keys to listen for, the
+   editor page's state, and a change from it: a note for the person, a line break, the file's new text or nothing. */
+char *argo_core_shortcuts(const char *shell, const char *json);
+char *argo_core_shortcuts_state(const char *shell, const char *json, const char *note);
+char *argo_core_shortcuts_change(const char *shell, const char *json, const char *key, const char *value);
 
 #ifdef __cplusplus
 }
