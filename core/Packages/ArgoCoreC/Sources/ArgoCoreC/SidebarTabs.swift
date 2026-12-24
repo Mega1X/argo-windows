@@ -102,6 +102,10 @@ public enum SidebarTabs {
         item.isFolder && !item.isTabGroup && (!item.isLiveFolder || (section == .pinned && LiveFolders.shown(item)))
     }
 
+    /// A new tab from another computer, without a page yet (SettingsSyncing): the window has nothing to show for it, and
+    /// leaves it in the file, where the other computer still has it open.
+    static func held(_ item: SidebarItem) -> Bool { item.isEmptyTab }
+
     /// The tabs and plain folders of `space` (nil: the first space): favorites, then pinned, then Today, each
     /// folder followed by what it holds.
     public static func read(_ document: SidebarDocument, space id: UUID? = nil) -> [Tab] {
@@ -112,6 +116,7 @@ public enum SidebarTabs {
         func walk(_ children: [UUID], _ section: Section, _ folder: UUID?) {
             for child in children {
                 guard let item = byID[child], seen.insert(child).inserted else { continue }
+                if held(item) { continue }
                 if let tab = item.tab {
                     out.append(Tab(section: section, id: item.id, url: tab.url, title: tab.savedTitle, folder: folder,
                                    lastActive: tab.timeLastActiveAt, name: Tab.named(item.title), muted: tab.muted))
@@ -122,9 +127,9 @@ public enum SidebarTabs {
                     walk(item.children, section, item.id)
                 } else if item.isTabGroup, section == .today, folder == nil {
                     out.append(.folder(.today, id: item.id, name: item.displayTitle))
-                    walk(item.children.filter { byID[$0]?.isTab == true }, section, item.id)
+                    walk(item.children.filter { byID[$0].map { $0.isTab && !held($0) } == true }, section, item.id)
                 } else if let split = item.split, section == .today, folder == nil {
-                    let panes = item.children.filter { byID[$0]?.isTab == true }
+                    let panes = item.children.filter { byID[$0].map { $0.isTab && !held($0) } == true }
                     out.append(.split(id: item.id, name: item.title, vertical: split.orientation == .vertical,
                                       focus: item.focusedPaneID.flatMap { panes.firstIndex(of: $0) } ?? 0,
                                       widths: panes.map { split.widthFactors[$0] }))
@@ -156,7 +161,7 @@ public enum SidebarTabs {
         func walk(_ parent: UUID, _ section: Section) {
             guard let p = index(parent) else { return }
             for child in document.items[p].children {
-                guard old[child] == nil, let i = index(child) else { continue }
+                guard old[child] == nil, let i = index(child), !held(document.items[i]) else { continue }
                 if document.items[i].isTab {
                     old[child] = section
                 } else if plainFolder(document.items[i], section), section != .today {
@@ -168,7 +173,7 @@ public enum SidebarTabs {
                     oldGroups.insert(child)
                     // Only its tabs are the window's; anything else in it stays.
                     for tab in document.items[i].children where old[tab] == nil {
-                        if let t = index(tab), document.items[t].isTab { old[tab] = section }
+                        if let t = index(tab), document.items[t].isTab, !held(document.items[t]) { old[tab] = section }
                     }
                 } else if document.items[i].isSplit, section == .today, parent == container(space, .today) {
                     old[child] = section

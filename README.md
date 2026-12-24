@@ -297,6 +297,12 @@ builds behave the same.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
   in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
   pastes instead, so a stray press never leaves what you write.
+- **Settings sync**: Settings, Sync, Use a Folder… keeps your spaces, pinned tabs, favorites, tabs, settings and
+  shortcuts the same on every computer that shares a folder in OneDrive, Dropbox or a similar service, in the
+  Mac's format, so a Mac and a PC can share one. A sidebar already there is taken only after you choose which one
+  to keep, and the one replaced stays as `sidebar-before-sync.json`. Changes made on two computers are put
+  together. Argo has no server of its own, and logins, cookies and history stay on each computer. Export… and
+  Import… save and take the same files once. The Mac's iCloud sync isn't on Windows.
 - **Sidebar on the right**: Settings, Appearance has the Mac's switch. The page takes the left side, in
   every open window at once.
 - **Hide Sidebar**: Ctrl+S (or the bar's Hide Sidebar) hides the sidebar so the page takes the

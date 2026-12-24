@@ -1346,6 +1346,42 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // Settings sync: this PC's bundle to the folder, another PC's back.
+  if (ArgoCoreLoaded()) {
+    LoadSync("This PC", "one");
+    Check(SyncFolder().empty() && SyncAct("poll", "", {}).does.empty(), "sync is off at first");
+    const SyncAnswer first = SyncAct("enable", "C:\\OneDrive\\Argo", {});
+    Check(first.does == "write" && first.bundle.size() == 4 && first.bundle.back().first == "manifest.json",
+          "turned on, the bundle goes to an empty folder, its manifest last");
+    Check(SyncFolder() == "C:\\OneDrive\\Argo" && std::filesystem::exists(data / "sync.json"), "and the folder is kept");
+    SyncWritten("");
+    std::vector<SyncFile> folder;
+    for (const auto& [name, text] : first.bundle) folder.push_back({name, text, false});
+    Check(SyncAct("poll", "", folder).does.empty(), "nothing changed: nothing written");
+    const std::string shape = SyncShape();
+    ChangeSetting("httpsOnly", "0");
+    Check(!shape.empty() && SyncShape() != shape, "a setting changed here shows");
+    ChangeSetting("httpsOnly", "1");
+    // The same folder from another PC's place: it asks, then takes the bundle.
+    LoadSync("Other PC", "two");
+    SyncAct("disable", "", {});
+    LoadSync("Other PC", "two");
+    ChangeSetting("searchEngine", "bing");
+    Check(SyncAct("enable", "C:\\OneDrive\\Argo", folder).does.empty(), "another PC's bundle isn't taken unasked");
+    bool asks = false;
+    for (const SettingRow& row : SettingsRows()) asks |= row.key == "syncUseRemote";
+    Check(asks, "Settings asks which sidebar to keep");
+    Check(SyncAct("useRemote", "", folder).does == "apply", "chosen, it's applied");
+    SyncApplied();
+    Check(SearchEngineName() != "bing", "with its settings");
+    Check(std::filesystem::exists(data / "sidebar-before-sync.json"), "and the sidebar it replaced is kept");
+    Check(SyncAct("poll", "", folder).does.empty(), "and nothing goes back");
+    SyncAct("disable", "", {});
+    Check(SyncFolder().empty(), "stopped");
+  } else {
+    Check(SyncAct("enable", "C:\\OneDrive\\Argo", {}).does.empty() && SyncFolder().empty(), "no sync without ArgoCore");
+  }
+
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.
   if (ArgoCoreLoaded()) {
     Check(StartAgents("C:\\Argo\\argo-mcp.exe", "argo-mcp-0123456789abcdef", &AgentsSaid), "the agents' server starts");

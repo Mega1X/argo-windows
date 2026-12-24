@@ -67,6 +67,7 @@
 #include "shell/live_folders.h"
 #include "shell/share.h"
 #include "shell/spaces_window.h"
+#include "shell/sync.h"
 #include "shell/updates.h"
 #include "shell/pointer_press.h"
 #include "shell/tab_icon.h"
@@ -4506,6 +4507,10 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     OpenLinkRoutes();
     return;
   }
+  if (key.rfind("sync", 0) == 0) {
+    SyncSetting(key);
+    return;
+  }
   if (key == "agentsOpen") {
     RunCommand("agents");
     return;
@@ -4701,10 +4706,15 @@ void BrowserWindow::SwitchSpace(const std::string& space, int show) {
     order_ = std::move(it->second.order);
     first = it->second.shown;
     if (show) first = show;
+    const bool stale = it->second.stale;
     parked_.erase(it);
-    for (Tab& tab : tabs_) RefreshTabRow(tab);
-    // Another space may have changed favorites this one shares (Share Favorites).
-    ReloadFavorites(false);
+    if (stale) {
+      ReloadSpaceTabs();
+    } else {
+      for (Tab& tab : tabs_) RefreshTabRow(tab);
+      // Another space may have changed favorites this one shares (Share Favorites).
+      ReloadFavorites(false);
+    }
   } else {
     first = RestoreTabs();
   }
@@ -7071,7 +7081,11 @@ void BrowserWindow::ReloadPlace(const std::string& place, bool show_another) {
   Relayout();
 }
 
-std::optional<int> BrowserWindow::RestoreTabs() {
+std::optional<int> BrowserWindow::RestoreTabs(std::map<std::string, Tab>* kept) {
+  // Today's first tabs load at launch; the rest of a long list, such as another computer's, load when they're shown.
+  constexpr int kLoadAtLaunch = 10;
+  int loading = 0;
+  auto rank = [](const std::string& place) { return place == "favorite" ? 0 : place == "pinned" ? 1 : 2; };
   std::optional<int> first;
   std::map<std::string, std::pair<int, int>> splits;  // saved id: the split here, its focused pane's place
   std::map<int, std::vector<double>> split_widths;  // the split here: its panes' widths, in pane order
@@ -7106,19 +7120,50 @@ std::optional<int> BrowserWindow::RestoreTabs() {
     }
     // Favorites and pinned tabs wait until they're shown; Today tabs open.
     CefRefPtr<CefBrowserView> view;
-    if (saved.section == "today") {
-      CefBrowserSettings settings;
-      view = CefBrowserView::CreateBrowserView(this, FirstLoad(saved.url), settings, nullptr, SpaceContext(), this);
+    int id = 0;
+    if (auto had = kept ? kept->find(saved.id) : std::map<std::string, Tab>::iterator(); kept && had != kept->end()) {
+      Tab tab = had->second;
+      kept->erase(had);
+      id = tab.id;
+      view = tab.view;
+      tab.section = saved.section;
+      if (tab.muted != saved.muted) {
+        if (CefRefPtr<CefBrowser> page = view ? view->GetBrowser() : nullptr) page->GetHost()->SetAudioMuted(saved.muted);
+      }
+      if (!view) {
+        // A page that isn't open goes by the other computer's address; an open one stays where it is.
+        if (tab.url != saved.url) {
+          tab.wake_url.clear();
+          tab.wake_scroll = 0;
+          tab.earlier.clear();
+        }
+        tab.url = saved.url;
+        tab.title = saved.title;
+        tab.asleep = saved.section == "today";
+      }
+      tab.last_active = (std::max)(tab.last_active, saved.last_active);
+      tabs_.insert(std::find_if(tabs_.begin(), tabs_.end(),
+                                [&](const Tab& t) { return rank(t.section) > rank(saved.section); }), tab);
+      if (saved.section != "today") PlaceEntry("t" + std::to_string(id), saved.section, std::string());
+    } else {
+      const bool today = saved.section == "today";
+      if (today && !kept && loading < kLoadAtLaunch) {
+        ++loading;
+        CefBrowserSettings settings;
+        view = CefBrowserView::CreateBrowserView(this, FirstLoad(saved.url), settings, nullptr, SpaceContext(), this);
+      }
+      id = AddTab(view, saved.section);
+      Tab* added = FindTab(id);
+      added->url = saved.url;
+      added->title = saved.title;
+      added->last_active = saved.last_active;
+      added->asleep = today && !view;
     }
-    const int id = AddTab(view, saved.section);
     Tab* tab = FindTab(id);
-    tab->url = saved.url;
-    tab->title = saved.title;
     tab->name = saved.name;
     tab->muted = saved.muted;
     tab->own_icon = saved.icon;
     tab->saved_id = saved.id;
-    tab->last_active = saved.last_active;
     if (saved.section != "today" && FindFolder(saved.parent)) {
       tab->parent = saved.parent;
       PlaceEntry("t" + std::to_string(id), saved.section, saved.parent);
@@ -7157,8 +7202,179 @@ std::optional<int> BrowserWindow::RestoreTabs() {
   return first;
 }
 
+void BrowserWindow::ReloadSpaceTabs() {
+  // The tabs come out; the ones sidebar.json still lists go back in its order with their pages.
+  auto saved = [](const Tab& t) {
+    return !t.saved_id.empty() && !t.url.empty() && t.url != "about:blank" && !core::IsBuiltInPage(t.url);
+  };
+  std::map<std::string, Tab> kept;
+  std::vector<Tab> own;   // a new tab, or a page of Argo's own: in no file, so nothing took them away
+  for (Tab& tab : tabs_) {
+    tab.split = 0;
+    tab.group = 0;
+    tab.parent.clear();
+    if (saved(tab) && !kept.count(tab.saved_id)) {
+      kept.emplace(tab.saved_id, tab);
+    } else {
+      tab.section = "today";
+      own.push_back(tab);
+    }
+  }
+  tabs_.clear();
+  splits_.clear();
+  groups_.clear();
+  folders_.clear();
+  order_.clear();
+  RestoreTabs(&kept);
+  for (const Tab& tab : own) tabs_.push_back(tab);
+  // Closed on the other computer: their pages go here too.
+  for (auto& [saved_id, tab] : kept) {
+    if (!tab.view) continue;
+    ClosePeek(tab.id);
+    tab.view->SetVisible(false);
+    if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+      retiring_.emplace_back(browser->GetIdentifier(), tab.view);
+      browser->GetHost()->CloseBrowser(true);
+    } else {
+      content_->RemoveChildView(tab.view);
+    }
+  }
+  if (previous_ && !FindTab(*previous_)) previous_.reset();
+  CHECK_TRACE("synced tabs: " << tabs_.size() << " listed, " << kept.size() << " gone");
+}
+
+void BrowserWindow::ShowSyncedSpace() {
+  std::set<std::string> there;
+  for (const core::SpaceInfo& space : spaces_) there.insert(space.id);
+  std::vector<std::string> gone;
+  for (auto& [space, parked] : parked_) {
+    if (space.rfind("released:", 0) == 0) continue;
+    parked.stale = true;
+    if (!there.count(space)) gone.push_back(space);
+  }
+  for (const std::string& space : gone) ReleaseParked(space);
+  if (!there.count(space_)) {
+    // Its space was deleted on the other computer: the first space no window shows, else a new one.
+    const std::string left = space_;
+    std::string next;
+    for (const core::SpaceInfo& space : spaces_) {
+      if (next.empty() && !HolderOf(space.id, true)) next = space.id;
+    }
+    if (next.empty()) {
+      next = core::AddSpace();
+      spaces_ = core::LoadSpaces();
+    }
+    if (next.empty()) return;
+    SwitchSpace(next);
+    ReleaseParked(left);
+    return;
+  }
+  CefRefPtr<CefTextfield> typing = FocusedField();
+  ReloadSpaceTabs();
+  RebuildTabRows();
+  RefreshSpaceLabel();
+  int show = shown_;
+  if (!FindTab(show)) {
+    shown_ = 0;
+    show = 0;
+    for (const Tab& tab : tabs_) {
+      if (tab.view && (!show || tab.section == "today")) show = tab.id;
+    }
+    if (!show && !tabs_.empty()) show = tabs_.back().id;
+  }
+  if (show) {
+    ShowTab(show);
+  } else {
+    NewTab(std::string());
+  }
+  // Someone typing in the address bar goes on typing.
+  if (typing) typing->RequestFocus();
+  Relayout();
+}
+
+// static
+void BrowserWindow::SaveEveryWindow() {
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->window_) window->SaveTabs();
+  }
+}
+
+// static
+void BrowserWindow::ShowSynced(bool settings) {
+  CEF_REQUIRE_UI_THREAD();
+  std::vector<CefRefPtr<BrowserWindow>> windows;
+  for (BrowserWindow* window : OpenWindows()) {
+    if (window->window_ && !window->window_closing_ && !window->own_space_) windows.push_back(window);
+  }
+  // No window saves the tabs it had over the new file until all of them show it.
+  for (const auto& window : windows) window->showing_synced_ = true;
+  for (const auto& window : windows) {
+    window->spaces_ = core::LoadSpaces();
+    window->ShowSyncedSpace();
+  }
+  for (const auto& window : windows) window->showing_synced_ = false;
+  for (const auto& window : windows) {
+    window->SaveTabs();
+    window->SaveWindows();
+  }
+  if (!settings) return;
+  ApplyHttpsOnlyEverywhere();
+  ApplyWebsiteAppearanceEverywhere();
+  for (BrowserWindow* window : OpenWindows()) window->PlaceSidebar();
+  CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce([]() {
+    LOG(WARNING) << "blocker: synced settings; " << core::ReloadBlockerWithLists();
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
+  }));
+}
+
+namespace {
+
+// The folder picked for syncing, exporting or importing.
+class FolderDialog : public CefRunFileDialogCallback {
+ public:
+  explicit FolderDialog(std::function<void(const std::string&)> picked) : picked_(std::move(picked)) {}
+  void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+    if (!paths.empty()) picked_(paths.front().ToString());
+  }
+
+ private:
+  std::function<void(const std::string&)> picked_;
+  IMPLEMENT_REFCOUNTING(FolderDialog);
+};
+
+}  // namespace
+
+void BrowserWindow::SyncSetting(const std::string& key) {
+  if (key == "syncStop") return SyncStop();
+  if (key == "syncUseRemote") return SyncUse(true);
+  if (key == "syncUseLocal") return SyncUse(false);
+  if (key == "syncImportUse") return SyncImport(true);
+  if (key == "syncImportCancel") return SyncImport(false);
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  auto say = [self = CefRefPtr<BrowserWindow>(this)](const std::string& notice) {
+    if (self->window_ && !notice.empty()) self->ShowNotice(notice);
+  };
+  std::string title;
+  std::function<void(const std::string&)> picked;
+  if (key == "syncFolder") {
+    title = "Choose a folder your computers share";
+    picked = [say](const std::string& folder) { SyncWith(folder, say); };
+  } else if (key == "syncExport") {
+    title = "Choose where to save an \xE2\x80\x9C" "Argo\xE2\x80\x9D folder with your settings";
+    picked = [say](const std::string& folder) { SyncExport(folder, say); };
+  } else if (key == "syncImport") {
+    title = "Choose the folder with the exported \xE2\x80\x9C" "Argo\xE2\x80\x9D folder";
+    picked = [say](const std::string& folder) { SyncFind(folder, say); };
+  } else {
+    return;
+  }
+  browser->GetHost()->RunFileDialog(FILE_DIALOG_OPEN_FOLDER, title, CefString(), {}, new FolderDialog(picked));
+}
+
 void BrowserWindow::SaveTabs() {
   if (own_space_) return;  // an incognito or Blank Window's tabs are kept nowhere
+  if (showing_synced_) return;
   // Closing the window closes every tab; the file keeps them for next time.
   if (window_closing_ || !core::ArgoCoreLoaded()) {
     CHECK_TRACE("not saving: " << (window_closing_ ? "window closing" : "no ArgoCore"));
@@ -7318,16 +7534,26 @@ void BrowserWindow::ShowTab(int id) {
   if (id != shown_) LeavePageFullScreen(true);
   Tab* tab = FindTab(id);
   if (!tab) return;
-  if (!tab->view) {
-    // A favorite or pinned tab loads when it's first shown, and a sleeping tab when it's shown again.
-    if (tab->asleep) CHECK_TRACE("tab wakes: " << tab->url.substr(0, 80));
-    tab->asleep = false;
+  // A favorite or pinned tab loads when it's first shown, and a sleeping tab when it's shown again, with the rest of
+  // its split.
+  bool place_panes = showing_synced_;
+  for (Tab& t : tabs_) {
+    if (t.view || (t.id != id && (!tab->split || t.split != tab->split))) continue;
+    if (t.asleep) CHECK_TRACE("tab wakes: " << t.url.substr(0, 80));
+    t.asleep = false;
     CefBrowserSettings settings;
-    tab->view = CefBrowserView::CreateBrowserView(this, FirstLoad(tab->url), settings, nullptr, SpaceContext(), this);
-    tab->view->SetVisible(false);
-    content_->AddChildView(tab->view);
-    if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) tab->browser_id = browser->GetIdentifier();
-    CHECK_TRACE("loading the " << tab->section << " tab " << tab->url.substr(0, 60));
+    t.view = CefBrowserView::CreateBrowserView(this, FirstLoad(t.url), settings, nullptr, SpaceContext(), this);
+    t.view->SetVisible(false);
+    content_->AddChildView(t.view);
+    if (CefRefPtr<CefBrowser> browser = t.view->GetBrowser()) t.browser_id = browser->GetIdentifier();
+    CHECK_TRACE("loading the " << t.section << " tab " << t.url.substr(0, 60));
+    place_panes = true;
+  }
+  // The panes lie in the sidebar's order, whichever loaded first.
+  if (tab->split && place_panes) {
+    for (const Tab& t : tabs_) {
+      if (t.split == tab->split && t.view) content_->ReorderChildView(t.view, -1);
+    }
   }
   const auto now = std::chrono::steady_clock::now();
   if (const Tab* leaving = shown_ != id ? FindTab(shown_) : nullptr) {

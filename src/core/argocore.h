@@ -250,6 +250,29 @@ struct SpaceInfo {
   std::string ink, secondary, divider;
 };
 
+// Settings > Sync: the sidebar, the settings and the shortcuts through an "Argo" folder in a folder a service such as
+// OneDrive syncs, in the Mac's format (SettingsSyncing in ArgoCoreC decides; src/shell/sync.cc reads and writes it).
+// One of the folder's files as a look found it: no text when it isn't there, `arriving` when it isn't on this PC yet.
+struct SyncFile {
+  std::string name;
+  std::optional<std::string> text;
+  bool arriving = false;
+};
+struct SyncAnswer {
+  std::string does;  // "write": `bundle` goes to the folder, then SyncWritten; "apply": this PC's files were
+                     // replaced, the windows show them, then SyncApplied; "found": a bundle to import; else empty
+  bool settings = false;             // applied settings differ from the ones here
+  std::vector<std::pair<std::string, std::string>> bundle;  // name and text, in the order they are written
+};
+// Where sync was left; `seed` tells this PC from others and is kept nowhere.
+void LoadSync(const std::string& device, const std::string& seed);
+std::string SyncFolder();  // the folder synced through, empty while off
+std::string SyncStatus();
+std::string SyncShape();   // changes when something here that syncs does, but not with when tabs were last active
+SyncAnswer SyncAct(const std::string& action, const std::string& argument, const std::vector<SyncFile>& folder);
+void SyncApplied();
+void SyncWritten(const std::string& failure);
+
 // Whether Windows shows apps dark, which a space on Auto follows; the shell says so.
 void SetSystemDark(bool dark);
 bool SystemDark();

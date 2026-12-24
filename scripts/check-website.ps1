@@ -194,6 +194,8 @@
 #   link-typed - the same address typed in a new window, on another space: it opens in the route's space
 #   theme    - Edit Theme Color… from the bar, then Tab past the pad and Appearance to the sixth preset and Space: the space's sidebar takes it
 #   theme-dark, windows-dark - Appearance's Dark turns the sidebar dark at once; a space on Automatic is dark while Windows is
+#   sync-one, sync-two, sync-add, sync-back - Settings sync through a folder: a second Argo takes the first one's
+#               sidebar, adds a tab, and the first shows it beside its own
 #   zap      - a page with an ad: New Boost, Zap in its editor, a click on the ad and "Zap this": the boost hides it
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
 #               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
@@ -832,6 +834,28 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if ((Test-Path $darkLog) -and -not (Select-String -Path $darkLog -Pattern "check: space look '.*, dark" -Quiet)) {
     $checks += "windows-dark: the space stayed light"
   }
+  # Settings sync: one Argo writes its sidebar to a folder, a second takes it and adds a tab, and the first, started
+  # again, shows that tab beside its own, whose page stays.
+  $syncFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-sync"
+  Remove-Item $syncFolder -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $syncFolder | Out-Null
+  $syncSidebar = Join-Path $syncFolder "Argo\sidebar.json"
+  $env:ARGO_TEST_SYNC = $syncFolder
+  $env:ARGO_TEST_SYNC_DEVICE = "One"
+  $checks += Test-Argo "sync-one" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: sync: wrote the bundle" $local $null 20
+  if (-not (Test-Path $syncSidebar) -or (Get-Content -Raw $syncSidebar) -notlike "*example.com*") { $checks += "sync-one: the folder's sidebar lacks the tab" }
+  $env:ARGO_TEST_SYNC_DEVICE = "Two"
+  $env:ARGO_TEST_SYNC_USE = "remote"
+  $checks += Test-Argo "sync-two" $lookoutPage $null $null $null "loaded 200 *" "check: sync: applying a sidebar from the folder" $local $null 15
+  Remove-Item Env:ARGO_TEST_SYNC, Env:ARGO_TEST_SYNC_USE
+  $twoSidebar = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-sync-two\sidebar.json"
+  if (-not (Test-Path $twoSidebar) -or (Get-Content -Raw $twoSidebar) -notlike "*example.com*") { $checks += "sync-two: the sidebar isn't the first one's" }
+  $checks += Test-Argo "sync-add" "$($lookoutPage)next" $null "sync-two" $null "loaded 200 *" "check: sync: wrote the bundle" $null $null 20
+  $env:ARGO_TEST_SYNC_DEVICE = "One"
+  $checks += Test-Argo "sync-back" $null $null "sync-one" $null "loaded 200 https://example.com/" "listed, 0 gone" $null $null 15
+  Remove-Item Env:ARGO_TEST_SYNC_DEVICE
+  $oneSidebar = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-sync-one\sidebar.json"
+  if (-not (Test-Path $oneSidebar) -or (Get-Content -Raw $oneSidebar) -notmatch '127\.0\.0\.1:\d+\\?/next') { $checks += "sync-back: the second one's tab didn't arrive" }
   $checks += Test-Argo "zap" "$($lookoutPage)ad" "{F6}||new boost{ENTER}||||$("{TAB}" * 13)||{ }||mouse:-200||mouse:-80||click:||zapthis:||click:" $null $null "loaded 200 $lookoutPage*" 'check: boost: zapped=["div.ad"] saved' $local $null 35
   # A video playing with sound pops out as its tab is left, and comes home when it's back.
   $env:ARGO_TEST_TABS = "$($lookoutPage)next"

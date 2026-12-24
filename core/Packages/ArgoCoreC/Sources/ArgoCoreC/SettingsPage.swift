@@ -27,9 +27,10 @@ public enum SettingsPage {
     static func bit(_ on: Bool) -> String { on ? "1" : "0" }
 
     /// The page's rows for settings.json's text (nil: no file yet, the Mac's defaults).
-    public static func rows(_ json: String?) -> [Row] {
+    /// `sync` gives Settings ▸ Sync's.
+    public static func rows(_ json: String?, sync: SettingsSyncing = SettingsSyncing()) -> [Row] {
         let s = settingsLoaded(json).settings
-        return [
+        let first: [Row] = [
             Row(section: "Search", key: "searchEngine", kind: .choice, value: s.searchEngine.rawValue,
                 label: "Search engine", detail: "", options: SearchEngine.allCases.map { ($0.rawValue, $0.label) }),
             Row(section: "Search", key: "searchSuggestions", kind: .toggle, value: bit(s.searchSuggestions),
@@ -117,6 +118,8 @@ public enum SettingsPage {
                 label: "Tidy Downloads",
                 detail: "Keep your many files more organized with smartly renamed downloads, and make them a little "
                     + "easier to find later."),
+        ]
+        let last: [Row] = [
             Row(section: "Data", key: "clearHistory", kind: .button, value: "", label: "Clear browsing data",
                 detail: "Delete the pages you visited and the tabs you closed in a time you choose.",
                 options: [("", "Clear…")]),
@@ -137,6 +140,7 @@ public enum SettingsPage {
                 detail: "Let AI agents on this PC, such as Claude Code and Cursor, work in your tabs. Off until you turn it on.",
                 options: [("", "Agents…")]),
         ]
+        return first + last + sync.rows()
     }
 
     /// settings.json's text with `key` set to `value` as the page's control gives it ("1"/"0", or an option), every
@@ -150,7 +154,6 @@ public enum SettingsPage {
         if key == "argoProof" { return value == "1" || value == "0" ? Proof.turned(value == "1", settings: json) : nil }
         if key == "proofSite" { return Proof.toggledSite(page: value, settings: json) }
         var s = settingsLoaded(json).settings
-        let before = encoded(s)
         func on() -> Bool? { value == "1" ? true : value == "0" ? false : nil }
         switch key {
         case "searchEngine":
@@ -227,7 +230,13 @@ public enum SettingsPage {
             if !s.mediaHidden.contains(value) { s.mediaHidden.append(value) }
         default: return nil
         }
-        // Only what the change changed goes into the file as it is.
+        return written(s, over: json)
+    }
+
+    /// settings.json's text with the settings `s`: only what differs from what `json` loads as goes into the file, so
+    /// keys this Argo doesn't know stay.
+    static func written(_ s: AppSettings, over json: String?) -> String? {
+        let before = encoded(settingsLoaded(json).settings)
         var object: [String: Any] = [:]
         if let json, let read = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] { object = read }
         let after = encoded(s)
@@ -252,8 +261,8 @@ public enum SettingsPage {
 
     /// The rows as lines: section, key, kind, value, label, detail and options ("value=label" joined by "|"),
     /// separated by tabs.
-    public static func lines(_ json: String?) -> String {
-        rows(json).map { r in
+    public static func lines(_ json: String?, sync: SettingsSyncing = SettingsSyncing()) -> String {
+        rows(json, sync: sync).map { r in
             [r.section, r.key, r.kind.rawValue, r.value, r.label, r.detail,
              r.options.map { "\($0.0)=\($0.1)" }.joined(separator: "|")].joined(separator: "\t")
         }.joined(separator: "\n")
@@ -263,7 +272,8 @@ public enum SettingsPage {
 /// The settings page (ABI 34): its rows for settings.json's text (NULL: none), as SettingsPage.lines.
 @_cdecl("argo_core_settings_page")
 public func argo_core_settings_page(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
-    returned(SettingsPage.lines(json.map { String(cString: $0) }))
+    let text = json.map { String(cString: $0) }
+    return returned(SharedSync.with { SettingsPage.lines(text, sync: $0) })
 }
 
 /// settings.json's text with `key` set to `value`, or "" for a key or value the page doesn't have.
