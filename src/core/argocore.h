@@ -1189,4 +1189,21 @@ std::string ProofInstructionToken(const std::string& answer);
 std::string ProofInstructionScript(const std::string& token, const std::string& style);
 std::string ProofInstructionSpeech(const std::string& state, const std::string& detail);
 
+// Agents in Argo (ArgoCoreC Agents): the server agents on this PC talk to, in the Mac's protocol. It runs on threads of
+// its own and tells the shell what to do through `call`, on any of them (src/shell/agents.cc has the list); a request
+// with an id is answered with AnswerAgents. `command` is the bridge an agent starts, `pipe` the pipe it is given.
+// These may be called from any thread. False without ArgoCore, where the others do nothing.
+#if defined(_WIN32)
+using AgentsCall = void(__cdecl*)(const char* op, long long id, const char* json);
+#else
+using AgentsCall = void (*)(const char* op, long long id, const char* json);
+#endif
+bool StartAgents(const std::string& command, const std::string& pipe, AgentsCall call);
+void AgentConnected(long long client, const std::string& signer, const std::string& via);
+void AgentSaid(long long client, const std::string& line);  // an empty line: it has nothing more to say
+void AgentLeft(long long client);
+void AnswerAgents(long long id, bool ok, const std::string& json);
+void AgentsPageEvent(long long page, const std::string& method, const std::string& params);
+void ChangeAgents(const std::string& key, const std::string& value);
+
 }  // namespace argo::core

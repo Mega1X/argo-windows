@@ -90,6 +90,13 @@ struct Api {
   char* (*live_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*live_state)(const char*, const char*, long long) = nullptr;
   char* (*link_routes)(const char*, const char*) = nullptr;
+  void (*agents_start)(const char*, const char*, const char*, AgentsCall) = nullptr;
+  void (*agents_connected)(long long, const char*, const char*) = nullptr;
+  void (*agents_received)(long long, const char*) = nullptr;
+  void (*agents_disconnected)(long long) = nullptr;
+  void (*agents_answer)(long long, int, const char*) = nullptr;
+  void (*agents_event)(long long, const char*, const char*) = nullptr;
+  void (*agents_change)(const char*, const char*) = nullptr;
   char* (*space_theme)(const char*, const char*) = nullptr;
   char* (*sidebar_space_theme)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
@@ -281,7 +288,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 94;
+constexpr int kAbi = 95;
 
 struct State {
   std::once_flag once;
@@ -487,6 +494,13 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_live_change", &api.live_change) &&
                      Bind(library, "argo_core_live_state", &api.live_state) &&
                      Bind(library, "argo_core_link_routes", &api.link_routes) &&
+                     Bind(library, "argo_core_agents_start", &api.agents_start) &&
+                     Bind(library, "argo_core_agents_connected", &api.agents_connected) &&
+                     Bind(library, "argo_core_agents_received", &api.agents_received) &&
+                     Bind(library, "argo_core_agents_disconnected", &api.agents_disconnected) &&
+                     Bind(library, "argo_core_agents_answer", &api.agents_answer) &&
+                     Bind(library, "argo_core_agents_event", &api.agents_event) &&
+                     Bind(library, "argo_core_agents_change", &api.agents_change) &&
                      Bind(library, "argo_core_space_theme", &api.space_theme) &&
                      Bind(library, "argo_core_sidebar_space_theme", &api.sidebar_space_theme) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
@@ -1490,6 +1504,37 @@ bool ChangeLiveFolder(const std::string& folder, const std::string& key, const s
   return state.loaded && ChangeSidebar(state, [&](const char* json) {
     return state.api.live_change(json, folder.c_str(), key.c_str(), value.c_str());
   });
+}
+
+bool StartAgents(const std::string& command, const std::string& pipe, AgentsCall call) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  state.api.agents_start(PathToUtf8(state.data_dir).c_str(), command.c_str(), pipe.c_str(), call);
+  return true;
+}
+
+void AgentConnected(long long client, const std::string& signer, const std::string& via) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_connected(client, signer.c_str(), via.c_str());
+}
+
+void AgentSaid(long long client, const std::string& line) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_received(client, line.c_str());
+}
+
+void AgentLeft(long long client) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_disconnected(client);
+}
+
+void AnswerAgents(long long id, bool ok, const std::string& json) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_answer(id, ok ? 1 : 0, json.c_str());
+}
+
+void AgentsPageEvent(long long page, const std::string& method, const std::string& params) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_event(page, method.c_str(), params.c_str());
+}
+
+void ChangeAgents(const std::string& key, const std::string& value) {
+  if (const State& state = Shared(); state.loaded) state.api.agents_change(key.c_str(), value.c_str());
 }
 
 std::string LinkRoutesState() {

@@ -319,6 +319,10 @@ builds behave the same.
   doesn't come back, and one whose request is merged or closed goes two minutes later. The ⋯ on its row has its
   filters, its projects and its sign-in. Installing other plugins isn't here yet, and a request you just opened
   or reviewed shows with the next read.
+- **Agents in Argo** (Settings, or Agents… in the bar) lets AI agents on this PC, such as Claude Code and Cursor,
+  work in your tabs through `argo-mcp.exe`. It is off until you turn it on, Argo asks before an agent does the first
+  time, a pill says what it is doing, and Ctrl+. takes over. Agents never reach incognito or Stronghold windows, or
+  Argo's own pages; running JavaScript and reading history are off until you allow them.
 - **Air Traffic Control…** (Settings, Links, or the bar) chooses where links from other apps open: the
   most recent space, a space, or a Little Window, by routes you write and a default for the rest. The routes
   are the Mac's, in `settings.json`. A typed address isn't routed yet, as it is on the Mac.

@@ -11,6 +11,7 @@
 #include "include/cef_values.h"
 #include "include/base/cef_logging.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/agents.h"
 #include "shell/block_lists.h"
 #include "shell/browser_window.h"
 #include "shell/little_window.h"
@@ -226,6 +227,8 @@ void ArgoApp::OnContextInitialized() {
   if (!check_file_.empty()) {
     LOG(WARNING) << "check: context ready, first page '" << first_page_ << "'";
   }
+  // Agents in Argo, for the person who turned it on.
+  StartAgents(!check_file_.empty());
   // Every window open when Argo last closed comes back, as on the Mac.
   BrowserWindow::OpenAtLaunch(first_page_, check_file_);
 }

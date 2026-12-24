@@ -88,6 +88,12 @@ class BrowserWindow : public CefWindowDelegate,
   static std::string LastUsedSpace();
   // Brings the browser window used last to the front; false when none is open.
   static bool ActivateLastUsed();
+  // Agents in Argo (agent_tabs.cc). AgentTabs: one of the server's requests about tabs ("tabs", "open", "show",
+  // "closeTab", "update", "page"), answered; null for a tab that isn't there. AgentBrowser: a page it named, by its
+  // browser's id. AgentWindow: the window with `tab`, else the one used last.
+  static CefRefPtr<CefDictionaryValue> AgentTabs(const std::string& op, CefRefPtr<CefDictionaryValue> asked);
+  static CefRefPtr<CefBrowser> AgentBrowser(int browser_id);
+  static CefRefPtr<CefWindow> AgentWindow(const std::string& tab = std::string());
   // A Little Window's "Open in <space>": `url` (empty: the start page) as a Today tab
   // in front in the window showing `space`, the one holding it, or a new window on it.
   static void OpenInSpace(const std::string& url, const std::string& space, bool checking);
@@ -748,6 +754,19 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenThemeEditor();
   // Air Traffic Control…: where links from other apps open.
   void OpenLinkRoutes();
+  // Agents in Argo: the open windows, and what this one does for an agent. A tab is in the shown space or in one the
+  // window left, which `space` says.
+  static const std::vector<BrowserWindow*>& Windows();
+  static BrowserWindow* AgentHome();
+  bool TakesAgents() const;
+  std::pair<Tab*, std::string> AgentTab(const std::string& id);
+  static CefRefPtr<CefDictionaryValue> AgentList();
+  CefRefPtr<CefDictionaryValue> AgentOpen(CefRefPtr<CefDictionaryValue> asked);
+  CefRefPtr<CefDictionaryValue> AgentPage(Tab& tab, const std::string& space);
+  CefRefPtr<CefDictionaryValue> AgentShow(int id, const std::string& space, bool activate);
+  CefRefPtr<CefDictionaryValue> AgentClose(int id, const std::string& space, bool owned);
+  CefRefPtr<CefDictionaryValue> AgentUpdate(int id, const std::string& space, CefRefPtr<CefDictionaryValue> asked);
+  void SizeForAgent(Tab& tab);
   // Live folders: every 15 s, and as the window comes forward, the shown space's that are due are read again
   // (never in the background, as on the Mac); New Live Folder…; and one's own page.
   void TickLiveFolders();

@@ -8,6 +8,7 @@
 #include "include/views/cef_box_layout.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/agents.h"
 #include "shell/browser_window.h"
 
 #define CHECK_TRACE(msg)                               \
@@ -231,6 +232,8 @@ void BrowserWindow::SplitPeek(int tab_id) {
 }
 
 bool BrowserWindow::OnKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event) {
+  // What a page left of an agent's key goes no further: Ctrl+W would close the tab.
+  if (IsAgentKey(os_event)) return true;
   // The page saw it first and left it alone, so an Esc that closes the page's own menu keeps the Peek.
   if (event.type != KEYEVENT_RAWKEYDOWN || event.windows_key_code != kKeyEscape) return false;
   const Peek* peek = PeekOf(browser);

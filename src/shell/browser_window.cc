@@ -42,6 +42,8 @@
 #include "include/cef_task_manager.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/agent_pill.h"
+#include "shell/agents.h"
 #include "shell/app_icon.h"
 #include "shell/link_preview.h"
 #include "shell/search_page.h"
@@ -750,6 +752,9 @@ void BrowserWindow::OpenBlank(bool checking) {
 }
 
 // static
+const std::vector<BrowserWindow*>& BrowserWindow::Windows() { return OpenWindows(); }
+
+// static
 bool BrowserWindow::AnyOpen() { return !OpenWindows().empty(); }
 
 // static
@@ -863,6 +868,7 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const Cef
   if (!window->IsMaximized() && !window->IsMinimized() && !window->IsFullscreen() && new_bounds.width > 0) {
     last_bounds_ = new_bounds;
   }
+  AgentPill::Place(window);
 }
 
 BrowserWindow* BrowserWindow::HolderOf(const std::string& space, bool shown_only) {
@@ -1116,6 +1122,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   if (asks_) asks_->Close();
   request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
+  AgentPill::Forget(window);
   if (lens_) {
     if (lens_->page) lens_->page->Detach();
     lens_.reset();
@@ -1203,7 +1210,7 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
 
 bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                                   CefEventHandle os_event, bool* is_keyboard_shortcut) {
-  if (event.type != KEYEVENT_RAWKEYDOWN || !window_) return false;
+  if (event.type != KEYEVENT_RAWKEYDOWN || !window_ || IsAgentKey(os_event)) return false;
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
   if (SpeakTakesKey(event, browser)) return true;
   if (LensTakesKey(event)) return true;
@@ -1278,7 +1285,8 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       if (browser) browser->Reload();
       return true;
     case kCommandStopLoading:
-      StopLoading();
+      // Ctrl+. takes over from an agent at work, as on the Mac.
+      if (!TakeOverFromAgent()) StopLoading();
       return true;
     case kCommandDevTools:
       if (browser) RunDevTools(browser, DevToolsCommand::kToggle, checking_);
@@ -3032,6 +3040,9 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenSpaceEditor();
   } else if (id == "linkRoutes") {
     OpenLinkRoutes();
+  } else if (id == "agents") {
+    StopZap();
+    OpenAgentsPage(boost_token_, window_ ? window_->GetBoundsInScreen() : CefRect());
   } else if (id == "editTheme") {
     OpenThemeEditor();
   } else if (id == "editSpace") {
@@ -4442,6 +4453,10 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
   }
   if (key == "linkRoutesOpen") {
     OpenLinkRoutes();
+    return;
+  }
+  if (key == "agentsOpen") {
+    RunCommand("agents");
     return;
   }
   if (key == "secureDNS" || key == "spellCheck") {
@@ -8598,6 +8613,10 @@ bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string
 void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                         CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model) {
   const Tab* tab = FindTab(browser);
+  if (AgentHoldsMenu(browser->GetIdentifier())) {
+    model->Clear();
+    return;
+  }
   FillPageMenu(browser, params, model, own_space_, checking_, tab && !tab->earlier.empty());
 }
 
@@ -9296,6 +9315,7 @@ void BrowserWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
   }
   // The blank start of a page that loads after the banner script.
   if (url.ToString() == "about:blank" && !core::CookieBannerScript().empty()) return;
+  AgentPageAddress(browser->GetIdentifier(), url.ToString());
   CHECK_TRACE("address " << url.ToString().substr(0, 80));
   if (Peek* peek = PeekOf(browser)) {
     peek->url = url.ToString();
@@ -9666,6 +9686,7 @@ void BrowserWindow::LetClosedPageGo(int browser_id) {
 
 void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   if (IsAhead(browser)) ahead_.reset();  // closed with the window
+  AgentPageClosed(browser->GetIdentifier());
   if (full_screen_browser_ == browser->GetIdentifier()) LeavePageFullScreen(false);
   if (asks_) asks_->PageLeft(browser->GetIdentifier(), true);
   script_observers_.erase(browser->GetIdentifier());

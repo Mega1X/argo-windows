@@ -9,9 +9,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "core/address.h"
@@ -24,6 +26,29 @@ namespace {
 
 int g_failures = 0;
 int g_checks = 0;
+
+// What the agents' server asked of the shell, from its own threads.
+std::mutex g_agents_lock;
+std::vector<std::string> g_agents_said;
+
+void AgentsSaid(const char* op, long long id, const char* json) {
+  std::lock_guard<std::mutex> hold(g_agents_lock);
+  g_agents_said.push_back(std::string(op) + " " + std::to_string(id) + " " + json);
+}
+
+// Within ten seconds, a line starting with `start` that holds `part`.
+bool AgentsSay(const std::string& start, const std::string& part) {
+  for (int i = 0; i < 100; ++i) {
+    {
+      std::lock_guard<std::mutex> hold(g_agents_lock);
+      for (const std::string& line : g_agents_said) {
+        if (line.rfind(start, 0) == 0 && line.find(part) != std::string::npos) return true;
+      }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  return false;
+}
 
 void Check(bool ok, const std::string& what) {
   ++g_checks;
@@ -1305,6 +1330,25 @@ int main(int argc, char* argv[]) {
     } else {
       Check(!SetSharedFavorites(true) && !ShapeFavorites(), "nothing to share without ArgoCore");
     }
+  }
+
+  // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.
+  if (ArgoCoreLoaded()) {
+    Check(StartAgents("C:\\Argo\\argo-mcp.exe", "argo-mcp-0123456789abcdef", &AgentsSaid), "the agents' server starts");
+    ChangeAgents("page", "");
+    Check(AgentsSay("state 0 ", "\"enabled\":false"), "agents are off at first");
+    Check(AgentsSay("state 0 ", "argo-mcp-0123456789abcdef"), "the page has the entry an agent needs");
+    ChangeAgents("enabled", "1");
+    Check(AgentsSay("listen 0 ", "true"), "turned on, the pipe opens");
+    ChangeAgents("listening", "");
+    AgentConnected(7, "publisher:Example", "Editor");
+    AgentSaid(7, R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}})");
+    Check(AgentsSay("line 7 ", "serverInfo"), "an agent is answered");
+    AgentLeft(7);
+    ChangeAgents("enabled", "0");
+    Check(AgentsSay("listen 0 ", "false"), "turned off, it closes");
+  } else {
+    Check(!StartAgents("argo-mcp.exe", "argo-mcp-0", &AgentsSaid), "no agents without ArgoCore");
   }
 
   std::filesystem::remove_all(data);

@@ -788,16 +788,19 @@ index 8ab10c0..190954c 100644
                  if let minimum = (property["minimum"] as? NSNumber)?.doubleValue, number.doubleValue < minimum { return "\(key) must be at least \(Int(minimum))." }
                  if let maximum = (property["maximum"] as? NSNumber)?.doubleValue, number.doubleValue > maximum { return "\(key) must be at most \(Int(maximum))." }
 diff --git Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift
-index d8406cb..4e440fe 100644
+index d8406cb..8051622 100644
 --- Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift
 +++ Packages/ArgoCore/Sources/ArgoCore/MCPSession.swift
-@@ -1,5 +1,4 @@
+@@ -1,8 +1,6 @@
  import Foundation
 -import CoreFoundation
  
  /// One MCP connection's handshake and request validation, independent of browser I/O.
- @MainActor
-@@ -43,7 +42,7 @@ public final class MCPSession {
+-@MainActor
+ public final class MCPSession {
+     private enum Phase { case fresh, initializing, ready }
+     private var phase = Phase.fresh
+@@ -43,7 +41,7 @@ public final class MCPSession {
              return
          }
          let validID = (id as? String).map { $0.utf8.count <= 256 }

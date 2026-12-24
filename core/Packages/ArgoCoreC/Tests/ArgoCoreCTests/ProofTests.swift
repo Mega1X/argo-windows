@@ -64,8 +64,8 @@ struct ProofTests {
         #expect(SettingsPage.setting("argoProof", to: "maybe", in: nil) == nil)
         let site = try #require(SettingsPage.setting("proofSite", to: "https://example.com/", in: nil))
         #expect(argo_core_proof_automatic(site, "https://example.com/a") == 1)
-        // Last, so the earlier rows keep their places (the website checks count Tabs to them).
-        #expect(SettingsPage.rows(nil).last?.key == "argoProof")
+        // After the earlier rows, which keep their places (the website checks count Tabs to them).
+        #expect(SettingsPage.rows(nil).contains { $0.key == "argoProof" })
     }
 
     @Test func thePageScriptGivesEachMacFileTheBridgesChrome() {

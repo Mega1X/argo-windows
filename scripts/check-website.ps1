@@ -185,6 +185,10 @@
 #               three, and a passage pressed finds itself on the page
 #   live-folder - New Live Folder… from the bar, GitLab at a server on this PC: signed in by the page's cookie, the
 #               folder fills with its two merge requests and sidebar.json keeps them
+#   agents-on - Agents… from the bar and its switch: Argo listens for agents on this PC
+#   agents   - an agent (scripts/check-agent-client.ps1) starts argo-mcp.exe: Argo asks, Tab and Enter allow it, and
+#               it works in a tab of its own behind the person's
+#   agents-take-over - the same agent at work, and Ctrl+.: it is disconnected
 #   link-route - Air Traffic Control… from the bar, a new route for example.org to the first space, then Argo started
 #               again with that page: it opens in the space, not a Little Window
 #   theme    - Edit Theme Color… from the bar, then Tab past the pad to the sixth preset and Space: the space's sidebar takes it
@@ -928,6 +932,27 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "speak-cancel: words went in after Escape"
   }
   $checks += Test-Argo "speak-no-model" $speakPage "chord:11+10+20" $null $null "loaded 200 $speakPage" "check: speak: no model" $speakSettings $null 20
+  # Agents in Argo: off until its page's switch is on; then an agent on this PC, over argo-mcp.exe.
+  $checks += Test-Argo "agents-on" "https://example.com/" "{F6}||mcp{ENTER}||mouse:0||chord:20" $null $null "loaded 200 https://example.com/" "check: agents: listening on argo-mcp-" '{"searchSuggestions": false}' $null 25
+  $agentData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-agents"
+  Remove-Item $agentData -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $agentData | Out-Null
+  [System.IO.File]::WriteAllText((Join-Path $agentData "agents.json"), '{"enabled": true}')
+  $shellExe = (Get-Process -Id $PID).Path
+  foreach ($agent in @(@("agents", "mouse:0||mouse:0||mouse:0||{TAB}||{ENTER}", "check: agents: allowed", @()),
+                       @("agents-take-over", "mouse:0||mouse:0||mouse:0||chord:11+BE||chord:11+BE||chord:11+BE", "check: agents: taken over", @("-TakeOver")))) {
+    $agentOut = Join-Path $out "$($agent[0])-client.txt"
+    Remove-Item $agentOut, (Join-Path $agentData "argo.log") -Force -ErrorAction SilentlyContinue
+    $client = Start-Process $shellExe -PassThru -WindowStyle Hidden -ArgumentList (@("-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+      "`"$(Join-Path $PSScriptRoot "check-agent-client.ps1")`"", "-Bridge", "`"$(Join-Path $copy "argo-mcp.exe")`"", "-Log", "`"$(Join-Path $agentData "argo.log")`"",
+      "-Page", $speakPage, "-Out", "`"$agentOut`"") + $agent[3])
+    $checks += Test-Argo $agent[0] "https://example.com/" $agent[1] "agents" $null "loaded 200 https://example.com/" $agent[2] $local $null 55
+    if (-not $client.WaitForExit(20000)) { $client.Kill() }
+    $said = if (Test-Path $agentOut) { @(Get-Content $agentOut) } else { @() }
+    $said | ForEach-Object { Write-Host "$($agent[0]) client: $_" }
+    $wrong = @($said | Where-Object { $_ -like "FAILED*" })
+    if ($wrong) { $checks += "$($agent[0]): $($wrong -join '; ')" } elseif ($said -notcontains "done") { $checks += "$($agent[0]): the agent didn't finish" }
+  }
   # A spoken instruction: Tab, Space on Speak, Space on Stop, then Enter on the words Whisper heard.
   $instructWave = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-instruction.wav"
   powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono); `$s.SetOutputToWaveFile('$instructWave', `$f); `$s.Speak('Make this shorter.'); `$s.Dispose()"

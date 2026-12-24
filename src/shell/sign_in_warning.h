@@ -4,6 +4,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "include/views/cef_label_button.h"
@@ -16,6 +17,11 @@ class SignInWarning : public CefWindowDelegate, public CefButtonDelegate {
   // `chose`: true for the go button, false for stay (or the sheet closed another way).
   static void Open(CefRefPtr<CefWindow> parent, const std::string& title, const std::string& detail,
                    const std::string& go, const std::string& stay, bool checking, std::function<void(bool)> chose);
+  // A question asked while the person may be typing (whether an agent may use Argo): `stay` has the keys, so no
+  // Return meant for a page says yes. `answered`: nothing when the sheet was closed without an answer.
+  static void Ask(CefRefPtr<CefWindow> parent, const std::string& title, const std::string& detail,
+                  const std::string& go, const std::string& stay, bool checking,
+                  std::function<void(std::optional<bool>)> answered);
 
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
@@ -38,6 +44,7 @@ class SignInWarning : public CefWindowDelegate, public CefButtonDelegate {
       : parent_(parent), title_(title), detail_(detail), go_text_(go), stay_text_(stay), checking_(checking),
         chose_(std::move(chose)) {}
   void Choose(bool go);
+  void Closed();
 
   CefRefPtr<CefWindow> parent_;
   CefRefPtr<CefWindow> window_;
@@ -47,6 +54,7 @@ class SignInWarning : public CefWindowDelegate, public CefButtonDelegate {
   bool checking_ = false;
   bool chosen_ = false;
   std::function<void(bool)> chose_;
+  std::function<void(std::optional<bool>)> answered_;
 
   IMPLEMENT_REFCOUNTING(SignInWarning);
 };
