@@ -32,6 +32,8 @@ class BoostWindow : public CefWindowDelegate,
   static bool IsOpen();
   // Runs `script` in the editor's page (argoState, argoZapping).
   static void Run(const std::string& script);
+  // In front again, with the keys, after something it did gave them to the browser window.
+  static void TakeKeys();
   // Zap: the editor stays over the page clicked behind it.
   static void StayOnTop(bool on);
 

@@ -67,6 +67,14 @@ void BoostWindow::Run(const std::string& script) {
 }
 
 // static
+void BoostWindow::TakeKeys() {
+  CefRefPtr<BoostWindow> shown = Shown();
+  if (!shown || !shown->window_ || !shown->page_) return;
+  shown->window_->Activate();
+  shown->page_->RequestFocus();
+}
+
+// static
 void BoostWindow::StayOnTop(bool on) {
   if (CefRefPtr<BoostWindow> shown = Shown(); shown && shown->window_) shown->window_->SetAlwaysOnTop(on);
 }

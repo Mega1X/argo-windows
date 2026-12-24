@@ -7,7 +7,10 @@
 
 #include "core/argocore.h"
 #include "core/start_page.h"
+#include "include/base/cef_callback.h"
 #include "include/cef_parser.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "shell/boost_window.h"
 #include "shell/browser_window.h"
 #include "shell/default_browser.h"
@@ -50,10 +53,12 @@ void BrowserWindow::WelcomeChanged(const std::string& key, const std::string& va
     SaveTabs();
     const bool added = core::AddWelcomeFavorites(space_, value);
     if (added) ReloadFavorites(false);
+    BoostWindow::TakeKeys();
     CHECK_TRACE("welcome favorites " << value << (added ? " added" : " not added"));
   } else if (key == "color") {
     const bool saved = core::ChangeSpaceTheme(space_, "preset", value);
     if (saved) SpacesChanged();
+    BoostWindow::TakeKeys();
     CHECK_TRACE("welcome color " << value << (saved ? " saved" : " unchanged"));
   } else if (core::WelcomeMayChange(key, value)) {
     ApplySetting(key, value);
@@ -87,7 +92,12 @@ void BrowserWindow::WelcomeImport(size_t index) {
                                     : core::WelcomeImported(count, open_tabs, source.name));
   CefRefPtr<CefValue> value = CefValue::Create();
   value->SetDictionary(said);
-  BoostWindow::Run("argoWelcome(" + CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString() + ")");
+  // Showing the new space gives its page the keys and brings that window forward: the welcome goes on after that.
+  constexpr int64_t kSettled = 400;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](std::string script) {
+    BoostWindow::TakeKeys();
+    BoostWindow::Run(script);
+  }, "window.argoWelcome&&argoWelcome(" + CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString() + ")"), kSettled);
 }
 
 }  // namespace argo
