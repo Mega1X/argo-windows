@@ -334,6 +334,31 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where Zap this is" }
       }
+      elseif ($part -match "^(row|dragto):(\d+)(?:,(-?\d+))?$|^edge:$|^drag:(-?\d+)$") {
+        # The sidebar's rows and edge, where Argo's log says they are: "row:2" and "edge:" put the pointer there,
+        # "dragto:3,10" drags from the pointer to 10 pixels below the middle of the third row, "drag:60" 60 to the right.
+        $row = $Matches[2]; $below = [int]$Matches[3]; $right = $Matches[4]; $drags = $part.StartsWith("drag")
+        $from = [System.Windows.Forms.Cursor]::Position
+        $to = $null
+        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: sidebar edge (\d+) (\d+), rows(.*)$" | Select-Object -Last 1
+        if ($right) { $to = @(($from.X + [int]$right), $from.Y) }
+        elseif ($at -and -not $row) { $to = @([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        elseif ($at) {
+          $places = $at.Matches[0].Groups[3].Value.Trim() -split " "
+          if ($places.Count -ge [int]$row) { $xy = $places[[int]$row - 1] -split ","; $to = @([int]$xy[0], ([int]$xy[1] + $below)) }
+        }
+        if (-not $to) { Write-Host "$name`: the log doesn't say where $part is" }
+        elseif (-not $drags) { $null = [Argo.Keys]::SetCursorPos($to[0], $to[1]) }
+        else {
+          [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
+          foreach ($step in 1..10) {
+            $null = [Argo.Keys]::SetCursorPos($from.X + [int](($to[0] - $from.X) * $step / 10), $from.Y + [int](($to[1] - $from.Y) * $step / 10))
+            Start-Sleep -Milliseconds 80
+          }
+          Start-Sleep -Milliseconds 300
+          [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        }
+      }
       elseif ($part -eq "press:") {
         # A left press held for a second.
         [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
@@ -886,6 +911,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_TAB_SLEEP = "3"
   $env:ARGO_TEST_TABS = "$($lookoutPage)next"
   $checks += Test-Argo "tab-sleep" $lookoutPage "||||||chord:11+21" $null $null "loaded 200 $lookoutPage*" "check: tab wakes: $($lookoutPage)next" $local $null 30
+  # The sidebar with the mouse: the first of three Today tabs dragged below the last, then the first one's menu, whose
+  # last row archives the two below it.
+  $env:ARGO_TEST_TABS = "$($lookoutPage)next|$($lookoutPage)typed"
+  Remove-Item Env:ARGO_TEST_TAB_SLEEP
+  $checks += Test-Argo "row-drag" $lookoutPage "row:1||dragto:3,10" $null $null "loaded 200 $lookoutPage*" "check: dragged a tab to today, row 3" $local $null 20
+  $checks += Test-Argo "row-menu" $lookoutPage "row:1||rclick:||chord:26||chord:0D" $null $null "loaded 200 $lookoutPage*" "check: archived 2 tabs" $local $null 20
+  $env:ARGO_TEST_TAB_SLEEP = "3"
   $env:ARGO_TEST_TABS = "$($lookoutPage)typed"
   $checks += Test-Argo "tab-sleep-typed" $lookoutPage $null $null $null "loaded 200 $lookoutPage*" "check: tab sleep keeps $($lookoutPage)typed awake: typed" $local $null 15
   Remove-Item Env:ARGO_TEST_TABS
@@ -1283,6 +1315,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Collapse All Folders from the bar closes Recipes; the next launch keeps it closed (windows.json).
   $checks += Test-Argo "collapsed" "https://example.org/" "{F6}||collapse all folders{ENTER}" "foldered" $null "loaded * https://example.org/" "check: folders collapsed: 1" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "folders-closed" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes, closed"
+  # A Today tab dragged onto the folder goes in it.
+  $checks += Test-Argo "row-filed" "https://example.org/" "row:2||dragto:1,0" "foldered" $null "loaded * https://example.org/" "check: dragged a tab to pinned, in a folder" $null $null 20
+  # The sidebar's edge dragged 60 to the right; the next launch opens it as wide.
+  $checks += Test-Argo "edge-drag" "https://example.com/" "edge:||drag:60" $null $null "loaded 200 https://example.com/" "check: sidebar width 308" $null $null 20
+  $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 308 wide"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
   # Search This Space With DuckDuckGo from the bar: words typed in the space search there, and still do at the next launch.

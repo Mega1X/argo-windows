@@ -1,0 +1,126 @@
+import ArgoCore
+@testable import ArgoCoreC
+import Foundation
+import Testing
+
+/// The sidebar with the mouse: its rows' menus, where a drag lands, and the edge's drag.
+struct SidebarMouseTests {
+    func ids(_ json: String) -> [String] { SidebarMenu.lines(json).split(separator: "\n").map { String($0.prefix { $0 != "\t" }) } }
+
+    @Test func aTodayTabsMenuIsTheMacs() {
+        let json = #"{"kind":"tab","web":true,"open":true,"others":true,"space":"A","spaces":[["A","One"],["B","Two"]]}"#
+        #expect(ids(json) == ["copyLink", "-", "changeIcon", "rename", "mute", "customize", "-", "addSplit", "duplicate", ">", "moveTo:A",
+                              "moveTo:B", "<", "-", "archive", "archiveOthers", "archiveBelow"])
+        let lines = SidebarMenu.lines(json).split(separator: "\n")
+        #expect(lines.contains("moveTo:A\tOne\tc") && lines.contains("moveTo:B\tTwo\t"))
+        #expect(lines.contains("archiveOthers\tArchive Other Tabs\t") && lines.contains("archiveBelow\tArchive Tabs Below\td"))
+    }
+
+    @Test func whatItHasChangesTheRows() {
+        #expect(ids(#"{"kind":"pinned","web":true,"named":true,"customIcon":true,"muted":true}"#)
+            == ["copyLink", "-", "changeIcon", "siteIcon", "rename", "pageTitle", "mute", "-", "duplicate", "-", "archive"])
+        #expect(SidebarMenu.lines(#"{"kind":"pinned","muted":true}"#).contains("mute\tUnmute"))
+        #expect(SidebarMenu.lines(#"{"kind":"split","vertical":true}"#).contains("Convert to Horizontal Split View"))
+        // A private window's tabs are kept nowhere: nothing to name, move or archive.
+        #expect(ids(#"{"kind":"tab","web":true,"open":true,"isPrivate":true,"spaces":[["A",""],["B",""]]}"#)
+            == ["copyLink", "-", "mute", "-", "duplicate", "-", "archive", "archiveOthers", "archiveBelow"])
+        #expect(ids(#"{"kind":"space","isPrivate":true}"#) == ["newTab"])
+        #expect(ids(#"{"kind":"nothing"}"#).isEmpty && ids("").isEmpty)
+    }
+
+    /// Favorite; pinned folder F (open, one tab), pinned tab; line; Today: a, group G (b, c), split S (d, e), f.
+    let rows = SidebarRowDrop.rows("""
+    t1\tt\tfavorite\t\t\t0\t0\t0\t30
+    fF\tf\tpinned\t\t\t0\t1\t30\t30
+    t2\tt\tpinned\tF\t\t1\t0\t60\t30
+    t3\tt\tpinned\t\t\t0\t0\t90\t30
+    d\td\t\t\t\t0\t0\t120\t10
+    t4\tt\ttoday\t\t\t0\t0\t130\t30
+    gG\tg\ttoday\tt5\tG\t0\t1\t160\t30
+    t5\tt\ttoday\t\tG\t1\t0\t190\t30
+    t6\tt\ttoday\t\tG\t1\t0\t220\t30
+    sS\ts\ttoday\tt7\t\t0\t1\t250\t30
+    t7\tp\ttoday\t\t\t1\t0\t280\t30
+    t8\tp\ttoday\t\t\t1\t0\t310\t30
+    t9\tt\ttoday\t\t\t0\t0\t340\t30
+    """)
+
+    func land(_ key: String, _ y: Double) -> SidebarRowDrop.Landing? { SidebarRowDrop.landing(key, y: y, rows: rows) }
+
+    @Test func aDragLandsBetweenRows() {
+        #expect(rows.count == 13)
+        #expect(land("t9", 135) == .init(section: "today", before: "t4", line: 130, depth: 0))
+        // Between Today's first tab and the group below it.
+        #expect(land("t9", 155) == .init(section: "today", before: "t5", line: 160, depth: 0))
+        #expect(land("t9", 185) == .init(section: "today", group: "G", before: "t5", line: 190, depth: 1))
+        #expect(land("t9", 215) == .init(section: "today", group: "G", before: "t6", line: 220, depth: 1))
+        // The group's end, before the split.
+        #expect(land("t4", 245) == .init(section: "today", group: "G", before: "t7", line: 250, depth: 1))
+        // Above and below a split, never in it.
+        #expect(land("t4", 285) == .init(section: "today", before: "t7", line: 250, depth: 0))
+        #expect(land("t4", 325) == .init(section: "today", before: "t9", line: 340, depth: 0))
+        // Past the last row.
+        #expect(land("t4", 900) == .init(section: "today", before: "", line: 370, depth: 0))
+    }
+
+    @Test func aDragPinsAndFiles() {
+        #expect(land("t4", 45) == .init(section: "pinned", folder: "F", line: 60, depth: 1))
+        #expect(land("t4", 58) == .init(section: "pinned", folder: "F", before: "t2", line: 60, depth: 1))
+        #expect(land("t4", 85) == .init(section: "pinned", folder: "F", line: 90, depth: 1))
+        #expect(land("t4", 95) == .init(section: "pinned", before: "t3", line: 90, depth: 0))
+        #expect(land("t4", 124) == .init(section: "pinned", line: 120, depth: 0))
+        #expect(land("t4", 5) == .init(section: "favorite", before: "t1", line: 0, depth: 0))
+        #expect(land("t2", 118) == .init(section: "pinned", line: 120, depth: 0))
+    }
+
+    @Test func aDropThatChangesNothingIsNone() {
+        #expect(land("t4", 140) == nil)
+        #expect(land("t3", 85) != nil)
+        #expect(land("t3", 124) == nil)
+        #expect(land("t2", 45) == nil && land("t2", 58) == nil)
+        #expect(land("t9", 900) == nil && land("t9", 335) == nil)
+        // A folder stays out of itself and of Today; panes, groups and splits aren't dragged.
+        #expect(land("fF", 75) == nil && land("fF", 140) == nil)
+        #expect(land("fF", 118) == .init(section: "pinned", line: 120, depth: 0))
+        #expect(land("t7", 140) == nil && land("gG", 340) == nil && land("missing", 5) == nil)
+    }
+
+    @Test func aLiveFolderFillsItself() {
+        let live = SidebarRowDrop.rows("fL\tl\tpinned\t\t\t0\t1\t0\t30\nt1\tx\tpinned\tL\t\t1\t0\t30\t30\nt2\tt\tpinned\t\t\t0\t0\t60\t30")
+        #expect(SidebarRowDrop.landing("t1", y: 80, rows: live) == nil)
+        #expect(SidebarRowDrop.landing("t2", y: 40, rows: live) == nil)
+        #expect(SidebarRowDrop.landing("t2", y: 5, rows: live) == .init(section: "pinned", before: "fL", line: 0, depth: 0))
+    }
+
+    @Test func theEdgeIsTheMacs() {
+        argo_core_sidebar_resize_begin(248)
+        #expect(argo_core_sidebar_resize_move(40, 400) == 288)
+        #expect(argo_core_sidebar_resize_move(-15, 10) == 228)
+        #expect(argo_core_sidebar_resize_move(-100, 400) == 164)
+        #expect(argo_core_sidebar_resize_move(-200, 400) == 0)
+        #expect(argo_core_sidebar_resize_move(900, 400) == 500)
+    }
+
+    @Test func theWidthIsKept() {
+        #expect(KeptSidebarWidth.read(nil) == 0 && KeptSidebarWidth.read(#"{"sidebarWidth":240}"#) == 0)
+        let kept = KeptSidebarWidth.setting(300, in: #"{"windows":[],"other":1}"#)
+        #expect(KeptSidebarWidth.read(kept) == 300 && kept.contains("\"other\""))
+        #expect(KeptSidebarWidth.read(KeptSidebarWidth.setting(240, in: nil)) == 241)
+        #expect(KeptSidebarWidth.read(KeptSidebarWidth.setting(9000, in: nil)) == 500)
+    }
+
+    @Test func archivingIsTheProfiles() throws {
+        let work = UUID(), folder = "Profile \(work.uuidString)"
+        func after(_ json: String?, _ profile: String) -> String? {
+            SettingsPage.rows(json, profile: profile).first { $0.key == "autoArchive" }?.value
+        }
+        #expect(after(nil, "") == "twelveHours")
+        let never = try #require(SettingsPage.setting("autoArchive", to: "|never|\(folder)", in: nil))
+        #expect(after(never, "") == "never" && after(never, folder) == "twelveHours")
+        let week = try #require(SettingsPage.setting("autoArchive", to: "\(folder)|sevenDays|", in: never))
+        #expect(after(week, folder) == "sevenDays" && after(week, "") == "never")
+        #expect(SettingsPage.setting("autoArchive", to: "|soon|", in: nil) == nil)
+        #expect(SettingsPage.setting("autoArchive", to: "never", in: nil) == nil)
+        #expect(settingsLoaded(SettingsPage.setting("splitMorePanes", to: "1", in: nil)).settings.splitMorePanes)
+    }
+}

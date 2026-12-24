@@ -521,6 +521,44 @@ std::vector<std::string> PinnedListed(const std::string& open, const std::string
 // as the Mac keeps it for new windows), and keeping it. Shown without ArgoCore.
 bool SidebarShown();
 bool SaveSidebarShown(bool shown);
+// The width it was dragged to (windows.json's sidebarWidth), 0 for none; a drag of its edge, and the width for how far it
+// went at `speed` points a second (0: hidden).
+int KeptSidebarWidth();
+bool SaveSidebarWidth(int width);
+void BeginSidebarResize(int width);
+int SidebarResizedTo(int translation, double speed);
+
+// The sidebar's right-click menus: rows for what was clicked (SidebarMenu.Place as JSON). "-" is a line, ">" and "<" go
+// around a submenu. Empty without ArgoCore.
+struct SidebarMenuRow {
+  std::string id;
+  std::string title;
+  bool enabled = true;
+  bool checked = false;
+};
+std::vector<SidebarMenuRow> SidebarMenuRows(const std::string& place);
+
+// Where a tab or folder dragged over the sidebar lands, from the rows on screen (SidebarRowDrop.Row).
+struct SidebarRowPlace {
+  std::string key;
+  char kind = 't';
+  std::string section;
+  std::string parent;
+  std::string group;
+  int depth = 0;
+  bool open = false;
+  int top = 0;
+  int height = 0;
+};
+struct SidebarLanding {
+  std::string section;
+  std::string folder;
+  std::string group;
+  std::string before;  // the tab or folder it goes before, empty for the end
+  int line = 0;
+  int depth = 0;
+};
+std::optional<SidebarLanding> SidebarDrop(const std::vector<SidebarRowPlace>& rows, const std::string& dragged, int y);
 
 // A window to open at launch, or one open now, as windows.json keeps it (the Mac's
 // WindowSession). The frame is on Windows' screen, top left and size; empty for none.

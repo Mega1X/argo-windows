@@ -1,12 +1,14 @@
 // Presses of the mouse anywhere in Argo's windows, pages included. The left button,
 // for Lookout: a press on a link starts its page before the click lands, as on the
-// Mac. The right one, for the menus of Back and Forward: a CEF button hears only the left.
+// Mac. The right one, for the menus of Back, Forward and the sidebar: a CEF button hears only the left.
 // Windows only; elsewhere nothing is watched.
 //
 // Runs on CEF's UI thread, where Argo's windows and its pages' windows live.
 #pragma once
 
 #include <functional>
+
+#include "include/views/cef_window.h"
 
 namespace argo {
 
@@ -15,8 +17,25 @@ namespace argo {
 // be used), before the page has it.
 void WatchPointerPresses(std::function<void()> pressed);
 
-// `pressed` runs at each right press; true takes the press, and what is under it never sees it.
-void WatchRightPresses(std::function<bool()> pressed);
+// `pressed` runs at each right press with where it is; true takes the press, and what is under it never sees it.
+void WatchRightPresses(std::function<bool(const CefPoint&)> pressed);
+
+// The left button held and moved: the sidebar's edge and its rows. Points are on the screen, in DIPs.
+struct PointerDrag {
+  enum class Press { kNotMine, kWatch, kTake };
+  // At a left press (two quick ones are two): kWatch follows the pointer until the button is up while what is under it
+  // has the press too; kTake keeps the press, and every move, for this alone.
+  std::function<Press(const CefPoint&)> pressed;
+  std::function<void(const CefPoint&)> moved;
+  std::function<void(const CefPoint&)> released;
+  // Whether a pointer that only passes is over an edge to drag sideways: it shows as one.
+  std::function<bool(const CefPoint&)> over_edge;
+};
+void WatchPointerDrags(PointerDrag drag);
+
+// Whether what is under the pointer is `window`, not another one over it; and whether Escape is down now.
+bool PointerIn(cef_window_handle_t window);
+bool EscapeHeld();
 
 // Whether Ctrl is down now. Always false off Windows.
 bool ControlHeld();

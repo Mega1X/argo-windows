@@ -1,0 +1,633 @@
+// The sidebar with the mouse: right-click menus on its rows, dragging tabs and folders to another place, and dragging its
+// edge to make it wider. What a menu holds, where a drag lands and how wide the sidebar gets is ArgoCore's
+// (SidebarMouse.swift, with the Mac's SidebarResize); the presses come from the hook in pointer_press.
+#include <algorithm>
+#include <cstdlib>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/start_page.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_parser.h"
+#include "include/cef_task.h"
+#include "include/views/cef_fill_layout.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
+#include "shell/browser_window.h"
+#include "shell/clipboard.h"
+#include "shell/pointer_press.h"
+
+#define CHECK_TRACE(msg)                             \
+  do {                                               \
+    if (checking_) LOG(WARNING) << "check: " << msg; \
+  } while (false)
+
+namespace argo {
+namespace {
+
+constexpr int kSidebarCommand = 3000;  // the menus' commands, one for each row
+constexpr int kDragStart = 6;          // the pointer goes this far before a press is a drag
+constexpr int kEdgeInside = 4, kEdgeOutside = 2;
+constexpr int kLineHeight = 2;
+constexpr int kDefaultWidth = 248;    // on the 4 pt grid
+constexpr int kSnapWidth = 228;       // SidebarResize.doubleClickWidth
+constexpr std::chrono::milliseconds kTwoClicks{500};
+constexpr cef_color_t kAegean = 0xFF1F4E79;
+
+bool Holds(const CefRect& rect, const CefPoint& at) {
+  return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
+}
+
+// A menu reads "&" as the letter to press for a row; twice is the character.
+std::string MenuTitle(const std::string& title) {
+  std::string out;
+  for (const char c : title) out += c == '&' ? std::string("&&") : std::string(1, c);
+  return out;
+}
+
+}  // namespace
+
+// static
+int BrowserWindow::sidebar_width_ = 0;
+
+// static
+int BrowserWindow::SidebarWide() {
+  if (!sidebar_width_) {
+    const int kept = core::KeptSidebarWidth();
+    sidebar_width_ = kept ? kept : kDefaultWidth;
+  }
+  return sidebar_width_;
+}
+
+// ---- The rows ------------------------------------------------------------------
+
+std::vector<core::SidebarRowPlace> BrowserWindow::SidebarRows() {
+  std::vector<core::SidebarRowPlace> rows;
+  if (!tab_list_) return rows;
+  const auto depth_of = [this](std::string parent) {
+    int depth = 0;
+    for (const Folder* up = FindFolder(parent); up && depth < 64; up = FindFolder(up->parent)) ++depth;
+    return depth;
+  };
+  const auto tab_key = [](int id) { return "t" + std::to_string(id); };
+  for (size_t i = 0; i < tab_list_->GetChildViewCount(); ++i) {
+    CefRefPtr<CefView> view = tab_list_->GetChildViewAt(static_cast<int>(i));
+    if (!view || !view->IsVisible()) continue;
+    core::SidebarRowPlace row;
+    const CefRect bounds = view->GetBoundsInScreen();
+    row.top = bounds.y;
+    row.height = bounds.height;
+    if (tab_divider_ && view->IsSame(tab_divider_)) {
+      row.key = "d";
+      row.kind = 'd';
+    }
+    for (const Tab& tab : tabs_) {
+      if (!row.key.empty()) break;
+      if (!view->IsSame(tab.row)) continue;
+      const Folder* folder = FindFolder(tab.parent);
+      row.key = tab_key(tab.id);
+      row.kind = tab.split ? 'p' : folder && folder->live ? 'x' : 't';
+      row.section = tab.section;
+      row.parent = tab.parent;
+      row.group = tab.group ? std::to_string(tab.group) : std::string();
+      row.depth = tab.split || tab.group ? 1 : depth_of(tab.parent);
+    }
+    for (const Folder& folder : folders_) {
+      if (!row.key.empty()) break;
+      if (!view->IsSame(folder.row)) continue;
+      row.key = "f" + folder.id;
+      row.kind = folder.live ? 'l' : 'f';
+      row.section = folder.section;
+      row.parent = folder.parent;
+      row.open = folder.open;
+      row.depth = depth_of(folder.parent);
+    }
+    for (const TodayGroup& group : groups_) {
+      if (!row.key.empty()) break;
+      if (!view->IsSame(group.row)) continue;
+      row.key = "g" + std::to_string(group.id);
+      row.kind = 'g';
+      row.section = "today";
+      row.open = group.open;
+      const auto first = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.group == group.id; });
+      if (first != tabs_.end()) row.parent = tab_key(first->id);
+    }
+    for (const SplitView& split : splits_) {
+      if (!row.key.empty()) break;
+      if (!view->IsSame(split.row)) continue;
+      row.key = "s" + std::to_string(split.id);
+      row.kind = 's';
+      row.section = "today";
+      const std::vector<int> panes = PanesOf(split.id);
+      if (!panes.empty()) row.parent = tab_key(panes.front());
+    }
+    if (!row.key.empty()) rows.push_back(std::move(row));
+  }
+  return rows;
+}
+
+bool BrowserWindow::OverSidebar(const CefPoint& at) {
+  // A window over this one, and the panels that open in the sidebar, keep their own clicks.
+  return window_ && sidebar_ && tab_scroll_ && sidebar_->IsVisible() && tab_scroll_->IsVisible() && !window_closing_ && !(bar_ && bar_->IsVisible()) &&
+         PointerIn(window_->GetWindowHandle()) && Holds(sidebar_->GetBoundsInScreen(), at);
+}
+
+// ---- The menus -----------------------------------------------------------------
+
+bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
+  if (!OverSidebar(at)) return false;
+  std::string key;
+  if (Holds(tab_scroll_->GetBoundsInScreen(), at)) {
+    for (const core::SidebarRowPlace& row : SidebarRows()) {
+      if (at.y >= row.top && at.y < row.top + row.height && row.kind != 'd') key = row.key;
+    }
+  } else if (!(space_label_ && space_label_->IsVisible() && Holds(space_label_->GetBoundsInScreen(), at))) {
+    return false;
+  }
+  // Outside the hook, which a menu would hold up.
+  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ShowSidebarMenu, CefRefPtr<BrowserWindow>(this), key, at));
+  return true;
+}
+
+void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) {
+  if (!window_ || window_closing_) return;
+  CefRefPtr<CefDictionaryValue> place = CefDictionaryValue::Create();
+  std::string kind = "space";
+  const char what = key.empty() ? ' ' : key[0];
+  const Tab* tab = what == 't' ? FindTab(std::atoi(key.c_str() + 1)) : nullptr;
+  if (tab) {
+    kind = tab->split ? "pane" : tab->section == "today" ? "tab" : tab->section;
+    place->SetBool("web", tab->url.rfind("http", 0) == 0);
+    place->SetBool("open", tab->id == shown_);
+    place->SetBool("muted", tab->muted);
+    place->SetBool("named", !tab->name.empty());
+    place->SetBool("customIcon", !tab->own_icon.empty());
+    bool passed = false;
+    for (const Tab& other : tabs_) {
+      if (other.id == tab->id) passed = true;
+      if (other.id == tab->id || other.section != "today") continue;
+      place->SetBool("others", true);
+      if (passed) place->SetBool("below", true);
+    }
+  } else if (what == 'f') {
+    const Folder* folder = FindFolder(key.substr(1));
+    if (!folder) return;
+    kind = folder->live ? "live" : "folder";
+  } else if (what == 'g') {
+    kind = "group";
+  } else if (what == 's') {
+    const SplitView* split = FindSplit(std::atoi(key.c_str() + 1));
+    if (!split) return;
+    kind = "split";
+    place->SetBool("vertical", split->vertical);
+  } else if (what == ' ') {
+    place->SetBool("others", std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; }));
+  } else {
+    return;  // its tab went meanwhile
+  }
+  place->SetString("kind", kind);
+  place->SetBool("isPrivate", own_space_);
+  place->SetString("space", space_);
+  CefRefPtr<CefListValue> spaces = CefListValue::Create();
+  for (size_t i = 0; i < spaces_.size(); ++i) {
+    CefRefPtr<CefListValue> space = CefListValue::Create();
+    space->SetString(0, spaces_[i].id);
+    space->SetString(1, spaces_[i].title);
+    spaces->SetList(i, space);
+  }
+  place->SetList("spaces", spaces);
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetDictionary(place);
+  sidebar_menu_ = core::SidebarMenuRows(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
+  if (sidebar_menu_.empty()) return;
+  sidebar_menu_key_ = key;
+  CefRefPtr<CefMenuModel> model = CefMenuModel::CreateMenuModel(this);
+  CefRefPtr<CefMenuModel> into = model;
+  for (size_t i = 0; i < sidebar_menu_.size(); ++i) {
+    const core::SidebarMenuRow& row = sidebar_menu_[i];
+    const int command = kSidebarCommand + static_cast<int>(i);
+    if (row.id == "-") {
+      into->AddSeparator();
+    } else if (row.id == ">") {
+      into = model->AddSubMenu(command, row.title);
+    } else if (row.id == "<") {
+      into = model;
+    } else if (row.checked) {
+      into->AddCheckItem(command, MenuTitle(row.title));
+      into->SetChecked(command, true);
+    } else {
+      into->AddItem(command, MenuTitle(row.title));
+      into->SetEnabled(command, row.enabled);
+    }
+  }
+  CHECK_TRACE("sidebar menu: " << kind << ", " << sidebar_menu_.size() << " rows");
+  window_->ShowMenu(model, at, CEF_MENU_ANCHOR_TOPLEFT);
+}
+
+bool BrowserWindow::SidebarMenuPicked(int command) {
+  if (command < kSidebarCommand || command >= kSidebarCommand + static_cast<int>(sidebar_menu_.size())) return false;
+  // Once the menu has gone: a row may close what it was opened on.
+  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::RunSidebarItem, CefRefPtr<BrowserWindow>(this),
+                                     sidebar_menu_[static_cast<size_t>(command - kSidebarCommand)].id, sidebar_menu_key_));
+  return true;
+}
+
+void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& key) {
+  if (!window_ || window_closing_) return;
+  CHECK_TRACE("sidebar menu picked " << item);
+  if (key.empty()) {
+    if (item == "newTab") NewTab(std::string());
+    else RunCommand(item);
+    return;
+  }
+  if (key[0] == 'f') {
+    Folder* folder = FindFolder(key.substr(1));
+    if (!folder) return;
+    const std::string id = folder->id;
+    if (item == "rename") {
+      OpenFolderEditor(id);
+    } else if (item == "newFolderInside") {
+      const std::string made = AddFolder(std::string(), "Untitled", folder->section, id);
+      SetFolderOpen(*FindFolder(id), true);
+      SetFolderOpen(*FindFolder(made), true);
+      RebuildTabRows();
+      Relayout();
+      SaveTabs();
+      OpenFolderEditor(made);
+    } else if (item == "deleteFolder") {
+      DeleteFolder(id);
+    } else if (item == "liveOpen") {
+      OpenLiveFolder(id);
+    } else if (item == "liveRefresh") {
+      RefreshLiveFolder(id);
+    }
+    return;
+  }
+  const int id = std::atoi(key.c_str() + 1);
+  if (key[0] == 'g') {
+    // Remove header: its tabs stay, loose.
+    for (Tab& tab : tabs_) {
+      if (tab.group == id) tab.group = 0;
+    }
+    RebuildTabRows();
+    Relayout();
+    SaveTabs();
+    return;
+  }
+  if (key[0] == 's') {
+    SplitView* split = FindSplit(id);
+    if (!split) return;
+    const std::vector<int> panes = PanesOf(id);
+    if (item == "separateAll") {
+      for (const int pane : panes) FindTab(pane)->split = 0;
+      DissolveLoneSplits();
+      RebuildTabRows();
+      if (shown_) ShowTab(shown_);
+      Relayout();
+      SaveTabs();
+    } else if (item == "flip") {
+      split->vertical = !split->vertical;
+      RefreshSplitRow(*split);
+      LayoutContent();
+      SaveTabs();
+    } else if (item == "archive") {
+      ArchiveTabs(panes);
+    }
+    return;
+  }
+  Tab* tab = FindTab(id);
+  if (!tab) return;
+  if (item == "copyLink") {
+    CopyToClipboard(core::CleanUrl(tab->url));
+  } else if (item == "copyMarkdown") {
+    CopyToClipboard(core::MarkdownLink(tab->name, tab->title, tab->url));
+  } else if (item == "changeIcon") {
+    OpenTabIconEditor(id);
+  } else if (item == "siteIcon") {
+    SetTabIcon(*tab, std::string());
+  } else if (item == "rename") {
+    OpenTabEditor(id);
+  } else if (item == "pageTitle") {
+    tab->name.clear();
+    RefreshTabRow(*tab);
+    SaveTabs();
+  } else if (item == "mute") {
+    SetMuted(*tab, !tab->muted);
+  } else if (item == "customize") {
+    RunCommand("newBoost");
+  } else if (item == "addSplit") {
+    AddSplitView();
+  } else if (item == "duplicate") {
+    DuplicateTab(id);
+  } else if (item.rfind("moveTo:", 0) == 0) {
+    MoveTab(id, item.substr(7));
+  } else if (item == "separate") {
+    SeparateFromSplit(id, id == shown_);
+  } else if (item == "archive") {
+    if (tab->section == "today") CloseTab(id);
+    else ArchiveTabs({id});
+  } else if (item == "archiveOthers" || item == "archiveBelow") {
+    std::vector<int> going;
+    bool passed = item == "archiveOthers";
+    for (const Tab& other : tabs_) {
+      if (other.id == id) passed = true;
+      else if (passed && other.section == "today") going.push_back(other.id);
+    }
+    ArchiveTabs(going);
+  }
+}
+
+void BrowserWindow::ArchiveTabs(const std::vector<int>& ids) {
+  const auto going = [&](int id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+  if (going(shown_)) {
+    // Another tab comes first, so none of the ones going is shown on the way out.
+    const auto stays = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return !going(t.id) && IsOpen(t); });
+    if (stays != tabs_.end()) ShowTab(stays->id);
+    else NewTab(std::string());
+  }
+  for (const int id : ids) {
+    Tab* tab = FindTab(id);
+    if (!tab) continue;
+    // A pinned tab or favorite leaves its place first: closed there, it would only lose its page.
+    tab->section = "today";
+    tab->parent.clear();
+    std::erase(order_, "t" + std::to_string(id));
+    CloseTab(id);
+  }
+  SortTabs();
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("archived " << ids.size() << " tabs");
+}
+
+void BrowserWindow::DeleteFolder(const std::string& id) {
+  std::vector<int> tabs;
+  std::vector<std::string> gone = {id};
+  for (const Tab& tab : tabs_) {
+    if (tab.section != "today" && Within("t" + std::to_string(tab.id), id)) tabs.push_back(tab.id);
+  }
+  for (const Folder& folder : folders_) {
+    if (Within("f" + folder.id, id)) gone.push_back(folder.id);
+  }
+  ArchiveTabs(tabs);
+  for (const std::string& folder : gone) {
+    std::erase(order_, "f" + folder);
+    expanded_.erase(folder);
+  }
+  std::erase_if(folders_, [&](const Folder& f) { return std::find(gone.begin(), gone.end(), f.id) != gone.end(); });
+  core::SaveExpandedFolders(expanded_);
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("deleted a folder with " << tabs.size() << " tabs");
+}
+
+// ---- Dragging a row --------------------------------------------------------------
+
+void BrowserWindow::SortTabs() {
+  // Favorites and pinned tabs in the sidebar's order, then Today in its own.
+  const auto place = [this](const Tab& tab) {
+    if (tab.section == "today") return order_.size() + 1;
+    const auto at = std::find(order_.begin(), order_.end(), "t" + std::to_string(tab.id));
+    return static_cast<size_t>(at - order_.begin());
+  };
+  std::stable_sort(tabs_.begin(), tabs_.end(), [&](const Tab& a, const Tab& b) { return place(a) < place(b); });
+}
+
+void BrowserWindow::DropRow(const std::string& key, const core::SidebarLanding& landing) {
+  const std::string end = landing.before;
+  if (key[0] == 'f') {
+    Folder* folder = FindFolder(key.substr(1));
+    if (!folder || landing.section == "today" || landing.folder == folder->id || Within("f" + landing.folder, folder->id)) return;
+    // What it holds comes along, in its order.
+    std::vector<std::string> block = {key};
+    for (const std::string& entry : order_) {
+      if (entry != key && Within(entry, folder->id)) block.push_back(entry);
+    }
+    folder->section = landing.section;
+    folder->parent = landing.folder;
+    for (const std::string& entry : block) {
+      if (entry[0] == 't') FindTab(std::atoi(entry.c_str() + 1))->section = landing.section;
+      else FindFolder(entry.substr(1))->section = landing.section;
+      std::erase(order_, entry);
+    }
+    PlaceEntry(key, landing.section, landing.folder);
+    const auto before = std::find(order_.begin(), order_.end(), end);
+    if (!end.empty() && before != order_.end()) {
+      std::erase(order_, key);
+      order_.insert(std::find(order_.begin(), order_.end(), end), key);
+    }
+    order_.insert(std::find(order_.begin(), order_.end(), key) + 1, block.begin() + 1, block.end());
+  } else {
+    const int id = std::atoi(key.c_str() + 1);
+    if (!FindTab(id)) return;
+    MoveToSection(id, landing.section, landing.folder);
+    Tab* tab = FindTab(id);
+    if (!tab || tab->section != landing.section) return;
+    if (landing.section == "today") {
+      Tab moving = *tab;
+      moving.group = std::atoi(landing.group.c_str());
+      std::erase_if(tabs_, [&](const Tab& t) { return t.id == id; });
+      const auto before = end.empty() ? tabs_.end()
+                                      : std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return "t" + std::to_string(t.id) == end; });
+      tabs_.insert(before, moving);
+    } else {
+      PlaceEntry(key, landing.section, landing.folder);
+      if (!end.empty() && std::find(order_.begin(), order_.end(), end) != order_.end()) {
+        std::erase(order_, key);
+        order_.insert(std::find(order_.begin(), order_.end(), end), key);
+      }
+    }
+  }
+  SortTabs();
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  int place = 0;
+  for (const core::SidebarRowPlace& row : SidebarRows()) {
+    if (row.kind != 'd') ++place;
+    if (row.key == key) break;
+  }
+  CHECK_TRACE("dragged a " << (key[0] == 'f' ? "folder" : "tab") << " to " << landing.section << (landing.folder.empty() ? "" : ", in a folder")
+                           << ", row " << place);
+}
+
+void BrowserWindow::ShowDropLine(const std::optional<core::SidebarLanding>& landing) {
+  const CefRect list = tab_scroll_->GetBoundsInScreen();
+  if (!landing || landing->line < list.y || landing->line > list.y + list.height) {
+    if (drop_line_ && drop_line_->IsValid()) drop_line_->SetVisible(false);
+    return;
+  }
+  if (!drop_line_ || !drop_line_->IsValid()) {
+    CefRefPtr<CefPanel> line = CefPanel::CreatePanel(nullptr);
+    line->SetToFillLayout();
+    line->SetBackgroundColor(kAegean);
+    drop_line_ = window_->AddOverlayView(line, CEF_DOCKING_MODE_CUSTOM, false);
+    if (!drop_line_) return;
+  }
+  const CefRect window = window_->GetClientAreaBoundsInScreen();
+  const int inset = 8 + 16 * landing->depth;
+  drop_line_->SetBounds(CefRect(list.x - window.x + inset, landing->line - window.y - kLineHeight / 2, list.width - inset - 8, kLineHeight));
+  drop_line_->SetVisible(true);
+}
+
+// ---- The edge --------------------------------------------------------------------
+
+bool BrowserWindow::OverSidebarEdge(const CefPoint& at) {
+  if (!window_ || !sidebar_ || !sidebar_->IsVisible() || !sidebar_shown_ || window_closing_ || !PointerIn(window_->GetWindowHandle())) return false;
+  const CefRect side = sidebar_->GetBoundsInScreen();
+  if (at.y < side.y || at.y >= side.y + side.height) return false;
+  // How far the pointer is outside the sidebar, on the page's side.
+  const int out = core::SidebarOnRight() ? side.x - at.x : at.x - (side.x + side.width - 1);
+  return out >= -kEdgeInside && out <= kEdgeOutside;
+}
+
+void BrowserWindow::ResizeSidebar(int width) {
+  if (width > 0) sidebar_width_ = width;
+  if ((width > 0) != sidebar_shown_) ToggleSidebar();
+  for (BrowserWindow* window : Windows()) {
+    if (!window->sidebar_) continue;
+    window->sidebar_->InvalidateLayout();
+    if (window->tab_divider_) window->tab_divider_->InvalidateLayout();
+    window->Relayout();
+  }
+}
+
+// ---- The pointer -----------------------------------------------------------------
+
+PointerDrag::Press BrowserWindow::SidebarPress(const CefPoint& at) {
+  const auto now = std::chrono::steady_clock::now();
+  drag_ = SidebarDrag();
+  drag_.start = drag_.last = at;
+  drag_.moved_at = now;
+  if (OverSidebarEdge(at)) {
+    if (now - edge_pressed_ < kTwoClicks) {
+      // Two quick presses: the width its drag snaps to, as on the Mac.
+      edge_pressed_ = {};
+      ResizeSidebar(kSnapWidth);
+      core::SaveSidebarWidth(sidebar_width_);
+      CHECK_TRACE("sidebar width " << sidebar_width_);
+      return PointerDrag::Press::kTake;
+    }
+    edge_pressed_ = now;
+    drag_.kind = SidebarDrag::Kind::kEdge;
+    drag_.right = core::SidebarOnRight();
+    core::BeginSidebarResize(SidebarWide());
+    return PointerDrag::Press::kTake;
+  }
+  if (!core::ArgoCoreLoaded() || !OverSidebar(at) || !Holds(tab_scroll_->GetBoundsInScreen(), at)) return PointerDrag::Press::kNotMine;
+  for (const core::SidebarRowPlace& row : SidebarRows()) {
+    if (at.y < row.top || at.y >= row.top + row.height || (row.kind != 't' && row.kind != 'f')) continue;
+    // Its close button and the like keep their own presses; a local site's host and port drag with the row.
+    const Tab* tab = row.kind == 't' ? FindTab(std::atoi(row.key.c_str() + 1)) : nullptr;
+    const Folder* folder = row.kind == 'f' ? FindFolder(row.key.substr(1)) : nullptr;
+    if (!tab && !folder) return PointerDrag::Press::kNotMine;
+    const std::vector<CefRefPtr<CefLabelButton>> own =
+        tab ? std::vector<CefRefPtr<CefLabelButton>>{tab->close, tab->mute} : std::vector<CefRefPtr<CefLabelButton>>{folder->more};
+    for (const CefRefPtr<CefLabelButton>& button : own) {
+      if (button && button->IsVisible() && Holds(button->GetBoundsInScreen(), at)) return PointerDrag::Press::kNotMine;
+    }
+    drag_.kind = SidebarDrag::Kind::kRow;
+    drag_.key = row.key;
+    return PointerDrag::Press::kWatch;
+  }
+  return PointerDrag::Press::kNotMine;
+}
+
+void BrowserWindow::SidebarDragged(const CefPoint& at) {
+  if (!window_ || window_closing_ || !sidebar_ || !tab_scroll_) return;
+  if (drag_.kind == SidebarDrag::Kind::kEdge) {
+    const auto now = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(now - drag_.moved_at).count();
+    const int step = at.x - drag_.last.x;
+    if (!step) return;
+    const int went = drag_.right ? drag_.start.x - at.x : at.x - drag_.start.x;
+    drag_.last = at;
+    drag_.moved_at = now;
+    drag_.going = true;
+    ResizeSidebar(core::SidebarResizedTo(went, seconds > 0 ? std::abs(step) / seconds : 0));
+    return;
+  }
+  if (drag_.kind != SidebarDrag::Kind::kRow || drag_.off) return;
+  if (!drag_.going) {
+    if (std::abs(at.x - drag_.start.x) < kDragStart && std::abs(at.y - drag_.start.y) < kDragStart) return;
+    drag_.going = true;
+    CHECK_TRACE("drag starts");
+  }
+  // Escape calls it off; so does going away from the list.
+  if (EscapeHeld()) drag_.off = true;
+  const CefRect list = tab_scroll_->GetBoundsInScreen();
+  const bool near_list = at.x >= list.x - 24 && at.x < list.x + list.width + 24;
+  drag_.landing = drag_.off || !near_list ? std::nullopt : core::SidebarDrop(SidebarRows(), drag_.key, at.y);
+  ShowDropLine(drag_.landing);
+}
+
+void BrowserWindow::SidebarReleased(const CefPoint& at) {
+  const SidebarDrag drag = std::exchange(drag_, SidebarDrag());
+  if (drop_line_ && drop_line_->IsValid()) drop_line_->Destroy();
+  drop_line_ = nullptr;
+  if (!drag.going || !window_ || window_closing_) return;
+  if (drag.kind == SidebarDrag::Kind::kEdge) {
+    edge_pressed_ = {};
+    if (sidebar_shown_) core::SaveSidebarWidth(sidebar_width_);
+    CHECK_TRACE("sidebar width " << sidebar_width_ << (sidebar_shown_ ? "" : ", hidden"));
+    return;
+  }
+  // The row's button hears the release next: it isn't a click. The rows change once it has.
+  row_dragged_ = true;
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string key, std::optional<core::SidebarLanding> landing) {
+    self->row_dragged_ = false;
+    if (landing && self->window_ && !self->window_closing_) self->DropRow(key, *landing);
+  }, CefRefPtr<BrowserWindow>(this), drag.key, drag.landing));
+}
+
+void BrowserWindow::TraceSidebar() {
+  constexpr int64_t kSettled = 300;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (!self->window_ || self->window_closing_ || !self->sidebar_ || !self->sidebar_->IsVisible()) return;
+    const CefRect side = self->sidebar_->GetBoundsInScreen();
+    std::string text = "edge " + std::to_string(core::SidebarOnRight() ? side.x : side.x + side.width - 1) + " " +
+                       std::to_string(side.y + side.height / 2) + ", rows";
+    for (const core::SidebarRowPlace& row : self->SidebarRows()) {
+      if (row.kind != 'd') text += " " + std::to_string(side.x + side.width / 2) + "," + std::to_string(row.top + row.height / 2);
+    }
+    if (std::exchange(self->sidebar_traced_, text) != text) LOG(WARNING) << "check: sidebar " << text;
+  }, CefRefPtr<BrowserWindow>(this)), kSettled);
+}
+
+// static
+void BrowserWindow::WatchSidebar() {
+  static BrowserWindow* pressed = nullptr;  // the window of the drag under way
+  PointerDrag drag;
+  drag.pressed = [](const CefPoint& at) {
+    for (BrowserWindow* window : Windows()) {
+      const PointerDrag::Press press = window->SidebarPress(at);
+      if (press == PointerDrag::Press::kNotMine) continue;
+      pressed = window;
+      return press;
+    }
+    return PointerDrag::Press::kNotMine;
+  };
+  const auto held = []() -> BrowserWindow* {
+    const std::vector<BrowserWindow*> open = Windows();
+    return std::find(open.begin(), open.end(), pressed) != open.end() ? pressed : nullptr;
+  };
+  drag.moved = [held](const CefPoint& at) {
+    if (BrowserWindow* window = held()) window->SidebarDragged(at);
+  };
+  drag.released = [held](const CefPoint& at) {
+    if (BrowserWindow* window = held()) window->SidebarReleased(at);
+    pressed = nullptr;
+  };
+  drag.over_edge = [](const CefPoint& at) {
+    for (BrowserWindow* window : Windows()) {
+      if (window->OverSidebarEdge(at)) return true;
+    }
+    return false;
+  };
+  WatchPointerDrags(std::move(drag));
+}
+
+}  // namespace argo

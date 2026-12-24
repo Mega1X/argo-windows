@@ -33,6 +33,7 @@
 #include "shell/full_screen_hint.h"
 #include "shell/page_asks.h"
 #include "shell/page_lens.h"
+#include "shell/pointer_press.h"
 #include "shell/proof_engine.h"
 #include "shell/speak.h"
 #include "shell/request_filter.h"
@@ -527,6 +528,7 @@ class BrowserWindow : public CefWindowDelegate,
   void SwitchSpace(const std::string& space, int show = 0);
   // Moves the shown tab to the end of `space`'s Today tabs.
   bool MoveShownTab(const std::string& space);
+  bool MoveTab(int id, const std::string& space);
   // A Blank Window's tabs go to the end of `space`'s Today (or to the window showing it), the shown one in front,
   // and the Blank Window closes.
   void MoveBlankTo(const std::string& space);
@@ -695,6 +697,34 @@ class BrowserWindow : public CefWindowDelegate,
   // for what lives in it (the address field, the space editor, the downloads
   // list) and hides once that's done.
   void ToggleSidebar();
+
+  // The sidebar with the mouse (sidebar_mouse.cc). Its rows on screen, top first, with the ids ArgoCore answers in: "t" and
+  // a tab's id, "f" a folder's, "g" a group's, "s" a split's.
+  std::vector<core::SidebarRowPlace> SidebarRows();
+  bool OverSidebar(const CefPoint& at);
+  // A right press on a row opens its menu, below the rows the space's. True takes the press.
+  bool SidebarRightPress(const CefPoint& at);
+  void ShowSidebarMenu(const std::string& key, const CefPoint& at);
+  bool SidebarMenuPicked(int command);
+  void RunSidebarItem(const std::string& item, const std::string& key);
+  // Takes these tabs out of the sidebar, pinned ones and favorites too, and keeps them in the archive.
+  void ArchiveTabs(const std::vector<int>& ids);
+  // The folder, the ones inside it and their tabs go; the tabs are kept in the archive.
+  void DeleteFolder(const std::string& id);
+  // tabs_ in the sidebar's order: favorites and pinned tabs as order_ has them, then Today.
+  void SortTabs();
+  void DropRow(const std::string& key, const core::SidebarLanding& landing);
+  void ShowDropLine(const std::optional<core::SidebarLanding>& landing);
+  // The sidebar's edge on the page's side; 0 hides it.
+  bool OverSidebarEdge(const CefPoint& at);
+  void ResizeSidebar(int width);
+  static int SidebarWide();
+  PointerDrag::Press SidebarPress(const CefPoint& at);
+  void SidebarDragged(const CefPoint& at);
+  void SidebarReleased(const CefPoint& at);
+  static void WatchSidebar();
+  // For the website check's pointer: where the rows and the edge are, once they have been laid out.
+  void TraceSidebar();
   // What the window's pages ask for: permissions, sign-ins, links to other apps (src/shell/page_asks).
   void MakeAsks();
   bool PageShown(CefRefPtr<CefBrowser> browser);
@@ -1292,6 +1322,26 @@ class BrowserWindow : public CefWindowDelegate,
   int shown_ = 0;
   std::optional<int> previous_;     // the tab shown before `shown_`
   int next_id_ = 1;
+  // The drag under way, of a row or the sidebar's edge.
+  struct SidebarDrag {
+    enum class Kind { kNone, kRow, kEdge };
+    Kind kind = Kind::kNone;
+    std::string key;
+    CefPoint start, last;
+    std::chrono::steady_clock::time_point moved_at;
+    bool right = false;  // the sidebar is on the right
+    bool going = false;  // past the first few pixels
+    bool off = false;    // called off with Escape
+    std::optional<core::SidebarLanding> landing;
+  };
+  SidebarDrag drag_;
+  CefRefPtr<CefOverlayController> drop_line_;
+  bool row_dragged_ = false;  // the release that ends a drag isn't a click
+  std::chrono::steady_clock::time_point edge_pressed_;
+  std::vector<core::SidebarMenuRow> sidebar_menu_;  // the open menu's rows, by command
+  std::string sidebar_menu_key_;
+  std::string sidebar_traced_;
+  static int sidebar_width_;  // every window's, 0 until it is read
   bool window_closing_ = false;
   bool sidebar_shown_ = true;  // Hide Sidebar's switch, as windows.json keeps it
   bool incognito_ = false;     // New Incognito Window's: keeps nothing, shows no other space

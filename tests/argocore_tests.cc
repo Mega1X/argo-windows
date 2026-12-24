@@ -1418,6 +1418,31 @@ int main(int argc, char* argv[]) {
     Check(ChangeShortcuts(actions, "resetAll", "1", &note) && ShortcutLines(actions).rfind("newTab\t1,84\t", 0) == 0, "and all go back");
   }
 
+  // The sidebar with the mouse: a menu's rows, where a drag lands, and a width that is kept.
+  if (ArgoCoreLoaded()) {
+    const std::vector<SidebarMenuRow> menu = SidebarMenuRows(R"({"kind":"tab","web":true,"others":true})");
+    Check(!menu.empty() && menu.front().id == "copyLink" && menu.front().enabled, "a tab's menu starts with its link");
+    Check(!menu.empty() && menu.back().id == "archiveBelow" && !menu.back().enabled, "with none below, that row is dimmed");
+    std::vector<SidebarRowPlace> rows(3);
+    for (int i = 0; i < 3; ++i) {
+      rows[static_cast<size_t>(i)].key = "t" + std::to_string(i + 1);
+      rows[static_cast<size_t>(i)].section = "today";
+      rows[static_cast<size_t>(i)].top = 100 + 32 * i;
+      rows[static_cast<size_t>(i)].height = 32;
+    }
+    const std::optional<SidebarLanding> up = SidebarDrop(rows, "t3", 104);
+    Check(up && up->section == "today" && up->before == "t1" && up->line == 100, "the last tab lands above the first");
+    const std::optional<SidebarLanding> down = SidebarDrop(rows, "t1", 190);
+    Check(down && down->before.empty() && down->line == 196, "the first below the last");
+    Check(!SidebarDrop(rows, "t2", 130), "and nowhere where it already is");
+    Check(KeptSidebarWidth() == 280, "windows.json's width, from the checks above");
+    BeginSidebarResize(248);
+    Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
+    Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
+  } else {
+    Check(SidebarMenuRows("{}").empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+  }
+
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.
   if (ArgoCoreLoaded()) {
     Check(StartAgents("C:\\Argo\\argo-mcp.exe", "argo-mcp-0123456789abcdef", &AgentsSaid), "the agents' server starts");

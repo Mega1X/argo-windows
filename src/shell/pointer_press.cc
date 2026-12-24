@@ -1,5 +1,9 @@
 #include "shell/pointer_press.h"
 
+#include <utility>
+
+#include "include/views/cef_display.h"
+
 #if defined(_WIN32)
 #include <windows.h>
 #endif
@@ -12,18 +16,69 @@ std::function<void()>& Pressed() {
   return pressed;
 }
 
-std::function<bool()>& RightPressed() {
-  static std::function<bool()> pressed;
+std::function<bool(const CefPoint&)>& RightPressed() {
+  static std::function<bool(const CefPoint&)> pressed;
   return pressed;
 }
 
+PointerDrag& Drag() {
+  static PointerDrag drag;
+  return drag;
+}
+
 #if defined(_WIN32)
+CefPoint PlaceOf(LPARAM info) {
+  const POINT at = reinterpret_cast<const MOUSEHOOKSTRUCT*>(info)->pt;
+  return CefDisplay::ConvertScreenPointFromPixels(CefPoint(at.x, at.y));
+}
+
+// A drag's share of the message; true keeps it from the window it was for.
+bool TakesDrag(WPARAM message, LPARAM info) {
+  static PointerDrag::Press held = PointerDrag::Press::kNotMine;
+  const PointerDrag& drag = Drag();
+  if (!drag.pressed) return false;
+  switch (message) {
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
+      held = drag.pressed(PlaceOf(info));
+      if (held != PointerDrag::Press::kTake) return false;
+      // The moves outside Argo's windows come here too.
+      SetCapture(reinterpret_cast<const MOUSEHOOKSTRUCT*>(info)->hwnd);
+      return true;
+    case WM_MOUSEMOVE:
+      if (held != PointerDrag::Press::kNotMine && GetKeyState(VK_LBUTTON) >= 0) {
+        // Let go where Argo didn't see it.
+        const bool taken = std::exchange(held, PointerDrag::Press::kNotMine) == PointerDrag::Press::kTake;
+        if (taken) ReleaseCapture();
+        drag.released(PlaceOf(info));
+        return taken;
+      }
+      if (held != PointerDrag::Press::kNotMine) {
+        drag.moved(PlaceOf(info));
+        return held == PointerDrag::Press::kTake;
+      }
+      if (GetKeyState(VK_LBUTTON) < 0 || !drag.over_edge(PlaceOf(info))) return false;
+      // IDC_SIZEWE, in the form LoadCursorW takes whatever UNICODE says.
+      SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32644)));
+      return true;
+    case WM_LBUTTONUP: {
+      const PointerDrag::Press was = std::exchange(held, PointerDrag::Press::kNotMine);
+      if (was == PointerDrag::Press::kNotMine) return false;
+      if (was == PointerDrag::Press::kTake) ReleaseCapture();
+      drag.released(PlaceOf(info));
+      return was == PointerDrag::Press::kTake;
+    }
+    default: return false;
+  }
+}
+
 LRESULT CALLBACK MouseHook(int code, WPARAM message, LPARAM info) {
+  if (code == HC_ACTION && TakesDrag(message, info)) return 1;
   if (code == HC_ACTION && message == WM_LBUTTONDOWN && Pressed() && GetKeyState(VK_CONTROL) >= 0 &&
       GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0) {
     Pressed()();
   }
-  if (code == HC_ACTION && message == WM_RBUTTONDOWN && RightPressed() && RightPressed()()) return 1;
+  if (code == HC_ACTION && message == WM_RBUTTONDOWN && RightPressed() && RightPressed()(PlaceOf(info))) return 1;
   return CallNextHookEx(nullptr, code, message, info);
 }
 
@@ -43,9 +98,32 @@ void WatchPointerPresses(std::function<void()> pressed) {
   Watch();
 }
 
-void WatchRightPresses(std::function<bool()> pressed) {
+void WatchPointerDrags(PointerDrag drag) {
+  Drag() = std::move(drag);
+  Watch();
+}
+
+void WatchRightPresses(std::function<bool(const CefPoint&)> pressed) {
   RightPressed() = std::move(pressed);
   Watch();
+}
+
+bool PointerIn(cef_window_handle_t window) {
+#if defined(_WIN32)
+  POINT at;
+  if (!window || !GetCursorPos(&at)) return false;
+  return GetAncestor(WindowFromPoint(at), GA_ROOT) == GetAncestor(window, GA_ROOT);
+#else
+  return window != 0;
+#endif
+}
+
+bool EscapeHeld() {
+#if defined(_WIN32)
+  return GetAsyncKeyState(VK_ESCAPE) < 0;
+#else
+  return false;
+#endif
 }
 
 bool ControlHeld() {

@@ -520,6 +520,17 @@ char *argo_core_setting_value(const char *json, const char *key);
    nothing). `folder`: the Blocklists folder. */
 char *argo_core_block_lists_state(const char *json, const char *folder, const char *note, int busy);
 char *argo_core_block_lists_change(const char *json, const char *folder, const char *key, const char *value);
+/* The sidebar with the mouse (ABI 101). menu: for what was right-clicked (SidebarMenu.Place as JSON), "id<TAB>title<TAB>
+   flags" lines, "-" a line, ">" and "<" around a submenu, flags "d" dimmed and "c" ticked. drop: where the tab or folder
+   `dragged` lands at `y` among the rows on screen ("key, kind, section, parent, group, depth, open, top, height" by tabs,
+   one a line), "section, folder, group, before, line, depth" by tabs or "". resize: a drag of the edge from `width`, then
+   the width for how far it went (0: hidden). windows_*: windows.json's sidebarWidth, 0 for none kept. */
+char *argo_core_sidebar_menu(const char *place);
+char *argo_core_sidebar_drop(const char *rows, const char *dragged, double y);
+void argo_core_sidebar_resize_begin(double width);
+double argo_core_sidebar_resize_move(double translation, double speed);
+double argo_core_windows_sidebar_width(const char *json);
+char *argo_core_windows_set_sidebar_width(const char *json, double width);
 
 #ifdef __cplusplus
 }
