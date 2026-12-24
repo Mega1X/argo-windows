@@ -208,7 +208,7 @@ void argo_core_search_suggestions_reset(void);
  * the address; restore it when one is picked) and Restore Last Closed Tab as the command reopenClosedTab. */
 void argo_core_archive_load(const char *json);
 void argo_core_archive_add(const char *url, const char *title, const char *id, const char *space, const char *reason);
-char *argo_core_archive_restore_last(void);
+char *argo_core_archive_restore_last(const char *settings, const char *space);
 int argo_core_archive_restore(const char *url);
 char *argo_core_archive_json(void);
 /* View Archive… and Clear Archive (ABI 31). archive_list: the archived tabs, newest first, at most limit, as
@@ -235,7 +235,7 @@ char *argo_core_page_filter(const char *url);
 
 /* The downloaded lists (EasyList, EasyPrivacy and uBlock's filters unless settings.json says otherwise), kept in
  * folder in the Mac's format. due answers the addresses to fetch now, one a line: those without a copy and those
- * whose copy is old (a day at launch, a week while running: at_launch 1 or 0). store keeps a list's text as
+ * whose copy is old (a day at launch, a week while running: at_launch 1 or 0; 2 gives every list switched on). store keeps a list's text as
  * fetched and answers a line for the log; a list without usable rules isn't kept. */
 char *argo_core_block_lists_due(const char *settings, const char *folder, int at_launch);
 char *argo_core_block_list_store(const char *folder, const char *address, const char *text);
@@ -507,6 +507,19 @@ int argo_core_archive_forget(const char *ids);
 char *argo_core_shortcuts(const char *shell, const char *json);
 char *argo_core_shortcuts_state(const char *shell, const char *json, const char *note);
 char *argo_core_shortcuts_change(const char *shell, const char *json, const char *key, const char *value);
+/* The rest of the Mac's tab, download and block list settings (ABI 100). `json`: settings.json's text or NULL;
+   `profile`: a profile's folder name, "" for Default. argo_core_settings_page takes the profile too, and
+   argo_core_archive_restore_last the settings and the space it's asked in.
+   Where downloads go: "1" (ask for each) or "0", a tab, the folder or nothing for Downloads. */
+char *argo_core_download_location(const char *json, const char *profile);
+/* Asked before Argo quits: "title<TAB>detail<TAB>yes<TAB>no", or "" to quit at once. */
+char *argo_core_quit_question(const char *json, int downloads_running);
+/* The value the settings page has for `key`, "" for none. */
+char *argo_core_setting_value(const char *json, const char *key);
+/* Settings > Block lists' page: its state, and a change from it (the note, a line break, settings.json's new text or
+   nothing). `folder`: the Blocklists folder. */
+char *argo_core_block_lists_state(const char *json, const char *folder, const char *note, int busy);
+char *argo_core_block_lists_change(const char *json, const char *folder, const char *key, const char *value);
 
 #ifdef __cplusplus
 }

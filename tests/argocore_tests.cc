@@ -124,6 +124,13 @@ int main(int argc, char* argv[]) {
                       "nothing loads early without ArgoCore");
   if (!require) Check(!ShieldOn() && !ShieldFor("https://example.com/").shielded, "nothing shielded without ArgoCore");
 
+  {
+    const std::string lists = BlockListsPageUrl("{\"groups\":[]}", "tok");
+    Check(IsBlockListsPage(lists) && !IsShortcutsPage(lists), "the block lists page knows itself");
+    const auto change = BoostEditorChange(lists + "#argo:tok:1:add=6162", "tok");
+    Check(change && change->first == "add" && TextFromHex(change->second) == "ab", "and gives its changes");
+  }
+
   // The settings page: rows from settings.json, and a change written there and read again.
   {
     const std::vector<SettingRow> rows = SettingsRows();
@@ -133,6 +140,23 @@ int main(int argc, char* argv[]) {
       Check(ChangeSetting("searchEngine", "bing") && SettingsSearchEngine() == SearchEngine::kBing, "the engine changes");
       Check(ChangeSetting("httpsOnly", "0") && !HttpsOnly(), "HTTPS-only turns off");
       Check(ChangeSetting("httpsOnly", "1") && HttpsOnly(), "and on");
+      // Where downloads go, the question before quitting, and a switch read on its own.
+      Check(!DownloadPlaceOf("").ask && DownloadPlaceOf("").folder.empty(), "the Downloads folder unless chosen");
+      Check(ChangeSetting("downloadFolder", "|C:\\Files") && DownloadPlaceOf("").folder == "C:\\Files", "a folder of one's own");
+      Check(ChangeSetting("downloadAsk", "|1") && DownloadPlaceOf("").ask, "or asked for each file");
+      Check(ChangeSetting("downloadFolder", "|") && ChangeSetting("downloadAsk", "|0"), "and back");
+      Check(!QuitQuestion(false) && QuitQuestion(true) && QuitQuestion(true)->no == "Keep browsing", "quitting asks while files download");
+      Check(!SettingOn("warnBeforeQuitting") && ChangeSetting("warnBeforeQuitting", "1") && SettingOn("warnBeforeQuitting") &&
+                QuitQuestion(false)->yes == "Quit" && ChangeSetting("warnBeforeQuitting", "0"),
+            "and always when Settings says so");
+      // The block lists page: a list added, refused twice, and gone again.
+      std::string note;
+      Check(ChangeBlockLists("add", "https://lists.example/mine.txt", &note) && note.empty(), "a list is added by its address");
+      Check(!ChangeBlockLists("add", "https://lists.example/mine.txt", &note) && !note.empty(), "once");
+      Check(BlockListsState("", false).find("lists.example") != std::string::npos, "the page shows it");
+      Check(ChangeBlockLists("remove", "https://lists.example/mine.txt", &note) &&
+                BlockListsState("", false).find("lists.example") == std::string::npos,
+            "and it goes");
       Check(ChangeSetting("blockCookieBanners", "1") && BlockCookieBanners() && !CookieBannerScript().empty(),
             "cookie banners are hidden");
       Check(ChangeSetting("blockCookieBanners", "0") && !BlockCookieBanners(), "and shown");
@@ -1263,14 +1287,14 @@ int main(int argc, char* argv[]) {
   // Downloaded lists: EasyList and the others are due on a new profile, a fetched
   // list is kept in Blocklists, and the blocker loaded again stops what it lists.
   {
-    const std::vector<std::string> due = BlockListsDue(true);
+    const std::vector<std::string> due = BlockListsDue(ListsDue::kLaunch);
     Check(due.size() == (require ? 5u : 0u), "the standard lists are due without copies");
     Check(!require || due.front() == "https://easylist.to/easylist/easylist.txt", "EasyList first");
     const std::string list = "[Adblock Plus 2.0]\n! Title: Argo test list\n/banner-ads/*$image\n##.ad_banner\n";
     const std::string kept = StoreBlockList("https://easylist.to/easylist/easylist.txt", list);
     std::printf("%s\n", kept.c_str());
     Check(!require || kept.rfind("kept", 0) == 0, "a fetched list is kept");
-    Check(BlockListsDue(true).size() == (require ? 4u : 0u), "a kept list isn't due again");
+    Check(BlockListsDue(ListsDue::kLaunch).size() == (require ? 4u : 0u), "a kept list isn't due again");
     const std::string banner = "https://cdn.example/banner-ads/1.png";
     Check(BlockVerdict(banner, "https://news.example/", "image") == Verdict::kAllow, "not before it's loaded");
     std::printf("%s\n", ReloadBlockerWithLists().c_str());

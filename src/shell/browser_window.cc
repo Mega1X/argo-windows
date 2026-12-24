@@ -50,6 +50,7 @@
 #include "shell/ask_window.h"
 #include "shell/model_bridge.h"
 #include "shell/boost_window.h"
+#include "shell/ask_sheet.h"
 #include "shell/block_lists.h"
 #include "shell/clipboard.h"
 #include "shell/pc_state.h"
@@ -455,6 +456,7 @@ int PrimaryHeight() {
   return primary ? primary->GetBounds().height : 0;
 }
 bool g_quitting = false;
+bool g_front_at_launch = false;  // while launch opens the window that comes up in front
 unsigned long long g_activations = 0;
 }  // namespace
 
@@ -495,7 +497,9 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
   if (!check_file.empty()) LOG(WARNING) << "check: restoring " << windows.size() << " windows";
   // The ones behind first; the first one last, so it comes up in front.
   for (size_t i = windows.size(); i-- > 1;) Open(std::string(), std::string(), std::string(), &windows[i]);
+  g_front_at_launch = true;
   Open(first, check_file, std::string(), &windows.front());
+  g_front_at_launch = false;
 }
 
 // static
@@ -621,6 +625,30 @@ void BrowserWindow::Quit() {
   for (BrowserWindow* window : windows) {
     if (window->window_) window->window_->Close();
   }
+}
+
+void BrowserWindow::AskToQuit(std::function<void()> go) {
+  bool downloading = false;
+  for (const BrowserWindow* window : OpenWindows()) {
+    for (const LiveDownload& d : window->live_downloads_) downloading |= d.state == core::DownloadState::kRunning;
+  }
+  const std::optional<core::PageQuestion> question = core::QuitQuestion(downloading);
+  if (!question || !window_) {
+    go();
+    return;
+  }
+  if (quit_asked_) return;
+  quit_asked_ = true;
+  CHECK_TRACE("quit asks: " << question->title);
+  AskSheet::Open(window_, *question, false, checking_,
+                 [self = CefRefPtr<BrowserWindow>(this), go = std::move(go)](AskAnswer answer, const std::string&, const std::string&) {
+                   self->quit_asked_ = false;
+                   CHECK_TRACE_OF(self, "quit " << (answer == AskAnswer::kYes ? "agreed" : "called off"));
+                   // Outside the sheet's own call: its window goes first.
+                   if (answer == AskAnswer::kYes) {
+                     CefPostTask(TID_UI, base::BindOnce([](std::function<void()> then) { then(); }, go));
+                   }
+                 });
 }
 
 // static
@@ -848,7 +876,10 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
       if (!url.empty()) OpenTab(url);
     }
   }
-  if (restored && first_.empty()) {
+  // Settings > "Start on a new tab": the front window, when Argo wasn't opened for a page.
+  const bool start_new = g_front_at_launch && first_.empty() && core::SettingOn("startOnNewTab");
+  if (start_new) CHECK_TRACE("starts on a new tab");
+  if (restored && first_.empty() && !start_new) {
     ShowTab(*restored);
   } else {
     NewTab(first_);
@@ -911,6 +942,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   if (asks_) asks_->Close();
   request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
+  tab_toast_.Forget();
   AgentPill::Forget(window);
   if (lens_) {
     if (lens_->page) lens_->page->Detach();
@@ -973,6 +1005,21 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
 }
 
 bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
+  // Its last window closing ends Argo, so it asks what Quit asks.
+  if (!window_closing_ && !g_quitting && !quit_agreed_ && OpenWindows().size() == 1 && LittleWindow::Count() == 0) {
+    bool now = false;
+    auto asked = std::make_shared<bool>(false);
+    AskToQuit([self = CefRefPtr<BrowserWindow>(this), &now, asked] {
+      if (!*asked) {
+        now = true;
+        return;
+      }
+      self->quit_agreed_ = true;
+      if (self->window_) self->window_->Close();
+    });
+    *asked = true;
+    if (!now) return false;
+  }
   // Each page gets its chance to ask "leave this page?". The window closes once
   // every browser has gone: OnBeforeClose closes it again then.
   CHECK_TRACE("window closes, " << tabs_.size() << " tabs");
@@ -2125,8 +2172,13 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<Ce
   for (const LiveDownload& d : live_downloads_) {
     if (!d.path.empty()) running.insert(core::PathFromUtf8(d.path));
   }
+  // Its profile's folder, while that is there.
+  const core::DownloadPlace place = core::DownloadPlaceOf(SpaceProfile());
+  std::filesystem::path folder = core::PathFromUtf8(place.folder);
+  std::error_code missing;
+  if (place.folder.empty() || !std::filesystem::is_directory(folder, missing)) folder = DownloadsFolder();
   const std::filesystem::path path =
-      core::DownloadPath(DownloadsFolder(), suggested_name.ToString(), [&](const std::filesystem::path& p) {
+      core::DownloadPath(folder, suggested_name.ToString(), [&](const std::filesystem::path& p) {
         std::error_code error;
         return running.count(p) > 0 || std::filesystem::exists(p, error);
       });
@@ -2143,8 +2195,9 @@ bool BrowserWindow::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<Ce
     it->source_title = source->title;
     it->source_url = source->url;
   }
-  CHECK_TRACE("download starts as " << it->name);
-  callback->Continue(it->path, false);
+  it->asked = place.ask;
+  CHECK_TRACE("download starts as " << it->name << " in " << core::PathToUtf8(folder.filename()) << (place.ask ? ", asking" : ""));
+  callback->Continue(it->path, place.ask);
   ShowDownloads(true);
   return true;
 }
@@ -2183,6 +2236,8 @@ void BrowserWindow::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<C
     const std::string source = it->source_url;
     live_downloads_.erase(it);
     if (kept) TidyDownload(path, title, source, download_item->GetURL().ToString());
+  } else if (download_item->IsCanceled() && it->asked && it->received == 0) {
+    live_downloads_.erase(it);  // no place was picked for it
   } else if (download_item->IsCanceled()) {
     it->state = core::DownloadState::kCancelled;
     it->control = nullptr;
@@ -2894,7 +2949,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
     PrivacySnapshot::Open(window_, core::PrivacySnapshotFor(shown->url, incognito_), checking_);
   } else if (id == "quit") {
     CHECK_TRACE("quit with " << OpenWindows().size() << " windows");
-    Quit();
+    AskToQuit([] { Quit(); });
   } else if (id == "newSpace") {
     const std::string space = core::AddSpace();
     if (space.empty()) return;
@@ -2946,7 +3001,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     CycleSplitPane(id == "nextSplitPane" ? 1 : -1);
   } else if (id == "goBack" || id == "goForward") {
     if (browser) {
-      const bool can = id == "goBack" ? browser->CanGoBack() || (tab && !tab->earlier.empty()) : browser->CanGoForward();
+      const bool can = id == "goBack" ? browser->CanGoBack() || (tab && (!tab->earlier.empty() || BackTarget(*tab)))
+                                      : browser->CanGoForward();
       CHECK_TRACE((id == "goBack" ? "go back" : "go forward") << (can ? "" : ": nowhere to go"));
       if (id == "goBack") GoBack(browser); else browser->GoForward();
     }
@@ -2966,7 +3022,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (page) MoveToSection(tab->id, tab->section == "favorite" ? "today" : "favorite");
   } else if (id == "reopenClosedTab") {
     // The newest tab in the archive, in a new tab.
-    if (const auto closed = core::RestoreLastClosedTab()) {
+    if (const auto closed = core::RestoreLastClosedTab(space_)) {
       CHECK_TRACE("restored closed tab " << closed->first.substr(0, 80));
       OpenTab(closed->first);
     }
@@ -3525,8 +3581,9 @@ core::EngineSettings EngineNow(CefRefPtr<CefRequestContext> context) {
 }  // namespace
 
 // static
-std::vector<core::SettingRow> BrowserWindow::SettingsRowsWithModel(CefRefPtr<CefRequestContext> context) {
-  std::vector<core::SettingRow> rows = core::SettingsRows();
+std::vector<core::SettingRow> BrowserWindow::SettingsRowsWithModel(CefRefPtr<CefRequestContext> context,
+                                                                    const std::string& profile) {
+  std::vector<core::SettingRow> rows = core::SettingsRows(profile);
   for (core::SettingRow& row : rows) {
     if (row.key == "askOnPage") row.detail += " " + core::MaxExplanation(ModelBridge::State());
   }
@@ -3583,7 +3640,7 @@ void BrowserWindow::RefreshSettingsPages() {
       if (!core::IsSettingsPage(tab.url) || !tab.view) continue;
       if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
         browser->GetMainFrame()->LoadURL(
-            core::SettingsPageUrl(SettingsRowsWithModel(window->SpaceContext()), window->settings_token_));
+            core::SettingsPageUrl(SettingsRowsWithModel(window->SpaceContext(), window->SpaceProfile()), window->settings_token_));
       }
     }
   }
@@ -3591,7 +3648,7 @@ void BrowserWindow::RefreshSettingsPages() {
 
 void BrowserWindow::OpenSettings() {
   // One settings page: a tab already showing it comes to the front with today's values.
-  const std::string url = core::SettingsPageUrl(SettingsRowsWithModel(SpaceContext()), settings_token_);
+  const std::string url = core::SettingsPageUrl(SettingsRowsWithModel(SpaceContext(), SpaceProfile()), settings_token_);
   for (const Tab& tab : tabs_) {
     if (!core::IsSettingsPage(tab.url)) continue;
     ShowTab(tab.id);
@@ -3725,6 +3782,36 @@ void BrowserWindow::OpenLinkRoutes() {
                       CHECK_TRACE_OF(self, "link routes " << (saved ? "saved" : "unchanged"));
                     });
   CHECK_TRACE("link routes open");
+}
+
+void BrowserWindow::OpenBlockLists() {
+  const std::string state = core::BlockListsState(std::string(), BlockListsBusy());
+  if (state.empty()) return;
+  StopZap();
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  BoostWindow::Open("Block lists", core::BlockListsPageUrl(state, boost_token_), boost_token_, beside,
+                    [self = CefRefPtr<BrowserWindow>(this)](const std::string& key, const std::string& hex) {
+                      const std::string value = core::TextFromHex(hex);
+                      std::string note;
+                      bool saved = false;
+                      if (key == "update") {
+                        UpdateBlockLists();
+                      } else {
+                        saved = core::ChangeBlockLists(key, value, &note);
+                        if (saved) {
+                          BlockListsChanged();
+                          RefreshSettingsPages();
+                        }
+                      }
+                      CHECK_TRACE_OF(self, "block lists: " << key << (saved ? " saved" : "") << (note.empty() ? "" : ", " + note));
+                      BoostWindow::Run("argoLists(" + core::BlockListsState(note, BlockListsBusy()) + ")");
+                    });
+  // Another page may be in the window by the time a round of fetches ends.
+  OnBlockLists([] {
+    if (!BoostWindow::IsOpen()) return;
+    BoostWindow::Run("window.argoLists&&argoLists(" + core::BlockListsState(std::string(), BlockListsBusy()) + ")");
+  });
+  CHECK_TRACE("block lists open");
 }
 
 void BrowserWindow::OpenShortcuts() {
@@ -4341,6 +4428,19 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     OpenLinkRoutes();
     return;
   }
+  if (key == "blockListsOpen") {
+    OpenBlockLists();
+    return;
+  }
+  if (key == "downloadFolderOpen") {
+    PickDownloadFolder();
+    return;
+  }
+  if (key == "downloadAsk") {
+    const bool saved = core::ChangeSetting(key, SpaceProfile() + "|" + value);
+    CHECK_TRACE("setting " << key << "=" << value << (saved ? " saved" : " not saved"));
+    return;
+  }
   if (key.rfind("sync", 0) == 0) {
     SyncSetting(key);
     return;
@@ -4359,6 +4459,7 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     return;
   }
   if (key == "sharedFavorites") SaveTabs();
+  const bool blocking = core::SettingOn("blockAdsAndTrackers");
   if (!core::ChangeSetting(key, value)) {
     LOG(WARNING) << "settings: " << key << "=" << value << " not saved";
     return;
@@ -4408,12 +4509,11 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
       }
       RefreshSettingsPages();
     });
-  } else if (key == "blockAdsAndTrackers") {
-    // Loading the lists takes seconds: off this thread, then the pages get the new rules.
-    CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce([]() {
-      LOG(WARNING) << "blocker: settings changed; " << core::ReloadBlockerWithLists();
-      CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
-    }));
+  } else if (key == "blockAdsAndTrackers" || key == "adBlockingLevel") {
+    // Off this thread, as loading the lists takes seconds; then the pages get the new rules, and lists newly on are fetched.
+    BlockListsChanged();
+    // The one follows from the other: a level switches blocking on, and off goes back to Standard.
+    if (blocking != (key == "adBlockingLevel")) RefreshSettingsPages();
   }
 }
 
@@ -4787,6 +4887,13 @@ void BrowserWindow::RefreshProfileChoice() {
                                : "Profile: " + profiles_[chosen_profile_].name);
   space_profile_name_->SetVisible(made && space_profile_->IsVisible());
   Relayout();
+}
+
+std::string BrowserWindow::SpaceProfile() const {
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_) return space.profile;
+  }
+  return {};
 }
 
 CefRefPtr<CefRequestContext> BrowserWindow::SpaceContext() const {
@@ -7155,10 +7262,7 @@ void BrowserWindow::ShowSynced(bool settings) {
   ApplyHttpsOnlyEverywhere();
   ApplyWebsiteAppearanceEverywhere();
   for (BrowserWindow* window : OpenWindows()) window->PlaceSidebar();
-  CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce([]() {
-    LOG(WARNING) << "blocker: synced settings; " << core::ReloadBlockerWithLists();
-    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
-  }));
+  BlockListsChanged();
 }
 
 namespace {
@@ -7177,6 +7281,17 @@ class FolderDialog : public CefRunFileDialogCallback {
 };
 
 }  // namespace
+
+void BrowserWindow::PickDownloadFolder() {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser) return;
+  browser->GetHost()->RunFileDialog(
+      FILE_DIALOG_OPEN_FOLDER, "Choose where downloads are saved", core::DownloadPlaceOf(SpaceProfile()).folder, {},
+      new FolderDialog([profile = SpaceProfile()](const std::string& folder) {
+        core::ChangeSetting("downloadFolder", profile + "|" + folder);
+        RefreshSettingsPages();
+      }));
+}
 
 void BrowserWindow::SyncSetting(const std::string& key) {
   if (key == "syncStop") return SyncStop();
@@ -8455,8 +8570,26 @@ void BrowserWindow::PutToSleep(Tab& tab) {
   browser->GetHost()->CloseBrowser(true);
 }
 
+std::optional<int> BrowserWindow::BackTarget(const Tab& tab) {
+  if (!tab.referrer || tab.section != "today" || tab.split || !tab.earlier.empty() || !FindTab(tab.referrer)) return std::nullopt;
+  if (CefRefPtr<CefBrowser> browser = tab.view ? tab.view->GetBrowser() : nullptr) {
+    std::vector<std::string> before;
+    browser->GetHost()->GetNavigationEntries(new EntriesBefore(&before), false);
+    // The blank page a tab may start on (FirstLoad) is nothing to go back to.
+    if (std::any_of(before.begin(), before.end(), [](const std::string& url) { return url != "about:blank"; })) return std::nullopt;
+  }
+  return tab.referrer;
+}
+
 void BrowserWindow::GoBack(CefRefPtr<CefBrowser> browser) {
   Tab* tab = FindTab(browser);
+  if (const std::optional<int> target = tab ? BackTarget(*tab) : std::nullopt) {
+    const int id = tab->id;
+    CHECK_TRACE("back to the tab it came from");
+    ShowTab(*target);
+    CloseTab(id);
+    return;
+  }
   if (browser->CanGoBack() || !tab || tab->earlier.empty()) {
     browser->GoBack();
     return;
@@ -8732,17 +8865,51 @@ void BrowserWindow::ClosePageLens(bool refocus) {
 
 // ---- The page's menu, its links and its icon ----------------------------------
 
-void BrowserWindow::OpenLink(const std::string& url, bool front) {
+void BrowserWindow::OpenLink(const std::string& url, bool front, int source) {
   if (front) {
     OpenTab(url);
+    if (Tab* tab = FindTab(shown_)) {
+      tab->referrer = source;
+      RefreshToolbar();
+    }
     return;
   }
   CefBrowserSettings settings;
   const int id = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
   FindTab(id)->url = url;
+  FindTab(id)->referrer = source;
+  if (source && core::SettingOn("backgroundTabsBelowCurrent")) PlaceBelow(id, source);
   RefreshTabRow(*FindTab(id));
   SaveTabs();
   CHECK_TRACE("link opened behind: " << url.substr(0, 80));
+  TabOpenedBehind(id);
+}
+
+void BrowserWindow::PlaceBelow(int id, int source) {
+  const Tab* from = FindTab(source);
+  if (!from || from->section != "today") return;
+  // A split's pane: below the split, never in it.
+  int after = from->split ? PanesOf(from->split).back() : source;
+  const int group = from->split ? 0 : from->group;
+  auto at = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == after; });
+  while (at != tabs_.end() && ++at != tabs_.end() && at->referrer == source && at->group == group && !at->split && at->id != id) {
+    after = at->id;
+  }
+  PlaceTabAfter(id, after);
+  FindTab(id)->group = group;
+  RebuildTabRows();
+  Relayout();
+  const auto place = [&](int tab) { return std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == tab; }) - tabs_.begin(); };
+  CHECK_TRACE("placed " << place(id) - place(source) << " below its page's tab");
+}
+
+void BrowserWindow::TabOpenedBehind(int id) {
+  if (sidebar_shown_ || !window_) return;  // its row says it
+  tab_toast_.Show(window_, "New tab created", [self = CefRefPtr<BrowserWindow>(this), id] {
+    self->tab_toast_.Hide();
+    if (self->window_ && self->FindTab(id)) self->ShowTab(id);
+  });
+  CHECK_TRACE("toast: new tab created");
 }
 
 bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool user_gesture) {
@@ -8752,13 +8919,15 @@ bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string
   if (where == "page") return false;
   if (where == "nothing" || IsAhead(browser)) return true;
   if (asks_ && asks_->TakesAppLink(browser, url, user_gesture)) return true;
+  const Tab* tab = FindTab(browser);
+  const int source = tab ? tab->id : 0;
   if (where == "save") {
     browser->GetHost()->StartDownload(url);
   } else if (where == "little") {
     LittleWindow::Open(url, space_, checking_);
   } else {
     // Outside the engine's call: a new tab changes the window under it.
-    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::OpenLink, CefRefPtr<BrowserWindow>(this), url, where == "front"));
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::OpenLink, CefRefPtr<BrowserWindow>(this), url, where == "front", source));
   }
   return true;
 }
@@ -8770,7 +8939,7 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     model->Clear();
     return;
   }
-  FillPageMenu(browser, params, model, own_space_, checking_, tab && !tab->earlier.empty());
+  FillPageMenu(browser, params, model, own_space_, checking_, tab && (!tab->earlier.empty() || BackTarget(*tab)));
 }
 
 bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -8783,8 +8952,10 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
   }
   if (RunPageMenuItem(item, browser, frame, params, checking_)) return true;
   const std::string link = params->GetLinkUrl().ToString();
+  const Tab* from = FindTab(browser);
+  const int source = from ? from->id : 0;
   if (item == "linkTab") {
-    OpenLink(link, core::LinksOpenInFront());
+    OpenLink(link, core::LinksOpenInFront(), source);
   } else if (item == "linkSplit") {
     AddSplitView(link);
   } else if (item == "linkLittle") {
@@ -8792,7 +8963,7 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
   } else if (item == "linkIncognito") {
     OpenIncognito(checking_, link);
   } else if (item == "sourceTab") {
-    OpenLink(params->GetSourceUrl().ToString(), core::LinksOpenInFront());
+    OpenLink(params->GetSourceUrl().ToString(), core::LinksOpenInFront(), source);
   } else if (item == "imageCopy") {
     CefRefPtr<BrowserWindow> self(this);
     CopyPageImage(browser, params->GetSourceUrl().ToString(), [self](bool copied) {
@@ -8800,11 +8971,11 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
       if (self->window_) self->ShowNotice(copied ? "Image copied" : "The image couldn\xE2\x80\x99t be copied");
     });
   } else if (item == "search") {
-    OpenLink(core::SearchFor(params->GetSelectionText().ToString()), true);
+    OpenLink(core::SearchFor(params->GetSelectionText().ToString()), true, source);
   } else if (item == "savePageAs") {
     SavePageAs();
   } else if (item == "viewSource") {
-    OpenLink("view-source:" + params->GetPageUrl().ToString(), true);
+    OpenLink("view-source:" + params->GetPageUrl().ToString(), true, source);
   } else if (item == "inspect") {
     RunDevTools(browser, DevToolsCommand::kToggle, checking_);
   }
@@ -8972,7 +9143,7 @@ void BrowserWindow::OpenHistoryPage(bool forward) {
   ReadHistory(forward, [self](CefRefPtr<CefBrowser>, std::vector<core::PageBehind> rows) {
     if (!self->window_ || self->window_closing_ || rows.empty()) return;
     if (self->checking_) LOG(WARNING) << "check: history page in a new tab: " << rows.front().url.substr(0, 80);
-    self->OpenLink(rows.front().url, true);
+    self->OpenLink(rows.front().url, true, 0);
   });
 }
 
@@ -9403,7 +9574,7 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
 void BrowserWindow::RefreshToolbar() {
   const Tab* tab = ShownTab();
   if (!tab || !address_) return;
-  back_->SetEnabled(tab->can_go_back);
+  back_->SetEnabled(tab->can_go_back || BackTarget(*tab));
   forward_->SetEnabled(tab->can_go_forward);
   reload_->SetText(tab->loading ? StopIcon() : ReloadIcon());
   reload_->SetAccessibleName(tab->loading ? "Stop" : "Reload");
@@ -9475,7 +9646,11 @@ bool BrowserWindow::OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView> browser_
   if (is_devtools || !window_) return false;  // DevTools gets its own window
   // GUESS: every popup, even a small sign-in window, opens as a tab for now. It
   // keeps window.opener, so sign-in flows that post back to the opener work.
-  ShowTab(AddTab(popup_browser_view));
+  const Tab* opener = FindTab(browser_view->GetBrowser());
+  const int source = opener ? opener->id : 0;
+  const int id = AddTab(popup_browser_view);
+  FindTab(id)->referrer = source;
+  ShowTab(id);
   return true;
 }
 

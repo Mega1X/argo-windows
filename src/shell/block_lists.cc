@@ -1,7 +1,10 @@
 #include "shell/block_lists.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,7 +34,20 @@ CefRefPtr<CefURLRequest>& InFlight() {
   return request;
 }
 
-void Check(bool at_launch);
+// Why lists are looked at: the six-hour check, launch, a change in Settings, Update enabled lists. A later one does what
+// the earlier ones do, so of two waiting the later is enough.
+enum class Round { kRecheck, kLaunch, kChanged, kAll };
+
+// UI thread only.
+bool g_busy = false;
+std::optional<Round> g_waiting;
+std::function<void()>& Changed() {
+  static std::function<void()> changed;
+  return changed;
+}
+
+void Check(Round round);
+void Start(Round round);
 void FetchNext(std::vector<std::string> due, size_t index, int kept);
 
 // Keeps a fetched list on a file thread, then fetches the next.
@@ -98,7 +114,24 @@ void Finish(size_t total, int kept) {
     CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
   }
   g_settled = true;
-  CefPostDelayedTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Check, false), kRecheckMs);
+  CefPostTask(TID_UI, base::BindOnce([]() {
+    g_busy = false;
+    if (const std::optional<Round> next = std::exchange(g_waiting, std::nullopt)) Start(*next);
+    if (Changed()) Changed()();
+  }));
+}
+
+void Start(Round round) {
+  CEF_REQUIRE_UI_THREAD();
+  if (round == Round::kRecheck || round == Round::kLaunch) {
+    CefPostDelayedTask(TID_UI, base::BindOnce(&Start, Round::kRecheck), kRecheckMs);
+  }
+  if (g_busy) {
+    g_waiting = g_waiting ? (std::max)(*g_waiting, round) : round;
+    return;
+  }
+  g_busy = true;
+  CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Check, round));
 }
 
 void FetchNext(std::vector<std::string> due, size_t index, int kept) {
@@ -115,14 +148,17 @@ void FetchNext(std::vector<std::string> due, size_t index, int kept) {
   InFlight() = CefURLRequest::Create(request, new ListFetch(std::move(due), index, kept), nullptr);
 }
 
-// On a file thread: at launch, loads the kept copies first; then asks which
+// On a file thread: at launch and after a change, loads the kept copies first; then asks which
 // lists are due and fetches them on the UI thread.
-void Check(bool at_launch) {
-  if (at_launch) {
-    LOG(WARNING) << "blocker: kept lists loaded; " << core::ReloadBlockerWithLists();
+void Check(Round round) {
+  if (round != Round::kRecheck) {
+    LOG(WARNING) << (round == Round::kLaunch ? "blocker: kept lists loaded; " : "blocker: settings changed; ")
+                 << core::ReloadBlockerWithLists();
     CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::BlockerReloaded));
   }
-  std::vector<std::string> due = core::BlockListsDue(at_launch);
+  std::vector<std::string> due = core::BlockListsDue(round == Round::kLaunch ? core::ListsDue::kLaunch
+                                                     : round == Round::kAll  ? core::ListsDue::kAll
+                                                                             : core::ListsDue::kRunning);
   if (!due.empty()) LOG(WARNING) << "blocker: " << due.size() << " lists to fetch";
   CefPostTask(TID_UI, base::BindOnce(&FetchNext, std::move(due), size_t{0}, 0));
 }
@@ -135,8 +171,16 @@ void StartBlockLists() {
     g_settled = true;
     return;
   }
-  CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Check, true));
+  Start(Round::kLaunch);
 }
+
+void BlockListsChanged() { Start(Round::kChanged); }
+
+void UpdateBlockLists() { Start(Round::kAll); }
+
+bool BlockListsBusy() { return g_busy; }
+
+void OnBlockLists(std::function<void()> changed) { Changed() = std::move(changed); }
 
 bool BlockListsSettled() { return g_settled; }
 

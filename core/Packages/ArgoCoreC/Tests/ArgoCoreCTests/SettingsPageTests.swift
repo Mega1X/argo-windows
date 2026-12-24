@@ -87,6 +87,53 @@ struct SettingsPageTests {
         #expect(SettingsPage.setting("sidebarOnRight", to: "right", in: nil) == nil)
     }
 
+    @Test func downloadsGoWhereTheProfileSays() throws {
+        func place(_ json: String?, _ profile: String) -> String { take(argo_core_download_location(json, profile)) }
+        let work = "Profile D0000000-0000-0000-0000-0000000000B1"
+        #expect(place(nil, "") == "0\t")
+        var json = try #require(SettingsPage.setting("downloadFolder", to: "|C:\\Users\\Me\\Files", in: nil))
+        json = try #require(SettingsPage.setting("downloadAsk", to: "\(work)|1", in: json))
+        #expect(place(json, "") == "0\tC:\\Users\\Me\\Files")
+        #expect(place(json, work) == "1\t")
+        json = try #require(SettingsPage.setting("downloadFolder", to: "\(work)|\\\\nas\\share", in: json))
+        #expect(place(json, work) == "1\t\\\\nas\\share")
+        #expect(SettingsPage.rows(json).first { $0.key == "downloadFolderOpen" }?.detail == "Files are saved in C:\\Users\\Me\\Files.")
+        #expect(SettingsPage.rows(json, profile: work).first { $0.key == "downloadAsk" }?.value == "1")
+        json = try #require(SettingsPage.setting("downloadFolder", to: "|", in: json))
+        #expect(place(json, "") == "0\t")
+        // A Mac's folder means nothing here, and neither does a path without a drive.
+        #expect(place(#"{"downloadLocations":{"Default":{"folder":"/Users/me/Files"}}}"#, "") == "0\t")
+        #expect(SettingsPage.setting("downloadFolder", to: "|Files", in: nil) == nil)
+        #expect(SettingsPage.setting("downloadAsk", to: "1", in: nil) == nil)
+    }
+
+    @Test func quittingAsksWhenItShould() throws {
+        #expect(take(argo_core_quit_question(nil, 0)) == "")
+        #expect(take(argo_core_quit_question(nil, 1)).hasPrefix("Downloads in progress\t"))
+        let warn = try #require(SettingsPage.setting("warnBeforeQuitting", to: "1", in: nil))
+        #expect(take(argo_core_quit_question(warn, 0)) == "Quit Argo?\t\tQuit\tCancel")
+        #expect(take(argo_core_quit_question(warn, 1)).hasPrefix("Downloads in progress\t"))
+    }
+
+    @Test func aSwitchIsRead() throws {
+        #expect(take(argo_core_setting_value(nil, "startOnNewTab")) == "0")
+        for key in ["startOnNewTab", "backgroundTabsBelowCurrent", "reopenClosedTabCurrentSpaceOnly"] {
+            let on = try #require(SettingsPage.setting(key, to: "1", in: nil))
+            #expect(take(argo_core_setting_value(on, key)) == "1", "\(key)")
+        }
+        #expect(take(argo_core_setting_value(nil, "nothing")) == "")
+    }
+
+    @Test func strictAddsItsLists() throws {
+        func level(_ json: String?) -> String? { SettingsPage.rows(json).first { $0.key == "adBlockingLevel" }?.value }
+        #expect(level(nil) == "standard")
+        let strict = try #require(SettingsPage.setting("adBlockingLevel", to: "strict", in: nil))
+        #expect(level(strict) == "strict")
+        #expect(Set(DesktopFilterList.strictAddresses).isSubset(of: settingsLoaded(strict).settings.customBlocklists))
+        #expect(level(SettingsPage.setting("adBlockingLevel", to: "standard", in: strict)) == "standard")
+        #expect(SettingsPage.setting("adBlockingLevel", to: "loose", in: nil) == nil)
+    }
+
     @Test func unknownKeysAndValuesAreRefused() {
         #expect(SettingsPage.setting("httpsOnly", to: "maybe", in: nil) == nil)
         #expect(SettingsPage.setting("searchEngine", to: "altavista", in: nil) == nil)
@@ -95,7 +142,7 @@ struct SettingsPageTests {
     }
 
     @Test func throughTheLibrary() {
-        let lines = take(argo_core_settings_page(nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
+        let lines = take(argo_core_settings_page(nil, nil)).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false) }
         #expect(lines.first?.count == 7)
         #expect(lines.first?[1] == "searchEngine" && lines.first?[6] == "google=Google|duckduckgo=DuckDuckGo|bing=Bing|kagi=Kagi")
         #expect(take(argo_core_settings_set(nil, "nothing", "1")) == "")

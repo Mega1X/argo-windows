@@ -1,6 +1,7 @@
-// The words over a page that filled the screen, for four seconds: whose page it is and that Esc leaves.
+// Words over the page for four seconds: whose page filled the screen and that Esc leaves, or that a tab opened behind.
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "include/views/cef_overlay_controller.h"
@@ -10,7 +11,8 @@ namespace argo {
 
 class FullScreenHint {
  public:
-  void Show(CefRefPtr<CefWindow> window, const std::string& text);
+  // `pressed`: what a click on them does, if anything.
+  void Show(CefRefPtr<CefWindow> window, const std::string& text, std::function<void()> pressed = nullptr);
   void Hide();
   // The window is gone, and the overlay with it.
   void Forget() { overlay_ = nullptr; }

@@ -25,13 +25,21 @@ public enum BlockLists {
     /// When the kept copy of `address` was fetched, from its first lines; nil without a copy, or for a copy an
     /// older Argo wrote with domains only (the Mac fetches those again too).
     public static func fetched(in folder: URL, for address: String) -> Date? {
+        guard let kept = head(in: folder, for: address), kept.hasNetworkSource else { return nil }
+        return kept.fetched
+    }
+
+    /// The kept copy's own name, from its first lines.
+    static func title(in folder: URL, for address: String) -> String? { head(in: folder, for: address)?.name }
+
+    private static func head(in folder: URL, for address: String) -> CachedBlocklist? {
         guard let handle = try? FileHandle(forReadingFrom: file(in: folder, for: address)) else { return nil }
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: 16 << 10), !data.isEmpty else { return nil }
         var head = String(decoding: data, as: UTF8.self)
         if data.count == 16 << 10, let end = head.lastIndex(of: "\n") { head = String(head[..<end]) }
-        guard let kept = CachedBlocklist(text: head), kept.url == address, kept.hasNetworkSource else { return nil }
-        return kept.fetched
+        guard let kept = CachedBlocklist(text: head), kept.url == address else { return nil }
+        return kept
     }
 
     /// The lists to fetch now: those without a copy, and those whose copy is old.
@@ -70,6 +78,8 @@ public enum BlockLists {
 public func argo_core_block_lists_due(_ settings: UnsafePointer<CChar>?, _ folder: UnsafePointer<CChar>?,
                                       _ atLaunch: Int32) -> UnsafeMutablePointer<CChar> {
     let s = settingsLoaded(settings.map { String(cString: $0) }).settings
+    // Update Enabled Lists (2): all of them, however fresh their copies.
+    if atLaunch == 2 { return returned(BlockLists.addresses(s).joined(separator: "\n")) }
     let due = BlockLists.due(settings: s, folder: URL(fileURLWithPath: string(folder), isDirectory: true),
                              now: Date(), atLaunch: atLaunch != 0)
     return returned(due.joined(separator: "\n"))

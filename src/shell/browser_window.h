@@ -100,6 +100,9 @@ class BrowserWindow : public CefWindowDelegate,
   // Quit Argo (the bar's command, the check's end): every window closes, and each
   // is kept to open again at the next launch.
   static void Quit();
+  // Quit Argo, or its last window closing: `go` now, or once the person says so (Settings > "Warn before quitting", or
+  // downloads still running).
+  void AskToQuit(std::function<void()> go);
   // Keeps the open windows in windows.json, the one used last first; `leaving`, a
   // window closing on its own, only when it is the last.
   static void SaveWindows(const BrowserWindow* leaving = nullptr);
@@ -264,6 +267,7 @@ class BrowserWindow : public CefWindowDelegate,
     std::vector<std::string> earlier;     // what Back led to before it slept, oldest first
     std::string wake_url;                 // where it slept, and how far down
     int wake_scroll = 0;
+    int referrer = 0;                     // the tab whose link opened it (an id), which Back returns to
     std::vector<core::BlockedPopup> popups;  // the pop-ups its page held back, oldest first; a new page clears it
   };
   // One of Today's groups (Arc's tab groups, as Tidy Tabs makes them): a folder in Today of tabs that sit
@@ -422,6 +426,8 @@ class BrowserWindow : public CefWindowDelegate,
   Tab* FindHeldTab(int id);  // among the shown space's tabs and the parked ones
   // Back, which past where a tab slept loads what it led to.
   void GoBack(CefRefPtr<CefBrowser> browser);
+  // The tab Back closes `tab` to when its page has nothing behind it (the Mac's BackToReferrer).
+  std::optional<int> BackTarget(const Tab& tab);
   // Back past where the tab slept, `index` pages (0: the nearest).
   void GoToEarlier(CefRefPtr<CefBrowser> browser, size_t index);
   void ToggleKeepActiveSite();
@@ -668,8 +674,10 @@ class BrowserWindow : public CefWindowDelegate,
   void PlaceTabAfter(int id, int after);
   // `link`: a page for the new pane (Open Link in Split View), else the start page with the cursor in the address.
   void AddSplitView(const std::string& link = std::string());
-  // A link opened from a page: a new Today tab, `front` shown, else loading behind the page.
-  void OpenLink(const std::string& url, bool front);
+  // A link opened from the page of the tab `source` (0: none): a new Today tab, `front` shown, else loading behind.
+  void OpenLink(const std::string& url, bool front, int source);
+  // Settings > "Open background tabs below the current tab": below `source`, after those it opened there before.
+  void PlaceBelow(int id, int source);
   bool LinkClicked(CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool user_gesture);
   void CloseSplitPane();
   // Takes the pane out of its split, to just after it; `show` shows it alone.
@@ -697,9 +705,14 @@ class BrowserWindow : public CefWindowDelegate,
   // Ends the page's full screen; `tell_page` when the page doesn't know yet.
   void LeavePageFullScreen(bool tell_page);
   int full_screen_browser_ = 0;           // the page filling the screen
+  bool quit_asked_ = false;               // Quit's question is up
+  bool quit_agreed_ = false;              // it was answered yes: the window closes without it
   bool full_screen_window_ = false;       // the window filled it already (F11)
   bool full_screen_sidebar_ = false;      // the sidebar was in sight
   FullScreenHint full_screen_hint_;
+  // The Mac's toast for a tab that opened behind while the sidebar is hidden: a click shows the newest.
+  FullScreenHint tab_toast_;
+  void TabOpenedBehind(int id);
   void PeekSidebar();
   // The sidebar goes to the side Settings has it on.
   void PlaceSidebar();
@@ -739,7 +752,11 @@ class BrowserWindow : public CefWindowDelegate,
   // The settings rows, with Settings ▸ Max's line on Windows' on-device model under its switch.
   // The settings page's rows, with Max's model state and the engine's own Secure DNS and spell check (for
   // `context`, the space's profile; null: the default one).
-  static std::vector<core::SettingRow> SettingsRowsWithModel(CefRefPtr<CefRequestContext> context);
+  static std::vector<core::SettingRow> SettingsRowsWithModel(CefRefPtr<CefRequestContext> context,
+                                                            const std::string& profile);
+  // The folder name of the shown space's profile.
+  std::string SpaceProfile() const;
+  void PickDownloadFolder();
   // Secure DNS ("secureDNS") and spell check ("spellCheck") from the settings page, written to the engine.
   void ApplyEngineSetting(const std::string& key, const std::string& value);
   void SyncSetting(const std::string& key);
@@ -771,6 +788,8 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenThemeEditor();
   // Air Traffic Control…: where links from other apps open.
   void OpenLinkRoutes();
+  // Settings > Block lists' page: lists one by one, one's own, and filters.
+  void OpenBlockLists();
   // Settings > Shortcuts' page, whose changes every window takes at once.
   void OpenShortcuts();
   // Gives the window the shortcuts in use.
@@ -1234,6 +1253,7 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefDownloadItemCallback> control;  // cancels it while it runs
     std::string source_title;     // the tab it started in, for Tidy Downloads (the Mac's noteSource)
     std::string source_url;
+    bool asked = false;           // Windows asked where it goes
   };
   std::vector<LiveDownload> live_downloads_;  // oldest first
   // A row of the list: a finished file (`finished` its entry) or a live download.

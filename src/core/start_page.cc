@@ -679,7 +679,7 @@ bool IsBoostEditorPage(std::string_view url) {
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
   if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url) &&
-      !IsAgentsPage(url) && !IsShortcutsPage(url)) {
+      !IsAgentsPage(url) && !IsShortcutsPage(url) && !IsBlockListsPage(url)) {
     return std::nullopt;
   }
   return FragmentChange(url, token);
@@ -908,6 +908,79 @@ std::string LinkRoutesPageUrl(std::string_view state, std::string_view token) {
 }
 
 bool IsLinkRoutesPage(std::string_view url) { return url.substr(0, kLinkRoutesPrefix.size()) == kLinkRoutesPrefix; }
+
+namespace {
+
+constexpr std::string_view kBlockListsPrefix = "data:text/html;charset=utf-8,%3C!--argo-block-lists--%3E";
+
+// The block lists: each group's lists with a switch, one to add by its address, and the person's own filters. A list's
+// name and address come from its publisher, so they only ever go in as text.
+constexpr std::string_view kBlockListsPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Block lists</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0}"
+    "h2,summary{font-size:12px;font-weight:600;color:#4B5563;margin:0 0 6px}summary{cursor:pointer;margin:0}"
+    "details[open] summary{margin-bottom:6px}"
+    ".help{color:#4B5563;margin:4px 0 12px}p{margin:6px 0 0;color:#4B5563;font-size:12px}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 14px;margin-bottom:12px}"
+    ".row{display:flex;gap:8px;align-items:center;padding:4px 0}"
+    "label{display:flex;flex:1;gap:8px;align-items:center;min-width:0}label div{min-width:0;overflow-wrap:anywhere}"
+    "label span{display:block;color:#4B5563;font-size:12px}"
+    "input[type=checkbox]{accent-color:#1F4E79;margin:0;flex:none}"
+    "input[type=text],textarea{box-sizing:border-box;font:inherit;color:#111827;border:1px solid #D6D1C4;border-radius:6px;"
+    "background:#fff;padding:6px 8px;min-width:0;flex:1}"
+    "textarea{width:100%;height:140px;resize:vertical;font:12px/1.4 Consolas,monospace;margin:6px 0}"
+    "button{font:inherit;border:0;border-radius:6px;padding:5px 12px;cursor:pointer;background:#ECE8DF;color:#111827}"
+    "button:disabled{opacity:.5;cursor:default}.go{background:#1F4E79;color:#fff}.remove{background:none;color:#7A2E2E}"
+    "#note:empty{display:none}#note{margin:0 0 12px}"
+    ":focus-visible{outline:2px solid #1F4E79;outline-offset:1px}"
+    "</style></head><body>"
+    "<h1>Block lists</h1><div class=\"help\">Pick lists one by one, add a list by its address or write your own filters.</div>"
+    "<p id=\"note\" role=\"status\"></p><div id=\"groups\"></div>"
+    "<section><h2>Manage lists</h2><form class=\"row\" id=\"adding\"><input type=\"text\" id=\"address\" maxlength=\"2000\" "
+    "spellcheck=\"false\" placeholder=\"https://example.com/list.txt\" aria-label=\"List address\"><button class=\"go\">Add list</button>"
+    "</form><button id=\"update\">Update enabled lists</button></section>"
+    "<section><h2>Custom filters</h2><label><input type=\"checkbox\" id=\"use\">Use my filters</label>"
+    "<textarea id=\"filters\" spellcheck=\"false\" aria-label=\"My filters\"></textarea>"
+    "<button class=\"go\" id=\"save\">Save filters</button>"
+    "<p>One domain, network rule, exception or element filter per line. To allow network requests on a site, enter "
+    "@@||example.org^$document.</p></section>"
+    "<p>Enabled lists update automatically. Downloads contact each list\xE2\x80\x99s host, which can see your IP address. "
+    "Filtering happens on this PC.</p>"
+    "<script>const token=@TOKEN@;let n=0,open=false,typed=false;const $=i=>document.getElementById(i);"
+    "const hex=t=>Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join('');"
+    "const send=(k,v)=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+hex(v));"
+    "const make=(t,p,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;p.append(e);return e};"
+    "function argoLists(s){const at=document.activeElement?.id;$('note').textContent=s.note||(s.busy?'Getting lists\xE2\x80\xA6':'');"
+    "const all=$('groups');all.textContent='';for(const g of s.groups){const c=make('section',all);let into=c;"
+    "if(g.folded){into=make('details',c);into.open=open;into.addEventListener('toggle',()=>open=into.open);"
+    "make('summary',into,'',g.title+' \xC2\xB7 '+g.rows.filter(r=>r.on).length+' of '+g.rows.length+' selected')}else make('h2',c,'',g.title);"
+    "for(const r of g.rows){const row=make('div',into,'row'),l=make('label',row),b=make('input',l);b.type='checkbox';b.checked=r.on;"
+    "b.id='l:'+r.id;const t=make('div',l,'',r.name);const about=r.detail===r.name?'':r.detail;"
+    "if(about||r.waiting)make('span',t,'',about+(r.waiting?(about?' \xC2\xB7 ':'')+(s.busy?'Getting it\xE2\x80\xA6':'Not fetched yet'):''));"
+    "b.addEventListener('change',()=>send(b.checked?'on':'off',r.id));"
+    "if(g.removable){const x=make('button',row,'remove','Remove');x.id='x:'+r.id;x.setAttribute('aria-label','Remove '+r.name);"
+    "x.addEventListener('click',()=>send('remove',r.id))}}}"
+    "$('update').disabled=s.busy;$('use').checked=s.useFilters;if(!typed)$('filters').value=s.filters;"
+    "if(at&&document.activeElement?.id!==at)$(at)?.focus()}"
+    "$('adding').addEventListener('submit',e=>{e.preventDefault();const a=$('address').value.trim();if(a){$('address').value='';send('add',a)}});"
+    "$('update').addEventListener('click',()=>send('update',''));$('use').addEventListener('change',()=>send('useFilters',$('use').checked?'1':'0'));"
+    "$('filters').addEventListener('input',()=>typed=true);"
+    "$('save').addEventListener('click',()=>{typed=false;send('filters',$('filters').value)});"
+    "argoLists(JSON.parse(@STATE@));document.querySelector('input').focus()</script></body></html>";
+
+}  // namespace
+
+std::string BlockListsPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kBlockListsPage);
+  html.replace(html.find("@TOKEN@"), 7, JsonString(token));
+  html.replace(html.rfind("@STATE@"), 7, JsonString(state));
+  return std::string(kBlockListsPrefix) + PercentEncode(html);
+}
+
+bool IsBlockListsPage(std::string_view url) { return url.substr(0, kBlockListsPrefix.size()) == kBlockListsPrefix; }
 
 namespace {
 

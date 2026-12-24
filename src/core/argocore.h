@@ -72,7 +72,19 @@ std::string CleanUrl(std::string_view url);
 
 // Settings… (Ctrl+,): the settings page's rows, as settings.json has them now.
 // Empty without ArgoCore, which alone writes settings.json.
-std::vector<SettingRow> SettingsRows();
+// `profile`: the folder of the profile whose downloads the page sets.
+std::vector<SettingRow> SettingsRows(const std::string& profile = {});
+// The value a switch on the page has.
+bool SettingOn(const std::string& key);
+// Where a profile's downloads go: a folder of the person's (none: Downloads), and whether to ask for each file.
+struct DownloadPlace {
+  bool ask = false;
+  std::string folder;
+};
+DownloadPlace DownloadPlaceOf(const std::string& profile);
+// Settings > Block lists' page. A change from it: false when nothing was saved, `note` what to tell the person.
+std::string BlockListsState(const std::string& note, bool busy);
+bool ChangeBlockLists(const std::string& key, const std::string& value, std::string* note);
 // Sets one of the page's settings in settings.json, every other key kept, and
 // reads again what Argo keeps from it (the search engine, Settings > Privacy's
 // switches). False for a key or value the page doesn't have, or without ArgoCore.
@@ -609,11 +621,11 @@ void ResetSearchSuggestions();
 // with Close Tab (`reason` "manual"), Clear Today ("clear") or Delete Space
 // ("spaceDeleted") goes in, `saved_id` its item in
 // sidebar.json if it has one; start pages don't. RestoreLastClosedTab takes the
-// newest back out (address, title); RestoreArchived takes out the newest for
+// newest back out (address, title), only one closed in `space` when Settings says so; RestoreArchived takes out the newest for
 // `url`, when the command bar's "archived" row for it is picked. Written at once.
 void ArchiveTab(const std::string& url, const std::string& title, const std::string& saved_id,
                 const std::string& space, const std::string& reason);
-std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab();
+std::optional<std::pair<std::string, std::string>> RestoreLastClosedTab(const std::string& space = {});
 bool RestoreArchived(const std::string& url);
 // View Archive…: the archived tabs, newest first, at most `limit` (`visited`: when
 // each was archived). Clear Archive empties archive.json; how many went.
@@ -770,8 +782,9 @@ std::filesystem::path DataFolder();
 std::filesystem::path BlockListFolder();
 
 // The addresses to fetch now: lists without a copy, and old copies (a day at
-// launch, a week while Argo runs). Empty without ArgoCore.
-std::vector<std::string> BlockListsDue(bool at_launch);
+// launch, a week while Argo runs), or every list switched on. Empty without ArgoCore.
+enum class ListsDue { kRunning = 0, kLaunch = 1, kAll = 2 };
+std::vector<std::string> BlockListsDue(ListsDue when);
 
 // Keeps a fetched list's text; returns a line for the log.
 std::string StoreBlockList(const std::string& address, const std::string& text);
@@ -1194,6 +1207,8 @@ struct PageQuestion {
   std::string yes;
   std::string no;
 };
+// Asked before Argo quits; nothing to quit at once.
+std::optional<PageQuestion> QuitQuestion(bool downloads_running);
 PageQuestion AskPermission(const std::string& origin, unsigned bits);
 PageQuestion AskMedia(const std::string& origin, unsigned bits);
 // `navigated`: the page last being opened in the tab; only its own server (or a proxy) may ask.

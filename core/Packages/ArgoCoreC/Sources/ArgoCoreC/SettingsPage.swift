@@ -27,9 +27,10 @@ public enum SettingsPage {
     static func bit(_ on: Bool) -> String { on ? "1" : "0" }
 
     /// The page's rows for settings.json's text (nil: no file yet, the Mac's defaults).
-    /// `sync` gives Settings ▸ Sync's.
-    public static func rows(_ json: String?, sync: SettingsSyncing = SettingsSyncing()) -> [Row] {
+    /// `sync` gives Settings ▸ Sync's, `profile` the folder of the profile whose downloads the page sets.
+    public static func rows(_ json: String?, sync: SettingsSyncing = SettingsSyncing(), profile: String = "") -> [Row] {
         let s = settingsLoaded(json).settings
+        let downloads = s.downloadLocation(profileID: DownloadLocations.profileID(profile))
         let first: [Row] = [
             Row(section: "Search", key: "searchEngine", kind: .choice, value: s.searchEngine.rawValue,
                 label: "Search engine", detail: "", options: SearchEngine.allCases.map { ($0.rawValue, $0.label) }),
@@ -39,9 +40,16 @@ public enum SettingsPage {
             Row(section: "Content blocking", key: "blockAdsAndTrackers", kind: .toggle, value: bit(s.blocksAdsAndTrackers),
                 label: "Block ads and trackers",
                 detail: "Ads and trackers are stopped before they leave your PC, so pages load less and sooner."),
+            Row(section: "Content blocking", key: "adBlockingLevel", kind: .choice,
+                value: s.adBlockingLevel == .strict ? "strict" : "standard", label: "Blocking",
+                detail: "Strict also hides overlays and social widgets and stops less common trackers. It can break some sites.",
+                options: [("standard", "Standard"), ("strict", "Strict")]),
             Row(section: "Content blocking", key: "blockCookieBanners", kind: .toggle, value: bit(s.blockCookieBanners),
                 label: "Block cookie banners",
                 detail: "Cookie banners from the common consent tools are hidden on pages you open after the change."),
+            Row(section: "Content blocking", key: "blockListsOpen", kind: .button, value: "", label: "Block lists",
+                detail: "Pick lists one by one, add a list by its address or write your own filters.",
+                options: [("", "Advanced…")]),
             Row(section: "Connection security", key: "httpsOnly", kind: .toggle, value: bit(s.httpsOnly),
                 label: "Always use secure connections",
                 detail: "Pages load over HTTPS. Before opening a public site that doesn’t support it, Argo warns you first. "
@@ -63,6 +71,9 @@ public enum SettingsPage {
                 label: "Switch to links opened in new tabs",
                 detail: "Switch to the new tab when you choose Open Link in New Tab. You can still Ctrl-click to open a "
                     + "link in the background or Ctrl+Shift-click to switch to it."),
+            Row(section: "Tabs and Favorites", key: "reopenClosedTabCurrentSpaceOnly", kind: .toggle,
+                value: bit(s.reopenClosedTabCurrentSpaceOnly), label: "Reopen tabs from this Space only",
+                detail: "Restore Last Closed Tab brings back the tab you closed last in the Space you’re in."),
             // The Mac's Settings ▸ Links ▸ Peek.
             Row(section: "Links", key: "peekOnShiftClick", kind: .toggle, value: bit(s.peekOnShiftClick),
                 label: "Open a Peek window when clicking on links with Shift held",
@@ -73,6 +84,10 @@ public enum SettingsPage {
             Row(section: "Links", key: "peekInEveryTab", kind: .toggle, value: bit(s.peekInEveryTab),
                 label: "Peek at links to other sites in every tab",
                 detail: "Today tabs peek too, while the switch above is on."),
+            Row(section: "Links", key: "backgroundTabsBelowCurrent", kind: .toggle, value: bit(s.backgroundTabsBelowCurrent),
+                label: "Open background tabs below the current tab",
+                detail: "A link you Ctrl-click or middle-click opens right below the tab you’re reading, in the order you open "
+                    + "them, instead of with your other new tabs. Links from pinned tabs and favorites still open with your new tabs."),
             // The Mac's Settings ▸ Tabs ▸ Memory; its Sites… list is the bar's Keep This Site Active here.
             Row(section: "Links", key: "linkRoutesOpen", kind: .button, value: "", label: "Links from other apps",
                 detail: "Choose the space or window they open in, for each site.", options: [("", "Air Traffic Control…")]),
@@ -126,10 +141,22 @@ public enum SettingsPage {
             Row(section: "Advanced", key: "restoreWindows", kind: .toggle, value: bit(s.restoreWindows),
                 label: "When opening Argo, restore windows from previous session",
                 detail: "Every window open when Argo closed opens again, each on its space, where it was."),
+            Row(section: "Advanced", key: "startOnNewTab", kind: .toggle, value: bit(s.startOnNewTab),
+                label: "Start on a new tab",
+                detail: "When Argo opens, it starts on a new tab instead of the tab you used last."),
+            Row(section: "Advanced", key: "warnBeforeQuitting", kind: .toggle, value: bit(s.warnBeforeQuitting),
+                label: "Warn before quitting",
+                detail: "Argo asks before Quit, or its last window closing, ends it."),
             Row(section: "Advanced", key: "autoPictureInPicture", kind: .toggle, value: bit(s.autoPictureInPicture),
                 label: "Enable Picture in Picture when you leave a video tab",
                 detail: "A video playing with sound goes on in a small window over your other tabs, and comes back when its "
                     + "tab does. Site Controls (Ctrl+E) turns it off for one site."),
+            Row(section: "Downloads", key: "downloadFolderOpen", kind: .button, value: "", label: "Download location",
+                detail: DownloadLocations.shown(downloads).map { "Files are saved in \($0)." } ?? "Files are saved in your Downloads folder.",
+                options: [("", "Change…")]),
+            Row(section: "Downloads", key: "downloadAsk", kind: .toggle, value: bit(downloads.askWhereToSave),
+                label: "Ask where to save each file",
+                detail: "Both are for the profile of the space you’re in."),
             // The Mac's bundled Argo Proof, on by default as its extension is; nothing is checked until asked or a site
             // is turned on.
             Row(section: "Argo Proof", key: "argoProof", kind: .toggle, value: bit(Proof.on(settings: json)),
@@ -169,6 +196,9 @@ public enum SettingsPage {
         case "sidebarOnRight": guard let v = on() else { return nil }; s.sidebarSide = v ? .right : .left
         case "searchSuggestions": guard let v = on() else { return nil }; s.searchSuggestions = v
         case "blockAdsAndTrackers": guard let v = on() else { return nil }; s.blocksAdsAndTrackers = v
+        case "adBlockingLevel":
+            guard value == "standard" || value == "strict" else { return nil }
+            s.adBlockingLevel = value == "strict" ? .strict : .standard
         case "blockCookieBanners": guard let v = on() else { return nil }; s.blockCookieBanners = v
         case "httpsOnly": guard let v = on() else { return nil }; s.httpsOnly = v
         case "sharedFavorites": guard let v = on() else { return nil }; s.sharedFavorites = v
@@ -177,6 +207,11 @@ public enum SettingsPage {
         case "autoPictureInPictureSite":
             guard AppSettings.filterHost(value) != nil else { return nil }
             s.toggleAutoPictureInPicture(url: value)
+        case "startOnNewTab": guard let v = on() else { return nil }; s.startOnNewTab = v
+        case "warnBeforeQuitting": guard let v = on() else { return nil }; s.warnBeforeQuitting = v
+        case "reopenClosedTabCurrentSpaceOnly": guard let v = on() else { return nil }; s.reopenClosedTabCurrentSpaceOnly = v
+        case "backgroundTabsBelowCurrent": guard let v = on() else { return nil }; s.backgroundTabsBelowCurrent = v
+        case "downloadFolder", "downloadAsk": guard DownloadLocations.set(key, value, in: &s) else { return nil }
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v
         case "tabSleepTimerEnabled": guard let v = on() else { return nil }; s.tabSleepTimerEnabled = v
@@ -264,19 +299,20 @@ public enum SettingsPage {
 
     /// The rows as lines: section, key, kind, value, label, detail and options ("value=label" joined by "|"),
     /// separated by tabs.
-    public static func lines(_ json: String?, sync: SettingsSyncing = SettingsSyncing()) -> String {
-        rows(json, sync: sync).map { r in
+    public static func lines(_ json: String?, sync: SettingsSyncing = SettingsSyncing(), profile: String = "") -> String {
+        rows(json, sync: sync, profile: profile).map { r in
             [r.section, r.key, r.kind.rawValue, r.value, r.label, r.detail,
              r.options.map { "\($0.0)=\($0.1)" }.joined(separator: "|")].joined(separator: "\t")
         }.joined(separator: "\n")
     }
 }
 
-/// The settings page (ABI 34): its rows for settings.json's text (NULL: none), as SettingsPage.lines.
+/// The settings page (ABI 34): its rows for settings.json's text (NULL: none), as SettingsPage.lines, with the downloads
+/// of the profile whose folder is `profile` (ABI 100).
 @_cdecl("argo_core_settings_page")
-public func argo_core_settings_page(_ json: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
-    let text = json.map { String(cString: $0) }
-    return returned(SharedSync.with { SettingsPage.lines(text, sync: $0) })
+public func argo_core_settings_page(_ json: UnsafePointer<CChar>?, _ profile: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let text = json.map { String(cString: $0) }, folder = string(profile)
+    return returned(SharedSync.with { SettingsPage.lines(text, sync: $0, profile: folder) })
 }
 
 /// settings.json's text with `key` set to `value`, or "" for a key or value the page doesn't have.
