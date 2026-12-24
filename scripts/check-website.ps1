@@ -310,6 +310,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         # Argo started again with a page, as a link from another app starts it: the running one takes it.
         $null = Start-Process $exe -ArgumentList $part.Substring(7) -PassThru
       }
+      elseif ($part.StartsWith("until:")) {
+        # Waits for a line of Argo's log, thirty seconds at most: a slow machine takes its time to hear words.
+        for ($wait = 0; $wait -lt 30; $wait++) {
+          if (Select-String -Path (Join-Path $data "argo.log") -Pattern $part.Substring(6) -SimpleMatch -Quiet) { break }
+          Start-Sleep 1
+        }
+      }
       elseif ($part -eq "endpages:") {
         # Ends the processes of Argo's pages, as Windows does to one that crashes.
         Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $argo.Id -and $_.CommandLine -like "*--type=renderer*" } |
@@ -996,7 +1003,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono); `$s.SetOutputToWaveFile('$instructWave', `$f); `$s.Speak('Make this shorter.'); `$s.Dispose()"
   $env:ARGO_TEST_SPEAK_WAV = $instructWave
   Use-SpeakModel "proof-instruct-speak"
-  $checks += Test-Argo "proof-instruct-speak" "$draftPage-select" "{F6}||rewrite with an instruction{ENTER}||chord:09||chord:20||chord:20||mouse:0||mouse:0||mouse:0||chord:0D" "proof-instruct-speak" $null "loaded 200 $draftPage-select" "check: proof: instruction gives shorter" $speakSettings $null 45
+  $checks += Test-Argo "proof-instruct-speak" "$draftPage-select" "{F6}||rewrite with an instruction{ENTER}||chord:09||chord:20||chord:20||until:check: proof: instruction heard||chord:0D" "proof-instruct-speak" $null "loaded 200 $draftPage-select" "check: proof: instruction gives shorter" $speakSettings $null 55
   Remove-Item Env:ARGO_TEST_SPEAK_WAV -ErrorAction SilentlyContinue
   # The pop-up blocker: /popup's script opens /popped without a click, which is held back until Open Blocked Pop-ups;
   # Allow Pop-ups on This Site lets it through when the page loads again.
