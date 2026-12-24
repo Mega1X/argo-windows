@@ -238,7 +238,7 @@ struct SpaceInfo {
   std::string id;
   std::string title;
   std::string emoji;    // empty for a symbol, a picture or none
-  std::string sidebar;  // "#RRGGBB": the sidebar's colour, the theme's light tint
+  std::string sidebar;  // "#RRGGBB": the sidebar's colour, the theme's light tint or its dark side
   std::string shown;    // "#RRGGBB": the shown tab's row
   int swatch = -1;      // the editor's colour the theme came from, or -1
   std::string engine;   // the space's own search engine (google, duckduckgo, bing, kagi), empty for the default
@@ -246,7 +246,13 @@ struct SpaceInfo {
   std::string symbol;   // the Mac's SF Symbol for its icon, or empty
   std::string glyph;    // the emoji Windows shows for that symbol, empty when there's none
   bool picture = false; // it has a picture (SpacePicture) as its icon
+  bool dark = false;    // it shows its dark side now, with these for its text and lines
+  std::string ink, secondary, divider;
 };
+
+// Whether Windows shows apps dark, which a space on Auto follows; the shell says so.
+void SetSystemDark(bool dark);
+bool SystemDark();
 
 // A profile of sidebar.json: Default (empty id and folder) and the ones made for spaces.
 struct ProfileInfo {
@@ -291,7 +297,7 @@ bool RenameSpace(const std::string& space, const std::string& title);
 // and a colour (an index of SpaceSwatches(), -1 keeps the theme).
 bool StyleSpace(const std::string& space, const std::string& emoji, int swatch);
 // Edit Theme Color…: what its page shows for the space, a JSON object (empty for none), and a change it made ("pad",
-// "120x30"; "preset", "0x5"; "strength", "80"), saved.
+// "120x30"; "preset", "0x5"; "strength", "80"; "appearance", "light", "dark" or "auto"), saved.
 std::string SpaceThemeState(const std::string& space);
 bool ChangeSpaceTheme(const std::string& space, const std::string& key, const std::string& value);
 
@@ -436,6 +442,8 @@ struct BlankLook {
   std::string title;
   std::string sidebar;
   std::string shown;
+  bool dark = false;  // while Windows shows apps dark, with these for its text and lines
+  std::string ink, secondary, divider;
 };
 BlankLook BlankWindowLook();
 // Language Settings: typed codes as Chromium keeps intl.accept_languages ("da,en-GB"; empty when none is left, and

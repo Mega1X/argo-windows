@@ -328,7 +328,9 @@ builds behave the same.
   are the Mac's, in `settings.json`. An address typed in a new tab goes to the space its route names too.
 - **Edit Theme Color…** in the bar gives the space any colour: from a pad of every hue, the Mac's
   presets, and a strength. The sidebar shows it as you choose, and `sidebar.json` keeps the theme the
-  Mac's editor would make. A theme's second colour, grain and dark side show on the Mac only.
+  Mac's editor would make. A theme's second colour and grain show on the Mac only. Appearance keeps the
+  space Light or Dark, with light text over a dark sidebar in its colour; on Automatic, which spaces start
+  with, it goes dark while Windows shows apps dark.
 - **Change Icon…** and **Use Site Icon**: the bar's Change Icon… gives the shown tab an emoji, a symbol
   or a picture of its own in place of its site's icon, on every page it goes to. It is drawn into a
   picture in the data folder's Favicons and named in `sidebar.json`, both as on the Mac, and it stays when

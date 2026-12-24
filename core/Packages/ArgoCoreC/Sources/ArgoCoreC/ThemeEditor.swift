@@ -4,8 +4,8 @@ import Foundation
 /// Edit Theme Color… on Windows: any colour for a space, from the Mac's pad and its preset swatches, and how strongly
 /// the sidebar shows it. The editor is Argo's own page beside the window; each change comes back as `key=value` with
 /// whole numbers and is kept in sidebar.json as the theme the Mac's editor would make of it (SpaceThemeVariants), so
-/// the space has its colour there too. Windows' sidebar is one light colour: a theme's second and third colour, its
-/// grain and its dark half are kept, and shown on the Mac.
+/// the space has its colour there too. Windows' sidebar is one colour, light or dark (DarkSpaces): a theme's second and
+/// third colour and its grain are kept, and shown on the Mac.
 public enum ThemeEditor {
     /// The presets offered: the Mac's four groups of nine, one colour each.
     public static let presets: [[String]] = [SpaceColorPresets.brand, SpaceColorPresets.pastel, SpaceColorPresets.drab,
@@ -26,18 +26,21 @@ public enum ThemeEditor {
             "hue": color.isEmpty ? 0 : Int(SpaceColorWheel.padHSB(color).hue.rounded()) % 360,
             "distance": color.isEmpty ? 0 : Int((SpaceColorWheel.padDistance(color) / SpaceColorWheel.padFade * 100).rounded()),
             "strength": Int((max(0, min(1, space.theme.intensity)) * 100).rounded()), "presets": presets,
+            "appearance": DarkSpaces.appearance(of: space.theme),
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 
     /// The theme after the page's change; nil for none, or a key or value it doesn't take. `pad` is "<hue>x<distance>",
-    /// `preset` "<group>x<index>" and `strength` 0 to 100. Light, Dark or Auto stays as the space has it.
+    /// `preset` "<group>x<index>" `strength` 0 to 100 and
+    /// `appearance` "light", "dark" or "auto".
     public static func changing(_ theme: SpaceTheme, key: String, value: String) -> SpaceTheme? {
         let numbers = value.split(separator: "x", omittingEmptySubsequences: false).map { Int($0) ?? -1 }
         var pad = self.key(of: theme)
         var wheel = theme.wheel ?? SpaceColorPresets.wheel(of: pad)
         var intensity = theme.intensity
+        var appearance = DarkSpaces.appearance(of: theme)
         switch key {
         case "pad":
             guard numbers.count == 2, (0...360).contains(numbers[0]), (0...100).contains(numbers[1]) else { return nil }
@@ -51,9 +54,12 @@ public enum ThemeEditor {
         case "strength":
             guard numbers.count == 1, (0...100).contains(numbers[0]) else { return nil }
             intensity = Double(numbers[0]) / 100
+        case "appearance":
+            guard ["light", "dark", "auto"].contains(value), value != appearance else { return nil }
+            appearance = value
         default: return nil
         }
-        let made = SpaceThemeVariants.theme(key: pad, intensity: intensity, noise: theme.noise, appearance: theme.appearance, wheel: wheel)
+        let made = SpaceThemeVariants.theme(key: pad, intensity: intensity, noise: theme.noise, appearance: appearance, wheel: wheel)
         return made == theme ? nil : made
     }
 

@@ -26,8 +26,8 @@ import Testing
 
     @Test func aPresetIsTheMacsTheme() throws {
         let made = try #require(ThemeEditor.changing(SpaceTheme.graphite, key: "preset", value: "2x7"))
-        #expect(made.key == ["#226149"] && made.appearance == "dark" && made.solid)
-        #expect(made == SpaceThemeVariants.theme(key: ["#226149"], intensity: 0.9, noise: 0, appearance: "dark"))
+        #expect(made.key == ["#226149"] && made.appearance == "auto" && made.solid)
+        #expect(made == SpaceThemeVariants.theme(key: ["#226149"], intensity: 0.9, noise: 0, appearance: "auto"))
         #expect(ThemeEditor.changing(made, key: "preset", value: "2x7") == nil)
         #expect(ThemeEditor.presets.allSatisfy { $0.count == 9 })
     }
@@ -61,9 +61,48 @@ import Testing
     @Test func whatIsntTheEditorsIsRefused() {
         let theme = SpaceTheme.graphite
         for (key, value) in [("pad", "400x3"), ("pad", "12"), ("pad", "ax3"), ("preset", "4x0"), ("preset", "0x9"), ("strength", "101"),
-                             ("strength", ""), ("noise", "3")] {
+                             ("strength", ""), ("noise", "3"), ("appearance", "dim"), ("appearance", "auto")] {
             #expect(ThemeEditor.changing(theme, key: key, value: value) == nil)
         }
+    }
+
+    @Test func lightDarkOrAuto() throws {
+        let theme = SpaceColorPresets.newSpaceTheme(index: 2)
+        #expect(!DarkSpaces.isDark(theme, systemDark: false) && DarkSpaces.isDark(theme, systemDark: true))
+        let dark = try #require(ThemeEditor.changing(theme, key: "appearance", value: "dark"))
+        #expect(dark.key == theme.key && DarkSpaces.isDark(dark, systemDark: false))
+        let light = try #require(ThemeEditor.changing(dark, key: "appearance", value: "light"))
+        #expect(!DarkSpaces.isDark(light, systemDark: true))
+        // The first spaces' presets say dark, which nobody chose on Windows: they follow Windows until someone does.
+        #expect(!DarkSpaces.isDark(.graphite, systemDark: false) && DarkSpaces.isDark(.graphite, systemDark: true))
+        #expect(!DarkSpaces.isDark(.parchment, systemDark: true))
+        #expect(DarkSpaces.isDark(try #require(ThemeEditor.changing(.graphite, key: "appearance", value: "dark")), systemDark: false))
+    }
+
+    @Test func darkIsReadable() throws {
+        func color(_ hex: String) throws -> Double {
+            let c = try #require(HexColor.components(hex))
+            return luminance(RGB(c.r, c.g, c.b))
+        }
+        for hex in ThemeEditor.presets.joined() + ["#FFFFFF", "#FFFF00"] {
+            for strength in [0.0, 0.8, 1] {
+                let look = DarkSpaces.look(SpaceThemeVariants.theme(key: [hex], intensity: strength, noise: 0, appearance: "dark"))
+                let (sidebar, shown) = (try color(look.sidebar), try color(look.shown))
+                #expect((try color(look.ink) + 0.05) / (shown + 0.05) >= 4.5, "\(hex) at \(strength)")
+                #expect((try color(look.secondary) + 0.05) / (sidebar + 0.05) >= 4.5, "\(hex) at \(strength)")
+                #expect(shown > sidebar)
+            }
+        }
+    }
+
+    @Test func theDarkSpacesAcrossTheBoundary() throws {
+        let fresh = Spaces.adding(to: SidebarDocument.fresh())
+        let json = take(encoded(fresh.document)), id = fresh.id.uuidString
+        #expect(take(argo_core_dark_spaces(json, 0)).isEmpty)
+        #expect(take(argo_core_dark_spaces(json, 1)).split(separator: "\n").count == 3)
+        let dark = take(argo_core_dark_spaces(take(argo_core_sidebar_space_theme(json, id, "appearance", "dark")), 0))
+        let fields = dark.split(separator: "\t")
+        #expect(fields.count == 6 && fields[0] == id && fields[1...].allSatisfy { $0.hasPrefix("#") && $0.count == 7 })
     }
 
     @Test func theBoundaryKeepsIt() throws {

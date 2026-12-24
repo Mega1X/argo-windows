@@ -709,11 +709,13 @@ constexpr std::string_view kThemeEditorPage =
     ".row button{width:24px;height:24px;border-radius:50%;border:1px solid rgba(17,24,39,.15);padding:0;cursor:pointer}"
     ".row button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px #1F4E79}"
     "input[type=range]{width:100%;accent-color:#1F4E79;margin:0}"
+    "#sides{display:flex;gap:16px}#sides label{display:flex;gap:6px;align-items:center}#sides input{accent-color:#1F4E79;margin:0}"
     "#pad:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #1F4E79;outline-offset:3px}"
     "</style></head><body>"
     "<h1>Theme color</h1><div class=\"space\" id=\"space\"></div>"
     "<section><div id=\"pad\" tabindex=\"0\" role=\"slider\" aria-label=\"Hue\" aria-valuemin=\"0\" "
     "aria-valuemax=\"359\"><div id=\"knob\"></div></div></section>"
+    "<section><h2 id=\"a\">Appearance</h2><div id=\"sides\" role=\"radiogroup\" aria-labelledby=\"a\"></div></section>"
     "<section><h2>Presets</h2><div id=\"presets\"></div></section>"
     "<section><h2 id=\"s\">Strength</h2>"
     "<input type=\"range\" id=\"strength\" min=\"0\" max=\"100\" aria-labelledby=\"s\"></section>"
@@ -744,6 +746,9 @@ constexpr std::string_view kThemeEditorPage =
     "b.addEventListener('click',()=>{picked=true;send('preset',i+'x'+j)});r.append(b)});$('presets').append(r)});"
     "let later=0;$('strength').addEventListener('input',()=>{t.strength=+$('strength').value;clearTimeout(later);"
     "later=setTimeout(()=>send('strength',$('strength').value),120)});"
+    "for(const[v,l]of[['auto','Automatic'],['light','Light'],['dark','Dark']]){const w=document.createElement('label'),"
+    "r=document.createElement('input');r.type='radio';r.name='side';r.checked=t.appearance===v;"
+    "r.addEventListener('change',()=>send('appearance',v));w.append(r,l);$('sides').append(w)}"
     "$('space').textContent=t.name;$('strength').value=t.strength;draw();"
     "</script></body></html>";
 

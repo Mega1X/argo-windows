@@ -695,6 +695,9 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
     return false;
   });
   SleepTabsLater(!check_file.empty());
+  // Windows' own light or dark, or the website check's.
+  const char* test_dark = check_file.empty() ? nullptr : std::getenv("ARGO_TEST_DARK");
+  core::SetSystemDark(test_dark ? std::string_view(test_dark) == "1" : WindowsAppsDark());
   core::EnsureSidebar();  // the first space keeps its id from here
   std::vector<std::string> spaces;
   for (const core::SpaceInfo& space : core::LoadSpaces()) spaces.push_back(space.id);
@@ -974,7 +977,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->SetTitle("Argo");
   MakeAsks();
   TakeIncognitoLook();
-  DarkenFields(window, true);
+  ThemeFields(window, true);
 
   CefBoxLayoutSettings row;
   row.horizontal = true;
@@ -988,6 +991,11 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(content_);
   layout->SetFlexForView(content_, 1);
   BuildFindBar();
+  // Before there are tabs, folders or bar rows, which colour themselves.
+  CollectControls(tidy_row_);
+  CollectControls(instant_row_);
+  CollectControls(sidebar_);
+  CollectControls(find_panel_);
   PlaceSidebar();
 
   // high_priority: before the focused view. A page has its own window, so its keys
@@ -1459,25 +1467,66 @@ void BrowserWindow::TakeIncognitoLook() {
   ink_color_ = ColorOf(look.ink);
   secondary_color_ = ColorOf(look.secondary);
   divider_color_ = ColorOf(look.divider);
+  dark_look_ = true;
 }
 
-void BrowserWindow::DarkenFields(CefRefPtr<CefWindow> window, bool changed) {
-  if (!incognito_) return;
-  // Text fields take their colours from the window's theme: the incognito window's
-  // own, before any is made, and again whenever Windows' theme comes back.
+void BrowserWindow::ThemeFields(CefRefPtr<CefWindow> window, bool changed) {
+  // A light window on a light Windows has the engine's own colours.
+  if (!dark_look_ && !fields_themed_ && !core::SystemDark()) return;
+  fields_themed_ = true;
+  // Text fields take their colours from the window's theme: the window's own,
+  // before any is made, and again whenever Windows' theme comes back.
   window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
   // A scroll view's viewport (the tab list's) paints the dialog background.
-  window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());  window->SetThemeColor(CEF_ColorTextfieldBackground, ShownColor());
+  window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());
+  window->SetThemeColor(CEF_ColorTextfieldBackground, dark_look_ ? ShownColor() : kShownRow);
   window->SetThemeColor(CEF_ColorTextfieldForeground, Ink());
   window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, Secondary());
-  window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, Secondary());
-  window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, SidebarColor());
+  window->SetThemeColor(CEF_ColorTextfieldSelectionBackground, dark_look_ ? Secondary() : kAegean);
+  window->SetThemeColor(CEF_ColorTextfieldSelectionForeground, dark_look_ ? SidebarColor() : kShownRow);
   window->SetThemeColor(CEF_ColorTextfieldOutline, DividerColor());
   if (changed) window->ThemeChanged();
 }
 
 void BrowserWindow::OnThemeColorsChanged(CefRefPtr<CefWindow> window, bool chrome_theme) {
-  DarkenFields(window, false);
+  const bool dark = checking_ && std::getenv("ARGO_TEST_DARK") ? core::SystemDark() : WindowsAppsDark();
+  const bool turned = dark != core::SystemDark();
+  core::SetSystemDark(dark);
+  ThemeFields(window, false);
+  // Windows went dark or light: the spaces on Auto go with it, in every window, once this one has its theme.
+  if (turned) {
+    CefPostTask(TID_UI, base::BindOnce([] {
+      if (!OpenWindows().empty()) CefRefPtr<BrowserWindow>(OpenWindows().front())->SpacesChanged();
+    }));
+  }
+}
+
+void BrowserWindow::CollectControls(CefRefPtr<CefView> view) {
+  if (!view) return;
+  if (CefRefPtr<CefButton> button = view->AsButton()) {
+    if (CefRefPtr<CefLabelButton> label = button->AsLabelButton()) controls_.push_back(label);
+  } else if (CefRefPtr<CefPanel> panel = view->AsPanel()) {
+    for (size_t i = 0; i < panel->GetChildViewCount(); ++i) CollectControls(panel->GetChildViewAt(static_cast<int>(i)));
+  }
+}
+
+void BrowserWindow::InkControls() {
+  for (const CefRefPtr<CefLabelButton>& button : controls_) {
+    button->SetEnabledTextColors(Ink());
+    button->SetTextColor(CEF_BUTTON_STATE_DISABLED, Secondary());
+  }
+  for (const CefRefPtr<CefLabelButton>& quiet :
+       {space_cancel_, new_tab_, tidy_, instant_label_, downloads_close_, notice_, find_previous_, find_next_, find_close_}) {
+    if (quiet) quiet->SetEnabledTextColors(Secondary());
+  }
+  for (const CefRefPtr<CefLabelButton>& heading : {space_heading_, downloads_title_}) {
+    if (heading) heading->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
+  }
+  RefreshSwatches();
+  RefreshSymbols();
+  // The downloads list's rows are made again.
+  download_rows_.clear();
+  RefreshDownloads();
 }
 
 void BrowserWindow::OnThemeChanged(CefRefPtr<CefView> view) {
@@ -1498,6 +1547,7 @@ void BrowserWindow::PaintSidebar() {
 void BrowserWindow::Recolor() {
   if (!sidebar_) return;
   PaintSidebar();
+  if (dark_look_ || fields_themed_) InkControls();
   if (find_panel_) find_panel_->SetBackgroundColor(SidebarColor());
   if (tab_divider_) tab_divider_->SetBackgroundColor(DividerColor());
   if (content_) content_->SetBackgroundColor(SidebarColor());
@@ -1506,7 +1556,7 @@ void BrowserWindow::Recolor() {
   for (const SplitView& split : splits_) RefreshSplitRow(split);
   for (const TodayGroup& group : groups_) RefreshGroupRow(group);
   if (tidy_row_) tidy_row_->SetBackgroundColor(SidebarColor());
-  CHECK_TRACE("sidebar colours set again, " << (incognito_ ? "dark" : "light"));
+  CHECK_TRACE("sidebar colours set again, " << (dark_look_ ? "dark" : "light"));
 }
 
 void BrowserWindow::BuildSidebar() {
@@ -1695,14 +1745,14 @@ void BrowserWindow::BuildSidebar() {
   head_row.horizontal = true;
   head_row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
   CefRefPtr<CefBoxLayout> head_layout = downloads_head->SetToBoxLayout(head_row);
-  CefRefPtr<CefLabelButton> downloads_title = MakeButton("Downloads", "Downloads", false);
-  downloads_title->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  downloads_title->SetFontList("Segoe UI, Bold 12px");
-  downloads_title->SetInkDropEnabled(false);
-  downloads_title->SetEnabled(false);
-  downloads_title->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
-  downloads_head->AddChildView(downloads_title);
-  head_layout->SetFlexForView(downloads_title, 1);
+  downloads_title_ = MakeButton("Downloads", "Downloads", false);
+  downloads_title_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  downloads_title_->SetFontList("Segoe UI, Bold 12px");
+  downloads_title_->SetInkDropEnabled(false);
+  downloads_title_->SetEnabled(false);
+  downloads_title_->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
+  downloads_head->AddChildView(downloads_title_);
+  head_layout->SetFlexForView(downloads_title_, 1);
   downloads_close_ = MakeButton(CloseIcon(), "Close Downloads", true);
   downloads_close_->SetEnabledTextColors(Secondary());
   downloads_head->AddChildView(downloads_close_);
@@ -4715,19 +4765,38 @@ void BrowserWindow::RefreshSpaceLabel() {
   }
   if (shown && shown->picture) CHECK_TRACE("space picture " << (picture ? "shown" : "not shown"));
   space_label_->SetVisible(!title.empty());
-  // The space's light tint over the sidebar, as its theme colours the Mac's; an
+  // The space's light tint over the sidebar, as its theme colours the Mac's, or its dark side; an
   // incognito window keeps its dark look.
-  if (blank_) {
-    sidebar_color_ = blank.sidebar.empty() ? 0 : ColorOf(blank.sidebar);
-    shown_color_ = blank.shown.empty() ? 0 : ColorOf(blank.shown);
-  } else if (!incognito_) {
-    sidebar_color_ = shown ? ColorOf(shown->sidebar) : 0;
-    shown_color_ = shown ? ColorOf(shown->shown) : 0;
+  if (!incognito_) {
+    const auto color = [](const std::string& hex) { return hex.empty() ? 0 : ColorOf(hex); };
+    const bool was_dark = dark_look_;
+    const cef_color_t was = sidebar_color_;
+    if (blank_) {
+      dark_look_ = blank.dark;
+      sidebar_color_ = color(blank.sidebar);
+      shown_color_ = color(blank.shown);
+      ink_color_ = color(blank.ink);
+      secondary_color_ = color(blank.secondary);
+      divider_color_ = color(blank.divider);
+    } else {
+      const core::SpaceInfo look = shown ? *shown : core::SpaceInfo{};
+      dark_look_ = look.dark;
+      sidebar_color_ = color(look.sidebar);
+      shown_color_ = color(look.shown);
+      ink_color_ = color(look.ink);
+      secondary_color_ = color(look.secondary);
+      divider_color_ = color(look.divider);
+    }
+    // The fields' colours are the window's; the views' own come back in Recolor, after the window's theme.
+    if (dark_look_ != was_dark || (dark_look_ && sidebar_color_ != was)) {
+      ThemeFields(window_, true);
+      Recolor();
+    }
   }
   PaintSidebar();
   for (const Tab& tab : tabs_) RefreshTabRow(tab);
   for (const Folder& folder : folders_) RefreshFolderRow(folder);
-  if (shown) CHECK_TRACE("space look '" << shown->emoji << "' " << shown->sidebar);
+  if (shown) CHECK_TRACE("space look '" << shown->emoji << "' " << shown->sidebar << (shown->dark ? ", dark" : ""));
 }
 
 cef_color_t BrowserWindow::SidebarColor() const { return sidebar_color_ ? sidebar_color_ : kSidebar; }
@@ -4826,7 +4895,7 @@ void BrowserWindow::OpenSpaceEditor() {
 
 void BrowserWindow::RefreshSymbols() {
   for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
-    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? kAegean : Secondary());
+    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? (dark_look_ ? Ink() : kAegean) : Secondary());
   }
 }
 
@@ -9242,6 +9311,10 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
     }
   }
   tab.label->SetEnabledTextColors(shown ? Ink() : Secondary());
+  // Spaces differ, and a tab can move between them.
+  tab.close->SetEnabledTextColors(Ink());
+  tab.mute->SetEnabledTextColors(Secondary());
+  tab.developer->SetEnabledTextColors(Secondary());
 }
 
 void BrowserWindow::RefreshToolbar() {

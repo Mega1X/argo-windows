@@ -630,9 +630,12 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t DividerColor() const;
   // An incognito window's dark look, before anything in the sidebar is drawn.
   void TakeIncognitoLook();
-  // Its text fields and plain views in that look, through the window's theme
-  // colours; `changed` tells the window's views.
-  void DarkenFields(CefRefPtr<CefWindow> window, bool changed);
+  // The text fields and plain views in the window's look, dark or light, through
+  // the window's theme colours; `changed` tells the window's views.
+  void ThemeFields(CefRefPtr<CefWindow> window, bool changed);
+  // The sidebar and find bar's own buttons in the window's text colours.
+  void InkControls();
+  void CollectControls(CefRefPtr<CefView> view);
   // The sidebar's own colours set again, after a theme change reset them.
   void Recolor();
   // The sidebar's background, its tab list's included.
@@ -1133,6 +1136,10 @@ class BrowserWindow : public CefWindowDelegate,
   cef_color_t ink_color_ = 0;      // text, 0 for Argo's ink; an incognito window's is light
   cef_color_t secondary_color_ = 0;
   cef_color_t divider_color_ = 0;
+  bool dark_look_ = false;         // light text over a dark sidebar: an incognito window, or a space's dark side
+  bool fields_themed_ = false;     // ThemeFields has given the window colours of its own
+  std::vector<CefRefPtr<CefLabelButton>> controls_;  // every button of the sidebar and find bar that isn't a row
+  CefRefPtr<CefLabelButton> downloads_title_;
   CefRefPtr<CefLabelButton> space_note_;      // Delete Space's message, two lines
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK

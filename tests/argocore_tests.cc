@@ -1104,6 +1104,20 @@ int main(int argc, char* argv[]) {
             "a space takes a colour from the theme editor");
       Check(!ChangeSpaceTheme(added, "preset", "9x9") || SpaceThemeState(added).find("#F8D558") != std::string::npos,
             "and only one it offers");
+      // Its dark side: chosen, or on Auto while Windows' apps are dark.
+      const auto look = [&added]() {
+        for (const SpaceInfo& space : LoadSpaces()) {
+          if (space.id == added) return space;
+        }
+        return SpaceInfo{};
+      };
+      Check(!look().dark && look().ink.empty(), "a space on Auto is light while Windows is");
+      SetSystemDark(true);
+      Check(look().dark && look().ink.size() == 7 && BlankWindowLook().dark, "and dark while Windows is");
+      Check(ChangeSpaceTheme(added, "appearance", "light") && !look().dark, "Light stays light");
+      SetSystemDark(false);
+      Check(ChangeSpaceTheme(added, "appearance", "dark") && look().dark && !BlankWindowLook().dark, "and Dark dark");
+      Check(ChangeSpaceTheme(added, "appearance", "auto") && !look().dark, "until it's on Auto again");
       // Change Icon…: the key of its picture is kept with the tab, until the site's icon is back.
       const TabIconPick pick = PickTabIcon(" \xF0\x9F\x94\xA5 ", true);
       Check(pick.emoji == "\xF0\x9F\x94\xA5" && TabIconFile(pick.key) == pick.key + ".png", "an emoji typed is picked");

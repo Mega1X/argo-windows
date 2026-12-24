@@ -20,4 +20,7 @@ struct WindowsVersion {
 };
 WindowsVersion CurrentWindowsVersion();
 
+// Whether Windows shows apps dark (Settings > Personalization > Colors), read now. False elsewhere.
+bool WindowsAppsDark();
+
 }  // namespace argo

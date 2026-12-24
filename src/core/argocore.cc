@@ -8,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -99,6 +100,7 @@ struct Api {
   void (*agents_change)(const char*, const char*) = nullptr;
   char* (*space_theme)(const char*, const char*) = nullptr;
   char* (*sidebar_space_theme)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*dark_spaces)(const char*, std::int32_t) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
   char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
@@ -289,7 +291,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 96;
+constexpr int kAbi = 97;
 
 struct State {
   std::once_flag once;
@@ -310,6 +312,7 @@ struct State {
   std::string blocker = "blocker off: ArgoCore isn't loaded";
   std::filesystem::path blocklist_folder;
   std::atomic<bool> blocking{false};
+  std::atomic<bool> system_dark{false};  // Windows shows apps dark
   bool https_only = true;
   std::optional<std::string> settings_text;  // settings.json as last read, for Lookout
   bool block_cookie_banners = false;
@@ -504,6 +507,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_agents_change", &api.agents_change) &&
                      Bind(library, "argo_core_space_theme", &api.space_theme) &&
                      Bind(library, "argo_core_sidebar_space_theme", &api.sidebar_space_theme) &&
+                     Bind(library, "argo_core_dark_spaces", &api.dark_spaces) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
                      Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
                      Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
@@ -1115,11 +1119,32 @@ std::vector<SavedTab> LoadTodayTabs(const std::string& space) {
   return ParseTabs(Take(state.api, state.api.sidebar_today_tabs(json->c_str(), space.c_str())));
 }
 
+namespace {
+
+// The spaces that are dark now, by id, and the Blank Window as "blank": {sidebar, shown, ink, secondary, divider}.
+std::map<std::string, std::vector<std::string>> DarkLooks(const State& state, const char* json) {
+  std::map<std::string, std::vector<std::string>> looks;
+  for (const std::string& line : Split(Take(state.api, state.api.dark_spaces(json, state.system_dark ? 1 : 0)), '\n')) {
+    std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() != 6) continue;
+    const std::string id = parts[0];
+    parts.erase(parts.begin());
+    looks[id] = std::move(parts);
+  }
+  return looks;
+}
+
+}  // namespace
+
+void SetSystemDark(bool dark) { Shared().system_dark = dark; }
+bool SystemDark() { return Shared().system_dark; }
+
 std::vector<SpaceInfo> LoadSpaces() {
   const State& state = Shared();
   if (!state.loaded) return {};
   const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
   std::vector<SpaceInfo> spaces;
+  const auto dark = DarkLooks(state, json ? json->c_str() : nullptr);
   for (const std::string& line :
        Split(Take(state.api, state.api.sidebar_spaces(json ? json->c_str() : nullptr)), '\n')) {
     const std::vector<std::string> parts = Split(line, '\t');
@@ -1137,6 +1162,14 @@ std::vector<SpaceInfo> LoadSpaces() {
       space.symbol = parts[8];
       space.glyph = parts[9];
       space.picture = parts[10] == "1";
+    }
+    if (const auto look = dark.find(space.id); look != dark.end()) {
+      space.dark = true;
+      space.sidebar = look->second[0];
+      space.shown = look->second[1];
+      space.ink = look->second[2];
+      space.secondary = look->second[3];
+      space.divider = look->second[4];
     }
     spaces.push_back(std::move(space));
   }
@@ -1680,6 +1713,15 @@ BlankLook BlankWindowLook() {
   if (parts.size() > 0 && !parts[0].empty()) look.title = parts[0];
   if (parts.size() > 1) look.sidebar = parts[1];
   if (parts.size() > 2) look.shown = parts[2];
+  const auto looks = DarkLooks(state, nullptr);
+  if (const auto dark = looks.find("blank"); dark != looks.end()) {
+    look.dark = true;
+    look.sidebar = dark->second[0];
+    look.shown = dark->second[1];
+    look.ink = dark->second[2];
+    look.secondary = dark->second[3];
+    look.divider = dark->second[4];
+  }
   return look;
 }
 

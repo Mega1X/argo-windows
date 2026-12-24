@@ -192,7 +192,8 @@
 #   link-route - Air Traffic Control… from the bar, a new route for example.org to the first space, then Argo started
 #               again with that page: it opens in the space, not a Little Window
 #   link-typed - the same address typed in a new window, on another space: it opens in the route's space
-#   theme    - Edit Theme Color… from the bar, then Tab past the pad to the sixth preset and Space: the space's sidebar takes it
+#   theme    - Edit Theme Color… from the bar, then Tab past the pad and Appearance to the sixth preset and Space: the space's sidebar takes it
+#   theme-dark, windows-dark - Appearance's Dark turns the sidebar dark at once; a space on Automatic is dark while Windows is
 #   zap      - a page with an ad: New Boost, Zap in its editor, a click on the ad and "Zap this": the boost hides it
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
 #               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
@@ -820,7 +821,17 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "history-hold" $lookoutPage "mouse:-80||click:||back:||press:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-tab" $lookoutPage "mouse:-80||click:||back:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: history page in a new tab: $lookoutPage" $local $null 25
   # Before the checks with a second tab, whose page could finish loading first.
-  $checks += Test-Argo "theme" "https://example.com/" "{F6}||edit theme{ENTER}||||$("{TAB}" * 7)||{ }" $null $null "loaded 200 https://example.com/" "check: theme: preset=0x5 saved" '{"searchSuggestions": false}' $null 25
+  # Its Appearance is between the pad and the presets.
+  $checks += Test-Argo "theme" "https://example.com/" "{F6}||edit theme{ENTER}||||$("{TAB}" * 8)||{ }" $null $null "loaded 200 https://example.com/" "check: theme: preset=0x5 saved" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "theme-dark" "https://example.com/" "{F6}||edit theme{ENTER}||||{TAB}{TAB}||{RIGHT}||{RIGHT}" $null $null "loaded 200 https://example.com/" "check: sidebar colours set again, dark" '{"searchSuggestions": false}' $null 25
+  # A space on Automatic while Windows shows apps dark.
+  $env:ARGO_TEST_DARK = "1"
+  $checks += Test-Argo "windows-dark" "https://example.com/" $null $null $null "loaded 200 https://example.com/" "check: window created" '{"searchSuggestions": false}' $null 10
+  Remove-Item Env:ARGO_TEST_DARK
+  $darkLog = Join-Path $out "windows-dark.log"
+  if ((Test-Path $darkLog) -and -not (Select-String -Path $darkLog -Pattern "check: space look '.*, dark" -Quiet)) {
+    $checks += "windows-dark: the space stayed light"
+  }
   $checks += Test-Argo "zap" "$($lookoutPage)ad" "{F6}||new boost{ENTER}||||$("{TAB}" * 13)||{ }||mouse:-200||mouse:-80||click:||zapthis:||click:" $null $null "loaded 200 $lookoutPage*" 'check: boost: zapped=["div.ad"] saved' $local $null 35
   # A video playing with sound pops out as its tab is left, and comes home when it's back.
   $env:ARGO_TEST_TABS = "$($lookoutPage)next"
