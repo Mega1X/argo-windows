@@ -520,11 +520,15 @@ PointerDrag::Press BrowserWindow::SidebarPress(const CefPoint& at) {
   if (!core::ArgoCoreLoaded() || !OverSidebar(at) || !Holds(tab_scroll_->GetBoundsInScreen(), at)) return PointerDrag::Press::kNotMine;
   for (const core::SidebarRowPlace& row : SidebarRows()) {
     if (at.y < row.top || at.y >= row.top + row.height || (row.kind != 't' && row.kind != 'f')) continue;
-    // Its close button and the like keep their own presses.
+    // Its close button and the like keep their own presses; a local site's host and port drag with the row.
     const Tab* tab = row.kind == 't' ? FindTab(std::atoi(row.key.c_str() + 1)) : nullptr;
     const Folder* folder = row.kind == 'f' ? FindFolder(row.key.substr(1)) : nullptr;
-    const CefRefPtr<CefLabelButton> label = tab ? tab->label : folder ? folder->label : nullptr;
-    if (!label || !Holds(label->GetBoundsInScreen(), at)) return PointerDrag::Press::kNotMine;
+    if (!tab && !folder) return PointerDrag::Press::kNotMine;
+    const std::vector<CefRefPtr<CefLabelButton>> own =
+        tab ? std::vector<CefRefPtr<CefLabelButton>>{tab->close, tab->mute} : std::vector<CefRefPtr<CefLabelButton>>{folder->more};
+    for (const CefRefPtr<CefLabelButton>& button : own) {
+      if (button && button->IsVisible() && Holds(button->GetBoundsInScreen(), at)) return PointerDrag::Press::kNotMine;
+    }
     drag_.kind = SidebarDrag::Kind::kRow;
     drag_.key = row.key;
     return PointerDrag::Press::kWatch;
