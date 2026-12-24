@@ -9,6 +9,7 @@
 #include "core/argocore.h"
 #include "core/start_page.h"
 #include "include/base/cef_logging.h"
+#include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app.h"
 #include "shell/browser_window.h"
@@ -191,10 +192,21 @@ CefRefPtr<CefDictionaryValue> BrowserWindow::AgentOpen(CefRefPtr<CefDictionaryVa
 }
 
 void BrowserWindow::SizeForAgent(Tab& tab) {
-  // A page never on screen has the room it will have there, so what an agent sees and clicks is laid out.
+  // A page never on screen has no size, so nothing in it can be seen or clicked. It gets the room it will have there:
+  // laid out as if shown, over the page in front, and hidden again before the window draws.
   if (!tab.view || tab.view->IsVisible() || !content_) return;
-  const CefRect room = content_->GetBounds();
-  if (room.width > 0 && room.height > 0) tab.view->SetBounds(CefRect(0, 0, room.width, room.height));
+  const CefRect room = content_->GetBounds(), had = tab.view->GetBounds();
+  // One pixel is what a view has when it is only added (GetPreferredSize).
+  if (room.width <= 0 || room.height <= 0 || (had.width > 1 && had.height > 1)) return;
+  content_->SetToFillLayout();
+  tab.view->SetVisible(true);
+  content_->Layout();
+  tab.view->SetVisible(false);
+  LayoutContent();
+  if (checking_) {
+    const CefRect has = tab.view->GetBounds();
+    LOG(WARNING) << "check: agents: a page behind has " << has.width << "x" << has.height;
+  }
 }
 
 CefRefPtr<CefDictionaryValue> BrowserWindow::AgentPage(Tab& tab, const std::string& space) {
@@ -222,11 +234,11 @@ CefRefPtr<CefDictionaryValue> BrowserWindow::AgentPage(Tab& tab, const std::stri
       tab.browser_id = page->GetIdentifier();
       if (tab.muted) page->GetHost()->SetAudioMuted(true);
     }
-    SizeForAgent(tab);
     if (space == space_) RefreshTabRow(tab);
     woke = true;
     if (checking_) LOG(WARNING) << "check: agents: woke " << tab.url.substr(0, 80);
   }
+  SizeForAgent(tab);
   // It stays while an agent works in it.
   tab.sleep_after = std::chrono::steady_clock::now() + std::chrono::minutes(10);
   CefRefPtr<CefBrowser> page = tab.view->GetBrowser();

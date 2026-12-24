@@ -1204,8 +1204,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path $routed -Pattern "link from another app: https://example.org/, space$" -Quiet)) {
     $checks += "link-route: the link didn't go to the space its route names"
   }
-  # The same route takes an address typed in a new window's space.
-  $checks += Test-Argo "link-typed" "https://example.com/" "chord:11+4E||example.org{ENTER}" "link-route" $null "loaded 200 https://example.com/" "check: typed address goes to space" $null $null 25
+  # The same route takes an address typed in a new window's space: it opens in the first window, which has the route's.
+  $checks += Test-Argo "link-typed" "https://example.com/" "chord:11+4E||example.org{ENTER}" "link-route" $null "loaded 200 https://example.com/" "check: opened from a little window: https://example.org/" $null $null 25
   $checks += Test-Argo "link-meet" "https://example.com/" "launch:https://meet.google.com/" $null $null "loaded 200 https://example.com/" "check: link from another app: https://meet.google.com/, space in use" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.
