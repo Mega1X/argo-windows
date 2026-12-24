@@ -771,6 +771,12 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenThemeEditor();
   // Air Traffic Control…: where links from other apps open.
   void OpenLinkRoutes();
+  // Settings > Shortcuts' page, whose changes every window takes at once.
+  void OpenShortcuts();
+  // Gives the window the shortcuts in use.
+  void SetShortcuts();
+  // The shortcut a key in a page is, before the page (or after it left the key, for those websites have first).
+  bool PageShortcut(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, bool after_page);
   // Agents in Argo: the open windows, and what this one does for an agent. A tab is in the shown space or in one the
   // window left, which `space` says.
   static const std::vector<BrowserWindow*>& Windows();

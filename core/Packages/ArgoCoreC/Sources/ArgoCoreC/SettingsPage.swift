@@ -139,6 +139,9 @@ public enum SettingsPage {
             Row(section: "Agents in Argo", key: "agentsOpen", kind: .button, value: "", label: "Agents in Argo",
                 detail: "Let AI agents on this PC, such as Claude Code and Cursor, work in your tabs. Off until you turn it on.",
                 options: [("", "Agents…")]),
+            Row(section: "Shortcuts", key: "shortcutsOpen", kind: .button, value: "", label: "Keyboard shortcuts",
+                detail: "Change the keys for your favorite actions, or give keys to a command that has none.",
+                options: [("", "Change…")]),
         ]
         return first + last + sync.rows()
     }

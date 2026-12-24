@@ -1382,6 +1382,18 @@ int main(int argc, char* argv[]) {
     Check(SyncAct("enable", "C:\\OneDrive\\Argo", {}).does.empty() && SyncFolder().empty(), "no sync without ArgoCore");
   }
 
+  // Settings > Shortcuts: New Tab takes Find's keys, and shortcuts.json keeps that.
+  if (ArgoCoreLoaded()) {
+    const std::string actions = "newTab\tNew Tab\t1,84\nfind\tFind\t1,70 0,114\n";
+    std::string note;
+    Check(ShortcutLines(actions).rfind("newTab\t1,84\t\tCtrl|T\nfind\t1,70 0,114\t\tCtrl|F", 0) == 0, "the keys the shell gave");
+    Check(!ChangeShortcuts(actions, "set", "0x0x84", &note) && note == "Hold Ctrl or Alt with that key.", "a bare letter is refused");
+    Check(ChangeShortcuts(actions, "set", "0x1x70", &note) && note.find("Find") != std::string::npos, "keys are taken: " + note);
+    Check(ShortcutLines(actions).rfind("newTab\t1,70\t\tCtrl|F\nfind\t0,114\t\tF3", 0) == 0, "and have moved: " + ShortcutLines(actions));
+    Check(ShortcutsState(actions, "Hello").find("\"note\":\"Hello\"") != std::string::npos, "the page's state has its note");
+    Check(ChangeShortcuts(actions, "resetAll", "1", &note) && ShortcutLines(actions).rfind("newTab\t1,84\t", 0) == 0, "and all go back");
+  }
+
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.
   if (ArgoCoreLoaded()) {
     Check(StartAgents("C:\\Argo\\argo-mcp.exe", "argo-mcp-0123456789abcdef", &AgentsSaid), "the agents' server starts");

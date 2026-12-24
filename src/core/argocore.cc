@@ -106,6 +106,9 @@ struct Api {
   void (*sync_file)(const char*, const char*, std::int32_t) = nullptr;
   char* (*sync_act)(const char*, const char*, double) = nullptr;
   char* (*sync_take)(const char*) = nullptr;
+  char* (*shortcuts)(const char*, const char*) = nullptr;
+  char* (*shortcuts_state)(const char*, const char*, const char*) = nullptr;
+  char* (*shortcuts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_picture)(const char*, const char*) = nullptr;
   char* (*sidebar_set_space_picture)(const char*, const char*, const char*) = nullptr;
@@ -296,7 +299,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 98;
+constexpr int kAbi = 99;
 
 struct State {
   std::once_flag once;
@@ -518,6 +521,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sync_file", &api.sync_file) &&
                      Bind(library, "argo_core_sync_act", &api.sync_act) &&
                      Bind(library, "argo_core_sync_take", &api.sync_take) &&
+                     Bind(library, "argo_core_shortcuts", &api.shortcuts) &&
+                     Bind(library, "argo_core_shortcuts_state", &api.shortcuts_state) &&
+                     Bind(library, "argo_core_shortcuts_change", &api.shortcuts_change) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
                      Bind(library, "argo_core_sidebar_space_picture", &api.sidebar_space_picture) &&
                      Bind(library, "argo_core_sidebar_set_space_picture", &api.sidebar_set_space_picture) &&
@@ -1580,6 +1586,36 @@ void AgentsPageEvent(long long page, const std::string& method, const std::strin
 
 void ChangeAgents(const std::string& key, const std::string& value) {
   if (const State& state = Shared(); state.loaded) state.api.agents_change(key.c_str(), value.c_str());
+}
+
+std::string ShortcutLines(const std::string& shell) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "shortcuts.json");
+  return Take(state.api, state.api.shortcuts(shell.c_str(), json ? json->c_str() : nullptr));
+}
+
+std::string ShortcutsState(const std::string& shell, const std::string& note) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> json = ReadFile(state.data_dir / "shortcuts.json");
+  return Take(state.api, state.api.shortcuts_state(shell.c_str(), json ? json->c_str() : nullptr, note.c_str()));
+}
+
+bool ChangeShortcuts(const std::string& shell, const std::string& key, const std::string& value, std::string* note) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "shortcuts.json";
+  const std::optional<std::string> json = ReadFile(path);
+  const std::string answer = Take(state.api, state.api.shortcuts_change(shell.c_str(), json ? json->c_str() : nullptr,
+                                                                       key.c_str(), value.c_str()));
+  const size_t end = answer.find('\n');
+  *note = answer.substr(0, end);
+  if (end == std::string::npos || end + 1 >= answer.size()) return false;
+  std::string failure;
+  if (WriteAtomically(path, answer.substr(end + 1), &failure)) return true;
+  *note = "The shortcuts could not be saved.";
+  return false;
 }
 
 std::string LinkRoutesState() {

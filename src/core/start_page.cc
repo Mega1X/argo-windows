@@ -679,7 +679,7 @@ bool IsBoostEditorPage(std::string_view url) {
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
   if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url) &&
-      !IsAgentsPage(url)) {
+      !IsAgentsPage(url) && !IsShortcutsPage(url)) {
     return std::nullopt;
   }
   return FragmentChange(url, token);
@@ -822,6 +822,83 @@ constexpr std::string_view kLinkRoutesPage =
     "</script></body></html>";
 
 }  // namespace
+
+namespace {
+
+constexpr std::string_view kShortcutsPrefix = "data:text/html;charset=utf-8,%3C!--argo-shortcuts--%3E";
+
+// The shortcuts: a search by name or keys, then each action, changed ones first. An action opens to take new keys: the
+// next press with a key of its own is sent, and Esc, Tab and Enter stay the page's.
+constexpr std::string_view kShortcutsPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Keyboard shortcuts</title>"
+    "<style>"
+    "html{background:#F7F5F0}"
+    "body{margin:0;padding:20px 20px 28px;color:#111827;font:13px/1.4 'Segoe UI',system-ui,sans-serif}"
+    "h1{font:400 26px 'Instrument Serif',Georgia,serif;margin:0 0 12px}"
+    "input[type=search]{width:100%;box-sizing:border-box;font:inherit;color:#111827;border:1px solid #D6D1C4;"
+    "border-radius:10px;background:#fff;padding:8px 12px}"
+    "#note{color:#4B5563;min-height:18px;margin:8px 0}"
+    "h2{font-size:12px;font-weight:600;color:#4B5563;margin:12px 0 4px}"
+    "section{background:#fff;border:1px solid #E5E0D5;border-radius:10px;overflow:hidden}"
+    ".a+.a{border-top:1px solid #ECE8DF}"
+    ".row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;font:inherit;"
+    "color:inherit;padding:9px 12px;cursor:pointer}.row:hover{background:#FBFAF7}.row span:first-child{flex:1}"
+    "kbd{font:600 11px 'Segoe UI',system-ui,sans-serif;color:#1F4E79;background:#ECE8DF;border-radius:6px;"
+    "padding:2px 6px;margin-left:3px}.keys{white-space:nowrap}.keys+.keys{margin-left:6px}"
+    ".open{padding:0 12px 12px}.take{border:1px dashed #1F4E79;border-radius:6px;padding:8px;text-align:center;"
+    "color:#1F4E79}.open label{display:flex;gap:6px;align-items:center;margin:10px 0 0}.open input{accent-color:#1F4E79;margin:0}"
+    ".foot{display:flex;gap:4px;justify-content:flex-end;margin-top:8px}"
+    ".foot button,#all{font:inherit;border:0;border-radius:6px;background:none;color:#4B5563;padding:4px 8px;cursor:pointer}"
+    ".foot button:hover,#all:hover{background:#ECE8DF}#all{margin-top:12px}"
+    "button:focus-visible,input:focus-visible,.take:focus-visible{outline:2px solid #1F4E79;outline-offset:-2px}"
+    "</style></head><body><h1>Keyboard shortcuts</h1>"
+    "<input type=\"search\" id=\"q\" placeholder=\"Search by name or keys\" aria-label=\"Search shortcuts\" autofocus>"
+    "<div id=\"note\" role=\"status\"></div><div id=\"list\"></div>"
+    "<button id=\"all\">Reset all shortcuts</button>"
+    "<script>let s=JSON.parse(@STATE@);const token=@TOKEN@;let n=0,open=-1;const $=i=>document.getElementById(i);"
+    "function send(k,v){history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v)}"
+    "function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e}"
+    "const flat=t=>t.toLowerCase().replace(/[\\s+]+/g,' ').trim();"
+    "function fits(a,q){return!q||flat(a.name).includes(q)||a.keys.some(k=>flat(k.join(' ')).startsWith(q))}"
+    "function press(e){if(['Escape','Tab','Enter'].includes(e.key)&&!e.ctrlKey&&!e.altKey){if(e.key==='Escape'){"
+    "e.preventDefault();e.stopPropagation();show(-1)}return}"
+    "e.preventDefault();e.stopPropagation();"
+    "if(['Control','Shift','Alt','AltGraph','Meta','CapsLock'].includes(e.key)||e.repeat||e.metaKey)return;"
+    "send('set',open+'x'+((e.ctrlKey?1:0)|(e.shiftKey?2:0)|(e.altKey?4:0))+'x'+e.keyCode)}"
+    "function detail(a){const d=el('div','open'),t=el('div','take','Press the new keys');t.tabIndex=0;"
+    "t.setAttribute('role','button');t.setAttribute('aria-label','Press the new keys for '+a.name);"
+    "t.addEventListener('keydown',press);d.append(t);if(a.keys.length){const l=el('label'),c=el('input');c.type='checkbox';"
+    "c.checked=a.websites;c.addEventListener('change',()=>send('websites',a.i+'x'+(c.checked?1:0)));"
+    "l.append(c,'Let websites use these keys first');d.append(l)}"
+    "const f=el('div','foot'),b=(x,k)=>{const e=el('button','',x);e.addEventListener('click',()=>send(k,a.i));f.append(e)};"
+    "if(a.keys.length)b('Remove','remove');if(a.custom)b('Reset to default','reset');if(f.firstChild)d.append(f);return d}"
+    "function draw(){const l=$('list'),q=flat($('q').value);l.textContent='';"
+    "const all=s.actions.filter(a=>fits(a,q)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));"
+    "for(const[t,g]of[['Your shortcuts',all.filter(a=>a.custom)],['Default shortcuts',all.filter(a=>!a.custom&&a.keys.length)],"
+    "['No shortcut yet',all.filter(a=>!a.custom&&!a.keys.length)]]){"
+    "if(!g.length)continue;l.append(el('h2','',t));const c=el('section');for(const a of g){const w=el('div','a'),r=el('button','row');"
+    "r.append(el('span','',a.name));for(const k of a.keys){const z=el('span','keys');for(const x of k)z.append(el('kbd','',x));"
+    "r.append(z)}r.dataset.i=a.i;r.setAttribute('aria-expanded',a.i===open);"
+    "r.addEventListener('click',()=>show(a.i===open?-1:a.i));w.append(r);if(a.i===open)w.append(detail(a));c.append(w)}l.append(c)}"
+    "if(!all.length)l.append(el('p','','No shortcuts found'));$('note').textContent=s.note||'';"
+    "$('all').hidden=!s.actions.some(a=>a.custom)}"
+    "function show(i){const was=open;open=i;s.note='';draw();const t=i<0?document.querySelector('[data-i=\"'+was+'\"]'):"
+    "document.querySelector('.take');if(t)t.focus()}"
+    "function argoShortcuts(x){const c=document.activeElement.type==='checkbox';s=x;draw();"
+    "const t=document.querySelector(c?'.open input':'.take');if(t){t.focus();t.scrollIntoView({block:'nearest'})}}"
+    "$('q').addEventListener('input',()=>{open=-1;draw()});$('all').addEventListener('click',()=>send('resetAll',1));draw();"
+    "</script></body></html>";
+
+}  // namespace
+
+std::string ShortcutsPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kShortcutsPage);
+  html.replace(html.rfind("@TOKEN@"), 7, JsonString(token));
+  html.replace(html.find("@STATE@"), 7, JsonString(state));
+  return std::string(kShortcutsPrefix) + PercentEncode(html);
+}
+
+bool IsShortcutsPage(std::string_view url) { return url.substr(0, kShortcutsPrefix.size()) == kShortcutsPrefix; }
 
 std::string LinkRoutesPageUrl(std::string_view state, std::string_view token) {
   std::string html(kLinkRoutesPage);

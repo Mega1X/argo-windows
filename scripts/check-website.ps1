@@ -197,6 +197,8 @@
 #   sync-one, sync-two, sync-add, sync-back - Settings sync through a folder: a second Argo takes the first one's
 #               sidebar, adds a tab, and the first shows it beside its own
 #   zap      - a page with an ad: New Boost, Zap in its editor, a click on the ad and "Zap this": the boost hides it
+#   shortcuts - Change Keyboard Shortcuts… from the bar: New Folder… gets Ctrl+Shift+1, which then makes one (shortcuts-key),
+#               and does so after the page when websites come first (shortcuts-websites)
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
 #               bar opens it beside the window, and Invert lightness turned on there is kept in boosts.json
 #   tasks    - example.com, then Open Task Manager from the bar: the page lists the browser's process first and
@@ -307,6 +309,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       elseif ($part.StartsWith("launch:")) {
         # Argo started again with a page, as a link from another app starts it: the running one takes it.
         $null = Start-Process $exe -ArgumentList $part.Substring(7) -PassThru
+      }
+      elseif ($part.StartsWith("until:")) {
+        # Waits for a line of Argo's log, thirty seconds at most: a slow machine takes its time to hear words.
+        for ($wait = 0; $wait -lt 30; $wait++) {
+          if (Select-String -Path (Join-Path $data "argo.log") -Pattern $part.Substring(6) -SimpleMatch -Quiet) { break }
+          Start-Sleep 1
+        }
       }
       elseif ($part -eq "endpages:") {
         # Ends the processes of Argo's pages, as Windows does to one that crashes.
@@ -994,7 +1003,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Speech; `$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; `$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, ([System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen), ([System.Speech.AudioFormat.AudioChannel]::Mono); `$s.SetOutputToWaveFile('$instructWave', `$f); `$s.Speak('Make this shorter.'); `$s.Dispose()"
   $env:ARGO_TEST_SPEAK_WAV = $instructWave
   Use-SpeakModel "proof-instruct-speak"
-  $checks += Test-Argo "proof-instruct-speak" "$draftPage-select" "{F6}||rewrite with an instruction{ENTER}||chord:09||chord:20||chord:20||mouse:0||mouse:0||mouse:0||chord:0D" "proof-instruct-speak" $null "loaded 200 $draftPage-select" "check: proof: instruction gives shorter" $speakSettings $null 45
+  $checks += Test-Argo "proof-instruct-speak" "$draftPage-select" "{F6}||rewrite with an instruction{ENTER}||chord:09||chord:20||chord:20||until:check: proof: instruction heard||chord:0D" "proof-instruct-speak" $null "loaded 200 $draftPage-select" "check: proof: instruction gives shorter" $speakSettings $null 55
   Remove-Item Env:ARGO_TEST_SPEAK_WAV -ErrorAction SilentlyContinue
   # The pop-up blocker: /popup's script opens /popped without a click, which is held back until Open Blocked Pop-ups;
   # Allow Pop-ups on This Site lets it through when the page loads again.
@@ -1179,6 +1188,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "info" "https://example.com/" "{F6}||copy browser info{ENTER}" $null $null "loaded 200 https://example.com/" "check: copy info: copied Argo dev " '{"searchSuggestions": false}' $null 20
   # Show App in File Explorer in the bar: argo.exe is what it selects (the check opens no Explorer window).
   $checks += Test-Argo "show-app" "https://example.com/" "{F6}||show app{ENTER}" $null $null "loaded 200 https://example.com/" "check: show app argo.exe" '{"searchSuggestions": false}' $null 20
+  # Settings ▸ Shortcuts from the bar: New Folder… gets Ctrl+Shift+1 (none before) and
+  # works in the same run's data; with websites first, once the page has left the keys.
+  $checks += Test-Argo "shortcuts" "https://example.com/" "{F6}||change keyboard{ENTER}||||new folder{TAB}{ENTER}||chord:11+10+31||||{ESC}" $null $null "loaded 200 https://example.com/" "check: shortcuts: set saved" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "shortcuts-key" "https://example.com/" "chord:11+10+31" "shortcuts" $null "loaded 200 https://example.com/" "check: command newFolder" '{"searchSuggestions": false}' $null 20
+  $shortcutsFile = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-shortcuts\shortcuts.json"
+  Set-Content -Path $shortcutsFile -Value '{"newFolder": {"keys": ["Ctrl+Shift+1"], "websites": true}}' -Encoding ascii
+  $checks += Test-Argo "shortcuts-websites" "https://example.com/" "mouse:0||click:||chord:11+10+31" "shortcuts" $null "loaded 200 https://example.com/" "check: page key for newFolder, left by the page" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "essentials-close" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts closed" '{"searchSuggestions": false}' $null 20

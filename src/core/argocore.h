@@ -404,6 +404,13 @@ std::string LiveFolderState(const std::string& folder);
 bool ChangeLiveFolder(const std::string& folder, const std::string& key, const std::string& value);
 // Air Traffic Control's page: the routes and the spaces, a JSON object. Its changes are ChangeSetting's "linkRoutes".
 std::string LinkRoutesState();
+// Settings > Shortcuts. `shell`: the window's own actions, "id<TAB>name<TAB>modifiers,key ..." to a line (Ctrl 1,
+// Shift 2, Alt 4). The keys to listen for, "id<TAB>modifiers,key ...<TAB>1 when websites have them first<TAB>
+// the first keys' caps, | between them", with the person's changes and the bar's commands that got keys; empty without ArgoCore.
+std::string ShortcutLines(const std::string& shell);
+std::string ShortcutsState(const std::string& shell, const std::string& note);
+// A change from the editor's page: false when nothing was saved, `note` then or otherwise what to tell the person.
+bool ChangeShortcuts(const std::string& shell, const std::string& key, const std::string& value, std::string* note);
 // Privacy Snapshot (the Mac's View menu): what protects the page at `address` now, as ArgoPrivacySnapshot
 // says it. Without ArgoCore only the page's own rows, and no preferences.
 struct PrivacySnapshotRows {

@@ -206,6 +206,8 @@ public enum CommandBar {
         // The Mac's Help ▸ Essential Keyboard Shortcuts, with its triggers.
         Command(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts",
                 triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"]),
+        // The Mac's Settings ▸ Shortcuts.
+        Command(id: "editShortcuts", name: "Change Keyboard Shortcuts…", triggers: ["change shortcuts", "edit shortcuts", "customize shortcuts"]),
         // The Mac's site control center (⌘E, its "Open Extensions" with the trigger "site controls"): Ctrl+E here.
         Command(id: "siteControls", name: "Site Controls", triggers: ["site controls", "site settings", "site menu"]),
         // The Mac's View ▸ Enter Full Screen: F11 here.

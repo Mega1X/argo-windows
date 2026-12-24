@@ -58,6 +58,7 @@
 #include "shell/page_menu.h"
 #include "shell/site_icons.h"
 #include "shell/privacy_snapshot.h"
+#include "shell/shortcuts.h"
 #include "shell/site_controls.h"
 #include "shell/essentials_window.h"
 #include "shell/sign_in_warning.h"
@@ -333,237 +334,25 @@ bool StartsWithIgnoringCase(const std::string& text, const std::string& prefix) 
   return true;
 }
 
-// Keyboard commands (CefWindow::SetAccelerator).
-enum Command {
-  kCommandNewTab = 1,
-  kCommandCloseTab,
-  kCommandFocusAddress,
-  kCommandExpandPeek,
-  kCommandReload,
-  kCommandBack,
-  kCommandForward,
-  kCommandNextTab,
-  kCommandPreviousTab,
-  kCommandReopenClosedTab,
-  kCommandFind,
-  kCommandFindNext,
-  kCommandFindPrevious,
-  kCommandZoomIn,
-  kCommandZoomOut,
-  kCommandResetZoom,
-  kCommandViewDownloads,
-  kCommandNextSpace,
-  kCommandPreviousSpace,
-  kCommandCopyURL,
-  kCommandToggleSidebar,
-  kCommandViewHistory,
-  kCommandClearHistory,
-  kCommandPasteAndGo,
-  kCommandCopyURLMarkdown,
-  kCommandSettings,
-  kCommandNewWindow,
-  kCommandNewIncognitoWindow,
-  kCommandCloseWindow,
-  kCommandAddSplitView,
-  kCommandCloseSplitPane,
-  kCommandSavePageAs,
-  kCommandStopLoading,
-  kCommandNextRecentTab,
-  kCommandPreviousRecentTab,
-  kCommandNextRecentTabAllSpaces,
-  kCommandPreviousRecentTabAllSpaces,
-  kCommandNewLittleWindow,
-  kCommandDevTools,
-  kCommandJsConsole,
-  kCommandInspectElement,
-  kCommandOpenLibrary,
-  kCommandToggleDeveloperMode,
-  kCommandSiteControls,
-  kCommandProofCheck,
-  kCommandProofRewrite,
-  kCommandFullScreen,
-  kCommandPrint,
-  kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
-  kCommandSpace1 = 120,  // Go to Space 1 to 9
-  kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
-};
-
 // Windows virtual-key codes, which CEF uses on every platform.
-constexpr int kKeyTab = 0x09;
 constexpr int kKeyReturn = 0x0D;
 constexpr int kKeyEscape = 0x1B;
 constexpr int kKeyBackspace = 0x08;
-constexpr int kKeyPageUp = 0x21;
-constexpr int kKeyPageDown = 0x22;
 constexpr int kKeyLeft = 0x25;
 constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
 constexpr int kKeyDown = 0x28;
-constexpr int kKeyDelete = 0x2E;
 constexpr int kKeyF3 = 0x72;
-constexpr int kKeyF5 = 0x74;
-constexpr int kKeyF6 = 0x75;
-constexpr int kKeyF11 = 0x7A;
-constexpr int kKeyF12 = 0x7B;
-constexpr int kKeyNumpad0 = 0x60;
-constexpr int kKeyNumpadAdd = 0x6B;
-constexpr int kKeyNumpadSubtract = 0x6D;
-constexpr int kKeyPlus = 0xBB;   // VK_OEM_PLUS, the = and + key
-constexpr int kKeyMinus = 0xBD;  // VK_OEM_MINUS
-constexpr int kKeyComma = 0xBC;  // VK_OEM_COMMA
-constexpr int kKeyPeriod = 0xBE;  // VK_OEM_PERIOD
 constexpr int kKeyBacktick = 0xC0;  // VK_OEM_3, the ` and ~ key on US keyboards
 constexpr int kKeyShift = 0x10;
 constexpr int kKeyControl = 0x11;
 // The tab switcher's cards, by button id.
 constexpr int kSwitcherCardId = 5000;
 
-// The window's shortcuts. A page with focus gets them too (OnPreKeyEvent): its
-// keys go to the page's own window first, which the accelerators never see.
-struct Shortcut {
-  int command;
-  int key;
-  bool shift, ctrl, alt;
-};
-// The ids the window's own accelerators go by: this and the place in kShortcuts, above every Command.
+// The ids the window's own accelerators go by: this and the place in Shortcuts(), above every Command.
 constexpr int kShortcutIds = 10000;
 // The rows of Back's and Forward's menu, above the pop-ups menu's.
 constexpr int kHistoryCommand = 2000;
-constexpr Shortcut kShortcuts[] = {
-    {kCommandNewTab, 'T', false, true, false},
-    {kCommandReopenClosedTab, 'T', true, true, false},
-    {kCommandCloseTab, 'W', false, true, false},
-    // New Window and Close Window, the Mac's ⌘N and ⇧⌘W.
-    {kCommandNewWindow, 'N', false, true, false},
-    // New Incognito Window, the Mac's ⇧⌘N.
-    {kCommandNewIncognitoWindow, 'N', true, true, false},
-    {kCommandCloseWindow, 'W', true, true, false},
-    {kCommandFocusAddress, 'L', false, true, false},
-    {kCommandFocusAddress, 'K', false, true, false},
-    {kCommandFocusAddress, kKeyF6, false, false, false},  // as Windows browsers have it
-    // A Peek's Open as Tab, the Mac's Open Little Arc or Peek in (⌘O).
-    {kCommandExpandPeek, 'O', false, true, false},
-    {kCommandReload, 'R', false, true, false},
-    {kCommandReload, kKeyF5, false, false, false},
-    // Stop Loading, the Mac's ⌘.
-    {kCommandStopLoading, kKeyPeriod, false, true, false},
-    {kCommandBack, kKeyLeft, false, false, true},
-    {kCommandForward, kKeyRight, false, false, true},
-    // Next Recent Tab and Previous Recent Tab, the Mac's ⌃Tab and ⌃⇧Tab.
-    {kCommandNextRecentTab, kKeyTab, false, true, false},
-    {kCommandPreviousRecentTab, kKeyTab, true, true, false},
-    // Next and Previous Recent Tab in All Spaces, the Mac's ⌃⌥Tab and ⌃⌥⇧Tab: Ctrl+Alt+Tab
-    // is Windows' own window switcher, so Ctrl+` here.
-    {kCommandNextRecentTabAllSpaces, kKeyBacktick, false, true, false},
-    {kCommandPreviousRecentTabAllSpaces, kKeyBacktick, true, true, false},
-    // Next Tab and Previous Tab, the Mac's ⌥⌘↓ and ⌥⌘↑, and Ctrl+Page Down and
-    // Ctrl+Page Up as Windows browsers have them.
-    {kCommandNextTab, kKeyDown, false, true, true},
-    {kCommandPreviousTab, kKeyUp, false, true, true},
-    {kCommandNextTab, kKeyPageDown, false, true, false},
-    {kCommandPreviousTab, kKeyPageUp, false, true, false},
-    // Find in page: the Mac's ⌘F, ⌘G and ⇧⌘G, and F3 as Windows apps have it.
-    {kCommandFind, 'F', false, true, false},
-    {kCommandFindNext, 'G', false, true, false},
-    {kCommandFindPrevious, 'G', true, true, false},
-    {kCommandFindNext, kKeyF3, false, false, false},
-    {kCommandFindPrevious, kKeyF3, true, false, false},
-    // The Mac's ⌘=, ⇧⌘= (⌘+), ⌘- and ⌘0, and the number pad's.
-    {kCommandZoomIn, kKeyPlus, false, true, false},
-    {kCommandZoomIn, kKeyPlus, true, true, false},
-    {kCommandZoomIn, kKeyNumpadAdd, false, true, false},
-    {kCommandZoomOut, kKeyMinus, false, true, false},
-    {kCommandZoomOut, kKeyNumpadSubtract, false, true, false},
-    {kCommandResetZoom, '0', false, true, false},
-    {kCommandResetZoom, kKeyNumpad0, false, true, false},
-    // View Downloads…: the Mac's ⇧⌘J, and Ctrl+J as Windows browsers have it.
-    {kCommandViewDownloads, 'J', true, true, false},
-    {kCommandViewDownloads, 'J', false, true, false},
-    // The Mac's ⌥⌘→ and ⌥⌘←, Next and Previous Space.
-    {kCommandNextSpace, kKeyRight, false, true, true},
-    {kCommandPreviousSpace, kKeyLeft, false, true, true},
-    // Copy URL, the Mac's ⇧⌘C.
-    {kCommandCopyURL, 'C', true, true, false},
-    // Copy URL as Markdown, the Mac's ⌥⇧⌘C.
-    {kCommandCopyURLMarkdown, 'C', true, true, true},
-    // View History, the Mac's ⌘Y, and Ctrl+H as Windows browsers have it.
-    {kCommandViewHistory, 'Y', false, true, false},
-    {kCommandViewHistory, 'H', false, true, false},
-    // Clear Browsing Data…, the Mac's ⇧⌘⌫, as Windows browsers have it too.
-    {kCommandClearHistory, kKeyDelete, true, true, false},
-    // Settings…, the Mac's ⌘,.
-    {kCommandSettings, kKeyComma, false, true, false},
-    // Paste and Go, the Mac's ⌥⌘V.
-    {kCommandPasteAndGo, 'V', false, true, true},
-    // Add Split View and Close this Split Pane, the Mac's ⌃⇧= and ⌃⇧- (Alt for the Mac's
-    // Control, as for Go to Space: Ctrl+Shift+= is Zoom In).
-    {kCommandAddSplitView, kKeyPlus, true, false, true},
-    {kCommandCloseSplitPane, kKeyMinus, true, false, true},
-    // New Little Window, the Mac's ⌥⌘N.
-    {kCommandNewLittleWindow, 'N', false, true, true},
-    // Developer Tools, JavaScript Console and Inspect Elements, the Mac's ⌥⌘I, ⌥⌘J and ⌥⌘C (Ctrl+Shift+J is View
-    // Downloads and Ctrl+Shift+C Copy URL, as on the Mac), and F12 as Windows browsers have it.
-    {kCommandDevTools, kKeyF12, false, false, false},
-    {kCommandDevTools, 'I', false, true, true},
-    {kCommandJsConsole, 'J', false, true, true},
-    {kCommandInspectElement, 'C', false, true, true},
-    // Open Library…, the Mac's ⇧⌘L.
-    {kCommandOpenLibrary, 'L', true, true, false},
-    // Toggle Developer Mode for this Site, the Mac's ⌃D (Ctrl+Shift+D: Alt+D is Windows browsers' address field).
-    {kCommandToggleDeveloperMode, 'D', true, true, false},
-    // Enter Full Screen, the Mac's ⌃⌘F, as Windows browsers have it.
-    {kCommandFullScreen, kKeyF11, false, false, false},
-    // Print…, the Mac's ⌘P.
-    {kCommandPrint, 'P', false, true, false},
-    // Site Controls, the Mac's ⌘E.
-    {kCommandSiteControls, 'E', false, true, false},
-    // Argo Proof's Check This Draft and Fix Selected Text, the Mac's ⌥⇧P and ⌥⇧R.
-    {kCommandProofCheck, 'P', true, false, true},
-    {kCommandProofRewrite, 'R', true, false, true},
-    // Save Page As, the Mac's ⇧⌘S.
-    {kCommandSavePageAs, 'S', true, true, false},
-    // Hide Sidebar, the Mac's ⌘S.
-    {kCommandToggleSidebar, 'S', false, true, false},
-    // Go to Tab 1 to 8 and the last tab, the Mac's ⌘1 to ⌘9 (Ctrl+1 to 9 in
-    // Windows browsers too), and Go to Space 1 to 9, the Mac's ⌃1 to ⌃9 (Alt here:
-    // Ctrl is taken, and Ctrl+Alt is AltGr, which types characters).
-    {kCommandTab1 + 0, '1', false, true, false},
-    {kCommandTab1 + 1, '2', false, true, false},
-    {kCommandTab1 + 2, '3', false, true, false},
-    {kCommandTab1 + 3, '4', false, true, false},
-    {kCommandTab1 + 4, '5', false, true, false},
-    {kCommandTab1 + 5, '6', false, true, false},
-    {kCommandTab1 + 6, '7', false, true, false},
-    {kCommandTab1 + 7, '8', false, true, false},
-    {kCommandTab1 + 8, '9', false, true, false},
-    {kCommandSpace1 + 0, '1', false, false, true},
-    {kCommandSpace1 + 1, '2', false, false, true},
-    {kCommandSpace1 + 2, '3', false, false, true},
-    {kCommandSpace1 + 3, '4', false, false, true},
-    {kCommandSpace1 + 4, '5', false, false, true},
-    {kCommandSpace1 + 5, '6', false, false, true},
-    {kCommandSpace1 + 6, '7', false, false, true},
-    {kCommandSpace1 + 7, '8', false, false, true},
-    {kCommandSpace1 + 8, '9', false, false, true},
-    // Move Tab to Space 1 to 9: the Mac's ⌃⌘1–9 is Go to Space's keys with ⌘, here Go to Space's Alt with Ctrl.
-    {kCommandMoveTabToSpace1 + 0, '1', false, true, true},
-    {kCommandMoveTabToSpace1 + 1, '2', false, true, true},
-    {kCommandMoveTabToSpace1 + 2, '3', false, true, true},
-    {kCommandMoveTabToSpace1 + 3, '4', false, true, true},
-    {kCommandMoveTabToSpace1 + 4, '5', false, true, true},
-    {kCommandMoveTabToSpace1 + 5, '6', false, true, true},
-    {kCommandMoveTabToSpace1 + 6, '7', false, true, true},
-    {kCommandMoveTabToSpace1 + 7, '8', false, true, true},
-    {kCommandMoveTabToSpace1 + 8, '9', false, true, true},
-};
-
-// Ctrl+Alt shortcuts that AltGr shares on some keyboards, where it types a character (AltGr+N is ń, AltGr+C ć,
-// AltGr+7 { on a German keyboard): never before the focused field, and not while AltGr is down.
-bool AltGrShared(int command) {
-  return command == kCommandNewLittleWindow || command == kCommandDevTools || command == kCommandJsConsole ||
-         command == kCommandInspectElement ||
-         (command >= kCommandMoveTabToSpace1 && command < kCommandMoveTabToSpace1 + 9);
-}
 
 // Button symbols are ordinary Unicode that Windows' own fonts cover (Segoe UI
 // and Segoe UI Symbol), so they never show as missing-glyph boxes.
@@ -999,16 +788,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   CollectControls(find_panel_);
   PlaceSidebar();
 
-  // high_priority: before the focused view. A page has its own window, so its keys
-  // come through OnPreKeyEvent instead.
-  // Paste and Go waits for the field with the keys, which pastes with it, and Ctrl+Y for the field's own Redo.
-  // Each shortcut has an id of its own: CEF keeps only the last keys given for one, and some commands have several.
-  for (size_t i = 0; i < std::size(kShortcuts); ++i) {
-    const Shortcut& shortcut = kShortcuts[i];
-    window->SetAccelerator(kShortcutIds + static_cast<int>(i), shortcut.key, shortcut.shift, shortcut.ctrl, shortcut.alt,
-                           shortcut.command != kCommandPasteAndGo && !AltGrShared(shortcut.command) &&
-                               !(shortcut.command == kCommandViewHistory && shortcut.key == 'Y'));
-  }
+  SetShortcuts();
 
   if (blank_) {
     // Its own sidebar ("This Window"), kept nowhere, with the person's own profile: the start page. The other
@@ -1228,39 +1008,68 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
     LeavePageFullScreen(true);
     return true;
   }
-  // The open switcher takes every key but its own (Tab and `, which come back as its shortcuts, and the modifiers):
+  // The open switcher takes every key but its own (Tab and `, or the person's, which come back as its shortcuts, and the modifiers):
   // it reads Escape, Enter and the arrows itself.
-  if (switcher_ && event.windows_key_code != kKeyTab && event.windows_key_code != kKeyBacktick &&
-      event.windows_key_code != kKeyControl && event.windows_key_code != kKeyShift) {
-    return true;
+  if (switcher_ && event.windows_key_code != kKeyControl && event.windows_key_code != kKeyShift) {
+    const auto steps = [&](const Shortcut& s) {
+      return s.key == event.windows_key_code && s.command >= kCommandNextRecentTab &&
+             s.command <= kCommandPreviousRecentTabAllSpaces;
+    };
+    if (std::none_of(Shortcuts().begin(), Shortcuts().end(), steps)) return true;
   }
+  return PageShortcut(browser, event, false);
+}
+
+bool BrowserWindow::PageShortcut(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, bool after_page) {
   const bool shift = event.modifiers & EVENTFLAG_SHIFT_DOWN;
   const bool ctrl = event.modifiers & EVENTFLAG_CONTROL_DOWN;
   const bool alt = event.modifiers & EVENTFLAG_ALT_DOWN;
-  for (const Shortcut& shortcut : kShortcuts) {
-    if (shortcut.key == event.windows_key_code && shortcut.shift == shift && shortcut.ctrl == ctrl &&
-        shortcut.alt == alt) {
-      CHECK_TRACE("page key for command " << shortcut.command);
-      if (shortcut.command == kCommandPasteAndGo) {
-        // AltGr+V types a character on some keyboards, which Windows sends as Ctrl+Alt+V.
-        if ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown()) return false;
-        PasteAndGoFromPage(browser);
-        return true;
-      }
-      // AltGr+N types a character on some keyboards too (ń), sent as Ctrl+Alt+N; so do AltGr and the digits
-      // (AltGr+7 is { on a German keyboard), which Move Tab to Space shares.
-      if (AltGrShared(shortcut.command) && ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown())) {
-        return false;
-      }
-      return OnAccelerator(window_, shortcut.command);
+  for (size_t i = 0; i < Shortcuts().size(); ++i) {
+    const Shortcut shortcut = Shortcuts()[i];
+    if (shortcut.key != event.windows_key_code || shortcut.shift != shift || shortcut.ctrl != ctrl ||
+        shortcut.alt != alt) {
+      continue;
     }
+    if (shortcut.websites != after_page) return false;
+    CHECK_TRACE("page key for " << shortcut.id << (after_page ? ", left by the page" : ""));
+    // AltGr+N types a character on some keyboards (ń), which Windows sends as Ctrl+Alt+N; so do AltGr+V and the digits
+    // (AltGr+7 is { on a German keyboard), which Move Tab to Space shares.
+    if (AltGrShared(shortcut) && ((event.modifiers & EVENTFLAG_ALTGR_DOWN) || AltGrDown())) return false;
+    if (shortcut.command == kCommandPasteAndGo) {
+      PasteAndGoFromPage(browser);
+      return true;
+    }
+    return OnAccelerator(window_, kShortcutIds + static_cast<int>(i));
   }
   return false;
 }
 
+void BrowserWindow::SetShortcuts() {
+  if (!window_) return;
+  window_->RemoveAllAccelerators();
+  // high_priority: before the focused view, a page too, so keys that websites have first can't have it: the page gets
+  // those, and OnKeyEvent what it leaves. The others with a low priority come through OnPreKeyEvent in a page.
+  // Paste and Go waits for the field with the keys, which pastes with it, and Ctrl+Y for the field's own Redo.
+  // Each shortcut has an id of its own: CEF keeps only the last keys given for one, and some commands have several.
+  const std::vector<Shortcut>& shortcuts = Shortcuts();
+  for (size_t i = 0; i < shortcuts.size(); ++i) {
+    const Shortcut& s = shortcuts[i];
+    const bool redo = s.key == 'Y' && s.ctrl && !s.shift && !s.alt;
+    window_->SetAccelerator(kShortcutIds + static_cast<int>(i), s.key, s.shift, s.ctrl, s.alt,
+                            !s.websites && s.command != kCommandPasteAndGo && !AltGrShared(s) && !redo);
+  }
+}
+
 bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
-  if (command_id >= kShortcutIds && command_id < kShortcutIds + static_cast<int>(std::size(kShortcuts))) {
-    command_id = kShortcuts[command_id - kShortcutIds].command;
+  if (command_id >= kShortcutIds) {
+    const size_t at = static_cast<size_t>(command_id - kShortcutIds);
+    if (at >= Shortcuts().size()) return false;
+    const Shortcut shortcut = Shortcuts()[at];
+    if (!shortcut.command) {
+      RunCommand(shortcut.id);  // one of the bar's, given keys in Settings
+      return true;
+    }
+    command_id = shortcut.command;
   }
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   // A Peek in front takes the commands for the page in front of the person.
@@ -3045,6 +2854,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "essentialShortcuts") {
     // Help ▸ Essential Keyboard Shortcuts.
     EssentialsWindow::Open(checking_);
+  } else if (id == "editShortcuts") {
+    OpenShortcuts();
   } else if (id == "joinNextMeeting") {
     JoinMeeting();
   } else if (id == "siteControls") {
@@ -3916,6 +3727,25 @@ void BrowserWindow::OpenLinkRoutes() {
   CHECK_TRACE("link routes open");
 }
 
+void BrowserWindow::OpenShortcuts() {
+  const std::string state = core::ShortcutsState(ShortcutActions(), std::string());
+  if (state.empty()) return;
+  StopZap();
+  const CefRect beside = window_ ? window_->GetBoundsInScreen() : CefRect();
+  BoostWindow::Open("Keyboard shortcuts", core::ShortcutsPageUrl(state, boost_token_), boost_token_, beside,
+                    [self = CefRefPtr<BrowserWindow>(this)](const std::string& key, const std::string& value) {
+                      std::string note;
+                      const bool saved = core::ChangeShortcuts(ShortcutActions(), key, value, &note);
+                      if (saved) {
+                        ReloadShortcuts();
+                        for (BrowserWindow* window : OpenWindows()) window->SetShortcuts();
+                      }
+                      CHECK_TRACE_OF(self, "shortcuts: " << key << (saved ? " saved" : " unchanged") << ", " << note);
+                      BoostWindow::Run("argoShortcuts(" + core::ShortcutsState(ShortcutActions(), note) + ")");
+                    });
+  CHECK_TRACE("shortcuts open");
+}
+
 void BrowserWindow::LiveFoldersLater() {
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
     if (!self->window_) return;
@@ -4501,6 +4331,10 @@ void BrowserWindow::LibraryAction(CefRefPtr<CefBrowser> browser, const std::stri
 void BrowserWindow::ApplySetting(const std::string& key, const std::string& value) {
   if (key == "clearHistory") {
     AskClearHistory();
+    return;
+  }
+  if (key == "shortcutsOpen") {
+    OpenShortcuts();
     return;
   }
   if (key == "linkRoutesOpen") {

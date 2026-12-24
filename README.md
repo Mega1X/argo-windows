@@ -261,6 +261,10 @@ builds behave the same.
 - **Show App in File Explorer** in the bar opens Argo's folder with argo.exe selected.
 - **Essential Keyboard Shortcuts** in the bar ("shortcuts") opens a small window at the top right with
   the five shortcuts that matter most and their keys.
+- **Change Keyboard Shortcuts…** in the bar, or Settings ▸ Keyboard shortcuts, lists every shortcut as the Mac's
+  Settings ▸ Shortcuts does: press an action, then its new keys. Any command of the bar can get keys. Keys another
+  action had move over, **Let websites use these keys first** gives a page its turn, and each one, or all, can be
+  reset. They're kept on this PC in shortcuts.json.
 - **Lookalike sign-in guard**: on a site that isn't one you use but looks like one (letters that look
   alike, a typo, a known name borrowed, as `paypal-login.com`), putting the cursor in a password field
   brings a sheet that points to the real site. It's decided on this PC from your history and pinned tabs.

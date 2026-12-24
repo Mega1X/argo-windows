@@ -8,6 +8,7 @@
 #include "include/views/cef_panel.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "shell/agents.h"
+#include "shell/shortcuts.h"
 
 namespace argo {
 namespace {
@@ -84,7 +85,7 @@ void AgentPill::Show(CefRefPtr<CefWindow> window, const std::string& text) {
   pill.words = Label(text, kWords, "Segoe UI, 13px", false);
   pill.panel->AddChildView(pill.words);
   CefRefPtr<CefLabelButton> take_over = Label("Take over", kButton, "Segoe UI, Semi-Bold 13px", true);
-  take_over->SetTooltipText("Take over (Ctrl+.)");
+  take_over->SetTooltipText("Take over" + ShortcutHint("stop"));
   pill.panel->AddChildView(take_over);
   // A long page name gives way, never the button.
   layout->SetFlexForView(pill.words, 1);
