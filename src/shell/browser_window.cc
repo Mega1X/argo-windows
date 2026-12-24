@@ -1047,7 +1047,8 @@ bool BrowserWindow::PageShortcut(CefRefPtr<CefBrowser> browser, const CefKeyEven
 void BrowserWindow::SetShortcuts() {
   if (!window_) return;
   window_->RemoveAllAccelerators();
-  // high_priority: before the focused view. A page has its own window, so its keys come through OnPreKeyEvent instead.
+  // high_priority: before the focused view, a page too, so keys that websites have first can't have it: the page gets
+  // those, and OnKeyEvent what it leaves. The others with a low priority come through OnPreKeyEvent in a page.
   // Paste and Go waits for the field with the keys, which pastes with it, and Ctrl+Y for the field's own Redo.
   // Each shortcut has an id of its own: CEF keeps only the last keys given for one, and some commands have several.
   const std::vector<Shortcut>& shortcuts = Shortcuts();
@@ -1055,7 +1056,7 @@ void BrowserWindow::SetShortcuts() {
     const Shortcut& s = shortcuts[i];
     const bool redo = s.key == 'Y' && s.ctrl && !s.shift && !s.alt;
     window_->SetAccelerator(kShortcutIds + static_cast<int>(i), s.key, s.shift, s.ctrl, s.alt,
-                            s.command != kCommandPasteAndGo && !AltGrShared(s) && !redo);
+                            !s.websites && s.command != kCommandPasteAndGo && !AltGrShared(s) && !redo);
   }
 }
 

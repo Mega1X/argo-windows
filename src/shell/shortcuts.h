@@ -62,8 +62,8 @@ enum Command {
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
 };
 
-// One press the window answers to. A page with focus gets them too (BrowserWindow::OnPreKeyEvent): its keys go to the
-// page's own window first, which the accelerators never see.
+// One press the window answers to. While a page has focus, those the window has no high priority for come through
+// BrowserWindow::OnPreKeyEvent (SetShortcuts).
 struct Shortcut {
   int command = 0;  // 0: `id` is a command of the bar that has no Command
   std::string id;   // the action's id, the Mac's where it has one
