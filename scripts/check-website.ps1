@@ -206,7 +206,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # A chord pressed key by key ("chord:11+31" is Ctrl+1), each key down before the
 # next and up in reverse: SendKeys can let Ctrl up before the key it holds.
-Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);'
+Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
 function Send-Chord($keys) {
   $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
   foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
@@ -274,6 +274,19 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
     $shell = New-Object -ComObject WScript.Shell
     $null = $shell.AppActivate($argo.Id)
     Start-Sleep 1
+    # Now and then that leaves another window in front, or one of Argo's own without a title, and every key is lost.
+    for ($try = 1; $try -le 5; $try++) {
+      $front = [Argo.Keys]::GetForegroundWindow()
+      [uint32]$owner = 0
+      $null = [Argo.Keys]::GetWindowThreadProcessId($front, [ref]$owner)
+      if ($owner -eq $argo.Id -and [Argo.Keys]::GetWindowTextLength($front) -gt 0) { break }
+      Write-Host "$name`: process $owner is in front, not Argo's window ($($argo.Id)): bringing it back, try $try"
+      # Windows lets the program that sent the last key choose the window in front; F24 does nothing.
+      [Argo.Keys]::keybd_event(0x87, 0, 0, [UIntPtr]::Zero); [Argo.Keys]::keybd_event(0x87, 0, 2, [UIntPtr]::Zero)
+      $argo.Refresh()
+      $null = [Argo.Keys]::SetForegroundWindow($argo.MainWindowHandle)
+      Start-Sleep 1
+    }
     # "||" between keystrokes waits two seconds there.
     foreach ($part in ($typed -split '\|\|')) {
       if ($part.StartsWith("chord:")) { Send-Chord $part.Substring(6) }
