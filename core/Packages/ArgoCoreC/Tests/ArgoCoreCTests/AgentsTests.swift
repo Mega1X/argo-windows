@@ -159,6 +159,20 @@ import Testing
         shell.answers["closeTab"] = { asked in asked["owned"] as? Bool == true ? ["status": "closed"] : ["problem": "Pinned"] }
         #expect(!(try await shell.call(7, "tab_close", ["tabId": new.uuidString]).failed))
         #expect(try await shell.call(8, "tab_close", ["tabId": ids.pinned.uuidString]).text == "Pinned")
+        // Moving: what Windows takes goes to the shell, and its answer back.
+        shell.answers["move"] = { asked in ["status": "moved", "section": asked["section"] as? String ?? "pinned", "folder": "Papers"] }
+        let moved = AgentHost.object(try await shell.call(9, "tab_move", ["tabId": ids.today.uuidString, "folder": "Papers"]).text)
+        #expect(moved["status"] as? String == "moved" && moved["folder"] as? String == "Papers")
+        #expect(try await shell.call(10, "tab_move", ["tabId": ids.today.uuidString, "space": "Work"]).failed)
+        shell.server.received(1, #"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"tab_move","arguments":{"tabId":"\#(ids.today.uuidString)","section":"shelf"}}}"#)
+        #expect(AgentHost.text(try await shell.reply(11)).contains("section"))
+        #expect(shell.ops("move").count == 1)
+        shell.answers["folder"] = { asked in ["folder": asked["name"] as? String ?? "", "tabs": (asked["tabs"] as? [String])?.count ?? 0] }
+        let made = AgentHost.object(try await shell.call(12, "folder_create", ["name": "  Trip ", "tabIds": [ids.today.uuidString]]).text)
+        #expect(made["folder"] as? String == "Trip" && made["tabs"] as? Int == 1)
+        #expect(try await shell.call(13, "folder_create", ["name": "Trip", "space": "Nowhere"]).text.hasPrefix("No space is called Nowhere."))
+        #expect(try await shell.call(14, "folder_create", ["name": "Trip", "tabIds": ["x"]]).failed)
+        #expect(shell.ops("folder").count == 1)
     }
 
     @AgentActor @Test func pagesThatArentTheWebStayOut() async throws {

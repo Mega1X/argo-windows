@@ -5547,6 +5547,29 @@ void BrowserWindow::MoveToSection(int id, const std::string& section, const std:
   if (pinning) TidyTitle(id, false);
 }
 
+void BrowserWindow::MoveAfter(int id, int after) {
+  const Tab* target = FindTab(after);
+  if (id == after || !target || target->split) return;
+  MoveToSection(id, target->section, target->parent);
+  auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == id; });
+  target = FindTab(after);
+  if (it == tabs_.end() || !target || it->section != target->section || it->split) return;
+  Tab tab = *it;
+  tab.group = target->group;
+  tabs_.erase(it);
+  it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == after; });
+  tabs_.insert(it + 1, tab);
+  const std::string key = "t" + std::to_string(id);
+  if (const auto place = std::find(order_.begin(), order_.end(), "t" + std::to_string(after)); place != order_.end()) {
+    std::erase(order_, key);
+    order_.insert(std::find(order_.begin(), order_.end(), "t" + std::to_string(after)) + 1, key);
+  }
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("tab moved after another");
+}
+
 namespace {
 // The language Windows shows, named in English as the Mac names it for its model ("French").
 std::string DisplayLanguage() {

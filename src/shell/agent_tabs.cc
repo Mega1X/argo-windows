@@ -18,6 +18,7 @@ namespace argo {
 
 namespace {
 
+constexpr char kNotOpen[] = "That tab is in a space that isn\xE2\x80\x99t open. tab_show opens it.";
 constexpr char kOwnPage[] = "Argo\xE2\x80\x99s own pages are closed to agents.";
 
 std::string Lower(std::string text) {
@@ -99,6 +100,15 @@ CefRefPtr<CefDictionaryValue> BrowserWindow::AgentTabs(const std::string& op, Ce
     BrowserWindow* home = AgentHome();
     return home ? home->AgentOpen(asked) : nullptr;
   }
+  if (op == "folder") {
+    const std::string wanted = Lower(asked->GetString("space").ToString());
+    BrowserWindow* home = AgentHome();
+    if (wanted.empty()) return home ? home->AgentFolder(asked) : nullptr;
+    for (BrowserWindow* window : Windows()) {
+      if (window->TakesAgents() && Lower(window->space_) == wanted) return window->AgentFolder(asked);
+    }
+    return Say("problem", "That space isn\xE2\x80\x99t on screen. tab_show of one of its tabs goes there.");
+  }
   const std::string id = asked->GetString("tab").ToString();
   for (BrowserWindow* window : Windows()) {
     if (!window->TakesAgents()) continue;
@@ -107,6 +117,7 @@ CefRefPtr<CefDictionaryValue> BrowserWindow::AgentTabs(const std::string& op, Ce
     if (op == "page") return window->AgentPage(*tab, space);
     if (op == "show") return window->AgentShow(tab->id, space, asked->GetBool("activate"));
     if (op == "closeTab") return window->AgentClose(tab->id, space, asked->GetBool("owned"));
+    if (op == "move") return window->AgentMove(tab->id, space, asked);
     if (op == "update") return window->AgentUpdate(tab->id, space, asked);
     return nullptr;
   }
@@ -116,7 +127,7 @@ CefRefPtr<CefDictionaryValue> BrowserWindow::AgentTabs(const std::string& op, Ce
     for (const core::SavedTab& saved : core::LoadSidebarTabs(space.id)) {
       if (!home || saved.folder || saved.split || Lower(saved.id) != Lower(id)) continue;
       if (op != "show") {
-        return Say("problem", "That tab is in a space that isn\xE2\x80\x99t open. tab_show opens it.");
+        return Say("problem", kNotOpen);
       }
       home->SwitchSpace(space.id);
       const Tab* tab = home->AgentTab(id).first;
@@ -281,6 +292,73 @@ CefRefPtr<CefDictionaryValue> BrowserWindow::AgentClose(int id, const std::strin
   }
   core::RemoveFromSidebar({saved});
   return Say("status", "closed");
+}
+
+CefRefPtr<CefDictionaryValue> BrowserWindow::AgentMove(int id, const std::string& space,
+                                                       CefRefPtr<CefDictionaryValue> asked) {
+  if (space != space_) return Say("problem", kNotOpen);
+  const Tab* tab = FindTab(id);
+  if (!tab) return nullptr;
+  if (tab->split) return Say("problem", "This tab is in a split; move the split in the browser.");
+  // Everything asked for is looked up before anything moves.
+  int after = 0;
+  if (asked->HasKey("after")) {
+    const std::string wanted = Lower(asked->GetString("after").ToString());
+    for (const Tab& other : tabs_) {
+      if (other.id != id && !other.split && !other.saved_id.empty() && Lower(other.saved_id) == wanted) after = other.id;
+    }
+    if (!after) return Say("problem", "after must be another tab of the same space from tabs_list that isn\xE2\x80\x99t in a split.");
+  }
+  if (asked->HasKey("folder")) {
+    const std::string name = asked->GetString("folder").ToString();
+    std::string into, section, names;
+    for (const Folder& folder : folders_) {
+      if (folder.live) continue;  // it holds what its service says
+      if (into.empty() && Lower(folder.name) == Lower(name)) {
+        into = folder.id;
+        section = folder.section;
+      }
+      names += (names.empty() ? "" : ", ") + folder.name;
+    }
+    if (into.empty()) {
+      return Say("problem", "No folder is called " + name + " in this space. Folders: " + (names.empty() ? "none" : names) +
+                                ". folder_create makes one.");
+    }
+    MoveToSection(id, section, into);
+  } else if (asked->HasKey("section")) {
+    const std::string section = asked->GetString("section").ToString();
+    MoveToSection(id, section == "favorites" ? "favorite" : section);
+  }
+  if (after) MoveAfter(id, after);
+  tab = FindTab(id);
+  if (!tab) return nullptr;
+  CefRefPtr<CefDictionaryValue> answer = Say("status", "moved");
+  answer->SetString("section", tab->section == "favorite" ? "favorites" : tab->section);
+  if (const Folder* folder = FindFolder(tab->parent)) answer->SetString("folder", folder->name);
+  return answer;
+}
+
+CefRefPtr<CefDictionaryValue> BrowserWindow::AgentFolder(CefRefPtr<CefDictionaryValue> asked) {
+  std::vector<int> ids;
+  CefRefPtr<CefListValue> wanted = asked->GetList("tabs");
+  for (size_t i = 0; wanted && i < wanted->GetSize(); ++i) {
+    const auto [tab, space] = AgentTab(wanted->GetString(i).ToString());
+    if (!tab || space != space_ || tab->split) {
+      return Say("problem", "tabIds must be tabs of that space from tabs_list that aren\xE2\x80\x99t in a split.");
+    }
+    ids.push_back(tab->id);
+  }
+  const std::string name = asked->GetString("name").ToString();
+  const std::string folder = AddFolder(std::string(), name, "pinned", std::string());
+  SetFolderOpen(*FindFolder(folder), true);
+  for (const int id : ids) MoveToSection(id, "pinned", folder);
+  RebuildTabRows();
+  Relayout();
+  SaveTabs();
+  if (checking_) LOG(WARNING) << "check: agents: a folder of " << ids.size();
+  CefRefPtr<CefDictionaryValue> answer = Say("folder", name);
+  answer->SetInt("tabs", static_cast<int>(ids.size()));
+  return answer;
 }
 
 CefRefPtr<CefDictionaryValue> BrowserWindow::AgentUpdate(int id, const std::string& space,

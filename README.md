@@ -321,7 +321,7 @@ builds behave the same.
   or reviewed shows with the next read.
 - **Agents in Argo** (Settings, or Agents… in the bar) lets AI agents on this PC, such as Claude Code and Cursor,
   work in your tabs through `argo-mcp.exe`. It is off until you turn it on, Argo asks before an agent does the first
-  time, a pill says what it is doing, and Ctrl+. takes over. Agents never reach incognito or Stronghold windows, or
+  time, a pill says what it is doing, and Ctrl+. takes over. They can tidy the sidebar too: move tabs and make folders. Agents never reach incognito or Stronghold windows, or
   Argo's own pages; running JavaScript and reading history are off until you allow them.
 - **Air Traffic Control…** (Settings, Links, or the bar) chooses where links from other apps open: the
   most recent space, a space, or a Little Window, by routes you write and a default for the rest. The routes

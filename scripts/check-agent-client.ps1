@@ -91,6 +91,13 @@ try {
   Step "takes a picture of a tab behind" ($image -and $image.data.Length -gt 1000) (Words $picture)
   $off = Tool "page_evaluate" @{ tabId = $tab; expression = "1" }
   Step "runs no JavaScript until that is on" ($off.isError) (Words $off)
+  # Tidying the sidebar: into a folder it makes, then back to Today.
+  $folder = Tool "folder_create" @{ name = "Voyage"; tabIds = @($tab) }
+  Step "makes a folder" (-not $folder.isError) (Words $folder)
+  $listed = Words (Tool "tabs_list" @{})
+  Step "with its tab in it" ($listed -match "Voyage") $listed
+  $moved = Tool "tab_move" @{ tabId = $tab; section = "today" }
+  Step "moves it back" (-not $moved.isError -and (Words $moved) -match "today") (Words $moved)
   $shown = Tool "tab_show" @{ tabId = $tab }
   Step "shows its tab" (-not $shown.isError) (Words $shown)
   $clicked = Tool "page_click" @{ tabId = $tab; selector = "textarea" }

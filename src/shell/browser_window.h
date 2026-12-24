@@ -328,6 +328,8 @@ class BrowserWindow : public CefWindowDelegate,
   // Pin/Unpin Tab, Add to Favorites (or out of them) and Move Tab to a folder:
   // the tab changes place.
   void MoveToSection(int id, const std::string& section, const std::string& folder = std::string());
+  // The tab goes right after another one of its section, into that one's folder or group.
+  void MoveAfter(int id, int after);
   // Folders: New Folder… and Rename Folder… (the editor), one opened or closed.
   Folder* FindFolder(const std::string& id);
   std::string AddFolder(const std::string& id, const std::string& name, const std::string& section,
@@ -771,6 +773,8 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefDictionaryValue> AgentPage(Tab& tab, const std::string& space);
   CefRefPtr<CefDictionaryValue> AgentShow(int id, const std::string& space, bool activate);
   CefRefPtr<CefDictionaryValue> AgentClose(int id, const std::string& space, bool owned);
+  CefRefPtr<CefDictionaryValue> AgentMove(int id, const std::string& space, CefRefPtr<CefDictionaryValue> asked);
+  CefRefPtr<CefDictionaryValue> AgentFolder(CefRefPtr<CefDictionaryValue> asked);
   CefRefPtr<CefDictionaryValue> AgentUpdate(int id, const std::string& space, CefRefPtr<CefDictionaryValue> asked);
   void SizeForAgent(Tab& tab);
   // Live folders: every 15 s, and as the window comes forward, the shown space's that are due are read again

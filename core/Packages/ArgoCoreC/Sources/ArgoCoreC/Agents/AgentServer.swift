@@ -254,7 +254,7 @@ final class AgentServer {
     // MARK: The pill
 
     /// Tools that say nothing: they only read, or each of their steps speaks for itself.
-    private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_update", "page_dialog", "page_batch", "page_snapshot"]
+    private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_update", "tab_move", "folder_create", "page_dialog", "page_batch", "page_snapshot"]
 
     private func noteActivity(_ client: Client, tool: String, arguments: [String: Any]) {
         guard !MCPProtocol.readTools.contains(tool), !Self.quietTools.contains(tool) else { return }
@@ -339,17 +339,13 @@ final class AgentServer {
 
     private func openTab(_ client: Client, _ arguments: [String: Any], canContinue: () -> Bool) async -> [String: Any] {
         guard let url = arguments["url"] as? String, MCPProtocol.navigable(url) else { return Self.failed("Opening a tab requires an HTTP(S) URL.") }
-        if let other = AgentTools.missingArguments.sorted().first(where: { arguments[$0] != nil && arguments[$0] as? Bool != false }) {
-            return Self.failed("\(other) isn't available in Argo for Windows yet.")
-        }
+        if let problem = Self.missing("tab_open", arguments) { return problem }
         var space = ""
         if let name = arguments["space"] as? String {
-            let data = try? Data(contentsOf: host.folder.appendingPathComponent("sidebar.json"))
-            let spaces = data.flatMap { try? Store.decoder.decode(SidebarDocument.self, from: $0) }.map(Spaces.ordered) ?? []
-            guard let found = spaces.first(where: { $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
-                return Self.failed("No space is called \(name). Spaces: " + spaces.map(\.title).joined(separator: ", ") + ".")
+            switch self.space(named: name) {
+            case .failure(let problem): return Self.failed(problem.message)
+            case .success(let id): space = id
             }
-            space = found.id.uuidString
         }
         guard canContinue() else { return Self.failed("Operation cancelled.") }
         let select = arguments["select"] as? Bool == true
@@ -363,6 +359,42 @@ final class AgentServer {
 
     private static func failed(_ text: String) -> [String: Any] { MCPProtocol.content(text, failed: true) }
 
+    /// The refusal of an argument Windows doesn't take, nil when there is none.
+    private static func missing(_ tool: String, _ arguments: [String: Any]) -> [String: Any]? {
+        AgentTools.missingArguments[tool]?.sorted().first { arguments[$0] != nil && arguments[$0] as? Bool != false }
+            .map { failed("\($0) isn't available for \(tool) in Argo for Windows yet.") }
+    }
+
+    /// The id of the space called `name`.
+    private func space(named name: String) -> Result<String, MCPCDP.Failure> {
+        let data = try? Data(contentsOf: host.folder.appendingPathComponent("sidebar.json"))
+        let spaces = data.flatMap { try? Store.decoder.decode(SidebarDocument.self, from: $0) }.map(Spaces.ordered) ?? []
+        if let found = spaces.first(where: { $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame }) { return .success(found.id.uuidString) }
+        return .failure(.init(message: "No space is called \(name). Spaces: " + spaces.map(\.title).joined(separator: ", ") + "."))
+    }
+
+    /// folder_create: a folder in a space's pinned section, holding `tabIds`.
+    private func createFolder(_ arguments: [String: Any], canContinue: () -> Bool) async -> [String: Any] {
+        var space = ""
+        if let name = arguments["space"] as? String {
+            switch self.space(named: name) {
+            case .failure(let problem): return Self.failed(problem.message)
+            case .success(let id): space = id
+            }
+        }
+        let name = String((arguments["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+        let tabs = arguments["tabIds"] as? [String] ?? []
+        guard Set(tabs.map { $0.lowercased() }).count == tabs.count, tabs.allSatisfy({ UUID(uuidString: $0) != nil }) else {
+            return Self.failed("tabIds must be tabs from tabs_list that aren't in a split.")
+        }
+        guard canContinue() else { return Self.failed("Operation cancelled.") }
+        guard let done = await host.ask("folder", ["name": name.isEmpty ? "New Folder" : name, "space": space, "tabs": tabs.map { $0.lowercased() }]) else {
+            return Self.failed("Making a folder requires a normal browser window.")
+        }
+        if let problem = done["problem"] as? String { return Self.failed(problem) }
+        return (try? MCPCDP.content(done)) ?? Self.failed("The folder is made.")
+    }
+
     // MARK: Tools
 
     private func perform(_ name: String, arguments: [String: Any], client: Client, canContinue: @escaping () -> Bool,
@@ -375,6 +407,7 @@ final class AgentServer {
         case "tabs_list": return await listTabs(client, nil)
         case "tabs_search": return await listTabs(client, arguments)
         case "tab_open": return await openTab(client, arguments, canContinue: canContinue)
+        case "folder_create": return await createFolder(arguments, canContinue: canContinue)
         case "site_notes": return await notes(arguments)
         case "history_search": return historySearch(arguments)
         default: break
@@ -385,7 +418,7 @@ final class AgentServer {
         let lease = UUID()
         busyTabs[id] = lease
         defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
-        if ["tab_show", "tab_close", "tab_update"].contains(name) {
+        if ["tab_show", "tab_close", "tab_update", "tab_move"].contains(name) {
             guard canContinue() else { return Self.failed("Operation cancelled.") }
             return await changeTab(name, id, arguments, client: client)
         }
@@ -464,18 +497,22 @@ final class AgentServer {
         switch name {
         case "tab_show": asked["activate"] = arguments["activate"] as? Bool == true
         case "tab_close": asked["owned"] = ownedTabs[client.owner]?.contains(id) == true
+        case "tab_move":
+            if let problem = Self.missing(name, arguments) { return problem }
+            for key in ["section", "folder", "after"] { if let value = arguments[key] as? String { asked[key] = value } }
+            guard asked.count > 1 else { return Self.failed("tab_move needs section, folder or after.") }
         default:
             if let title = arguments["title"] as? String { asked["title"] = String(title.prefix(200)) }
             for key in ["muted", "sleep"] { if let value = arguments[key] as? Bool { asked[key] = value } }
             guard asked.count > 1 else { return Self.failed("tab_update needs title, muted or sleep.") }
         }
-        guard let done = await host.ask(name == "tab_show" ? "show" : name == "tab_close" ? "closeTab" : "update", asked) else {
+        guard let done = await host.ask(name == "tab_show" ? "show" : name == "tab_close" ? "closeTab" : name == "tab_move" ? "move" : "update", asked) else {
             return Self.failed("Normal tab unavailable.")
         }
         if let problem = done["problem"] as? String { return Self.failed(problem) }
         if name == "tab_close" || asked["sleep"] as? Bool == true { pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id) }
         if name == "tab_close" { ownedTabs[client.owner]?.remove(id) }
-        return (try? MCPCDP.content(["status": done["status"] as? String ?? "done"])) ?? Self.failed("Done.")
+        return (try? MCPCDP.content(done.merging(["status": done["status"] as? String ?? "done"]) { _, new in new })) ?? Self.failed("Done.")
     }
 
     /// page_batch: the steps one after another on this tab, each as if called alone; the first failure stops the rest.
