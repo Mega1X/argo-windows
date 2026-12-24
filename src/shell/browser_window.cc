@@ -2868,6 +2868,7 @@ void BrowserWindow::OpenBarRow(size_t index) {
   // An address entered or a visited page picked counts towards completing it next
   // time, as Chromium's typed_count does; a search doesn't.
   if (row.kind != "search" && !incognito_) core::RecordTyped(row.url);
+  if (row.kind != "search" && RouteTyped(row.url)) return;
   OpenInShownTab(row.url);
 }
 
@@ -9140,8 +9141,32 @@ void BrowserWindow::Navigate(const std::string& typed) {
   const std::string url = core::NavigationForTyped(typed);
   if (url.empty()) return;
   HideBar();
-  if (core::LooksLikeUrl(core::Trim(typed)) && !incognito_) core::RecordTyped(url);
+  const bool address = core::LooksLikeUrl(core::Trim(typed));
+  if (address && !incognito_) core::RecordTyped(url);
+  if (address && RouteTyped(url)) return;
   OpenInShownTab(url);
+}
+
+bool BrowserWindow::RouteTyped(const std::string& url) {
+  // An address typed over a page stays in its tab, and so does a pane's.
+  const Tab* tab = ShownTab();
+  if (own_space_ || !tab || !core::IsStartPage(tab->url) || tab->split) return false;
+  const std::string space = core::TypedSpaceFor(url);
+  if (space.empty() || space == space_) return false;
+  CHECK_TRACE("typed address goes to space " << space << ": " << url.substr(0, 80));
+  // Once this keystroke is done: the window changes under the field.
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string address, std::string to, int start) {
+    if (!self->window_ || self->window_closing_) return;
+    // The start page it was typed in made way for it, unless it is the space's only tab.
+    if (self->tabs_.size() > 1 && self->FindTab(start)) self->CloseTab(start);
+    if (self->HolderOf(to, true)) {
+      OpenInSpace(address, to, self->checking_);
+      return;
+    }
+    self->SwitchSpace(to);
+    self->NewTab(address);
+  }, CefRefPtr<BrowserWindow>(this), url, space, tab->id));
+  return true;
 }
 
 void BrowserWindow::OpenInShownTab(const std::string& url) {

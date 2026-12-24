@@ -338,6 +338,8 @@ struct LinkDestination {
   std::string space;
 };
 LinkDestination LinkDestinationFor(const std::string& url);
+// An address typed for a new tab: the space Air Traffic Control sends it to, or empty to stay in the space in use.
+std::string TypedSpaceFor(const std::string& url);
 // Live folders: pinned folders that fill themselves from GitHub, GitLab, Jira or Azure DevOps, by the plugins in
 // `plugins` (the Mac's, resources/live-folder-plugins). The shell runs their scripts (shell/live_folders.h).
 struct LiveFolderInfo {

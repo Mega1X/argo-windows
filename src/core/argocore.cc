@@ -162,6 +162,7 @@ struct Api {
   char* (*windows_little_size)(const char*) = nullptr;
   char* (*windows_set_little_size)(const char*, int, int) = nullptr;
   char* (*link_destination)(const char*, const char*) = nullptr;
+  char* (*typed_space)(const char*, const char*, const char*) = nullptr;
   char* (*privacy_snapshot)(const char*, const char*, int) = nullptr;
   char* (*signin_lookalike)(const char*) = nullptr;
   char* (*signin_watch)() = nullptr;
@@ -288,7 +289,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 95;
+constexpr int kAbi = 96;
 
 struct State {
   std::once_flag once;
@@ -566,6 +567,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_windows_little_size", &api.windows_little_size) &&
                      Bind(library, "argo_core_windows_set_little_size", &api.windows_set_little_size) &&
                      Bind(library, "argo_core_link_destination", &api.link_destination) &&
+                     Bind(library, "argo_core_typed_space", &api.typed_space) &&
                      Bind(library, "argo_core_privacy_snapshot", &api.privacy_snapshot) &&
                      Bind(library, "argo_core_signin_lookalike", &api.signin_lookalike) &&
                      Bind(library, "argo_core_signin_watch", &api.signin_watch) &&
@@ -1557,6 +1559,15 @@ LinkDestination LinkDestinationFor(const std::string& url) {
   if (parts[0] == "space" && parts.size() > 1) destination.kind = LinkDestination::kSpace;
   if (parts.size() > 1) destination.space = parts[1];
   return destination;
+}
+
+std::string TypedSpaceFor(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::optional<std::string> sidebar = ReadFile(state.data_dir / "sidebar.json");
+  return Take(state.api, state.api.typed_space(settings ? settings->c_str() : nullptr,
+                                               sidebar ? sidebar->c_str() : nullptr, url.c_str()));
 }
 
 std::optional<Lookalike> LookalikeFor(const std::string& host) {

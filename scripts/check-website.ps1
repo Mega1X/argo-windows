@@ -191,6 +191,7 @@
 #   agents-take-over - the same agent at work, and Ctrl+.: it is disconnected
 #   link-route - Air Traffic Control… from the bar, a new route for example.org to the first space, then Argo started
 #               again with that page: it opens in the space, not a Little Window
+#   link-typed - the same address typed in a new window, on another space: it opens in the route's space
 #   theme    - Edit Theme Color… from the bar, then Tab past the pad to the sixth preset and Space: the space's sidebar takes it
 #   zap      - a page with an ad: New Boost, Zap in its editor, a click on the ad and "Zap this": the boost hides it
 #   boost    - example.com with its boost in boosts.json: the page gets its stylesheet and script; New Boost from the
@@ -1203,6 +1204,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path $routed -Pattern "link from another app: https://example.org/, space$" -Quiet)) {
     $checks += "link-route: the link didn't go to the space its route names"
   }
+  # The same route takes an address typed in a new window's space.
+  $checks += Test-Argo "link-typed" "https://example.com/" "chord:11+4E||example.org{ENTER}" "link-route" $null "loaded 200 https://example.com/" "check: typed address goes to space" $null $null 25
   $checks += Test-Argo "link-meet" "https://example.com/" "launch:https://meet.google.com/" $null $null "loaded 200 https://example.com/" "check: link from another app: https://meet.google.com/, space in use" '{"searchSuggestions": false}' $null 25
   # Collapse / Expand Pinned Tabs on pinned's data, with example.org shown: the pinned example.com row
   # goes, and the next launch (collapse-kept) keeps the section collapsed.

@@ -325,7 +325,7 @@ builds behave the same.
   Argo's own pages; running JavaScript and reading history are off until you allow them.
 - **Air Traffic Control…** (Settings, Links, or the bar) chooses where links from other apps open: the
   most recent space, a space, or a Little Window, by routes you write and a default for the rest. The routes
-  are the Mac's, in `settings.json`. A typed address isn't routed yet, as it is on the Mac.
+  are the Mac's, in `settings.json`. An address typed in a new tab goes to the space its route names too.
 - **Edit Theme Color…** in the bar gives the space any colour: from a pad of every hue, the Mac's
   presets, and a strength. The sidebar shows it as you choose, and `sidebar.json` keeps the theme the
   Mac's editor would make. A theme's second colour, grain and dark side show on the Mac only.

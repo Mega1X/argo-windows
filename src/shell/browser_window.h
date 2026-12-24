@@ -481,6 +481,9 @@ class BrowserWindow : public CefWindowDelegate,
   void Navigate(const std::string& typed);
   // Opens `url` in the shown tab (or a new one), as if typed.
   void OpenInShownTab(const std::string& url);
+  // An address typed in a new tab goes to the space its route names, and the window with it (the Mac's typed Air
+  // Traffic Control). False to open it here.
+  bool RouteTyped(const std::string& url);
 
   // The command bar: the rows under the address field while typing in it.
   // `keep`: the row chosen stays chosen, if it is still listed.

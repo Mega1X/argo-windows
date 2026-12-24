@@ -42,6 +42,24 @@ import Testing
         }
     }
 
+    @Test func aTypedAddressGoesToTheSpaceOfItsRoute() throws {
+        let sidebar = Spaces.adding(to: SidebarDocument.fresh()).document
+        let file = take(encoded(sidebar))
+        let work = try #require(sidebar.spaces.last?.id)
+        func settings(_ space: UUID) throws -> String {
+            let routes = #"{"default": "space:\#(work)", "routes": [{"id": "", "match": "contains", "text": "example.org", "to": "space:\#(space)"}, {"id": "", "match": "contains", "text": "example.net", "to": "little"}]}"#
+            return try #require(SettingsPage.setting("linkRoutes", to: hex(routes), in: nil))
+        }
+        let routed = try settings(work)
+        #expect(take(argo_core_typed_space(routed, file, "https://example.org/a")) == work.uuidString)
+        // The default place and a Little Window are for links from other apps.
+        #expect(take(argo_core_typed_space(routed, file, "https://example.com/")).isEmpty)
+        #expect(take(argo_core_typed_space(routed, file, "https://example.net/")).isEmpty)
+        // A space that is gone, and no files at all.
+        #expect(take(argo_core_typed_space(try settings(UUID()), file, "https://example.org/")).isEmpty)
+        #expect(take(argo_core_typed_space(nil, nil, "https://example.org/")).isEmpty)
+    }
+
     @Test func thePageHasTheSpaces() throws {
         let sidebar = Spaces.adding(to: SidebarDocument.fresh()).document
         let text = take(argo_core_link_routes(nil, take(encoded(sidebar))))
