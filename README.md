@@ -20,6 +20,12 @@ builds behave the same.
   and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous
   tab in the sidebar. Closing the shown tab goes back to the tab shown before it, else its
   neighbour. Closing the last tab closes Argo.
+- **The sidebar with the mouse**, as on the Mac: right-click a tab, a pinned tab or favorite, a split or its
+  panes, a group, a folder or the space for its menu. Drag a tab or folder to another place, into a folder, or between
+  Today and the pinned tabs; a line shows where it lands, and Esc calls it off. Drag the sidebar's edge to make it wider or
+  narrower, far in to hide it; a double click puts it at 228. The next launch keeps the width (`windows.json`).
+- **Archive tabs after** and **More than four panes in a split** are in Settings. The first is for the
+  profile of the space you're in.
 - **Peek**, as on the Mac: Shift-click a link, or click a link to another site in a pinned tab or
   favorite, and its page opens on a card over the tab. Esc, Ctrl+W or a press beside it closes it, Ctrl+O
   or Open as Tab keeps it as a tab without loading it again, and Split puts it beside the page. It waits
@@ -454,15 +460,12 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 
 - The app is called Argo and keeps its data in `%LOCALAPPDATA%\Argo`. The name belongs to the
   Mac app's owner.
-- Google is the search engine, as on the Mac by default. There is no setting yet.
-- The sidebar is a plain light surface (#F2F0EB) instead of the Mac's glass.
-- One window. Closing it quits Argo.
-- Every pop-up becomes a tab, including small sign-in windows.
+- The sidebar is a plain surface in the space's colours instead of the Mac's glass.
+- Every pop-up a page opens becomes a tab, including small sign-in windows.
 - The CEF version is the newest stable one when you fetch it, not a pinned one.
 
 ## Not yet
 
-Settings, history and bookmarks screens, more than one window,
-code signing, spaces, the command center, ad blocking and the
-rest of Argo's protections (Stronghold, Lookout's rules, the unfamiliar-site shield). The Mac
-app's `ArgoCore` and its tests are the specification to port them from.
+Code signing, the first launch's welcome and import, previews of folders and favorites, page info, exporting a
+space, and picking several tabs at once. Translate, Cast and Chrome extensions need Chrome's own browser layer, which
+CEF doesn't have. The Mac app's `ArgoCore` and its tests are the specification to port from.

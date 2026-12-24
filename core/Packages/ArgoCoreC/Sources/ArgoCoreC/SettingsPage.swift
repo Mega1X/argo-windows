@@ -30,7 +30,8 @@ public enum SettingsPage {
     /// `sync` gives Settings ▸ Sync's, `profile` the folder of the profile whose downloads the page sets.
     public static func rows(_ json: String?, sync: SettingsSyncing = SettingsSyncing(), profile: String = "") -> [Row] {
         let s = settingsLoaded(json).settings
-        let downloads = s.downloadLocation(profileID: DownloadLocations.profileID(profile))
+        let profileID = DownloadLocations.profileID(profile)
+        let downloads = s.downloadLocation(profileID: profileID)
         let first: [Row] = [
             Row(section: "Search", key: "searchEngine", kind: .choice, value: s.searchEngine.rawValue,
                 label: "Search engine", detail: "", options: SearchEngine.allCases.map { ($0.rawValue, $0.label) }),
@@ -157,6 +158,12 @@ public enum SettingsPage {
             Row(section: "Downloads", key: "downloadAsk", kind: .toggle, value: bit(downloads.askWhereToSave),
                 label: "Ask where to save each file",
                 detail: "Both are for the profile of the space you’re in."),
+            Row(section: "Today tabs", key: "autoArchive", kind: .choice, value: archiveChoice(s.autoArchive(profileID: profileID)),
+                label: "Archive tabs after",
+                detail: "Tabs you haven’t used for this long leave Today for the archive, in the profile of the space you’re in.",
+                options: AutoArchiveThreshold.allCases.map { ($0.rawValue, $0.label) } + [("never", "Never")]),
+            Row(section: "Split View", key: "splitMorePanes", kind: .toggle, value: bit(s.splitMorePanes),
+                label: "More than four panes in a split", detail: "Up to eight."),
             // The Mac's bundled Argo Proof, on by default as its extension is; nothing is checked until asked or a site
             // is turned on.
             Row(section: "Argo Proof", key: "argoProof", kind: .toggle, value: bit(Proof.on(settings: json)),
@@ -212,6 +219,18 @@ public enum SettingsPage {
         case "reopenClosedTabCurrentSpaceOnly": guard let v = on() else { return nil }; s.reopenClosedTabCurrentSpaceOnly = v
         case "backgroundTabsBelowCurrent": guard let v = on() else { return nil }; s.backgroundTabsBelowCurrent = v
         case "downloadFolder", "downloadAsk": guard DownloadLocations.set(key, value, in: &s) else { return nil }
+        // "<profile>|<how long>|<the other profiles, by commas>", which keep the timer they had when Default's changes.
+        case "autoArchive":
+            let parts = value.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3 else { return nil }
+            let choice: AutoArchiveChoice
+            if parts[1] == "never" { choice = .never } else {
+                guard let threshold = AutoArchiveThreshold(rawValue: parts[1]) else { return nil }
+                choice = .after(threshold)
+            }
+            s.setAutoArchive(choice, profileID: DownloadLocations.profileID(parts[0]),
+                             otherProfiles: parts[2].split(separator: ",").compactMap { DownloadLocations.profileID(String($0)) })
+        case "splitMorePanes": guard let v = on() else { return nil }; s.splitMorePanes = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v
         case "tabSleepTimerEnabled": guard let v = on() else { return nil }; s.tabSleepTimerEnabled = v
@@ -269,6 +288,11 @@ public enum SettingsPage {
         default: return nil
         }
         return written(s, over: json)
+    }
+
+    static func archiveChoice(_ choice: AutoArchiveChoice) -> String {
+        if case .after(let threshold) = choice { return threshold.rawValue }
+        return "never"
     }
 
     /// settings.json's text with the settings `s`: only what differs from what `json` loads as goes into the file, so

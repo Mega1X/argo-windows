@@ -89,7 +89,6 @@
 namespace argo {
 namespace {
 
-constexpr int kSidebarWidth = 248;  // on the 4 pt grid
 constexpr int kPadding = 12;
 
 // Argo's palette (CLAUDE.md, "Design"). GUESS: the Mac's glass sidebar becomes a
@@ -467,7 +466,8 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
   WatchPointerPresses([] {
     for (BrowserWindow* window : OpenWindows()) window->LookoutPress();
   });
-  WatchRightPresses([] {
+  WatchSidebar();
+  WatchRightPresses([](const CefPoint& at) {
     for (BrowserWindow* window : OpenWindows()) {
       for (const bool forward : {false, true}) {
         const CefRefPtr<CefLabelButton> button = forward ? window->forward_ : window->back_;
@@ -476,6 +476,7 @@ void BrowserWindow::OpenAtLaunch(const std::string& first, const std::string& ch
         CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ShowHistoryMenu, CefRefPtr<BrowserWindow>(window), forward));
         return true;
       }
+      if (window->SidebarRightPress(at)) return true;
     }
     return false;
   });
@@ -865,7 +866,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // A window reopened at launch has the sidebar as that window had it.
   sidebar_shown_ = restored_ ? restored_->sidebar : core::SidebarShown();
   sidebar_->SetVisible(sidebar_shown_);
-  CHECK_TRACE("sidebar " << (sidebar_shown_ ? "shown" : "hidden") << " at launch");
+  CHECK_TRACE("sidebar " << (sidebar_shown_ ? "shown" : "hidden") << " at launch, " << SidebarWide() << " wide");
   ArchiveUnusedTabs(first_window);
   const std::optional<int> restored = RestoreTabs();
   CHECK_TRACE("window created, " << tabs_.size() << " tabs restored, first tab for '" << first_ << "'");
@@ -942,6 +943,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   if (asks_) asks_->Close();
   request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
+  drop_line_ = nullptr;
   tab_toast_.Forget();
   AgentPill::Forget(window);
   if (lens_) {
@@ -1633,9 +1635,9 @@ void BrowserWindow::BuildSidebar() {
 CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   // Both sides must be non-zero, or CEF treats the size as unset and the sidebar
   // takes its content's width, which can be the whole window.
-  if (sidebar_ && view->IsSame(sidebar_)) return CefSize(kSidebarWidth, kSidebarWidth);
+  if (sidebar_ && view->IsSame(sidebar_)) return CefSize(SidebarWide(), SidebarWide());
   // A hairline between favorites and pinned tabs, and Today.
-  if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(kSidebarWidth - 2 * kPadding, 1);
+  if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(SidebarWide() - 2 * kPadding, 1);
   if (find_panel_ && view->IsSame(find_panel_)) return CefSize(core::kFindBarWidth, core::kFindBarHeight);
   // A page takes what the content side has, shared equally between a split's panes.
   if (view->AsBrowserView()) return CefSize(1, 1);
@@ -1718,6 +1720,7 @@ void BrowserWindow::Relayout() {
   window_->Layout();
   PlaceFindBar();
   if (tab_scroll_) OnLayoutChanged(tab_scroll_, tab_scroll_->GetBounds());
+  if (checking_) TraceSidebar();
 }
 
 void BrowserWindow::StopLoading() {
@@ -1734,6 +1737,7 @@ void BrowserWindow::StopLoading() {
 }
 
 void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
+  if (row_dragged_) return;
   if (switcher_ && switcher_->shown) {
     // A click on a card switches to it.
     const int card = button->GetID() - kSwitcherCardId;
@@ -2398,7 +2402,7 @@ void BrowserWindow::PlaceSidebar() {
 
 void BrowserWindow::PlaceFindBar() {
   if (!find_overlay_) return;
-  const int beside = core::SidebarOnRight() && sidebar_ && sidebar_->IsVisible() ? kSidebarWidth : 0;
+  const int beside = core::SidebarOnRight() && sidebar_ && sidebar_->IsVisible() ? SidebarWide() : 0;
   find_overlay_->SetInsets(CefInsets(core::kFindBarInset, 0, 0, core::kFindBarInset + beside));
 }
 
@@ -4441,6 +4445,17 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     CHECK_TRACE("setting " << key << "=" << value << (saved ? " saved" : " not saved"));
     return;
   }
+  if (key == "autoArchive") {
+    // For this space's profile; the others keep what they do now.
+    std::set<std::string> others;
+    for (const core::SpaceInfo& space : spaces_) others.insert(space.profile);
+    others.erase(SpaceProfile());
+    std::string sent = SpaceProfile() + "|" + value + "|";
+    for (const std::string& other : others) sent += other + ",";
+    const bool saved = core::ChangeSetting(key, sent);
+    CHECK_TRACE("setting " << key << "=" << value << (saved ? " saved" : " not saved"));
+    return;
+  }
   if (key.rfind("sync", 0) == 0) {
     SyncSetting(key);
     return;
@@ -5260,8 +5275,10 @@ void BrowserWindow::MoveBlankTo(const std::string& space) {
   window_->Close();
 }
 
-bool BrowserWindow::MoveShownTab(const std::string& space) {
-  Tab* tab = ShownTab();
+bool BrowserWindow::MoveShownTab(const std::string& space) { return MoveTab(shown_, space); }
+
+bool BrowserWindow::MoveTab(int id, const std::string& space) {
+  Tab* tab = FindTab(id);
   if (!tab || space == space_ || tab->url.empty() || core::IsBuiltInPage(tab->url) || incognito_) return false;
   if (BrowserWindow* holder = HolderOf(space, true)) {
     // That window has the space's tabs: the page opens there, and leaves here.
@@ -5271,7 +5288,6 @@ bool BrowserWindow::MoveShownTab(const std::string& space) {
     if (BrowserWindow* parked = HolderOf(space, false)) parked->ReleaseParked(space);
     if (!core::AddTodayTab(space, tab->url, tab->title)) return false;
   }
-  const int id = tab->id;
   CHECK_TRACE("moved a tab to " << space);
   // The window keeps a tab: the last one moving leaves a start page.
   if (tabs_.size() == 1) NewTab(std::string());
@@ -9163,6 +9179,7 @@ void BrowserWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) {
 }
 
 void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
+  if (SidebarMenuPicked(command_id)) return;
   if (command_id >= kHistoryCommand && command_id < kHistoryCommand + static_cast<int>(history_menu_.size())) {
     GoToHistory(history_menu_[command_id - kHistoryCommand]);
   } else if (command_id == 1000) {

@@ -170,6 +170,7 @@ set(ARGO_SHELL_SRCS
   src/shell/helper_app.cc
   src/shell/helper_app.h
   src/shell/peek.cc
+  src/shell/sidebar_mouse.cc
   src/shell/pointer_press.cc
   src/shell/pointer_press.h
   src/shell/tab_key.cc

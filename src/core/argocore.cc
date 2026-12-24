@@ -112,6 +112,12 @@ struct Api {
   char* (*setting_value)(const char*, const char*) = nullptr;
   char* (*block_lists_state)(const char*, const char*, const char*, int) = nullptr;
   char* (*block_lists_change)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_menu)(const char*) = nullptr;
+  char* (*sidebar_drop)(const char*, const char*, double) = nullptr;
+  void (*sidebar_resize_begin)(double) = nullptr;
+  double (*sidebar_resize_move)(double, double) = nullptr;
+  double (*windows_sidebar_width)(const char*) = nullptr;
+  char* (*windows_set_sidebar_width)(const char*, double) = nullptr;
   char* (*shortcuts_state)(const char*, const char*, const char*) = nullptr;
   char* (*shortcuts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
@@ -304,7 +310,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 100;
+constexpr int kAbi = 101;
 
 struct State {
   std::once_flag once;
@@ -532,6 +538,12 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_setting_value", &api.setting_value) &&
                      Bind(library, "argo_core_block_lists_state", &api.block_lists_state) &&
                      Bind(library, "argo_core_block_lists_change", &api.block_lists_change) &&
+                     Bind(library, "argo_core_sidebar_menu", &api.sidebar_menu) &&
+                     Bind(library, "argo_core_sidebar_drop", &api.sidebar_drop) &&
+                     Bind(library, "argo_core_sidebar_resize_begin", &api.sidebar_resize_begin) &&
+                     Bind(library, "argo_core_sidebar_resize_move", &api.sidebar_resize_move) &&
+                     Bind(library, "argo_core_windows_sidebar_width", &api.windows_sidebar_width) &&
+                     Bind(library, "argo_core_windows_set_sidebar_width", &api.windows_set_sidebar_width) &&
                      Bind(library, "argo_core_shortcuts_state", &api.shortcuts_state) &&
                      Bind(library, "argo_core_shortcuts_change", &api.shortcuts_change) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
@@ -1997,6 +2009,58 @@ bool SaveSidebarShown(bool shown) {
       Take(state.api, state.api.windows_set_sidebar_shown(json ? json->c_str() : nullptr, shown ? 1 : 0));
   std::string note;
   return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+int KeptSidebarWidth() {
+  const State& state = Shared();
+  if (!state.loaded) return 0;
+  const std::optional<std::string> json = ReadFile(state.data_dir / "windows.json");
+  return static_cast<int>(state.api.windows_sidebar_width(json ? json->c_str() : nullptr));
+}
+
+bool SaveSidebarWidth(int width) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "windows.json";
+  const std::optional<std::string> json = ReadFile(path);
+  const std::string written = Take(state.api, state.api.windows_set_sidebar_width(json ? json->c_str() : nullptr, width));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+void BeginSidebarResize(int width) {
+  if (Shared().loaded) Shared().api.sidebar_resize_begin(width);
+}
+
+int SidebarResizedTo(int translation, double speed) {
+  const State& state = Shared();
+  return state.loaded ? static_cast<int>(state.api.sidebar_resize_move(translation, speed)) : 0;
+}
+
+std::vector<SidebarMenuRow> SidebarMenuRows(const std::string& place) {
+  const State& state = Shared();
+  std::vector<SidebarMenuRow> rows;
+  if (!state.loaded) return rows;
+  for (const std::string& line : Split(Take(state.api, state.api.sidebar_menu(place.c_str())), '\n')) {
+    const std::vector<std::string> parts = Split(line, '\t');
+    if (parts.size() < 3) continue;
+    rows.push_back({parts[0], parts[1], parts[2].find('d') == std::string::npos, parts[2].find('c') != std::string::npos});
+  }
+  return rows;
+}
+
+std::optional<SidebarLanding> SidebarDrop(const std::vector<SidebarRowPlace>& rows, const std::string& dragged, int y) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  std::string text;
+  for (const SidebarRowPlace& row : rows) {
+    text += row.key + '\t' + row.kind + '\t' + row.section + '\t' + row.parent + '\t' + row.group + '\t' +
+            std::to_string(row.depth) + '\t' + (row.open ? '1' : '0') + '\t' + std::to_string(row.top) + '\t' +
+            std::to_string(row.height) + '\n';
+  }
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.sidebar_drop(text.c_str(), dragged.c_str(), y)), '\t');
+  if (parts.size() < 6) return std::nullopt;
+  return SidebarLanding{parts[0], parts[1], parts[2], parts[3], std::atoi(parts[4].c_str()), std::atoi(parts[5].c_str())};
 }
 
 std::vector<WindowPlace> WindowsToRestore(const std::vector<std::string>& spaces, int primary_height) {

@@ -1,0 +1,305 @@
+import ArgoCore
+import Foundation
+
+/// The menus of the sidebar's rows (the Mac's SidebarMenus): right-click a tab, a pinned tab or favorite, a split and its
+/// panes, a group, a folder, a live folder, or the space. What Windows has no way to do yet is left out.
+public enum SidebarMenu {
+    /// What was clicked, as the shell's JSON gives it; a missing key is off.
+    public struct Place: Decodable, Equatable {
+        /// tab, pinned, favorite, pane, split, group, folder, live or space.
+        public var kind: String
+        public var web = false        // its page is a website's
+        public var open = false       // it is the tab on screen
+        public var muted = false
+        public var named = false      // it has a name of its own
+        public var customIcon = false
+        public var vertical = false   // a split's panes are stacked
+        public var others = false     // Today has other tabs
+        public var below = false      // Today has tabs below it
+        public var isPrivate = false  // an incognito window's, or a Blank Window's
+        public var space = ""
+        public var spaces: [[String]] = []  // id and title
+
+        enum CodingKeys: String, CodingKey {
+            case kind, web, open, muted, named, customIcon, vertical, others, below, isPrivate, space, spaces
+        }
+
+        public init(kind: String) { self.kind = kind }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            func flag(_ key: CodingKeys) -> Bool { (try? c.decode(Bool.self, forKey: key)) ?? false }
+            kind = try c.decode(String.self, forKey: .kind)
+            web = flag(.web); open = flag(.open); muted = flag(.muted); named = flag(.named)
+            customIcon = flag(.customIcon); vertical = flag(.vertical); others = flag(.others); below = flag(.below)
+            isPrivate = flag(.isPrivate)
+            space = (try? c.decode(String.self, forKey: .space)) ?? ""
+            spaces = (try? c.decode([[String]].self, forKey: .spaces)) ?? []
+        }
+    }
+
+    public struct Row: Equatable {
+        public var id: String, title: String
+        public var enabled = true
+        public var checked = false
+        public init(_ id: String, _ title: String, enabled: Bool = true, checked: Bool = false) {
+            self.id = id; self.title = title; self.enabled = enabled; self.checked = checked
+        }
+        static let line = Row("-", "")
+    }
+
+    public static func rows(_ p: Place) -> [Row] {
+        var sections: [[Row]]
+        switch p.kind {
+        case "tab", "pinned", "favorite":
+            var look: [Row] = []
+            if !p.isPrivate {
+                look.append(Row("changeIcon", "Change Icon…"))
+                if p.customIcon { look.append(Row("siteIcon", "Use Site Icon")) }
+                look.append(Row("rename", "Rename…"))
+                if p.named { look.append(Row("pageTitle", "Use Page Title")) }
+            }
+            look.append(Row("mute", p.muted ? "Unmute" : "Mute"))
+            if p.open, p.web, !p.isPrivate { look.append(Row("customize", "Customize Page…")) }
+            var more = p.open && !p.isPrivate ? [Row("addSplit", "Add Split View")] : []
+            more.append(Row("duplicate", "Duplicate"))
+            more += moveTo(p)
+            var end: [Row]
+            switch p.kind {
+            case "pinned": end = [Row("archive", "Remove Pin")]
+            case "favorite": end = [Row("archive", "Remove from Favorites")]
+            default:
+                end = [Row("archive", p.isPrivate ? "Close Tab" : "Archive Tab"),
+                       Row("archiveOthers", p.isPrivate ? "Close Other Tabs" : "Archive Other Tabs", enabled: p.others),
+                       Row("archiveBelow", p.isPrivate ? "Close Tabs Below" : "Archive Tabs Below", enabled: p.below)]
+            }
+            sections = [[Row("copyLink", "Copy Link", enabled: p.web)], look, more, end]
+        case "pane":
+            sections = [[Row("separate", "Separate from Split View")],
+                        [Row("mute", p.muted ? "Unmute" : "Mute"), Row("copyLink", "Copy Link", enabled: p.web),
+                         Row("copyMarkdown", "Copy link as Markdown", enabled: p.web)],
+                        [Row("archive", "Archive Item")]]
+        case "split":
+            sections = [[Row("separateAll", "Separate All Tabs"),
+                         Row("flip", p.vertical ? "Convert to Horizontal Split View" : "Convert to Vertical Split View")],
+                        [Row("archive", "Archive Item")]]
+        case "group":
+            sections = [[Row("removeHeader", "Remove header")]]
+        case "folder":
+            sections = [[Row("rename", "Rename…"), Row("newFolderInside", "New Folder Inside")],
+                        [Row("deleteFolder", "Delete Folder (archives tabs)")]]
+        case "live":
+            sections = [[Row("liveOpen", "Live Folder…"), Row("liveRefresh", "Refresh"), Row("rename", "Rename…")]]
+        case "space":
+            guard !p.isPrivate else { return [Row("newTab", "New Tab")] }
+            sections = [[Row("editSpace", "Edit Space…"), Row("editTheme", "Edit Theme Color…")],
+                        [Row("newTab", "New Tab"), Row("newFolder", "New Folder"), Row("newLiveFolder", "New Live Folder…")],
+                        [Row("clearToday", "Clear Today", enabled: p.others)],
+                        [Row("newSpace", "New Space…"), Row("manageSpaces", "Manage Spaces…")]]
+        default: return []
+        }
+        return Array(sections.filter { !$0.isEmpty }.joined(separator: [Row.line]))
+    }
+
+    /// Move to ▸: every space, the tab's own ticked. ">" opens a submenu and "<" ends it.
+    private static func moveTo(_ p: Place) -> [Row] {
+        let spaces = p.spaces.filter { $0.count == 2 }
+        guard !p.isPrivate, p.web, spaces.count > 1 else { return [] }
+        return [Row(">", "Move to")]
+            + spaces.map { Row("moveTo:" + $0[0], $0[1].isEmpty ? "Space" : $0[1], checked: $0[0] == p.space) }
+            + [Row("<", "")]
+    }
+
+    /// "id<TAB>title<TAB>flags" lines, flags "d" for dimmed and "c" for ticked.
+    public static func lines(_ json: String) -> String {
+        guard let place = try? JSONDecoder().decode(Place.self, from: Data(json.utf8)) else { return "" }
+        return rows(place).map { row in
+            let title = String(row.title.map { $0.isNewline || $0 == "\t" ? " " : $0 })
+            return "\(row.id)\t\(title)\t\(row.enabled ? "" : "d")\(row.checked ? "c" : "")"
+        }.joined(separator: "\n")
+    }
+}
+
+/// Where a tab or folder dragged over the sidebar's rows would land (the Mac's SidebarListDrop): between two rows, or in
+/// the folder whose middle it is over.
+public enum SidebarRowDrop {
+    /// A row on screen, from the top. `key`: "t<tab>", "f<folder>", "g<group>", "s<split>" or "d" for the line above Today.
+    public struct Row: Equatable {
+        public var key: String
+        /// t tab, x a live folder's tab, f folder, l live folder, p a split's pane, s split, g group, d the line.
+        public var kind: Character
+        public var section: String
+        public var parent: String   // its folder; a split's or group's first tab
+        public var group: String
+        public var depth: Int
+        public var open: Bool
+        public var top: Double, height: Double
+        var bottom: Double { top + height }
+        /// The tab or folder an insertion before this row goes before.
+        var first: String { kind == "s" || kind == "g" ? parent : key }
+    }
+
+    public struct Landing: Equatable {
+        public var section: String
+        public var folder = ""
+        public var group = ""
+        public var before = ""      // "" for the end of the folder, group's neighbours or section
+        public var line: Double     // where to draw it
+        public var depth: Int
+        public init(section: String, folder: String = "", group: String = "", before: String = "", line: Double, depth: Int) {
+            self.section = section; self.folder = folder; self.group = group
+            self.before = before; self.line = line; self.depth = depth
+        }
+    }
+
+    public static func rows(_ text: String) -> [Row] {
+        text.split(separator: "\n").compactMap { line in
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard f.count == 9, let kind = f[1].first, let depth = Int(f[5]), let top = Double(f[7]), let height = Double(f[8]) else {
+                return nil
+            }
+            return Row(key: f[0], kind: kind, section: f[2], parent: f[3], group: f[4], depth: depth, open: f[6] == "1",
+                       top: top, height: height)
+        }
+    }
+
+    /// nil where a drop would change nothing or isn't allowed.
+    public static func landing(_ dragged: String, y: Double, rows: [Row]) -> Landing? {
+        guard let from = rows.firstIndex(where: { $0.key == dragged }), "tf".contains(rows[from].kind), !rows.isEmpty else { return nil }
+        let folder = rows[from].kind == "f"
+        // The row under the pointer, or the nearest one.
+        var at = rows.lastIndex { $0.top <= y } ?? 0
+        var lower = y >= rows[at].top + rows[at].height / 2
+        if rows[at].kind == "p" {
+            // A split takes a drop above or below it, never among its panes.
+            let last = rows[at...].prefix { $0.kind == "p" }.count + at - 1
+            guard let split = rows[..<at].lastIndex(where: { $0.kind == "s" }) else { return nil }
+            let middle = (rows[split].top + rows[last].bottom) / 2
+            (at, lower) = (split, y >= middle)
+        }
+        if rows[at].kind == "x" {
+            guard let live = rows[..<at].lastIndex(where: { $0.kind == "l" }) else { return nil }
+            (at, lower) = (live, true)
+        }
+        let row = rows[at]
+        // Neither onto itself nor into what it holds.
+        if at == from { return nil }
+        if folder, at > from, !rows[(from + 1)...at].contains(where: { $0.depth <= rows[from].depth }) { return nil }
+
+        var landing: Landing
+        switch row.kind {
+        case "d":
+            guard at > 0 else { return nil }
+            landing = Landing(section: rows[at - 1].section, line: row.top, depth: 0)
+        case "f" where y > row.top + row.height / 4 && y < row.bottom - row.height / 4:
+            landing = Landing(section: row.section, folder: String(row.key.dropFirst()), line: row.bottom, depth: row.depth + 1)
+            if rows[from].parent == landing.folder { return nil }
+        case "f" where lower && row.open:
+            let next = at + 1 < rows.count ? rows[at + 1] : nil
+            let id = String(row.key.dropFirst())
+            landing = Landing(section: row.section, folder: id, before: next?.parent == id && next?.section == row.section ? next!.key : "",
+                              line: row.bottom, depth: row.depth + 1)
+        case "g" where lower && row.open:
+            landing = Landing(section: "today", group: String(row.key.dropFirst()), before: row.parent, line: row.bottom, depth: 1)
+        default:
+            let inFolder = row.kind == "s" || row.kind == "g" ? "" : row.parent
+            landing = Landing(section: row.section, folder: inFolder, group: row.kind == "g" ? "" : row.group,
+                              before: lower ? "" : row.first, line: lower ? row.bottom : row.top, depth: row.depth)
+            if lower {
+                // The next row at its level, past what it holds.
+                var next = at + 1
+                while next < rows.count, rows[next].kind != "d", rows[next].depth > row.depth { next += 1 }
+                landing.line = rows[next - 1].bottom
+                if next < rows.count, rows[next].section == row.section, rows[next].kind != "d",
+                   row.section == "today" || rows[next].parent == inFolder {
+                    landing.before = rows[next].first
+                }
+            }
+        }
+        if folder, landing.section == "today" { return nil }
+        // Where it already is.
+        let own = rows[from]
+        if landing.before == dragged { return nil }
+        if own.section == landing.section, own.group == landing.group, own.section == "today" || own.parent == landing.folder {
+            var next = from + 1
+            while next < rows.count, rows[next].kind != "d", rows[next].depth > own.depth { next += 1 }
+            let after = next < rows.count && rows[next].section == own.section && rows[next].kind != "d"
+                && (own.section == "today" || rows[next].parent == own.parent) ? rows[next].first : ""
+            if after == landing.before { return nil }
+        }
+        return landing
+    }
+}
+
+/// A drag of the sidebar's edge (the Mac's SidebarResize), one at a time.
+final class SidebarEdge: @unchecked Sendable {
+    static let shared = SidebarEdge()
+    private let lock = NSLock()
+    private var drag = SidebarResize(startWidth: SidebarResize.snapWidth)
+
+    func begin(_ width: Double) { lock.withLock { drag = SidebarResize(startWidth: width) } }
+    /// The width, 0 while the sidebar is hidden.
+    func move(_ translation: Double, speed: Double) -> Double {
+        lock.withLock {
+            if case .width(let width) = drag.update(translation: translation, speed: speed) { return width }
+            return 0
+        }
+    }
+}
+
+/// windows.json's sidebarWidth. Windows draws a sidebar nobody resized at 248, so a width the Mac opens with counts as none.
+public enum KeptSidebarWidth {
+    public static func read(_ json: String?) -> Double {
+        guard let json, let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              let width = (object["sidebarWidth"] as? NSNumber)?.doubleValue,
+              width != WindowPrefs.defaultSidebarWidth, width != WindowPrefs.previousDefaultSidebarWidth else { return 0 }
+        return SidebarWidth.clamped(width)
+    }
+
+    public static func setting(_ width: Double, in json: String?) -> String {
+        var object: [String: Any] = [:]
+        if let json, let read = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] { object = read }
+        let kept = SidebarWidth.clamped(width)
+        // One of the Mac's own widths, dragged to here: a point over, so it's still a width that was chosen.
+        object["sidebarWidth"] = kept == WindowPrefs.defaultSidebarWidth || kept == WindowPrefs.previousDefaultSidebarWidth ? kept + 1 : kept
+        object["sidebarWidthStyle"] = 1
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else {
+            return json ?? "{}"
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// The menu for what was right-clicked in the sidebar (ABI 101), as SidebarMenu.lines.
+@_cdecl("argo_core_sidebar_menu")
+public func argo_core_sidebar_menu(_ place: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(SidebarMenu.lines(string(place)))
+}
+
+/// Where a drag lands: "section, folder, group, before, line, depth" by tabs, or "". `rows`: a line for each on screen,
+/// "key, kind, section, parent, group, depth, open, top, height" by tabs.
+@_cdecl("argo_core_sidebar_drop")
+public func argo_core_sidebar_drop(_ rows: UnsafePointer<CChar>?, _ dragged: UnsafePointer<CChar>?, _ y: Double) -> UnsafeMutablePointer<CChar> {
+    guard let l = SidebarRowDrop.landing(string(dragged), y: y, rows: SidebarRowDrop.rows(string(rows))) else { return returned("") }
+    return returned("\(l.section)\t\(l.folder)\t\(l.group)\t\(l.before)\t\(Int(l.line.rounded()))\t\(l.depth)")
+}
+
+@_cdecl("argo_core_sidebar_resize_begin")
+public func argo_core_sidebar_resize_begin(_ width: Double) { SidebarEdge.shared.begin(width) }
+
+/// The width for a drag `translation` from its start at `speed` points a second; 0 hides the sidebar.
+@_cdecl("argo_core_sidebar_resize_move")
+public func argo_core_sidebar_resize_move(_ translation: Double, _ speed: Double) -> Double {
+    SidebarEdge.shared.move(translation, speed: speed)
+}
+
+/// The width windows.json keeps, 0 for none.
+@_cdecl("argo_core_windows_sidebar_width")
+public func argo_core_windows_sidebar_width(_ json: UnsafePointer<CChar>?) -> Double {
+    KeptSidebarWidth.read(json.map { String(cString: $0) })
+}
+
+@_cdecl("argo_core_windows_set_sidebar_width")
+public func argo_core_windows_set_sidebar_width(_ json: UnsafePointer<CChar>?, _ width: Double) -> UnsafeMutablePointer<CChar> {
+    returned(KeptSidebarWidth.setting(width, in: json.map { String(cString: $0) }))
+}
