@@ -82,12 +82,13 @@ builds behave the same.
   Flip Split View Orientation stacks them or puts them side by side again. A split is kept in
   `sidebar.json` as the Mac keeps it, so it comes back at launch.
 - **Import Bookmarks…** in the bar brings another browser's bookmarks and open tabs over, as the Mac's import
-  does: Chrome, Edge, Brave, Opera, Opera GX, Vivaldi, Chromium, Firefox or Arc, picked in the sidebar. Each of
+  does: Chrome, Edge, Brave, Opera, Opera GX, Vivaldi, Chromium, Firefox, Arc or Zen, picked in the sidebar. Each of
   its profiles becomes a new space, its bookmarks bar as pinned tabs and folders and its other
   bookmarks in an Other Bookmarks folder, and the tabs that were open in its last session in the
   space's Today; Argo shows the first new space when it's done. Firefox brings its default profile: the bookmarks
   toolbar pinned, and its menu and other bookmarks as folders. Arc brings every space, with its name, icon, colours,
-  favorites, pinned tabs, folders and open tabs; its profiles, archive and settings stay behind.
+  favorites, pinned tabs, folders and open tabs; its archive joins Argo's, and its profiles and settings
+  stay behind. Zen brings its spaces the same way, its Essentials as each one's favorites.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, loading pages before you click, sharing favorites across

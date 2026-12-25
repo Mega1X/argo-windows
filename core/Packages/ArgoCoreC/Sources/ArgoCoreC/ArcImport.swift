@@ -4,17 +4,10 @@ import Foundation
 /// Arc's spaces from its StorableSidebar.json, as the Mac reads them (ArcImporter in
 /// Sources/Argo/Services/Import/Importers.swift): each with its name, icon and colours, its favorites (Arc keeps a list
 /// for each profile), its pinned tabs and folders, and its open tabs in Today. A split comes as a folder of its tabs, and
-/// a live folder as the tabs it had. The spaces share Argo's profile: Arc's profiles, archive, routes and settings, and
-/// its icons of sites, stay behind on Windows.
+/// a live folder as the tabs it had. The spaces share Argo's profile: Arc's profiles, routes and settings, and its
+/// icons of sites, stay behind on Windows. Its archive joins Argo's.
 public enum ArcImport {
     typealias Item = BookmarksImport.Item
-
-    struct Found {
-        var title: String
-        var icon: SpaceIcon
-        var theme: SpaceTheme
-        var favorites: [Item] = [], pinned: [Item] = [], today: [Item] = []
-    }
 
     /// Arc keeps an ordered dictionary as `[id, object, id, object…]`.
     private static func pairs(_ list: Any?) -> [(String, [String: Any])] {
@@ -39,7 +32,7 @@ public enum ArcImport {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func spaces(_ json: String) -> [Found] {
+    static func spaces(_ json: String) -> [(id: String, space: ImportedSpace)] {
         guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
               let containers = (root["sidebar"] as? [String: Any])?["containers"] as? [[String: Any]] else { return [] }
         // An older container can sit before the real one: the one with the most items, the first of equals.
@@ -75,12 +68,12 @@ public enum ArcImport {
                   let top = (container["containerType"] as? [String: Any])?["topApps"] as? [String: Any] else { continue }
             lists.append((key(top["_0"]), tabs(children(items[id]))))
         }
-        return pairs(main["spaces"]).map { _, space in
+        return pairs(main["spaces"]).map { id, space in
             let icon = ArcSpaceIcon.icon((space["customInfo"] as? [String: Any])?["iconType"] as? [String: Any],
                                          symbolExists: { SpaceIcons.glyph(for: $0) != nil })
             // A space without a theme of its own is Arc's dark purple, close to Ink.
-            var found = Found(title: space["title"] as? String ?? "Space", icon: icon,
-                              theme: ArcThemeImport.theme(from: space) ?? SpaceTheme.presets[0])
+            var found = ImportedSpace(title: space["title"] as? String ?? "Space", icon: icon,
+                                      theme: ArcThemeImport.theme(from: space) ?? SpaceTheme.presets[0])
             let profile = key(space["profile"])
             found.favorites = lists.first { $0.profile != nil && $0.profile == profile }?.favorites ?? lists.flatMap(\.favorites)
             let ids = space["containerIDs"] as? [Any] ?? []
@@ -89,27 +82,32 @@ public enum ArcImport {
                 if ids[i] as? String == "pinned" { found.pinned = children(items[id]) }
                 if ids[i] as? String == "unpinned" { found.today = tabs(children(items[id])) }
             }
-            return found
+            return (id, found)
         }
     }
 
-    /// The document with Arc's spaces after its own, in Arc's order; nil when the file holds no tabs. `count`: the
-    /// favorites, pinned tabs and those in folders; `tabs`: the ones in Today.
-    public static func adding(_ json: String, to document: SidebarDocument, now: Date = Date())
+    /// The document with Arc's spaces after its own, in Arc's order; nil when the file holds no tabs.
+    static func adding(_ json: String, to document: SidebarDocument, now: Date = Date())
         -> (document: SidebarDocument, count: Int, tabs: Int)? {
-        let spaces = spaces(json)
-        var out = (document: document, count: 0, tabs: 0)
-        for space in spaces {
-            guard let added = BookmarksImport.adding(title: Space.limitedTitle(space.title), emoji: "", favorites: space.favorites,
-                                                     pinned: space.pinned, open: space.today, empty: true, to: out.document,
-                                                     now: now) else { continue }
-            out = (added.document, out.count + added.count, out.tabs + added.tabs)
-            if let i = out.document.spaces.firstIndex(where: { $0.id == added.space }) {
-                out.document.spaces[i].icon = space.icon
-                out.document.spaces[i].theme = space.theme
-            }
+        ImportedSpace.adding(spaces(json).map(\.space), to: document, now: now)
+    }
+
+    /// The tabs in Arc's StorableArchiveItems.json, newest first, 1500 at most as on the Mac. `made`: the spaces Arc's own
+    /// became, in the order of `sidebar`'s.
+    static func archive(_ json: String, sidebar: String, made: [UUID]) -> [ArchivedItem] {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return [] }
+        let spaces = Dictionary(zip(spaces(sidebar).map(\.id), made), uniquingKeysWith: { first, _ in first })
+        let entries = (root["items"] as? [Any] ?? []).compactMap { entry -> ArchivedItem? in
+            guard let entry = entry as? [String: Any], let old = entry["sidebarItem"] as? [String: Any],
+                  let tab = (old["data"] as? [String: Any])?["tab"] as? [String: Any], let url = tab["savedURL"] as? String,
+                  url.hasPrefix("http"), let archived = entry["archivedAt"] as? Double else { return nil }
+            var item = SidebarItem.tab(url, title: tab["savedTitle"] as? String ?? "", parent: nil)
+            item.title = old["title"] as? String
+            let space = ((entry["source"] as? [String: Any])?["space"] as? [String: Any])?["_0"] as? String
+            return ArchivedItem(archivedAt: Date(timeIntervalSinceReferenceDate: archived), reason: entry["reason"] as? String == "auto" ? .auto : .manual,
+                                sourceSpaceID: space.flatMap { spaces[$0] }, wasPinned: false, item: item)
         }
-        return out.count + out.tabs > 0 ? out : nil
+        return Array(entries.sorted { $0.archivedAt > $1.archivedAt }.prefix(1500))
     }
 }
 
@@ -122,4 +120,13 @@ public func argo_core_import_arc(_ json: UnsafePointer<CChar>?, _ arc: UnsafePoi
     count?.pointee = Int32(added?.count ?? 0)
     tabs?.pointee = Int32(added?.tabs ?? 0)
     return added.map { encoded($0.document) } ?? returned("")
+}
+
+/// Arc's StorableArchiveItems.json into the archive held (ABI 108), by date; how many tabs came over. `spaces`: the ids of the
+/// spaces argo_core_import_arc made from `sidebar`, one a line. A tab Arc's archive brought before doesn't come twice.
+@_cdecl("argo_core_archive_import_arc")
+public func argo_core_archive_import_arc(_ archive: UnsafePointer<CChar>?, _ sidebar: UnsafePointer<CChar>?,
+                                         _ spaces: UnsafePointer<CChar>?) -> Int32 {
+    let made = string(spaces).split(separator: "\n").compactMap { UUID(uuidString: String($0)) }
+    return Int32(Archive.merge(ArcImport.archive(string(archive), sidebar: string(sidebar), made: made)))
 }

@@ -39,6 +39,20 @@ public enum Archive {
         }
     }
 
+    /// Another browser's archive, in among what's held by date; how many were new.
+    static func merge(_ imported: [ArchivedItem]) -> Int {
+        struct Key: Hashable { var url: String, at: Int }
+        func key(_ entry: ArchivedItem) -> Key { Key(url: entry.item.tab?.url ?? "", at: Int(entry.archivedAt.timeIntervalSince1970)) }
+        return change { entries in
+            var there = Set(entries.map(key))
+            let new = imported.filter { there.insert(key($0)).inserted }
+            entries = (entries + new).sorted { $0.archivedAt > $1.archivedAt }
+            let over = ArchiveLimit.overflow(entries.count)
+            if over > 0 { entries.removeLast(over) }
+            return new.count
+        }
+    }
+
     /// Takes the newest tab back out (Restore Last Closed Tab): its address and title, nil for an empty archive.
     /// `space`: only a tab closed there (Settings ▸ "Reopen tabs from this Space only").
     public static func restoreLast(space: UUID? = nil) -> (url: String, title: String)? {

@@ -5272,9 +5272,8 @@ void BrowserWindow::RefreshImportChoice() {
   if (!space_profile_ || import_sources_.empty()) return;
   const core::ImportSource& source = import_sources_[chosen_import_ % import_sources_.size()];
   space_profile_->SetText("From: " + source.name);
-  const bool arc = source.kind == core::ImportSource::Kind::kArc;
-  space_note_->SetText(arc ? "Its spaces come over with their" : "Each profile becomes a space:");
-  space_note_more_->SetText(arc ? "favorites, pinned tabs and folders." : "bookmarks pinned, open tabs in Today.");
+  space_note_->SetText(source.has_spaces() ? "Its spaces come over with their" : "Each profile becomes a space:");
+  space_note_more_->SetText(source.has_spaces() ? "favorites, pinned tabs and folders." : "bookmarks pinned, open tabs in Today.");
   Relayout();
 }
 

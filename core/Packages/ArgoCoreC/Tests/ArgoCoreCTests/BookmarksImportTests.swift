@@ -79,8 +79,8 @@ struct BookmarksImportTests {
 
     @Test func browsersAndProfilesAsTheMacListsThem() {
         let sources = BookmarksImport.sources(localAppData: #"C:\Users\h\AppData\Local"#, appData: #"C:\Users\h\AppData\Roaming"#)
-        #expect(sources.map(\.name) == ["Arc", "Chrome", "Brave", "Edge", "Opera", "Opera GX", "Vivaldi", "Chromium", "Firefox"])
-        #expect(sources.last == .init(name: "Firefox", folder: #"C:\Users\h\AppData\Roaming\Mozilla\Firefox"#, kind: "firefox"))
+        #expect(sources.map(\.name) == ["Arc", "Chrome", "Brave", "Edge", "Opera", "Opera GX", "Vivaldi", "Chromium", "Firefox", "Zen"])
+        #expect(sources.contains(.init(name: "Firefox", folder: #"C:\Users\h\AppData\Roaming\Mozilla\Firefox"#, kind: "firefox")))
         #expect(sources[1].folder == #"C:\Users\h\AppData\Local\Google\Chrome\User Data"#)
         #expect(sources[4].folder == #"C:\Users\h\AppData\Roaming\Opera Software\Opera Stable"#)
         #expect(BookmarksImport.ordered(["Profile 10", "System Profile", "Profile 2", "Default", "Crashpad"])
