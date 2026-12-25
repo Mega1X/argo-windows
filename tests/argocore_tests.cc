@@ -1445,6 +1445,7 @@ int main(int argc, char* argv[]) {
     Check(!menu.empty() && menu.back().id == "archiveBelow" && !menu.back().enabled, "with none below, that row is dimmed");
     Check(FolderPreviewState(R"({"title":"F","dark":false,"now":100,"tabs":[{"id":4,"title":"A","url":"","used":90}]})")
               .find("Just now") != std::string::npos, "a folder's preview says when its tabs were used");
+    Check(FolderIcons().empty() && !SetFolderIcon("nothing", "star"), "a folder that isn't there has no icon");
     RecordVisit("https://learned.example/", "Learned");
     RecordPicked("lea", "https://learned.example/");
     RecordCommand("newTab");

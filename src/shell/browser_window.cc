@@ -6492,8 +6492,10 @@ void BrowserWindow::SetAllFoldersOpen(bool open) {
 }
 
 void BrowserWindow::RefreshFolderRow(const Folder& folder) {
-  // ▾ open, ▸ closed (U+25BE, U+25B8), then the name.
+  // ▾ open, ▸ closed (U+25BE, U+25B8), its icon where it has one, then the name.
+  const auto icon = KeptFolderIcons().find(folder.id);
   folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
+                        (icon == KeptFolderIcons().end() ? std::string() : icon->second.emoji + "  ") +
                         (folder.name.empty() ? std::string("Untitled") : folder.name) +
                         (folder.warning.empty() ? "" : "  \xE2\x9A\xA0"));  // ⚠
   folder.label->SetTooltipText(folder.warning);
@@ -7442,6 +7444,7 @@ void BrowserWindow::ShowSynced(bool settings) {
   for (BrowserWindow* window : OpenWindows()) {
     if (window->window_ && !window->window_closing_ && !window->own_space_) windows.push_back(window);
   }
+  folder_icons_.reset();
   // No window saves the tabs it had over the new file until all of them show it.
   for (const auto& window : windows) window->showing_synced_ = true;
   for (const auto& window : windows) {

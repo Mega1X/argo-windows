@@ -187,6 +187,8 @@ struct Api {
   char* (*ranking_json)() = nullptr;
   void (*ranking_record)(const char*, const char*) = nullptr;
   int32_t (*history_delete)(const char*) = nullptr;
+  char* (*sidebar_folder_icons)(const char*) = nullptr;
+  char* (*sidebar_set_folder_icon)(const char*, const char*, const char*) = nullptr;
   char* (*link_place)(const char*, const char*, int32_t, int32_t, int32_t, double) = nullptr;
   int32_t (*little_window_expired)(const char*, double) = nullptr;
   char* (*sidebar_export)(const char*, const char*) = nullptr;
@@ -629,6 +631,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ranking_json", &api.ranking_json) &&
                      Bind(library, "argo_core_ranking_record", &api.ranking_record) &&
                      Bind(library, "argo_core_history_delete", &api.history_delete) &&
+                     Bind(library, "argo_core_sidebar_folder_icons", &api.sidebar_folder_icons) &&
+                     Bind(library, "argo_core_sidebar_set_folder_icon", &api.sidebar_set_folder_icon) &&
                      Bind(library, "argo_core_link_place", &api.link_place) &&
                      Bind(library, "argo_core_little_window_expired", &api.little_window_expired) &&
                      Bind(library, "argo_core_sidebar_export", &api.sidebar_export) &&
@@ -1511,6 +1515,25 @@ bool SetPinnedHome(const std::string& item, const std::string* typed) {
   if (!state.loaded || item.empty()) return false;
   return ChangeSidebar(state, [&](const char* json) {
     return state.api.sidebar_set_pinned_home(json, item.c_str(), typed ? typed->c_str() : nullptr);
+  });
+}
+
+std::map<std::string, FolderIcon> FolderIcons() {
+  const State& state = Shared();
+  std::map<std::string, FolderIcon> icons;
+  if (!state.loaded) return icons;
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  for (const std::string& line : Split(Take(state.api, state.api.sidebar_folder_icons(json ? json->c_str() : nullptr)), '\n')) {
+    if (const std::vector<std::string> parts = Split(line, '\t'); parts.size() == 3) icons[parts[0]] = {parts[1], parts[2]};
+  }
+  return icons;
+}
+
+bool SetFolderIcon(const std::string& folder, const std::string& symbol) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_set_folder_icon(json, folder.c_str(), symbol.c_str());
   });
 }
 

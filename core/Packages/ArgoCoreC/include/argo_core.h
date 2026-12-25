@@ -562,6 +562,10 @@ void argo_core_ranking_record(const char *query, const char *value);
 int32_t argo_core_history_delete(const char *url);
 char *argo_core_link_place(const char *settings, const char *url, int32_t disposition, int32_t ctrl_alt, int32_t panes, double middle_age);
 int32_t argo_core_little_window_expired(const char *settings, double idle);
+/* Folder icons (ABI 105): "folder\tsymbol\temoji" lines of sidebar.json; and the file with a folder's symbol, "" for none, or ""
+   when nothing changes. */
+char *argo_core_sidebar_folder_icons(const char *json);
+char *argo_core_sidebar_set_folder_icon(const char *json, const char *folder, const char *symbol);
 
 #ifdef __cplusplus
 }

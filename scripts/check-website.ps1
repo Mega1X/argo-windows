@@ -1356,6 +1356,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # The pointer resting on the closed folder previews it: typing searches its tabs, Enter goes to the one picked.
   $checks += Test-Argo "folder-preview" "https://example.org/" "row:2||row:1||exam" "foldered" $null "loaded * https://example.org/" "check: folder preview: 1 tabs" $null $null 25
   $checks += Test-Argo "folder-preview-pick" "https://example.org/" "row:2||row:1||until:check: folder preview has the keys||exam||{ENTER}" "foldered" $null "loaded * https://example.org/" "check: folder preview picked https://example.com/" $null $null 40
+  # Change Icon in a folder's menu, its first row: Right opens it, and the first icon is Star.
+  $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:27||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
   # Export Spaces from the bar: a bookmarks file with the folder and its tab.
   $exportFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-exported"
   Remove-Item $exportFolder -Recurse -Force -ErrorAction SilentlyContinue

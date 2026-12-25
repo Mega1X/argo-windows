@@ -317,6 +317,7 @@ builds behave the same.
 - **Folder previews**: rest the pointer on a closed folder and a card beside the sidebar lists every tab in it, the
   last used first, with a field to search them. Up, Down and Enter or a click go to one; a right click copies its
   link, opens it in Split View, duplicates or archives it. Settings, Previews turns it off.
+- **Folder icons**: Change Icon in a folder's menu gives it one of the Mac's 24 icons, shown before its name.
 - **Export Spaces…** in the bar, or Settings, Data, Export…, saves every space's favorites, pinned tabs and folders
   as a bookmarks file that Chrome, Edge, Firefox and other browsers can import.
 - **The bar learns**: the page you pick for what you typed comes first the next time, and a command you run often comes

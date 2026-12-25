@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -372,6 +373,13 @@ std::optional<PinnedHomePage> PinnedHome(const std::string& item);
 // Edit Pinned URL…: that home becomes the address typed; without one (Replace Pinned URL with Current) the page the tab was
 // last saved on. False when nothing changed: what was typed is no address.
 bool SetPinnedHome(const std::string& item, const std::string* typed);
+// Folders' icons, by the folder's id: the Mac's symbol and the emoji Windows shows for it. SetFolderIcon: empty for none.
+struct FolderIcon {
+  std::string symbol;
+  std::string emoji;
+};
+std::map<std::string, FolderIcon> FolderIcons();
+bool SetFolderIcon(const std::string& folder, const std::string& symbol);
 
 // Collapse / Expand Pinned Tabs: the spaces whose pinned section is collapsed
 // (windows.json's collapsedPinnedSpaces, as on the Mac), and saving them.
