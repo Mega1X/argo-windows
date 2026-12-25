@@ -8,13 +8,14 @@ import Foundation
 /// Bookmarks" folder after them. Folders come over closed, and a bookmark keeps its name as the tab's own. A blank or
 /// new tab page and a blob: are left out (ImportedAddress), as is a folder left empty. The profile's last session's
 /// open tabs come over in the space's Today, as the Mac's ChromiumImporter.openTabs reads them.
-/// Windows reads the Chromium browsers there are on Windows; the Mac's favicons, passwords and the other browsers'
-/// formats aren't on Windows yet.
+/// Windows reads the Chromium browsers there are on Windows, and Firefox (FirefoxImport); the Mac's favicons, passwords
+/// and the other browsers' formats aren't on Windows yet.
 public enum BookmarksImport {
     /// A browser to import from: its name and its "User Data" folder (Opera keeps its one profile in the folder itself).
     public struct Source: Equatable, Sendable {
         public var name: String
         public var folder: String
+        public var kind = "chromium"  // or "firefox"
     }
 
     /// The browsers Windows looks for, in the Mac's order, under %LOCALAPPDATA% and (Opera) %APPDATA%.
@@ -30,6 +31,7 @@ public enum BookmarksImport {
             Source(name: "Opera GX", folder: under(appData, "Opera Software\\Opera GX Stable")),
             Source(name: "Vivaldi", folder: under(localAppData, "Vivaldi\\User Data")),
             Source(name: "Chromium", folder: under(localAppData, "Chromium\\User Data")),
+            Source(name: "Firefox", folder: under(appData, "Mozilla\\Firefox"), kind: "firefox"),
         ].filter { !$0.folder.isEmpty }
     }
 
@@ -65,6 +67,8 @@ public enum BookmarksImport {
         public var url: String?
         public var children: [Item] = []
         public var created: Date?
+        /// The page's own title, for a bookmark without a name.
+        public var page = ""
 
         public var count: Int { url != nil ? 1 : children.reduce(0) { $0 + $1.count } }
     }
@@ -180,7 +184,12 @@ public enum BookmarksImport {
         }
         var pinned = bar
         if !other.isEmpty { pinned.append(Item(name: "Other Bookmarks", url: nil, children: other)) }
-        let open = session.map(openTabs) ?? []
+        return adding(title: title, emoji: "🌐", pinned: pinned, open: session.map(openTabs) ?? [], to: document, now: now)
+    }
+
+    /// The same with the pinned tabs and open tabs already read.
+    static func adding(title: String, emoji: String, pinned: [Item], open: [Item], to document: SidebarDocument,
+                       now: Date) -> (document: SidebarDocument, space: UUID, count: Int, tabs: Int)? {
         guard !pinned.isEmpty || !open.isEmpty else { return nil }
 
         let made = Spaces.adding(to: document, now: now)
@@ -194,7 +203,7 @@ public enum BookmarksImport {
             n += 1
         }
         document.spaces[s].title = name
-        document.spaces[s].emoji = "🌐"
+        document.spaces[s].emoji = emoji
         var count = 0
         func insert(_ items: [Item], into parent: UUID) {
             var seen = Set<String>()  // one tab for an address in a folder, as the Mac's existingURLs
@@ -202,7 +211,7 @@ public enum BookmarksImport {
             for item in items {
                 if let url = item.url {
                     guard seen.insert(url).inserted else { continue }
-                    var tab = SidebarItem.tab(url, title: item.name, parent: parent)
+                    var tab = SidebarItem.tab(url, title: item.name.isEmpty ? item.page : item.name, parent: parent)
                     tab.title = item.name.isEmpty ? nil : item.name
                     tab.createdAt = item.created ?? now
                     if case .tab(var data) = tab.data {
@@ -255,11 +264,11 @@ public enum BookmarksImport {
     }
 }
 
-/// Import Bookmarks… (ABI 38): the browsers to look in, as "name\tfolder" lines, for %LOCALAPPDATA% and %APPDATA%.
+/// Import Bookmarks… (ABI 38, the kind ABI 107): the browsers to look in, as "name\tfolder\tkind" lines, for %LOCALAPPDATA% and %APPDATA%.
 @_cdecl("argo_core_import_sources")
 public func argo_core_import_sources(_ localAppData: UnsafePointer<CChar>?, _ appData: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
     returned(BookmarksImport.sources(localAppData: string(localAppData), appData: string(appData))
-        .map { "\($0.name)\t\($0.folder)" }.joined(separator: "\n"))
+        .map { "\($0.name)\t\($0.folder)\t\($0.kind)" }.joined(separator: "\n"))
 }
 
 /// The profiles to import of a "User Data" folder: its folder names (one a line) and Local State's text (NULL: none), as

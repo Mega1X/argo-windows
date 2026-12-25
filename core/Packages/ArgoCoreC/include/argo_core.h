@@ -534,12 +534,22 @@ char *argo_core_windows_set_sidebar_width(const char *json, double width);
 /* The first launch's welcome (ABI 102). due: 1 until settings.json's hasSeenImportPrompt (the setting "welcomed"), for a
    sidebar with two tabs at most. state: its page's object, from "name<TAB>profiles" lines of browsers. may_change: 1 for a
    setting and value the page may give. imported: what an import brought, as a sentence. sidebar_welcome_favorites:
-   sidebar.json's text with the picked sites (their places, by commas) in the space's favorites. */
+   sidebar.json's text with the picked sites (their places, by commas) in the space's favorites; `offered`: the lines
+   argo_core_welcome_sites gave, when the page showed those (ABI 107). */
 int32_t argo_core_welcome_due(const char *settings, const char *sidebar);
 char *argo_core_welcome_state(const char *settings, const char *browsers, int32_t offers_default);
 int32_t argo_core_welcome_may_change(const char *key, const char *value);
 char *argo_core_welcome_imported(int32_t bookmarks, int32_t tabs, const char *browser);
-char *argo_core_sidebar_welcome_favorites(const char *json, const char *space, const char *picked);
+char *argo_core_sidebar_welcome_favorites(const char *json, const char *space, const char *picked, const char *offered);
+/* Firefox's bookmarks and open tabs, and the sites visited most (ABI 107). Rows of a database come as text: fields between
+   U+001F, rows between U+001E. firefox_profiles: where the default profile may be, best first, from profiles.ini, as
+   "path<TAB>relative (1/0)" lines. import_firefox: argo_core_import_profile with places.sqlite's rows (id, type, parent,
+   title, guid, dateAdded, url, page title) and a .jsonlz4 session store. welcome_sites: the welcome's sites from rows of
+   url, title and visits, as "name<TAB>url<TAB>visited (1/0)" lines. */
+char *argo_core_firefox_profiles(const char *ini);
+char *argo_core_import_firefox(const char *json, const char *title, const char *bookmarks, const unsigned char *session,
+                               int length, int *count, int *tabs);
+char *argo_core_welcome_sites(const char *visited);
 /* Several tabs at once and pinned pages (ABI 103). pick: the picked tabs, one a line, once `id` was clicked with Ctrl or
    (`range`) Shift; `rows` (the tabs listed, from the top) and `picked` are ids one a line, `open` the tab on screen, `anchor`
    the last one clicked. sidebar_set_pinned_home: sidebar.json's text with the pinned tab or favorite `item` opening on the

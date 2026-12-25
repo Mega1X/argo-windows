@@ -1,6 +1,7 @@
 // Tests for src/core/argocore: the shell's way to ArgoCore. Without a library they
 // check the C++ stand-ins; with --require-library (and ARGO_CORE_LIBRARY naming
 // ArgoCoreC) they check that ArgoCore loads and answers as the stand-ins do.
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include "core/address.h"
 #include "core/argocore.h"
 #include "core/incognito.h"
+#include "core/sqlite_copy.h"
 
 using namespace argo::core;
 
@@ -1013,6 +1015,50 @@ int main(int argc, char* argv[]) {
     std::filesystem::remove_all(local);
   }
 
+  // Firefox: its default profile's bookmarks and open tabs, then the sites visited most in it. Its files stay as they are.
+  {
+    const std::filesystem::path local = data / "firefox-import";
+    std::filesystem::create_directories(local / "Mozilla");
+    std::filesystem::copy(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "firefox", local / "Mozilla" / "Firefox",
+                          std::filesystem::copy_options::recursive);
+    const std::vector<ImportSource> sources = BookmarkSources(local, local);
+    if (require) {
+      Check(sources.size() == 1 && sources[0].name == "Firefox" && sources[0].firefox && sources[0].profiles.size() == 1 &&
+                sources[0].profiles[0].folder.filename() == "check.default-release",
+            "Firefox's default profile is found");
+      std::vector<std::string> added;
+      int open_tabs = -1;
+      Check(!sources.empty() && ImportBookmarks(sources[0], &added, &open_tabs) == 4 && open_tabs == 1 && added.size() == 1,
+            "Firefox's bookmarks and open tab come over");
+      const std::vector<SavedTab> tabs = added.empty() ? std::vector<SavedTab>() : LoadSidebarTabs(added[0]);
+      const auto has = [&](const char* section, const char* url, const char* name) {
+        return std::any_of(tabs.begin(), tabs.end(), [&](const SavedTab& tab) {
+          return tab.section == section && tab.url == url && (tab.name.empty() ? tab.title : tab.name) == name;
+        });
+      };
+      Check(has("pinned", "https://example.org/", "Example Domain") && has("pinned", "https://zephyr.example/news/today", "Zephyr news") &&
+                has("pinned", "https://github.com/pulls", "Pulls") && has("today", "https://example.net/", "Example"),
+            "pinned, in the menu's folder and in Today");
+      const std::vector<WelcomeSite> sites = sources.empty() ? std::vector<WelcomeSite>() : WelcomeSites(sources[0]);
+      Check(sites.size() == 12 && sites[0].name == "Zephyr" && sites[0].url == "https://zephyr.example/" && sites[0].visited &&
+                sites[1].name == "GitHub" && sites[1].visited && sites[2].visited && !sites[3].visited && sites[3].name == "Gmail",
+            "the sites visited most come first, without the search engine");
+      if (!added.empty()) {
+        Check(AddWelcomeFavorites(added[0], "0,3", sites), "picked ones are added");
+        size_t favorites = 0;
+        for (const SavedTab& tab : LoadSidebarTabs(added[0])) {
+          favorites += tab.section == "favorite" && (tab.url == "https://zephyr.example/" || tab.url == "https://mail.google.com/");
+        }
+        Check(favorites == 2, "to the favorites");
+        Check(DeleteSpace(added[0]), "and the space can go again");
+      }
+      Check(QueryCopy(local / "Mozilla" / "Firefox" / "profiles.ini", "SELECT 1 FROM moz_places").empty(), "a file that isn't a database");
+    } else {
+      Check(sources.empty(), "nothing to import without ArgoCore");
+    }
+    std::filesystem::remove_all(local);
+  }
+
   // A first launch: the first space keeps its id once sidebar.json is written, so
   // the editor can change it.
   if (require) {
@@ -1431,7 +1477,7 @@ int main(int argc, char* argv[]) {
     Check(WelcomeImported(2, 0, "Edge") == "Brought over 2 bookmarks from Edge.", "an import is said");
     const std::string space = LoadSpaces().front().id;
     const size_t before = SpaceTabs(space).size();
-    Check(AddWelcomeFavorites(space, "11") && SpaceTabs(space).size() == before + 1, "a picked site is a favorite");
+    Check(AddWelcomeFavorites(space, "11", {}) && SpaceTabs(space).size() == before + 1, "a picked site is a favorite");
     ChangeSetting("welcomed", "1");
     Check(!WelcomeDue(), "and the welcome is done");
   } else {

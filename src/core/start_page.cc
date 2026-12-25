@@ -1051,7 +1051,7 @@ constexpr std::string_view kWelcomePage =
     "$('about').textContent=o.about;const p=$('body'),f=$('foot');p.textContent='';f.textContent='';if(o.body)o.body(p);"
     "if(at&&!last)button(f,'Back','quiet',()=>go(-1)).disabled=busy;make('i',f);if(o.other)button(f,o.other[0],'quiet',o.other[1]);"
     "const b=button(f,o.next||'Continue','go',()=>{if(o.leave)o.leave();last?send('done','finished'):go(1)});b.disabled=busy;b.focus()}"
-    "function argoWelcome(r){busy=false;if(r.imported)s.browsers[sent].done=true;show();$('note').textContent=r.note}"
+    "function argoWelcome(r){busy=false;if(r.imported)s.browsers[sent].done=true;if(r.sites){s.sites=r.sites;picked.clear();for(const i of r.visited)picked.add(i)}show();$('note').textContent=r.note}"
     "show()</script></body></html>";
 
 }  // namespace

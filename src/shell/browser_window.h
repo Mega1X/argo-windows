@@ -1299,6 +1299,7 @@ class BrowserWindow : public CefWindowDelegate,
   void WelcomeChanged(const std::string& key, const std::string& value);
   void WelcomeImport(size_t index);
   std::vector<core::ImportSource> welcome_sources_;
+  std::vector<core::WelcomeSite> welcome_sites_;  // the ones its page shows after an import; empty: the usual ones
   size_t chosen_import_ = 0;
   std::vector<std::pair<int, std::string>> clear_choices_;  // Clear History's times
   size_t chosen_clear_ = 0;

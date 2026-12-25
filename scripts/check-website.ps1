@@ -538,6 +538,19 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_WELCOME = "1"
   $checks += Test-Argo "welcome-once" "https://example.com/" $null "welcome" $null "loaded 200 https://example.*/" $null $null $null 5
   if (Select-String -Path (Join-Path $out "welcome-once.log") -Pattern "check: welcome open" -SimpleMatch -Quiet) { $checks += "welcome-once: the welcome came back" }
+  # Firefox in place of Chrome (tests/fixtures/firefox): its bookmarks and open tab come over, and the favorites step then
+  # offers the sites visited most in it, picked.
+  $firefoxRoot = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-import-firefox"
+  Remove-Item $firefoxRoot -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force (Join-Path $firefoxRoot "Mozilla") | Out-Null
+  Copy-Item (Join-Path (Split-Path -Parent $PSScriptRoot) "tests\fixtures\firefox") (Join-Path $firefoxRoot "Mozilla\Firefox") -Recurse
+  $env:ARGO_TEST_LOCALAPPDATA = $firefoxRoot
+  $env:ARGO_TEST_WELCOME = "12"
+  $checks += Test-Argo "welcome-firefox" "https://example.com/" "until:check: welcome open, 1 browsers||{ENTER}||{ENTER}||{ENTER}||chord:10+09||chord:10+09||chord:20||until:check: welcome offers Zephyr first||{ENTER}||{ENTER}||{ENTER}||{ENTER}" $null $null "loaded 200 https://example.*/" "check: welcome favorites 0,1,2 added" '{"searchSuggestions": false}' $null 45
+  $welcomeLog = Join-Path $out "welcome-firefox.log"
+  if (-not ((Test-Path $welcomeLog) -and (Select-String -Path $welcomeLog -Pattern "check: welcome imported 4 bookmarks and 1 open tabs from Firefox into 1 spaces" -SimpleMatch -Quiet))) {
+    $checks += "welcome-firefox: Firefox's bookmarks and tab didn't come over"
+  }
   Remove-Item Env:ARGO_TEST_WELCOME
   Remove-Item Env:ARGO_TEST_LOCALAPPDATA
   # Argo again on windows' data: both windows open again, the new one in front with the page given.

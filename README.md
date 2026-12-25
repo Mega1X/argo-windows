@@ -23,7 +23,8 @@ builds behave the same.
 - **The first launch** opens a welcome over the window, as the Mac's does: opening links with Argo, ads, cookie banners
   and secure connections, bringing bookmarks and open tabs from another browser on this PC, favorites, and the space's
   colour and the sidebar's side. Skip or close it any time; it shows once. Nothing of another browser is read until
-  you press Import, beyond which ones are there and the names of their profiles.
+  you press Import, beyond which ones are there and the names of their profiles. After an import, the favorites step
+  offers the sites visited most in that browser, the first four picked.
 - **The sidebar with the mouse**, as on the Mac: right-click a tab, a pinned tab or favorite, a split or its
   panes, a group, a folder or the space for its menu. Drag a tab or folder to another place, into a folder, or between
   Today and the pinned tabs; a line shows where it lands, and Esc calls it off. Drag the sidebar's edge to make it wider or
@@ -81,10 +82,11 @@ builds behave the same.
   Flip Split View Orientation stacks them or puts them side by side again. A split is kept in
   `sidebar.json` as the Mac keeps it, so it comes back at launch.
 - **Import Bookmarks…** in the bar brings another browser's bookmarks and open tabs over, as the Mac's import
-  does: Chrome, Edge, Brave, Opera, Opera GX, Vivaldi or Chromium, picked in the sidebar. Each of
+  does: Chrome, Edge, Brave, Opera, Opera GX, Vivaldi, Chromium or Firefox, picked in the sidebar. Each of
   its profiles becomes a new space, its bookmarks bar as pinned tabs and folders and its other
   bookmarks in an Other Bookmarks folder, and the tabs that were open in its last session in the
-  space's Today; Argo shows the first new space when it's done.
+  space's Today; Argo shows the first new space when it's done. Firefox brings its default profile: the bookmarks
+  toolbar pinned, and its menu and other bookmarks as folders.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, loading pages before you click, sharing favorites across

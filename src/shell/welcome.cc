@@ -25,6 +25,7 @@ namespace argo {
 void BrowserWindow::OpenWelcome() {
   if (!window_ || window_closing_ || own_space_ || !core::ArgoCoreLoaded()) return;
   welcome_sources_ = ImportSources();
+  welcome_sites_.clear();
   // The website check runs a copy Windows doesn't know.
   const bool offers_default = checking_ || (ArgoRegistered() && !ArgoIsDefault());
   const std::string state = core::WelcomeState(welcome_sources_, offers_default);
@@ -51,7 +52,7 @@ void BrowserWindow::WelcomeChanged(const std::string& key, const std::string& va
     WelcomeImport(static_cast<size_t>(std::strtoul(value.c_str(), nullptr, 10)));
   } else if (key == "sites") {
     SaveTabs();
-    const bool added = core::AddWelcomeFavorites(space_, value);
+    const bool added = core::AddWelcomeFavorites(space_, value, welcome_sites_);
     if (added) ReloadFavorites(false);
     BoostWindow::TakeKeys();
     CHECK_TRACE("welcome favorites " << value << (added ? " added" : " not added"));
@@ -88,6 +89,21 @@ void BrowserWindow::WelcomeImport(size_t index) {
                                   << added.size() << " spaces");
   CefRefPtr<CefDictionaryValue> said = CefDictionaryValue::Create();
   said->SetBool("imported", imported);
+  // The sites visited most in that browser, the first four picked, as on the Mac.
+  std::vector<core::WelcomeSite> sites;
+  if (imported) sites = core::WelcomeSites(source);
+  if (!sites.empty() && sites.front().visited) {
+    CefRefPtr<CefListValue> names = CefListValue::Create();
+    CefRefPtr<CefListValue> visited = CefListValue::Create();
+    for (size_t i = 0; i < sites.size(); ++i) {
+      names->SetString(i, sites[i].name);
+      if (sites[i].visited && i < 4) visited->SetInt(i, static_cast<int>(i));
+    }
+    said->SetList("sites", names);
+    said->SetList("visited", visited);
+    CHECK_TRACE("welcome offers " << sites.front().name << " first, of " << sites.size() << " sites");
+    welcome_sites_ = std::move(sites);
+  }
   said->SetString("note", count < 0 ? "Argo couldn\xE2\x80\x99t read " + source.name + "."
                                     : core::WelcomeImported(count, open_tabs, source.name));
   CefRefPtr<CefValue> value = CefValue::Create();

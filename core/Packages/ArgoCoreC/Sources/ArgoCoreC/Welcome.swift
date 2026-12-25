@@ -28,6 +28,12 @@ public enum Welcome {
         Site(name: "Linear", url: "https://linear.app/"), Site(name: "Canva", url: "https://www.canva.com/"),
     ]
 
+    /// The sites offered once a browser was imported: `visited` first, then the usual ones, twelve in all.
+    public static func sites(visited: [Site]) -> [(site: Site, visited: Bool)] {
+        let hosts = Set(visited.map(\.host))
+        return Array((visited.map { ($0, true) } + sites.filter { !hosts.contains($0.host) }.map { ($0, false) }).prefix(12))
+    }
+
     /// The settings its switches change, in the page's order, with the settings page's keys.
     static let privacy = [
         ("blockAdsAndTrackers", "Block ads and trackers", "Matched on this PC, before a request is sent."),
@@ -67,14 +73,15 @@ public enum Welcome {
         return "Brought over \(parts.joined(separator: " and ")) from \(browser)."
     }
 
-    /// The picked sites (places in `sites`, by commas) at the end of the space's favorites, leaving out ones it has.
-    public static func addingFavorites(_ picked: String, space: UUID?, to document: SidebarDocument, now: Date = Date()) -> SidebarDocument {
+    /// The picked sites (places in `offered`, by commas) at the end of the space's favorites, leaving out ones it has.
+    public static func addingFavorites(_ picked: String, of offered: [Site] = sites, space: UUID?, to document: SidebarDocument,
+                                       now: Date = Date()) -> SidebarDocument {
         guard let space = document.spaces.first(where: { $0.id == space }),
               let list = document.items.firstIndex(where: { $0.id == space.favoritesContainerID }) else { return document }
         var document = document
         var there = Set(document.items.filter { $0.parentID == space.favoritesContainerID }.compactMap { $0.tab.map { host($0.url) } })
-        for index in picked.split(separator: ",").compactMap({ Int($0) }) where sites.indices.contains(index) {
-            let site = sites[index]
+        for index in picked.split(separator: ",").compactMap({ Int($0) }) where offered.indices.contains(index) {
+            let site = offered[index]
             guard there.insert(site.host).inserted else { continue }
             var tab = SidebarItem.tab(site.url, title: site.name, parent: space.favoritesContainerID)
             tab.title = site.name
@@ -114,9 +121,14 @@ public func argo_core_welcome_imported(_ bookmarks: Int32, _ tabs: Int32, _ brow
     returned(Welcome.imported(bookmarks: Int(bookmarks), tabs: Int(tabs), from: string(browser)))
 }
 
-/// sidebar.json's text with the picked sites among the space's favorites.
+/// sidebar.json's text with the picked sites among the space's favorites; `offered`: argo_core_welcome_sites' lines, when
+/// the page showed those (ABI 107).
 @_cdecl("argo_core_sidebar_welcome_favorites")
 public func argo_core_sidebar_welcome_favorites(_ json: UnsafePointer<CChar>?, _ space: UnsafePointer<CChar>?,
-                                                _ picked: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
-    encoded(Welcome.addingFavorites(string(picked), space: UUID(uuidString: string(space)), to: document(json)))
+                                                _ picked: UnsafePointer<CChar>?, _ offered: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let shown = string(offered).split(separator: "\n").compactMap { line -> Welcome.Site? in
+        let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        return parts.count > 1 ? Welcome.Site(name: parts[0], url: parts[1]) : nil
+    }
+    return encoded(Welcome.addingFavorites(string(picked), of: shown.isEmpty ? Welcome.sites : shown, space: UUID(uuidString: string(space)), to: document(json)))
 }
