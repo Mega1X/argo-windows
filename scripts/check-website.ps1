@@ -1400,6 +1400,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $pagesData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-recent-pages"
   Remove-Item $pagesData -Recurse -Force -ErrorAction SilentlyContinue
   Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-pinned") $pagesData -Recurse
+  # An earlier check left this space's pinned tabs collapsed, which windows.json keeps.
+  Remove-Item (Join-Path $pagesData "windows.json") -Force -ErrorAction SilentlyContinue
   $pagesSidebar = Join-Path $pagesData "sidebar.json"
   [System.IO.File]::WriteAllText($pagesSidebar, ([System.IO.File]::ReadAllText($pagesSidebar) -replace 'https:(\\?/){2}example\.com\\?/', 'https://linear.app/argo'))
   $visit = (Get-Date).ToUniversalTime().AddHours(-2).ToString("yyyy-MM-ddTHH:mm:ssZ")
