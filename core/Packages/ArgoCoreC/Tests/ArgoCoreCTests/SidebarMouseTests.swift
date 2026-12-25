@@ -10,7 +10,7 @@ struct SidebarMouseTests {
     @Test func aTodayTabsMenuIsTheMacs() {
         let json = #"{"kind":"tab","web":true,"open":true,"others":true,"space":"A","spaces":[["A","One"],["B","Two"]]}"#
         #expect(ids(json) == ["copyLink", "-", "changeIcon", "rename", "mute", "customize", "-", "addSplit", "duplicate", ">", "moveTo:A",
-                              "moveTo:B", "<", "-", "archive", "archiveOthers", "archiveBelow"])
+                              "moveTo:B", "-", "moveToNew", "<", "-", "archive", "archiveOthers", "archiveBelow"])
         let lines = SidebarMenu.lines(json).split(separator: "\n")
         #expect(lines.contains("moveTo:A\tOne\tc") && lines.contains("moveTo:B\tTwo\t"))
         #expect(lines.contains("archiveOthers\tArchive Other Tabs\t") && lines.contains("archiveBelow\tArchive Tabs Below\td"))
@@ -26,6 +26,45 @@ struct SidebarMouseTests {
             == ["copyLink", "-", "mute", "-", "duplicate", "-", "archive", "archiveOthers", "archiveBelow"])
         #expect(ids(#"{"kind":"space","isPrivate":true}"#) == ["newTab"])
         #expect(ids(#"{"kind":"nothing"}"#).isEmpty && ids("").isEmpty)
+    }
+
+    @Test func aPinnedTabsPageCanChange() {
+        #expect(ids(#"{"kind":"pinned","web":true,"home":true,"away":true}"#)
+            == ["copyLink", "-", "changeIcon", "rename", "editPinnedURL", "replacePinnedURL", "mute", "-", "duplicate", "-", "archive"])
+        #expect(SidebarMenu.lines(#"{"kind":"favorite","home":true}"#).contains("replacePinnedURL\tReplace Pinned URL with Current\td"))
+    }
+
+    @Test func severalPickedTabsHaveOneMenu() {
+        let json = #"{"kind":"picked","count":3,"web":true,"panes":4,"space":"A","spaces":[["A","One"]]}"#
+        #expect(ids(json) == ["copyLinks", "-", "mute", "-", "openInSplitView", "duplicate", ">", "moveTo:A", "-", "moveToNew", "<",
+                              "newFolder", "-", "archive"])
+        #expect(SidebarMenu.lines(json).contains("newFolder\tNew Folder with 3 Items\t"))
+        // More than a split holds dims it; a pane among them takes it away.
+        #expect(SidebarMenu.lines(#"{"kind":"picked","count":5,"panes":4}"#).contains("openInSplitView\tOpen in Split View\td"))
+        #expect(!ids(#"{"kind":"picked","count":2,"inSplit":true}"#).contains("openInSplitView"))
+        #expect(ids(#"{"kind":"picked","count":2,"web":true,"isPrivate":true,"spaces":[["A",""]]}"#)
+            == ["copyLinks", "-", "mute", "-", "duplicate", "-", "archive"])
+    }
+
+    @Test func clicksPickTabs() {
+        let rows = ["1", "2", "3", "4", "5"]
+        func pick(_ id: String, _ range: Bool = false, _ picked: [String] = [], open: String = "2", anchor: String = "") -> [String] {
+            SidebarPicks.picking(id, range: range, rows: rows, picked: picked, open: open, anchor: anchor)
+        }
+        // The open tab comes along; a second click lets one go.
+        #expect(pick("4") == ["2", "4"])
+        #expect(pick("4", false, ["2", "4"]) == ["2"])
+        #expect(pick("2") == [])
+        // Shift adds the run from the last one clicked, else from the open tab.
+        #expect(pick("5", true) == ["2", "3", "4", "5"])
+        #expect(pick("3", true, ["1", "5"], anchor: "5") == ["1", "3", "4", "5"])
+        #expect(pick("1", true, open: "9") == ["1"])
+        // A tab that went, or one that isn't listed, is left out.
+        #expect(pick("4", false, ["2", "8"]) == ["2", "4"])
+        #expect(pick("8", false, ["2"]) == ["2"])
+        let c = argo_core_sidebar_pick("3", 1, "1\n2\n3", "", "1", "")
+        defer { argo_core_free(c) }
+        #expect(String(cString: c) == "1\n2\n3")
     }
 
     /// Favorite; pinned folder F (open, one tab), pinned tab; line; Today: a, group G (b, c), split S (d, e), f.

@@ -540,6 +540,13 @@ char *argo_core_welcome_state(const char *settings, const char *browsers, int32_
 int32_t argo_core_welcome_may_change(const char *key, const char *value);
 char *argo_core_welcome_imported(int32_t bookmarks, int32_t tabs, const char *browser);
 char *argo_core_sidebar_welcome_favorites(const char *json, const char *space, const char *picked);
+/* Several tabs at once and pinned pages (ABI 103). pick: the picked tabs, one a line, once `id` was clicked with Ctrl or
+   (`range`) Shift; `rows` (the tabs listed, from the top) and `picked` are ids one a line, `open` the tab on screen, `anchor`
+   the last one clicked. sidebar_set_pinned_home: sidebar.json's text with the pinned tab or favorite `item` opening on the
+   address typed, or with NULL on the page it shows; "" when nothing changes. */
+char *argo_core_sidebar_pick(const char *id, int32_t range, const char *rows, const char *picked, const char *open,
+                             const char *anchor);
+char *argo_core_sidebar_set_pinned_home(const char *json, const char *item, const char *typed);
 
 #ifdef __cplusplus
 }

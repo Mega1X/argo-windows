@@ -44,6 +44,30 @@ struct PinnedTabsTests {
         #expect(take(argo_core_sidebar_pinned_home(nil, pinned.uuidString)) == "")
     }
 
+    @Test func aPinnedTabsHomeCanChange() throws {
+        let (d, pinned, favorite, today) = try pinnedAway()
+        // Away from it, the tab keeps its page and only the home changes.
+        let edited = try #require(PinnedHome.setting(" new.example/start ", item: pinned, in: d))
+        #expect(PinnedHome.home(edited, item: pinned) == .init(url: "https://new.example/start", title: nil))
+        let page = { (d: SidebarDocument, id: UUID) in d.items.first { $0.id == id }?.tab }
+        #expect(page(edited, pinned)?.url == "https://home.example/away" && page(edited, pinned)?.savedTitle == "Away")
+        // On it, the tab goes along.
+        let there = try #require(PinnedHome.replacing(item: favorite, in: d))
+        #expect(PinnedHome.home(there, item: favorite) == .init(url: "https://fav.example/away", title: "Away"))
+        let moved = try #require(PinnedHome.setting("https://b.example/", item: favorite, in: there))
+        #expect(page(moved, favorite)?.url == "https://b.example/" && page(moved, favorite)?.savedTitle == "")
+        // Words aren't an address, and a Today tab has no home.
+        #expect(PinnedHome.setting("two words", item: pinned, in: d) == nil)
+        #expect(PinnedHome.setting("javascript:alert(1)", item: pinned, in: d) == nil)
+        #expect(PinnedHome.setting("https://b.example/", item: today, in: d) == nil && PinnedHome.replacing(item: today, in: d) == nil)
+        // The shell's own save keeps it.
+        #expect(PinnedHome.home(SidebarTabs.write(SidebarTabs.read(edited), into: edited), item: pinned)?.url == "https://new.example/start")
+        let json = String(decoding: try Store.encoder.encode(d), as: UTF8.self)
+        let after = take(argo_core_sidebar_set_pinned_home(json, pinned.uuidString, nil))
+        #expect(take(argo_core_sidebar_pinned_home(after, pinned.uuidString)) == "https://home.example/away\tAway")
+        #expect(take(argo_core_sidebar_set_pinned_home(json, pinned.uuidString, "nothing here")) == "")
+    }
+
     let mac = """
     {"sidebarWidth": 280, "expandedFolders": ["D0000000-0000-0000-0000-000000000002"],
      "collapsedPinnedSpaces": ["A0000000-0000-0000-0000-000000000002"], "littleWindowSize": "{480, 640}"}

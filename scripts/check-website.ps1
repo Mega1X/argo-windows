@@ -931,6 +931,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_TEST_TAB_SLEEP
   $checks += Test-Argo "row-drag" $lookoutPage "row:1||dragto:3,10" $null $null "loaded 200 $lookoutPage*" "check: dragged a tab to today, row 3" $local $null 20
   $checks += Test-Argo "row-menu" $lookoutPage "row:1||rclick:||chord:26||chord:0D" $null $null "loaded 200 $lookoutPage*" "check: archived 2 tabs" $local $null 20
+  # Several tabs at once. The first and third picked with Shift take the one between: Copy Links leaves them picked, and
+  # Ctrl+W archives all three.
+  $checks += Test-Argo "picked-close" $lookoutPage "row:1||click:||row:3||shiftclick:||rclick:||chord:28||chord:0D||chord:11+57" $null $null "loaded 200 $lookoutPage*" "check: archived 3 tabs" $local $null 30
+  $pickedLog = Join-Path $out "picked-close.log"
+  if (-not (Select-String -Path $pickedLog -Pattern "check: copied 3 links" -SimpleMatch -Quiet)) { $checks += "picked-close: the links weren't copied" }
+  # Two picked with Ctrl: a drag takes both below the third, and their menu makes a folder of them.
+  $checks += Test-Argo "picked-folder" $lookoutPage "row:1||click:||row:2||ctrlclick:||dragto:3,10||rclick:||chord:26||chord:26||chord:0D" $null $null "loaded 200 $lookoutPage*" "check: new folder with 2 tabs" $local $null 35
+  if (-not (Select-String -Path (Join-Path $out "picked-folder.log") -Pattern "check: dragged 2 picked tabs" -SimpleMatch -Quiet)) { $checks += "picked-folder: the drag didn't take both" }
+  # Open in Split View, their menu's third row that isn't a line.
+  $checks += Test-Argo "picked-split" $lookoutPage "row:1||click:||row:3||ctrlclick:||rclick:||chord:28||chord:28||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage*" "check: split view: 2 picked tabs side by side" $local $null 30
   $env:ARGO_TEST_TAB_SLEEP = "3"
   $env:ARGO_TEST_TABS = "$($lookoutPage)typed"
   $checks += Test-Argo "tab-sleep-typed" $lookoutPage $null $null $null "loaded 200 $lookoutPage*" "check: tab sleep keeps $($lookoutPage)typed awake: typed" $local $null 15
@@ -1015,14 +1025,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $speakPage = "http://127.0.0.1:$port/speak"
   $speakSettings = '{"searchSuggestions": false, "httpsOnly": false}'
   $env:ARGO_TEST_SPEAK_WAV = $speakWave
+  # Argo gives Whisper ninety seconds. A busy runner needed more than twenty for what takes one, so the words are waited for.
+  $heard = "until:check: speak: inserted"
   foreach ($speak in @(
-      @("speak", $speakPage, "chord:11+10+20||chord:11+10+20", "check: speak: inserted"),
-      @("speak-hold", $speakPage, "hold:A3+87+87+87", "check: speak: inserted"),
-      @("speak-address", $speakPage, "{F6}||chord:11+10+20||chord:11+10+20", "check: speak: inserted"),
+      @("speak", $speakPage, "chord:11+10+20||chord:11+10+20||$heard", "check: speak: inserted"),
+      @("speak-hold", $speakPage, "hold:A3+87+87+87||$heard", "check: speak: inserted"),
+      @("speak-address", $speakPage, "{F6}||chord:11+10+20||chord:11+10+20||$heard", "check: speak: inserted"),
       @("speak-cancel", $speakPage, "chord:11+10+20||{ESC}", "check: speak: cancelled"),
       @("speak-secret", "http://127.0.0.1:$port/speak-secret", "chord:11+10+20", "check: speak: no field to type into"))) {
     Use-SpeakModel $speak[0]
-    $checks += Test-Argo $speak[0] $speak[1] $speak[2] $speak[0] $null "loaded 200 $($speak[1])" $speak[3] $speakSettings $null 35
+    $checks += Test-Argo $speak[0] $speak[1] $speak[2] $speak[0] $null "loaded 200 $($speak[1])" $speak[3] $speakSettings $null $(if ($speak[3] -like "*inserted") { 59 } else { 35 })
   }
   foreach ($name in @("speak", "speak-hold", "speak-address")) {
     $speakLog = Join-Path $out "$name.log"
@@ -1331,6 +1343,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "folders-closed" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes, closed"
   # A Today tab dragged onto the folder goes in it.
   $checks += Test-Argo "row-filed" "https://example.org/" "row:2||dragto:1,0" "foldered" $null "loaded * https://example.org/" "check: dragged a tab to pinned, in a folder" $null $null 20
+  # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.
+  $checks += Test-Argo "pinned-url" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||row:1||rclick:||chord:28||chord:28||chord:28||chord:28||chord:0D||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: pinned page now https://example.org" '{"searchSuggestions": false}' $null 40
   # The sidebar's edge dragged 60 to the right; the next launch opens it as wide.
   $checks += Test-Argo "edge-drag" "https://example.com/" "edge:||drag:60" $null $null "loaded 200 https://example.com/" "check: sidebar width 308" $null $null 20
   $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 308 wide"

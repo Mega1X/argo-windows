@@ -545,6 +545,7 @@ int main(int argc, char* argv[]) {
         "a collapsed section lists the open row and the last one, in order");
   Check(PinnedListed("", "", {"t1"}).empty() && PinnedListed("f9", "", {"t1"}).empty(), "and nothing else");
   Check(!PinnedHome("A0000000-0000-0000-0000-0000000000FF"), "an unknown tab has no pinned home");
+  Check(!SetPinnedHome("A0000000-0000-0000-0000-0000000000FF", nullptr), "nor one to change");
   {
     const auto refs = SplitReferences({{"", "Example Domain", "https://example.com/"}, {"Docs", "Example", "https://example.org/"}});
     Check(require ? refs && refs->first == "Copied 2 split links" &&
@@ -1442,6 +1443,8 @@ int main(int argc, char* argv[]) {
     const std::vector<SidebarMenuRow> menu = SidebarMenuRows(R"({"kind":"tab","web":true,"others":true})");
     Check(!menu.empty() && menu.front().id == "copyLink" && menu.front().enabled, "a tab's menu starts with its link");
     Check(!menu.empty() && menu.back().id == "archiveBelow" && !menu.back().enabled, "with none below, that row is dimmed");
+    Check(PickTab(3, false, {1, 2, 3}, {}, 1, 0) == std::vector<int>{1, 3}, "a tab picked with Ctrl joins the open one");
+    Check(PickTab(1, true, {1, 2, 3}, {3}, 9, 3) == std::vector<int>{1, 2, 3}, "Shift picks the tabs between");
     std::vector<SidebarRowPlace> rows(3);
     for (int i = 0; i < 3; ++i) {
       rows[static_cast<size_t>(i)].key = "t" + std::to_string(i + 1);
@@ -1459,7 +1462,7 @@ int main(int argc, char* argv[]) {
     Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
     Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
   } else {
-    Check(SidebarMenuRows("{}").empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+    Check(SidebarMenuRows("{}").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
   }
 
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.

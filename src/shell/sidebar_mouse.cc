@@ -1,8 +1,10 @@
-// The sidebar with the mouse: right-click menus on its rows, dragging tabs and folders to another place, and dragging its
+// The sidebar with the mouse: right-click menus on its rows, picking several tabs, dragging tabs and folders to another place, and dragging its
 // edge to make it wider. What a menu holds, where a drag lands and how wide the sidebar gets is ArgoCore's
 // (SidebarMouse.swift, with the Mac's SidebarResize); the presses come from the hook in pointer_press.
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -156,13 +158,32 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
   std::string kind = "space";
   const char what = key.empty() ? ' ' : key[0];
   const Tab* tab = what == 't' ? FindTab(std::atoi(key.c_str() + 1)) : nullptr;
-  if (tab) {
+  // On one of several picked tabs, the menu is all of theirs.
+  const std::vector<int> picked = Picked();
+  const bool several = tab && picked.size() > 1 && picks_.count(tab->id);
+  if (several) {
+    kind = "picked";
+    place->SetInt("count", static_cast<int>(picked.size()));
+    place->SetInt("panes", core::SplitPaneLimit());
+    const auto each = [&](const std::function<bool(const Tab&)>& is) {
+      return std::count_if(picked.begin(), picked.end(), [&](int id) { return is(*FindTab(id)); });
+    };
+    place->SetBool("web", each([](const Tab& t) { return t.url.rfind("http", 0) == 0; }) > 0);
+    place->SetBool("muted", each([](const Tab& t) { return !t.muted; }) == 0);
+    place->SetBool("inSplit", each([](const Tab& t) { return t.split != 0; }) > 0);
+  } else if (tab) {
     kind = tab->split ? "pane" : tab->section == "today" ? "tab" : tab->section;
     place->SetBool("web", tab->url.rfind("http", 0) == 0);
     place->SetBool("open", tab->id == shown_);
     place->SetBool("muted", tab->muted);
     place->SetBool("named", !tab->name.empty());
     place->SetBool("customIcon", !tab->own_icon.empty());
+    const Folder* folder = FindFolder(tab->parent);
+    if (tab->section != "today" && !own_space_ && !(folder && folder->live)) {
+      const std::optional<core::PinnedHomePage> home = core::PinnedHome(tab->saved_id);
+      place->SetBool("home", home.has_value());
+      place->SetBool("away", home && home->url != tab->url);
+    }
     bool passed = false;
     for (const Tab& other : tabs_) {
       if (other.id == tab->id) passed = true;
@@ -201,7 +222,7 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
   value->SetDictionary(place);
   sidebar_menu_ = core::SidebarMenuRows(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
   if (sidebar_menu_.empty()) return;
-  sidebar_menu_key_ = key;
+  sidebar_menu_key_ = several ? "m" : key;
   CefRefPtr<CefMenuModel> model = CefMenuModel::CreateMenuModel(this);
   CefRefPtr<CefMenuModel> into = model;
   for (size_t i = 0; i < sidebar_menu_.size(); ++i) {
@@ -239,6 +260,10 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
   if (key.empty()) {
     if (item == "newTab") NewTab(std::string());
     else RunCommand(item);
+    return;
+  }
+  if (key[0] == 'm') {
+    RunPicked(item);
     return;
   }
   if (key[0] == 'f') {
@@ -322,6 +347,12 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
     DuplicateTab(id);
   } else if (item.rfind("moveTo:", 0) == 0) {
     MoveTab(id, item.substr(7));
+  } else if (item == "moveToNew") {
+    MoveToNewSpace({id});
+  } else if (item == "editPinnedURL") {
+    OpenPinnedPageEditor(id);
+  } else if (item == "replacePinnedURL") {
+    ReplacePinnedPage(id);
   } else if (item == "separate") {
     SeparateFromSplit(id, id == shown_);
   } else if (item == "archive") {
@@ -338,14 +369,17 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
   }
 }
 
-void BrowserWindow::ArchiveTabs(const std::vector<int>& ids) {
+void BrowserWindow::ShowBesides(const std::vector<int>& ids) {
   const auto going = [&](int id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
-  if (going(shown_)) {
-    // Another tab comes first, so none of the ones going is shown on the way out.
-    const auto stays = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return !going(t.id) && IsOpen(t); });
-    if (stays != tabs_.end()) ShowTab(stays->id);
-    else NewTab(std::string());
-  }
+  if (!going(shown_)) return;
+  // Another tab comes first, so none of the ones going is shown on the way out.
+  const auto stays = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return !going(t.id) && IsOpen(t); });
+  if (stays != tabs_.end()) ShowTab(stays->id);
+  else NewTab(std::string());
+}
+
+void BrowserWindow::ArchiveTabs(const std::vector<int>& ids) {
+  ShowBesides(ids);
   for (const int id : ids) {
     Tab* tab = FindTab(id);
     if (!tab) continue;
@@ -382,6 +416,123 @@ void BrowserWindow::DeleteFolder(const std::string& id) {
   Relayout();
   SaveTabs();
   CHECK_TRACE("deleted a folder with " << tabs.size() << " tabs");
+}
+
+// ---- Several tabs at once ---------------------------------------------------------
+
+std::vector<int> BrowserWindow::Picked() {
+  std::vector<int> picked;
+  for (const std::string& key : order_) {
+    if (key[0] == 't' && picks_.count(std::atoi(key.c_str() + 1))) picked.push_back(std::atoi(key.c_str() + 1));
+  }
+  for (const Tab& tab : tabs_) {
+    if (tab.section == "today" && picks_.count(tab.id)) picked.push_back(tab.id);
+  }
+  std::erase_if(picked, [this](int id) { return !FindTab(id); });
+  return picked;
+}
+
+bool BrowserWindow::PickRow(int id, bool range) {
+  std::vector<int> rows;
+  // A live folder's tabs are its service's: they aren't picked.
+  for (const core::SidebarRowPlace& row : SidebarRows()) {
+    if (row.kind == 't' || row.kind == 'p') rows.push_back(std::atoi(row.key.c_str() + 1));
+  }
+  if (!core::ArgoCoreLoaded() || std::find(rows.begin(), rows.end(), id) == rows.end()) return false;
+  const std::vector<int> picked = core::PickTab(id, range, rows, Picked(), shown_, pick_anchor_);
+  picks_ = std::set<int>(picked.begin(), picked.end());
+  if (!range) pick_anchor_ = id;
+  for (const Tab& tab : tabs_) RefreshTabRow(tab);
+  CHECK_TRACE("picked " << picked.size() << " tabs");
+  return true;
+}
+
+void BrowserWindow::ClearPicks(int anchor) {
+  pick_anchor_ = anchor;
+  if (picks_.empty()) return;
+  picks_.clear();
+  for (const Tab& tab : tabs_) RefreshTabRow(tab);
+}
+
+bool BrowserWindow::ClosePicked() {
+  std::vector<int> ids = Picked();
+  if (ids.size() < 2) return false;
+  ClearPicks();
+  if (std::any_of(ids.begin(), ids.end(), [this](int id) { return FindTab(id)->section == "today"; })) {
+    ArchiveTabs(ids);
+    return true;
+  }
+  ShowBesides(ids);
+  for (const int id : ids) CloseTab(id);
+  return true;
+}
+
+void BrowserWindow::MoveToNewSpace(const std::vector<int>& ids) {
+  const std::string space = core::AddSpace();
+  if (space.empty()) return;
+  SpacesChanged();
+  std::vector<std::string> left;
+  for (const int id : ids) {
+    const Tab* tab = FindTab(id);
+    const std::string saved = tab ? tab->saved_id : std::string();
+    if (MoveTab(id, space)) left.push_back(saved);
+  }
+  SwitchSpace(space);
+  // Their pages may still have been closing as this space was saved.
+  std::erase(left, std::string());
+  core::RemoveFromSidebar(left);
+  OpenSpaceEditor();
+}
+
+void BrowserWindow::RunPicked(const std::string& item) {
+  const std::vector<int> ids = Picked();
+  if (ids.empty()) return;
+  if (item == "copyLinks") {
+    std::string links;
+    int count = 0;
+    for (const int id : ids) {
+      const std::string& url = FindTab(id)->url;
+      if (url.empty() || core::IsBuiltInPage(url)) continue;
+      links += (links.empty() ? "" : "\n") + core::CleanUrl(url);
+      ++count;
+    }
+    if (links.empty()) return;
+    const bool copied = CopyToClipboard(links);
+    CHECK_TRACE("copied " << count << " links" << (copied ? "" : ", the clipboard refused"));
+    if (copied) ShowNotice("Copied item links");
+  } else if (item == "mute") {
+    const bool mute = std::any_of(ids.begin(), ids.end(), [this](int id) { return !FindTab(id)->muted; });
+    for (const int id : ids) SetMuted(*FindTab(id), mute);
+  } else if (item == "openInSplitView") {
+    ClearPicks();
+    SplitTabs(ids);
+  } else if (item == "duplicate") {
+    for (const int id : ids) DuplicateTab(id);
+  } else if (item.rfind("moveTo:", 0) == 0) {
+    const std::string space = item.substr(7);
+    if (space == space_) return;
+    ClearPicks();
+    ShowBesides(ids);
+    for (const int id : ids) MoveTab(id, space);
+  } else if (item == "moveToNew") {
+    ClearPicks();
+    ShowBesides(ids);
+    MoveToNewSpace(ids);
+  } else if (item == "newFolder") {
+    if (own_space_) return;
+    ClearPicks();
+    const std::string folder = AddFolder(std::string(), "New Folder", "pinned", std::string());
+    // Above the other pinned tabs, as on the Mac.
+    std::erase(order_, "f" + folder);
+    order_.insert(std::find_if(order_.begin(), order_.end(), [this](const std::string& key) { return EntrySection(key) == "pinned"; }),
+                  "f" + folder);
+    for (const int id : ids) MoveToSection(id, "pinned", folder);
+    CHECK_TRACE("new folder with " << ids.size() << " tabs");
+    OpenFolderEditor(folder);
+  } else if (item == "archive") {
+    ClearPicks();
+    ArchiveTabs(ids);
+  }
 }
 
 // ---- Dragging a row --------------------------------------------------------------
@@ -579,7 +730,16 @@ void BrowserWindow::SidebarReleased(const CefPoint& at) {
   row_dragged_ = true;
   CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, std::string key, std::optional<core::SidebarLanding> landing) {
     self->row_dragged_ = false;
-    if (landing && self->window_ && !self->window_closing_) self->DropRow(key, *landing);
+    if (!landing || !self->window_ || self->window_closing_) return;
+    const int dragged = key[0] == 't' ? std::atoi(key.c_str() + 1) : 0;
+    std::vector<int> along = self->Picked();
+    std::erase_if(along, [&](int id) { return self->FindTab(id)->split != 0; });
+    self->DropRow(key, *landing);
+    // One of several picked tabs takes the others along, in their order.
+    if (along.size() < 2 || std::find(along.begin(), along.end(), dragged) == along.end()) return;
+    if (along.front() != dragged) self->MoveAfter(along.front(), dragged);
+    for (size_t i = 1; i < along.size(); ++i) self->MoveAfter(along[i], along[i - 1]);
+    if (self->checking_) LOG(WARNING) << "check: dragged " << along.size() << " picked tabs";
   }, CefRefPtr<BrowserWindow>(this), drag.key, drag.landing));
 }
 
