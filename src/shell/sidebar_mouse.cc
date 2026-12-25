@@ -62,6 +62,15 @@ int BrowserWindow::SidebarWide() {
   return sidebar_width_;
 }
 
+// static
+std::optional<std::map<std::string, core::FolderIcon>> BrowserWindow::folder_icons_;
+
+// static
+const std::map<std::string, core::FolderIcon>& BrowserWindow::KeptFolderIcons() {
+  if (!folder_icons_) folder_icons_ = core::FolderIcons();
+  return *folder_icons_;
+}
+
 // ---- The rows ------------------------------------------------------------------
 
 std::vector<core::SidebarRowPlace> BrowserWindow::SidebarRows() {
@@ -199,6 +208,7 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     const Folder* folder = FindFolder(key.substr(1));
     if (!folder) return;
     kind = folder->live ? "live" : "folder";
+    if (const auto icon = KeptFolderIcons().find(folder->id); icon != KeptFolderIcons().end()) place->SetString("icon", icon->second.symbol);
   } else if (what == 'g') {
     kind = "group";
   } else if (what == 's') {
@@ -276,6 +286,12 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
     const std::string id = folder->id;
     if (item == "rename") {
       OpenFolderEditor(id);
+    } else if (item.rfind("folderIcon:", 0) == 0) {
+      SaveTabs();  // a new folder is in the file by then
+      const bool kept = core::SetFolderIcon(id, item.substr(11));
+      folder_icons_.reset();
+      RefreshFolderRow(*FindFolder(id));
+      CHECK_TRACE("folder icon " << (kept ? "" : "not ") << "kept: " << item.substr(11));
     } else if (item == "newFolderInside") {
       const std::string made = AddFolder(std::string(), "Untitled", folder->section, id);
       SetFolderOpen(*FindFolder(id), true);

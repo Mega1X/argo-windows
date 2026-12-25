@@ -317,8 +317,15 @@ builds behave the same.
 - **Folder previews**: rest the pointer on a closed folder and a card beside the sidebar lists every tab in it, the
   last used first, with a field to search them. Up, Down and Enter or a click go to one; a right click copies its
   link, opens it in Split View, duplicates or archives it. Settings, Previews turns it off.
+- **Folder icons**: Change Icon in a folder's menu gives it one of the Mac's 24 icons, shown before its name.
 - **Export Spaces…** in the bar, or Settings, Data, Export…, saves every space's favorites, pinned tabs and folders
   as a bookmarks file that Chrome, Edge, Firefox and other browsers can import.
+- **The bar learns**: the page you pick for what you typed comes first the next time, and a command you run often comes
+  before others the text names. Shift+Delete on a page's row takes it out of history. It all stays on this PC, and
+  Clear History… clears it.
+- **Links with keys held**: Ctrl+Alt and a click opens a link beside the page in Split View, or in a Little Window with
+  Settings, Little Window. The middle button can add a pane to a split. A Little Window unused for six hours closes; one
+  or twelve hours can be picked instead.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
   in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
   pastes instead, so a stray press never leaves what you write.

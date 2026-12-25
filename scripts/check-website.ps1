@@ -362,6 +362,11 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
           [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
         }
       }
+      elseif ($part -match "^move:(-?\d+)(?:,(-?\d+))?$") {
+        # "move:200,-40" puts the pointer 200 pixels right of where it is and 40 above.
+        $from = [System.Windows.Forms.Cursor]::Position
+        $null = [Argo.Keys]::SetCursorPos($from.X + [int]$Matches[1], $from.Y + [int]$Matches[2])
+      }
       elseif ($part -eq "press:") {
         # A left press held for a second.
         [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
@@ -378,6 +383,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
         [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
         [Argo.Keys]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+      }
+      elseif ($part -eq "ctrlaltclick:") {
+        # A left press and release where the pointer is, with Ctrl and Alt held.
+        foreach ($key in 0x11, 0x12) { [Argo.Keys]::keybd_event($key, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+        [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        foreach ($key in 0x12, 0x11) { [Argo.Keys]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }
       }
       elseif ($part -eq "shiftclick:") {
         # A left press and release where the pointer is, with Shift held.
@@ -857,6 +869,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Back in a tab a link opened returns to the page's tab; with the sidebar hidden, words say a tab opened behind.
   $checks += Test-Argo "link-back" $lookoutPage "mouse:-200||mouse:-80||ctrlclick:||chord:11+22||chord:12+25" $null $null "loaded 200 $lookoutPage" "check: back to the tab it came from" $local $null 25
   $checks += Test-Argo "link-toast" $lookoutPage "chord:11+53||mouse:-200||mouse:-80||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: toast: new tab created" $local $null 20
+  # Ctrl+Alt on a link opens it beside the page.
+  $checks += Test-Argo "link-split" $lookoutPage "mouse:-200||mouse:-80||ctrlaltclick:" $null $null "loaded 200 $lookoutPage" "check: split view: 2 panes" $local $null 20
   $checks += Test-Argo "page-menu" $lookoutPage "mouse:-80||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: page menu: picked linkTab" $local $null 20
   $menuLog = Join-Path $out "page-menu.log"
   if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "check: page menu: linkTab, linkSplit, linkLittle, linkIncognito, linkSave, linkCopy, inspect" -Quiet)) {
@@ -1347,6 +1361,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # The pointer resting on the closed folder previews it: typing searches its tabs, Enter goes to the one picked.
   $checks += Test-Argo "folder-preview" "https://example.org/" "row:2||row:1||exam" "foldered" $null "loaded * https://example.org/" "check: folder preview: 1 tabs" $null $null 25
   $checks += Test-Argo "folder-preview-pick" "https://example.org/" "row:2||row:1||until:check: folder preview has the keys||exam||{ENTER}" "foldered" $null "loaded * https://example.org/" "check: folder preview picked https://example.com/" $null $null 40
+  # Change Icon in a folder's menu, its first row: Enter opens it, and the first icon is Star. The engine takes the
+  # pointer, still at the menu's corner, for a move when the icons appear and goes back to Change Icon, so one more Enter
+  # returns to Star and the last picks it. Then the same with the mouse: Change Icon is just below the press, and Star at
+  # the top of what it opens.
+  $iconFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-folder-icon-mouse"
+  Remove-Item $iconFolder -Recurse -Force -ErrorAction SilentlyContinue
+  Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-foldered") $iconFolder -Recurse
+  $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:0D||chord:0D||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 30
+  $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-190||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
   # Export Spaces from the bar: a bookmarks file with the folder and its tab.
   $exportFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-exported"
   Remove-Item $exportFolder -Recurse -Force -ErrorAction SilentlyContinue
@@ -1358,6 +1381,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not ($exported -and (Get-Content -Raw $exported.FullName) -match '>Recipes</H3>[\s\S]*HREF="https://example\.com/"')) {
     $checks += "exported: no bookmarks file with Recipes and example.com in it"
   }
+  # The bar learns what was picked for the text typed (commandbar.json); Shift+Delete takes a suggestion out of history.
+  $checks += Test-Argo "learned" $null "example.com{ENTER}||{F6}||example.org{ENTER}||{F6}||example.c||chord:10+2E" $null $null "loaded 200 https://example.com/" "check: suggestion deleted" '{"searchSuggestions": false}' $null 30
+  $learnedFile = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-learned\commandbar.json"
+  if (-not ((Test-Path $learnedFile) -and (Get-Content -Raw $learnedFile) -match '"example\.org"\s*:')) { $checks += "learned: commandbar.json doesn't have what was picked" }
+  # A Little Window left alone for longer than Settings says closes; the check pretends seven hours.
+  $env:ARGO_TEST_LITTLE_IDLE = "25200"
+  $checks += Test-Argo "little-idle" "https://example.com/" "{F6}||new little window{ENTER}" $null $null "loaded 200 https://example.com/" "check: little window closes, unused" '{"searchSuggestions": false}' $null 25
+  Remove-Item Env:ARGO_TEST_LITTLE_IDLE
   # A Today tab dragged onto the folder goes in it.
   $checks += Test-Argo "row-filed" "https://example.org/" "row:2||dragto:1,0" "foldered" $null "loaded * https://example.org/" "check: dragged a tab to pinned, in a folder" $null $null 20
   # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.

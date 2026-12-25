@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -372,6 +373,13 @@ std::optional<PinnedHomePage> PinnedHome(const std::string& item);
 // Edit Pinned URL…: that home becomes the address typed; without one (Replace Pinned URL with Current) the page the tab was
 // last saved on. False when nothing changed: what was typed is no address.
 bool SetPinnedHome(const std::string& item, const std::string* typed);
+// Folders' icons, by the folder's id: the Mac's symbol and the emoji Windows shows for it. SetFolderIcon: empty for none.
+struct FolderIcon {
+  std::string symbol;
+  std::string emoji;
+};
+std::map<std::string, FolderIcon> FolderIcons();
+bool SetFolderIcon(const std::string& folder, const std::string& symbol);
 
 // Collapse / Expand Pinned Tabs: the spaces whose pinned section is collapsed
 // (windows.json's collapsedPinnedSpaces, as on the Mac), and saving them.
@@ -700,6 +708,11 @@ void SaveHistory();
 // the tabs closed in it, as on the Mac. Pages removed, or -1. Nothing without ArgoCore.
 std::vector<std::pair<int, std::string>> ClearHistoryChoices();
 int ClearHistory(int period);
+// The command bar learns (commandbar.json): the row picked for what was typed comes first the next time, and a command run
+// often comes before others the text names as well. DeleteFromHistory: Delete Suggestion; false when the page isn't there.
+void RecordPicked(const std::string& query, const std::string& url);
+void RecordCommand(const std::string& id);
+bool DeleteFromHistory(const std::string& url);
 // View History: the pages visited, the latest first, at most `limit`. Empty without ArgoCore.
 std::vector<HistoryRow> VisitedPages(int limit);
 
@@ -1239,6 +1252,11 @@ std::vector<PageMenuRow> PageMenuRows(const PageMenuPlace& place);
 // Where a link clicked with a key held or the middle button opens, by the engine's disposition: "page" (as any click),
 // "behind", "front", "little", "save" or "nothing".
 std::string LinkClick(int disposition, bool user_gesture, bool is_private);
+// Before it: "split" or "little" for a link clicked with Ctrl and Alt, or with the middle button in a split of `panes`
+// (`middle_age`: seconds since that button was let go, -1 for never); else empty.
+std::string LinkPlace(const std::string& url, int disposition, bool ctrl_alt, int panes, double middle_age);
+// Whether a Little Window unused for `idle` seconds closes (Settings > Little Window).
+bool LittleWindowExpired(double idle);
 // "Switch to links opened in new tabs": the menu's Open Link in New Tab shows the tab.
 bool LinksOpenInFront();
 // The file name a site's icon is kept under, empty for an address without a site.

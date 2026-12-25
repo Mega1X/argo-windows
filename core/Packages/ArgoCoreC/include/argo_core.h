@@ -552,6 +552,20 @@ char *argo_core_sidebar_set_pinned_home(const char *json, const char *item, cons
    pinned tabs as a bookmarks file, with `date` in its heading. */
 char *argo_core_folder_preview(const char *json);
 char *argo_core_sidebar_export(const char *json, const char *date);
+/* What the bar learned (ABI 105): commandbar.json in and out; ranking_record: `value` was picked for `query`, or, with a null
+   query, the command `value` ran. history_delete: the page leaves history and what was learned for it, 1 when it was there.
+   link_place: "split", "little" or "" for a link clicked with Ctrl and Alt or the middle button (`middle_age`: seconds since it,
+   -1 for never; `panes`: in the page's split). little_window_expired: whether one unused for `idle` seconds closes. */
+void argo_core_ranking_load(const char *json);
+char *argo_core_ranking_json(void);
+void argo_core_ranking_record(const char *query, const char *value);
+int32_t argo_core_history_delete(const char *url);
+char *argo_core_link_place(const char *settings, const char *url, int32_t disposition, int32_t ctrl_alt, int32_t panes, double middle_age);
+int32_t argo_core_little_window_expired(const char *settings, double idle);
+/* Folder icons (ABI 105): "folder\tsymbol\temoji" lines of sidebar.json; and the file with a folder's symbol, "" for none, or ""
+   when nothing changes. */
+char *argo_core_sidebar_folder_icons(const char *json);
+char *argo_core_sidebar_set_folder_icon(const char *json, const char *folder, const char *symbol);
 
 #ifdef __cplusplus
 }

@@ -4,6 +4,7 @@
 // Mac's ⌥⌘N) opens one, Close Little Windows closes them all.
 #pragma once
 
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,7 @@ class LittleWindow : public CefWindowDelegate,
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
   CefSize GetMinimumSize(CefRefPtr<CefView> view) override;
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
@@ -114,12 +116,16 @@ class LittleWindow : public CefWindowDelegate,
   // "Open in <space>": the page goes to that space's Today, and this window closes.
   void OpenInSpace();
   void ShowAddress();
+  // Settings > Little Window: it closes once unused for as long as that says.
+  void WatchIdle();
   CefRefPtr<CefBrowser> Browser() const;
 
   std::string url_;
   std::string space_;
   bool checking_ = false;
   bool closing_ = false;
+  bool in_front_ = false;
+  std::chrono::steady_clock::time_point last_used_ = std::chrono::steady_clock::now();
   bool moved_ = false;
   int opened_width_ = 0, opened_height_ = 0;  // a size it opened at isn't the person's choice  // its page went to a browser window: it closes without asking
   CefRefPtr<CefWindow> window_;

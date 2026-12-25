@@ -217,6 +217,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefMenuModelDelegate: the blocked pop-ups' menu.
   void ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) override;
+  void MenuWillShow(CefRefPtr<CefMenuModel> menu_model) override;
   void MenuClosed(CefRefPtr<CefMenuModel> menu_model) override;
 
   // CefLoadHandler
@@ -762,6 +763,9 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefOverlayController> overlay;
   };
   FolderPreview folder_preview_;
+  // The folders' icons (Change Icon in a folder's menu), of every space; read once, and again once sync brought others.
+  static std::optional<std::map<std::string, core::FolderIcon>> folder_icons_;
+  static const std::map<std::string, core::FolderIcon>& KeptFolderIcons();
   std::string hover_folder_;  // the closed folder under the pointer
   int hover_serial_ = 0;
   std::string ClosedFolderAt(const CefPoint& at);

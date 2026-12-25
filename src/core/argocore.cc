@@ -183,6 +183,14 @@ struct Api {
   char* (*sidebar_pinned_home)(const char*, const char*) = nullptr;
   char* (*sidebar_set_pinned_home)(const char*, const char*, const char*) = nullptr;
   char* (*folder_preview)(const char*) = nullptr;
+  void (*ranking_load)(const char*) = nullptr;
+  char* (*ranking_json)() = nullptr;
+  void (*ranking_record)(const char*, const char*) = nullptr;
+  int32_t (*history_delete)(const char*) = nullptr;
+  char* (*sidebar_folder_icons)(const char*) = nullptr;
+  char* (*sidebar_set_folder_icon)(const char*, const char*, const char*) = nullptr;
+  char* (*link_place)(const char*, const char*, int32_t, int32_t, int32_t, double) = nullptr;
+  int32_t (*little_window_expired)(const char*, double) = nullptr;
   char* (*sidebar_export)(const char*, const char*) = nullptr;
   char* (*sidebar_pick)(const char*, int32_t, const char*, const char*, const char*, const char*) = nullptr;
   char* (*windows_collapsed_pinned)(const char*) = nullptr;
@@ -319,7 +327,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 104;
+constexpr int kAbi = 105;
 
 struct State {
   std::once_flag once;
@@ -619,6 +627,14 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_set_pinned_home", &api.sidebar_set_pinned_home) &&
                      Bind(library, "argo_core_sidebar_pick", &api.sidebar_pick) &&
                      Bind(library, "argo_core_folder_preview", &api.folder_preview) &&
+                     Bind(library, "argo_core_ranking_load", &api.ranking_load) &&
+                     Bind(library, "argo_core_ranking_json", &api.ranking_json) &&
+                     Bind(library, "argo_core_ranking_record", &api.ranking_record) &&
+                     Bind(library, "argo_core_history_delete", &api.history_delete) &&
+                     Bind(library, "argo_core_sidebar_folder_icons", &api.sidebar_folder_icons) &&
+                     Bind(library, "argo_core_sidebar_set_folder_icon", &api.sidebar_set_folder_icon) &&
+                     Bind(library, "argo_core_link_place", &api.link_place) &&
+                     Bind(library, "argo_core_little_window_expired", &api.little_window_expired) &&
                      Bind(library, "argo_core_sidebar_export", &api.sidebar_export) &&
                      Bind(library, "argo_core_windows_collapsed_pinned", &api.windows_collapsed_pinned) &&
                      Bind(library, "argo_core_windows_set_collapsed_pinned", &api.windows_set_collapsed_pinned) &&
@@ -769,6 +785,8 @@ void Load(State& state, const std::filesystem::path& folder,
   ReadSettings(state);
   const std::optional<std::string> history = ReadFile(data_dir / "history.json");
   api.history_load(history ? history->c_str() : nullptr);
+  const std::optional<std::string> learned = ReadFile(data_dir / "commandbar.json");
+  api.ranking_load(learned ? learned->c_str() : nullptr);
   const std::optional<std::string> archive = ReadFile(data_dir / "archive.json");
   api.archive_load(archive ? archive->c_str() : nullptr);
   // The shield's visit log; the first launch with it seeds it from history.
@@ -1500,6 +1518,25 @@ bool SetPinnedHome(const std::string& item, const std::string* typed) {
   });
 }
 
+std::map<std::string, FolderIcon> FolderIcons() {
+  const State& state = Shared();
+  std::map<std::string, FolderIcon> icons;
+  if (!state.loaded) return icons;
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  for (const std::string& line : Split(Take(state.api, state.api.sidebar_folder_icons(json ? json->c_str() : nullptr)), '\n')) {
+    if (const std::vector<std::string> parts = Split(line, '\t'); parts.size() == 3) icons[parts[0]] = {parts[1], parts[2]};
+  }
+  return icons;
+}
+
+bool SetFolderIcon(const std::string& folder, const std::string& symbol) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_set_folder_icon(json, folder.c_str(), symbol.c_str());
+  });
+}
+
 std::set<std::string> LoadCollapsedPinned() {
   const State& state = Shared();
   if (!state.loaded) return {};
@@ -2042,12 +2079,59 @@ std::vector<std::pair<int, std::string>> ClearHistoryChoices() {
   return choices;
 }
 
+namespace {
+
+void SaveRanking() {
+  State& state = Shared();
+  std::string note;
+  if (!WriteAtomically(state.data_dir / "commandbar.json", Take(state.api, state.api.ranking_json()), &note)) {
+    state.last_save = "commandbar.json" + note;
+  }
+}
+
+}  // namespace
+
+void RecordPicked(const std::string& query, const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded || Trim(query).empty() || url.empty()) return;
+  state.api.ranking_record(query.c_str(), url.c_str());
+  SaveRanking();
+}
+
+void RecordCommand(const std::string& id) {
+  const State& state = Shared();
+  if (!state.loaded) return;
+  state.api.ranking_record(nullptr, id.c_str());
+  SaveRanking();
+}
+
+bool DeleteFromHistory(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded || !state.api.history_delete(url.c_str())) return false;
+  SaveHistory();
+  SaveRanking();
+  return true;
+}
+
+std::string LinkPlace(const std::string& url, int disposition, bool ctrl_alt, int panes, double middle_age) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  return Take(state.api, state.api.link_place(settings, url.c_str(), disposition, ctrl_alt ? 1 : 0, panes, middle_age));
+}
+
+bool LittleWindowExpired(double idle) {
+  const State& state = Shared();
+  return state.loaded && state.api.little_window_expired(state.settings_text ? state.settings_text->c_str() : nullptr, idle) == 1;
+}
+
 int ClearHistory(int period) {
   State& state = Shared();
   if (!state.loaded) return -1;
   const std::ptrdiff_t removed = state.api.clear_history(period);
   if (removed < 0) return -1;
   SaveHistory();
+  SaveRanking();
   SaveArchive(state);
   SaveSiteVisits(state);  // the shield's log forgot as much
   if (period == 4) {

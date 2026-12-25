@@ -1,5 +1,6 @@
 #include "shell/pointer_press.h"
 
+#include <chrono>
 #include <utility>
 
 #include "include/views/cef_display.h"
@@ -32,6 +33,11 @@ POINT& LastPoint() {
   return last;
 }
 #endif
+
+std::optional<std::chrono::steady_clock::time_point>& MiddleClick() {
+  static std::optional<std::chrono::steady_clock::time_point> at;
+  return at;
+}
 
 PointerDrag& Drag() {
   static PointerDrag drag;
@@ -97,6 +103,10 @@ LRESULT CALLBACK MouseHook(int code, WPARAM message, LPARAM info) {
       GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0) {
     Pressed()();
   }
+  if (code == HC_ACTION && message == WM_MBUTTONUP) {
+    if (GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0) MiddleClick() = std::chrono::steady_clock::now();
+    else MiddleClick().reset();
+  }
   if (code == HC_ACTION && message == WM_RBUTTONDOWN && RightPressed() && RightPressed()(PlaceOf(info))) return 1;
   return CallNextHookEx(nullptr, code, message, info);
 }
@@ -159,6 +169,21 @@ bool InFront(cef_window_handle_t window) {
   return window && GetForegroundWindow() == GetAncestor(window, GA_ROOT);
 #else
   return window != 0;
+#endif
+}
+
+double MiddleClickAge() {
+  if (!MiddleClick()) return -1;
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - *MiddleClick()).count();
+}
+
+void MiddleClickTaken() { MiddleClick().reset(); }
+
+bool AltHeld() {
+#if defined(_WIN32)
+  return GetKeyState(VK_MENU) < 0;
+#else
+  return false;
 #endif
 }
 

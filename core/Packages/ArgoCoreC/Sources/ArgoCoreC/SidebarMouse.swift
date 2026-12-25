@@ -22,11 +22,12 @@ public enum SidebarMenu {
         public var inSplit = false    // one of them is a split's pane
         public var panes = 0          // the most a split holds
         public var isPrivate = false  // an incognito window's, or a Blank Window's
+        public var icon = ""          // a folder's symbol
         public var space = ""
         public var spaces: [[String]] = []  // id and title
 
         enum CodingKeys: String, CodingKey {
-            case kind, web, open, muted, named, customIcon, vertical, others, below, home, away, count, inSplit, panes, isPrivate, space, spaces
+            case kind, web, open, muted, named, customIcon, vertical, others, below, home, away, count, inSplit, panes, isPrivate, icon, space, spaces
         }
 
         public init(kind: String) { self.kind = kind }
@@ -41,6 +42,7 @@ public enum SidebarMenu {
             count = (try? c.decode(Int.self, forKey: .count)) ?? 0
             panes = (try? c.decode(Int.self, forKey: .panes)) ?? 0
             isPrivate = flag(.isPrivate)
+            icon = (try? c.decode(String.self, forKey: .icon)) ?? ""
             space = (try? c.decode(String.self, forKey: .space)) ?? ""
             spaces = (try? c.decode([[String]].self, forKey: .spaces)) ?? []
         }
@@ -104,7 +106,7 @@ public enum SidebarMenu {
         case "group":
             sections = [[Row("removeHeader", "Remove header")]]
         case "folder":
-            sections = [[Row("rename", "Rename…"), Row("newFolderInside", "New Folder Inside")],
+            sections = [FolderIcons.menu(current: p.icon) + [Row("rename", "Rename…"), Row("newFolderInside", "New Folder Inside")],
                         [Row("deleteFolder", "Delete Folder (archives tabs)")]]
         case "live":
             sections = [[Row("liveOpen", "Live Folder…"), Row("liveRefresh", "Refresh"), Row("rename", "Rename…")]]

@@ -338,6 +338,7 @@ bool StartsWithIgnoringCase(const std::string& text, const std::string& prefix) 
 constexpr int kKeyReturn = 0x0D;
 constexpr int kKeyEscape = 0x1B;
 constexpr int kKeyBackspace = 0x08;
+constexpr int kKeyDelete = 0x2E;
 constexpr int kKeyLeft = 0x25;
 constexpr int kKeyUp = 0x26;
 constexpr int kKeyRight = 0x27;
@@ -1986,6 +1987,16 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
       return true;
     }
   }
+  // Delete Suggestion, with Chromium's keys: the page leaves history, and the bar what it learned for it.
+  if (bar_open && !incognito_ && event.windows_key_code == kKeyDelete && (event.modifiers & EVENTFLAG_SHIFT_DOWN) &&
+      bar_selected_ < bar_rows_.size() && bar_rows_[bar_selected_].kind == "history") {
+    const bool gone = core::DeleteFromHistory(bar_rows_[bar_selected_].url);
+    CHECK_TRACE("suggestion " << (gone ? "deleted" : "not found"));
+    const size_t line = bar_selected_;
+    UpdateBar(false);
+    if (!bar_rows_.empty()) SelectBarRow((std::min)(line, bar_rows_.size() - 1));
+    return true;
+  }
   if (event.windows_key_code == kKeyReturn) {
     if (bar_open) {
       OpenBarRow(bar_selected_);
@@ -2760,6 +2771,11 @@ void BrowserWindow::OpenBarRow(size_t index) {
   const core::BarRow row = bar_rows_[index];
   CHECK_TRACE("bar opens " << row.kind << " " << row.url.substr(0, 80));
   CHECK_TRACE("bar opens row " << index << ", " << row.kind);
+  // What was typed, for the next time; not in a scope, whose rows are its own, nor in an incognito window.
+  if (!incognito_ && !bar_scope_) {
+    if (row.kind == "command") core::RecordCommand(row.url);
+    else if (row.kind != "space" && row.kind != "move") core::RecordPicked(bar_typed_, row.url);
+  }
   HideBar();
   if (row.kind == "command" || row.kind == "space" || row.kind == "move") {
     // The field goes back to the shown page's address before the action runs.
@@ -6476,8 +6492,10 @@ void BrowserWindow::SetAllFoldersOpen(bool open) {
 }
 
 void BrowserWindow::RefreshFolderRow(const Folder& folder) {
-  // ▾ open, ▸ closed (U+25BE, U+25B8), then the name.
+  // ▾ open, ▸ closed (U+25BE, U+25B8), its icon where it has one, then the name.
+  const auto icon = KeptFolderIcons().find(folder.id);
   folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
+                        (icon == KeptFolderIcons().end() ? std::string() : icon->second.emoji + "  ") +
                         (folder.name.empty() ? std::string("Untitled") : folder.name) +
                         (folder.warning.empty() ? "" : "  \xE2\x9A\xA0"));  // ⚠
   folder.label->SetTooltipText(folder.warning);
@@ -7426,6 +7444,7 @@ void BrowserWindow::ShowSynced(bool settings) {
   for (BrowserWindow* window : OpenWindows()) {
     if (window->window_ && !window->window_closing_ && !window->own_space_) windows.push_back(window);
   }
+  folder_icons_.reset();
   // No window saves the tabs it had over the new file until all of them show it.
   for (const auto& window : windows) window->showing_synced_ = true;
   for (const auto& window : windows) {
@@ -9138,6 +9157,26 @@ void BrowserWindow::TabOpenedBehind(int id) {
 bool BrowserWindow::LinkClicked(CefRefPtr<CefBrowser> browser, const std::string& url, int disposition, bool user_gesture) {
   // 6: with Shift; 3: the page asked for a tab.
   if (user_gesture && PeekTakesLink(browser, url, disposition == 6, disposition == 3)) return true;
+  const Tab* from = FindTab(browser);
+  const int panes = from && from->split ? static_cast<int>(PanesOf(from->split).size()) : 1;
+  // A window of its own space has no splits: its links go as any other's.
+  const std::string place = !user_gesture || own_space_ ? std::string()
+      : core::LinkPlace(url, disposition, ControlHeld() && AltHeld(), panes, MiddleClickAge());
+  if (!place.empty() && from && !IsAhead(browser)) {
+    MiddleClickTaken();
+    CHECK_TRACE("link with keys: " << place);
+    if (place == "little") {
+      LittleWindow::Open(url, space_, checking_);
+      return true;
+    }
+    // Outside the engine's call, beside the page it was clicked in.
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int source_tab, std::string link) {
+      if (!self->window_ || self->window_closing_ || !self->FindTab(source_tab)) return;
+      if (self->shown_ != source_tab) self->ShowTab(source_tab);
+      self->AddSplitView(link);
+    }, CefRefPtr<BrowserWindow>(this), from->id, url));
+    return true;
+  }
   const std::string where = core::LinkClick(disposition, user_gesture, own_space_);
   if (where == "page") return false;
   if (where == "nothing" || IsAhead(browser)) return true;
@@ -9396,6 +9435,10 @@ void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int comma
   } else if (command_id >= 1 && command_id <= static_cast<int>(popup_menu_.size())) {
     OpenBlockedPopups(shown_, popup_menu_[command_id - 1]);
   }
+}
+
+void BrowserWindow::MenuWillShow(CefRefPtr<CefMenuModel> menu_model) {
+  CHECK_TRACE((menu_model->IsSubMenu() ? "submenu" : "menu") << " shows, " << menu_model->GetCount() << " rows");
 }
 
 void BrowserWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
