@@ -1908,7 +1908,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
       }
     }
     for (const Tab& tab : tabs_) {
-      if (button->IsSame(tab.label)) {
+      // A local site's host and port are part of the row: a press there is one on the tab.
+      if (button->IsSame(tab.label) || (tab.developer && button->IsSame(tab.developer))) {
         const int id = tab.id;
         if ((ControlHeld() || ShiftHeld()) && PickRow(id, ShiftHeld())) return;
         ClearPicks(id);
