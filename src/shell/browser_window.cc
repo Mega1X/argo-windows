@@ -5254,8 +5254,6 @@ void BrowserWindow::AskImportBookmarks() {
     space_cancel_->SetVisible(false);
   } else {
     space_panel_mode_ = SpacePanel::kImport;
-    space_note_->SetText("Each profile becomes a space:");
-    space_note_more_->SetText("bookmarks pinned, open tabs in Today.");
     space_profile_->SetVisible(true);
     RefreshImportChoice();
     space_confirm_->SetText("Import");
@@ -5272,7 +5270,11 @@ void BrowserWindow::AskImportBookmarks() {
 
 void BrowserWindow::RefreshImportChoice() {
   if (!space_profile_ || import_sources_.empty()) return;
-  space_profile_->SetText("From: " + import_sources_[chosen_import_ % import_sources_.size()].name);
+  const core::ImportSource& source = import_sources_[chosen_import_ % import_sources_.size()];
+  space_profile_->SetText("From: " + source.name);
+  const bool arc = source.kind == core::ImportSource::Kind::kArc;
+  space_note_->SetText(arc ? "Its spaces come over with their" : "Each profile becomes a space:");
+  space_note_more_->SetText(arc ? "favorites, pinned tabs and folders." : "bookmarks pinned, open tabs in Today.");
   Relayout();
 }
 

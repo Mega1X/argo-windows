@@ -126,6 +126,7 @@ struct Api {
   char* (*sidebar_welcome_favorites)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*firefox_profiles)(const char*) = nullptr;
   char* (*import_firefox)(const char*, const char*, const char*, const unsigned char*, int, int*, int*) = nullptr;
+  char* (*import_arc)(const char*, const char*, int*, int*) = nullptr;
   char* (*welcome_sites)(const char*) = nullptr;
   char* (*shortcuts_state)(const char*, const char*, const char*) = nullptr;
   char* (*shortcuts_change)(const char*, const char*, const char*, const char*) = nullptr;
@@ -574,6 +575,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_welcome_favorites", &api.sidebar_welcome_favorites) &&
                      Bind(library, "argo_core_firefox_profiles", &api.firefox_profiles) &&
                      Bind(library, "argo_core_import_firefox", &api.import_firefox) &&
+                     Bind(library, "argo_core_import_arc", &api.import_arc) &&
                      Bind(library, "argo_core_welcome_sites", &api.welcome_sites) &&
                      Bind(library, "argo_core_shortcuts_state", &api.shortcuts_state) &&
                      Bind(library, "argo_core_shortcuts_change", &api.shortcuts_change) &&
@@ -1398,10 +1400,13 @@ std::vector<WelcomeSite> WelcomeSites(const ImportSource& source) {
   const State& state = Shared();
   std::vector<WelcomeSite> sites;
   if (!state.loaded) return sites;
+  // Arc's favorites come over themselves.
+  if (source.kind == ImportSource::Kind::kArc) return sites;
   std::string visited;
   for (const ImportSource::Profile& profile : source.profiles) {
     const std::string rows =
-        source.firefox ? QueryCopy(profile.folder / "places.sqlite",
+        source.kind == ImportSource::Kind::kFirefox
+            ? QueryCopy(profile.folder / "places.sqlite",
                                    "SELECT url, title, visit_count FROM moz_places WHERE hidden = 0 AND visit_count > 0 "
                                    "ORDER BY frecency DESC LIMIT 400")
                        : QueryCopy(profile.folder / "History",
@@ -2682,7 +2687,26 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
 #if !defined(_WIN32)
     std::replace(folder_text.begin(), folder_text.end(), '\\', '/');
 #endif
-    const std::filesystem::path root = PathFromUtf8(folder_text);
+    std::filesystem::path root = PathFromUtf8(folder_text);
+    if (parts.size() > 2 && parts[2] == "arc") {
+      // Windows adds a mark of its own to an installed app's folder: Packages\TheBrowserCompany.Arc_<mark>.
+      const size_t star = folder_text.find('*');
+      if (star == std::string::npos) continue;
+      const std::filesystem::path start = PathFromUtf8(folder_text.substr(0, star));
+      const std::string name = PathToUtf8(start.filename());
+      for (const auto& entry : std::filesystem::directory_iterator(start.parent_path(), error)) {
+        if (PathToUtf8(entry.path().filename()).rfind(name, 0) != 0) continue;
+        root = entry.path() / PathFromUtf8(folder_text.substr(star + 2));
+        if (!std::filesystem::is_regular_file(root / "StorableSidebar.json", error)) continue;
+        ImportSource arc;
+        arc.name = parts[0];
+        arc.kind = ImportSource::Kind::kArc;
+        arc.profiles.push_back({root, parts[0]});
+        sources.push_back(std::move(arc));
+        break;
+      }
+      continue;
+    }
     if (!std::filesystem::is_directory(root, error)) continue;
     if (parts.size() > 2 && parts[2] == "firefox") {
       // The profile Firefox starts with: the first that is there, as the Mac takes it.
@@ -2694,7 +2718,7 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
         if (!std::filesystem::is_regular_file(folder / "places.sqlite", error)) continue;
         ImportSource firefox;
         firefox.name = parts[0];
-        firefox.firefox = true;
+        firefox.kind = ImportSource::Kind::kFirefox;
         firefox.profiles.push_back({folder, parts[0]});
         sources.push_back(std::move(firefox));
         break;
@@ -2755,15 +2779,19 @@ int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces
   if (open_tabs) *open_tabs = 0;
   if (!state.loaded) return -1;
   int total = 0;
+  const bool firefox = source.kind == ImportSource::Kind::kFirefox;
+  const bool arc = source.kind == ImportSource::Kind::kArc;
   for (const ImportSource::Profile& profile : source.profiles) {
-    const std::optional<std::string> local = source.firefox
+    const std::optional<std::string> local = arc ? ReadFile(profile.folder / "StorableSidebar.json") : firefox
         ? QueryCopy(profile.folder / "places.sqlite",
                     "SELECT b.id, b.type, b.parent, b.title, b.guid, b.dateAdded, p.url, p.title "
                     "FROM moz_bookmarks b LEFT JOIN moz_places p ON b.fk = p.id ORDER BY b.parent, b.position")
         : ReadFile(profile.folder / "Bookmarks");
-    const std::optional<std::string> account = source.firefox ? std::nullopt : ReadFile(profile.folder / "AccountBookmarks");
+    const std::optional<std::string> account = firefox || arc ? std::nullopt : ReadFile(profile.folder / "AccountBookmarks");
     const std::vector<SpaceInfo> before = LoadSpaces();
-    const std::filesystem::path session_file = source.firefox ? FirefoxSession(profile.folder) : LastSession(profile.folder);
+    const std::filesystem::path session_file = arc       ? std::filesystem::path()
+                                               : firefox ? FirefoxSession(profile.folder)
+                                                         : LastSession(profile.folder);
     const std::optional<std::string> session =
         session_file.empty() ? std::nullopt : ReadFile(session_file);
     int count = 0;
@@ -2773,7 +2801,8 @@ int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces
     const unsigned char* open = session ? reinterpret_cast<const unsigned char*>(session->data()) : nullptr;
     const int open_size = session ? static_cast<int>(std::min<size_t>(session->size(), 0x7FFFFFFF)) : 0;
     const std::string written = Take(
-        state.api, source.firefox
+        state.api, arc ? state.api.import_arc(json ? json->c_str() : nullptr, local ? local->c_str() : "", &count, &tabs)
+                   : firefox
                        ? state.api.import_firefox(json ? json->c_str() : nullptr, profile.space.c_str(), local->c_str(), open,
                                                   open_size, &count, &tabs)
                        : state.api.import_profile(json ? json->c_str() : nullptr, profile.space.c_str(),
@@ -2785,7 +2814,7 @@ int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces
     total += count;
     if (open_tabs) *open_tabs += tabs;
     const std::vector<SpaceInfo> after = LoadSpaces();
-    if (spaces && after.size() > before.size()) spaces->push_back(after.back().id);
+    for (size_t i = before.size(); spaces && i < after.size(); ++i) spaces->push_back(after[i].id);
   }
   // With shared favorites on, the new spaces show their profile's list (SidebarStore.addSpace).
   if (SharingOn(state)) Shape(state, true);

@@ -547,6 +547,9 @@ char *argo_core_sidebar_welcome_favorites(const char *json, const char *space, c
    title, guid, dateAdded, url, page title) and a .jsonlz4 session store. welcome_sites: the welcome's sites from rows of
    url, title and visits, as "name<TAB>url<TAB>visited (1/0)" lines. */
 char *argo_core_firefox_profiles(const char *ini);
+/* Arc's spaces (ABI 107): sidebar.json's text with every space of a StorableSidebar.json. `count` gets the favorites and
+   pinned tabs that came over, `tabs` the ones in Today; empty text when there were none. */
+char *argo_core_import_arc(const char *json, const char *arc, int *count, int *tabs);
 char *argo_core_import_firefox(const char *json, const char *title, const char *bookmarks, const unsigned char *session,
                                int length, int *count, int *tabs);
 char *argo_core_welcome_sites(const char *visited);

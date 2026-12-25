@@ -1023,7 +1023,7 @@ int main(int argc, char* argv[]) {
                           std::filesystem::copy_options::recursive);
     const std::vector<ImportSource> sources = BookmarkSources(local, local);
     if (require) {
-      Check(sources.size() == 1 && sources[0].name == "Firefox" && sources[0].firefox && sources[0].profiles.size() == 1 &&
+      Check(sources.size() == 1 && sources[0].name == "Firefox" && sources[0].kind == ImportSource::Kind::kFirefox && sources[0].profiles.size() == 1 &&
                 sources[0].profiles[0].folder.filename() == "check.default-release",
             "Firefox's default profile is found");
       std::vector<std::string> added;
@@ -1055,6 +1055,33 @@ int main(int argc, char* argv[]) {
       Check(QueryCopy(local / "Mozilla" / "Firefox" / "profiles.ini", "SELECT 1 FROM moz_places").empty(), "a file that isn't a database");
     } else {
       Check(sources.empty(), "nothing to import without ArgoCore");
+    }
+    std::filesystem::remove_all(local);
+  }
+
+  // Arc, in the folder Windows gives an installed app: its two spaces come over in order, with their names and tabs.
+  {
+    const std::filesystem::path local = data / "arc-import";
+    const std::filesystem::path arc = local / "Packages" / "TheBrowserCompany.Arc_check" / "LocalCache" / "Local" / "Arc";
+    std::filesystem::create_directories(arc);
+    std::filesystem::create_directories(local / "Packages" / "TheBrowserCompany.ArcBeta_check");
+    std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "StorableSidebar.json",
+                               arc / "StorableSidebar.json");
+    const std::vector<ImportSource> sources = BookmarkSources(local, local);
+    if (require) {
+      Check(sources.size() == 1 && sources[0].name == "Arc" && sources[0].kind == ImportSource::Kind::kArc, "Arc is found");
+      std::vector<std::string> added;
+      int open_tabs = -1;
+      const int count = sources.empty() ? -1 : ImportBookmarks(sources[0], &added, &open_tabs);
+      Check(count == 6 && open_tabs == 5 && added.size() == 2, "its favorites, pinned tabs and open tabs come over");
+      const std::vector<SpaceInfo> spaces = LoadSpaces();
+      Check(spaces.size() > 2 && spaces[spaces.size() - 2].title == "Home" && spaces.back().title == "Work" && added.size() == 2 &&
+                added[0] == spaces[spaces.size() - 2].id && added[1] == spaces.back().id,
+            "as its two spaces");
+      Check(sources.empty() || WelcomeSites(sources[0]).empty(), "with no other favorites offered");
+      for (const std::string& space : added) DeleteSpace(space);
+    } else {
+      Check(sources.empty(), "no Arc without ArgoCore");
     }
     std::filesystem::remove_all(local);
   }

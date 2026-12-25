@@ -194,10 +194,11 @@ struct ImportSource {
     std::string space;             // the new space's name
   };
   std::vector<Profile> profiles;
-  bool firefox = false;  // its profile holds places.sqlite instead
+  // Firefox's profile holds places.sqlite instead, and Arc's one folder StorableSidebar.json, whose spaces come over.
+  enum class Kind { kChromium, kFirefox, kArc } kind = Kind::kChromium;
 };
 
-// The Chromium browsers and Firefox under `local_app_data` (%LOCALAPPDATA%) and `app_data`
+// Arc, the Chromium browsers and Firefox under `local_app_data` (%LOCALAPPDATA%) and `app_data`
 // (%APPDATA%, Opera's and Firefox's) with a profile holding bookmarks, in the Mac's order. Empty
 // without ArgoCore.
 std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app_data,

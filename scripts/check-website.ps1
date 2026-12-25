@@ -552,6 +552,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "welcome-firefox: Firefox's bookmarks and tab didn't come over"
   }
   Remove-Item Env:ARGO_TEST_WELCOME
+  # Arc's spaces from the bar (tests/fixtures/arc), in the folder Windows gives an installed app.
+  $arcRoot = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-import-arc"
+  Remove-Item $arcRoot -Recurse -Force -ErrorAction SilentlyContinue
+  $arcFolder = Join-Path $arcRoot "Packages\TheBrowserCompany.Arc_check\LocalCache\Local\Arc"
+  New-Item -ItemType Directory -Force $arcFolder | Out-Null
+  Copy-Item (Join-Path (Split-Path -Parent $PSScriptRoot) "tests\fixtures\arc\StorableSidebar.json") $arcFolder
+  $env:ARGO_TEST_LOCALAPPDATA = $arcRoot
+  $checks += Test-Argo "imported-arc" "https://example.com/" "{F6}||import book{ENTER}||chord:10+09||chord:20" $null $null "loaded 200 https://example.com/" "check: imported 6 bookmarks and 5 open tabs from Arc into 2 spaces" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_TEST_LOCALAPPDATA
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"

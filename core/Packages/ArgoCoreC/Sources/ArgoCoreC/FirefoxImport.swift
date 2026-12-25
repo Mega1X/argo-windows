@@ -41,19 +41,20 @@ public enum FirefoxImport {
             ids[row[4]] = row[0]
             children[row[2], default: []].append(row)
         }
-        func convert(_ row: [String], _ depth: Int) -> Item? {
+        /// `within`: the folders it is in, which a damaged file could list inside themselves.
+        func convert(_ row: [String], _ within: Set<String>) -> Item? {
             let created = Double(row[5]).map { Date(timeIntervalSince1970: $0 / 1_000_000) }  // µs since 1970
             switch row[1] {
             case "1":
                 guard ImportedAddress.keeps(row[6]) else { return nil }
                 return Item(name: row[3], url: row[6], created: created, page: row[7])
-            case "2" where depth < 64:  // a damaged file could hold a folder inside itself
-                let kids = (children[row[0]] ?? []).compactMap { convert($0, depth + 1) }
+            case "2" where !within.contains(row[0]):
+                let kids = (children[row[0]] ?? []).compactMap { convert($0, within.union([row[0]])) }
                 return kids.isEmpty ? nil : Item(name: row[3], url: nil, children: kids, created: created)
             default: return nil
             }
         }
-        func items(_ guid: String) -> [Item] { ids[guid].map { (children[$0] ?? []).compactMap { convert($0, 0) } } ?? [] }
+        func items(_ guid: String) -> [Item] { ids[guid].map { (children[$0] ?? []).compactMap { convert($0, []) } } ?? [] }
         return items("toolbar_____") + [("menu________", "Bookmarks Menu"), ("unfiled_____", "Other Bookmarks")].compactMap { guid, name in
             let kids = items(guid)
             return kids.isEmpty ? nil : Item(name: name, url: nil, children: kids)

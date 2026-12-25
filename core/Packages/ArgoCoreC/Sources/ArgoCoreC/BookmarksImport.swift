@@ -8,14 +8,14 @@ import Foundation
 /// Bookmarks" folder after them. Folders come over closed, and a bookmark keeps its name as the tab's own. A blank or
 /// new tab page and a blob: are left out (ImportedAddress), as is a folder left empty. The profile's last session's
 /// open tabs come over in the space's Today, as the Mac's ChromiumImporter.openTabs reads them.
-/// Windows reads the Chromium browsers there are on Windows, and Firefox (FirefoxImport); the Mac's favicons, passwords
-/// and the other browsers' formats aren't on Windows yet.
+/// Windows reads the Chromium browsers there are on Windows, Firefox (FirefoxImport) and Arc
+/// (ArcImport); the Mac's favicons, passwords and the other browsers' formats aren't on Windows yet.
 public enum BookmarksImport {
     /// A browser to import from: its name and its "User Data" folder (Opera keeps its one profile in the folder itself).
     public struct Source: Equatable, Sendable {
         public var name: String
         public var folder: String
-        public var kind = "chromium"  // or "firefox"
+        public var kind = "chromium"  // or "firefox", or "arc", whose folder's name goes on after a "*"
     }
 
     /// The browsers Windows looks for, in the Mac's order, under %LOCALAPPDATA% and (Opera) %APPDATA%.
@@ -24,6 +24,7 @@ public enum BookmarksImport {
             root.isEmpty ? "" : root + (root.hasSuffix("\\") || root.hasSuffix("/") ? "" : "\\") + path
         }
         return [
+            Source(name: "Arc", folder: under(localAppData, "Packages\\TheBrowserCompany.Arc_*\\LocalCache\\Local\\Arc"), kind: "arc"),
             Source(name: "Chrome", folder: under(localAppData, "Google\\Chrome\\User Data")),
             Source(name: "Brave", folder: under(localAppData, "BraveSoftware\\Brave-Browser\\User Data")),
             Source(name: "Edge", folder: under(localAppData, "Microsoft\\Edge\\User Data")),
@@ -187,10 +188,11 @@ public enum BookmarksImport {
         return adding(title: title, emoji: "🌐", pinned: pinned, open: session.map(openTabs) ?? [], to: document, now: now)
     }
 
-    /// The same with the pinned tabs and open tabs already read.
-    static func adding(title: String, emoji: String, pinned: [Item], open: [Item], to document: SidebarDocument,
-                       now: Date) -> (document: SidebarDocument, space: UUID, count: Int, tabs: Int)? {
-        guard !pinned.isEmpty || !open.isEmpty else { return nil }
+    /// The same with the pinned tabs and open tabs already read, and `favorites` for the space's own. `empty`: a space
+    /// holding nothing comes over too.
+    static func adding(title: String, emoji: String, favorites: [Item] = [], pinned: [Item], open: [Item], empty: Bool = false,
+                       to document: SidebarDocument, now: Date) -> (document: SidebarDocument, space: UUID, count: Int, tabs: Int)? {
+        guard empty || !favorites.isEmpty || !pinned.isEmpty || !open.isEmpty else { return nil }
 
         let made = Spaces.adding(to: document, now: now)
         var document = made.document
@@ -241,6 +243,7 @@ public enum BookmarksImport {
             let had = Set(document.items.filter { $0.parentID == folder }.compactMap { $0.tab?.url })
             insert(items.filter { $0.url.map { !had.contains($0) } ?? true }, into: folder)
         }
+        insert(favorites, into: document.spaces[s].favoritesContainerID)
         insert(pinned, into: document.spaces[s].pinnedContainerID)
         // The open tabs, in Today: the page's own title, and alive from now, so auto-archive counts from the import
         // (the Mac's insert with pinned false).
