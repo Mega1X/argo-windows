@@ -196,6 +196,8 @@ struct Api {
   void (*ranking_record)(const char*, const char*) = nullptr;
   void (*ranking_shown)(const char*) = nullptr;
   char* (*recent_pages)(const char*, const char*) = nullptr;
+  char* (*site_card_source)(const char*, const char*) = nullptr;
+  char* (*site_card)(const char*, const char*) = nullptr;
   int32_t (*history_delete)(const char*) = nullptr;
   char* (*sidebar_folder_icons)(const char*) = nullptr;
   char* (*sidebar_set_folder_icon)(const char*, const char*, const char*) = nullptr;
@@ -648,6 +650,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ranking_record", &api.ranking_record) &&
                      Bind(library, "argo_core_ranking_shown", &api.ranking_shown) &&
                      Bind(library, "argo_core_recent_pages", &api.recent_pages) &&
+                     Bind(library, "argo_core_site_card_source", &api.site_card_source) &&
+                     Bind(library, "argo_core_site_card", &api.site_card) &&
                      Bind(library, "argo_core_history_delete", &api.history_delete) &&
                      Bind(library, "argo_core_sidebar_folder_icons", &api.sidebar_folder_icons) &&
                      Bind(library, "argo_core_sidebar_set_folder_icon", &api.sidebar_set_folder_icon) &&
@@ -2266,6 +2270,26 @@ std::string RecentPagesState(const std::string& asked) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.recent_pages(state.settings_text ? state.settings_text->c_str() : nullptr, asked.c_str()));
+}
+
+std::optional<SiteCardSource> SiteCardSourceFor(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::string found =
+      Take(state.api, state.api.site_card_source(state.settings_text ? state.settings_text->c_str() : nullptr, url.c_str()));
+  const size_t kind = found.find('\t');
+  if (kind == std::string::npos) return std::nullopt;
+  const size_t address = found.find('\t', kind + 1);
+  SiteCardSource source;
+  source.url = found.substr(kind + 1, address == std::string::npos ? address : address - kind - 1);
+  if (address != std::string::npos) source.script = found.substr(address + 1);
+  return source;
+}
+
+std::string SiteCardState(const std::string& asked) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.site_card(state.settings_text ? state.settings_text->c_str() : nullptr, asked.c_str()));
 }
 
 std::string ExportedSpaces(const std::string& date) {

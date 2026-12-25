@@ -1578,6 +1578,14 @@ int main(int argc, char* argv[]) {
     Check(RecentPagesState(R"({"url":"https://linear.app/argo","title":"Linear","dark":false,"now":0})").find("Fix the sail") !=
               std::string::npos, "a Linear tab lists the issues visited");
     Check(RecentPagesState(R"({"url":"https://a.example/","title":"A","dark":false,"now":0})").empty(), "another site has no card");
+    const auto feed = SiteCardSourceFor("https://mail.google.com/mail/u/0/#inbox");
+    const auto today = SiteCardSourceFor("https://calendar.google.com/calendar/u/0/r");
+    Check(feed && feed->url == "https://mail.google.com/mail/u/0/feed/atom" && feed->script.empty(), "Gmail's card reads its feed");
+    Check(today && today->url == "https://calendar.google.com/calendar/u/0/embed" &&
+              today->script.find("primary/events") != std::string::npos, "Calendar's card reads its embed");
+    Check(!SiteCardSourceFor("https://a.example/"), "another site isn't asked");
+    Check(SiteCardState(R"({"url":"https://mail.google.com/","title":"Gmail","dark":false,"now":0,"status":200,"body":"<feed><entry><title>Sails</title></entry></feed>"})")
+                  .find("Sails") != std::string::npos, "unread mail is listed");
     Check(DeleteFromHistory("https://learned.example/") && !DeleteFromHistory("https://learned.example/"), "a suggestion goes once");
     Check(LinkPlace("https://a.example/", 12, false, 1, -1) == "split" && LinkPlace("https://a.example/", 4, false, 1, -1).empty(),
           "Ctrl+Alt opens a link beside the page");
@@ -1602,7 +1610,7 @@ int main(int argc, char* argv[]) {
     Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
     Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
   } else {
-    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && SiteCardState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
   }
 
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.

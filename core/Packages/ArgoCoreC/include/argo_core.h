@@ -591,6 +591,11 @@ char *argo_core_sidebar_set_folder_icon(const char *json, const char *folder, co
    pages visited on its site, "" for a site without a card or with recentPagesPreviews off. */
 void argo_core_ranking_shown(const char *id);
 char *argo_core_recent_pages(const char *settings, const char *json);
+/* The cards beside Gmail and Google Calendar (ABI 108). site_card_source: where the card of a tab at `url` is read,
+   "feed<TAB>address", "page<TAB>address<TAB>script", or "" for none. site_card: its page state from recent_pages' JSON with
+   the "status" and "body" that came, "" for none. */
+char *argo_core_site_card_source(const char *settings, const char *url);
+char *argo_core_site_card(const char *settings, const char *json);
 
 #ifdef __cplusplus
 }

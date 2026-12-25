@@ -595,6 +595,15 @@ std::string FolderPreviewState(const std::string& asked);
 // The card beside a favorite or pinned tab on Linear, Notion, Figma or Confluence: its page's state for the tab given
 // ({"url", "title", "dark", "now", "icon"}), empty for another site or with the setting off.
 std::string RecentPagesState(const std::string& asked);
+// Where the card beside a Gmail or Google Calendar tab at `url` is read, with the tab's own sign-in: a feed, or with a
+// script a hidden page to run it in. None for another site or with its setting off.
+struct SiteCardSource {
+  std::string url;
+  std::string script;
+};
+std::optional<SiteCardSource> SiteCardSourceFor(const std::string& url);
+// That card's page state: RecentPagesState's question with the "status" and "body" that came.
+std::string SiteCardState(const std::string& asked);
 // Export Spaces…: every space's favorites and pinned tabs as a bookmarks file, with `date` in its heading.
 std::string ExportedSpaces(const std::string& date);
 // The tabs picked once `id` was clicked with Ctrl, or with Shift (`range`), in the order of `rows`, the tabs listed.

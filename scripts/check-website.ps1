@@ -101,6 +101,8 @@
 #   folder-preview, folder-preview-pick - the pointer rests on the closed folder: its tabs in a card, one
 #               searched for and gone to with Enter
 #   recent-pages - the pointer rests on a pinned tab at linear.app: the issues in history in a card, and a click opens one
+#   mail-card, calendar-card - the same at Gmail and Google Calendar, whose answers this PC's server gives: an unread mail and
+#               a call that is on, and a click opens it
 #   bar-spaces - "Only this space's tabs" off, then an address open in the space Work: the bar goes to its tab there
 #   exported  - Export Spaces from the bar writes a bookmarks file (ARGO_TEST_SAVE_FOLDER)
 #   collapsed - Argo again on foldered's data: Collapse All Folders from the bar
@@ -756,11 +758,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $setupSha = (-join ([System.Security.Cryptography.SHA256]::Create().ComputeHash($setupBytes) | ForEach-Object { $_.ToString("x2") }))
     $setupAddress = "http://127.0.0.1:$port/ArgoSetup-test.exe"
     $feeds = @{
+      "/mail-feed" = '<?xml version="1.0"?><feed><fullcount>3</fullcount>' + ((1..3 | ForEach-Object { '<entry><title>Oars {0}</title><link rel="alternate" href="https://mail.google.com/mail/u/0?message_id={0}"/><author><name>Ada</name></author></entry>' -f $_ }) -join "") + "</feed>"
       "/update-newer.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
       "/update-bad.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$('0' * 64)`"}"
       "/update-current.json" = "{`"version`": `"0.0.1`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
     }
-    $until = (Get-Date).AddMinutes(40)
+    $until = (Get-Date).AddMinutes(60)
     $open = New-Object System.Collections.Generic.List[System.Net.Sockets.TcpClient]
     while ((Get-Date) -lt $until) {
       # The engine opens spare connections that say nothing: answer whichever has asked, so none holds up the rest.
@@ -1161,6 +1164,21 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_UPDATE_VERSION -ErrorAction SilentlyContinue
   $checks += Test-Argo "update-source" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: source" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_UPDATE_FEED -ErrorAction SilentlyContinue
+  # The pointer resting on a pinned tab at Gmail or Google Calendar, on the data peek-pinned left: this PC's server answers
+  # for Google, and a click opens the mail in the middle, or joins the call that is on.
+  $env:ARGO_TEST_MAIL_FEED = "http://127.0.0.1:$port/mail-feed"
+  $env:ARGO_TEST_CALENDAR = "http://127.0.0.1:$port/calendar"
+  foreach ($card in @(@("mail-card", "https://mail.google.com/mail/u/0/", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2"),
+                      @("calendar-card", "https://calendar.google.com/calendar/u/0/r", "1", "move:200,-12", "http://127.0.0.1:$port/meet"))) {
+    $cardData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$($card[0])"
+    Remove-Item $cardData -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-peek-pinned") $cardData -Recurse
+    $cardSidebar = Join-Path $cardData "sidebar.json"
+    [System.IO.File]::WriteAllText($cardSidebar, ([System.IO.File]::ReadAllText($cardSidebar) -replace "http:(\\?/){2}127\.0\.0\.1:$port\\?/preview", $card[1]))
+    $checks += Test-Argo $card[0] "https://example.org/" "row:2||row:1||until:check: recent pages: $($card[2]) pages||$($card[3])||click:" $card[0] $null "loaded *" "check: recent page picked $($card[4])" $local $null 25
+  }
+  Remove-Item Env:ARGO_TEST_MAIL_FEED
+  Remove-Item Env:ARGO_TEST_CALENDAR
   Stop-Job $server -ErrorAction SilentlyContinue
   if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
   if (-not ((Test-Path $lookoutLog) -and (Select-String -Path $lookoutLog -Pattern "GET /next .*Sec-Purpose: prefetch" -Quiet))) {

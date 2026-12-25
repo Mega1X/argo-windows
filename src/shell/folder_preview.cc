@@ -2,8 +2,10 @@
 // every tab in it, the last used first, under a field to search them. Leaving the card and its folder closes it, unless the
 // person has typed, used the arrows or opened a tab's menu in it: then Escape, a pick or a press elsewhere does. What it
 // lists is ArgoCore's (FolderPreviews.swift); Settings > Previews turns it off. A favorite or pinned tab on Linear, Notion,
-// Figma or Confluence has a card too, of the pages visited there (RecentPages.swift).
+// Figma or Confluence has a card too, of the pages visited there (RecentPages.swift), and one on Gmail or Google Calendar
+// the unread mail or the rest of today (SiteCards.swift), read with the space's sign-in while the pointer rests there.
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <ctime>
 #include <functional>
@@ -22,13 +24,20 @@
 #include "shell/browser_window.h"
 #include "shell/clipboard.h"
 #include "shell/link_preview.h"
+#include "shell/live_folders.h"
 #include "shell/pointer_press.h"
+#include "shell/search_page.h"
 #include "shell/site_icons.h"
 #include "shell/tab_icon.h"
 
 #define CHECK_TRACE(msg)                             \
   do {                                               \
     if (checking_) LOG(WARNING) << "check: " << msg; \
+  } while (false)
+// The same from a callback that holds the window as `self`.
+#define CHECK_TRACE_OF(self, msg)                          \
+  do {                                                     \
+    if ((self)->checking_) LOG(WARNING) << "check: " << msg; \
   } while (false)
 
 namespace argo {
@@ -43,6 +52,9 @@ constexpr int kCardWidth = 240, kCardTallest = 320;
 constexpr int kCardFixed = 54, kCardRow = 45;  // the page's field and edges, and each of its tabs
 constexpr int kPagesFixed = 46, kPagesEmpty = 124;  // a tab's card: no field, but a row for a new page
 constexpr int kBeside = 4, kInside = 18;       // from the sidebar, and from the window's top and bottom
+
+constexpr std::chrono::seconds kCardFresh{60}, kCardAnswer{30};  // how long a site's answer serves, and may take
+constexpr int kCalendarAnswer = 25000;
 
 const std::string kTabMark = "tab:";  // before a tab's id, where a folder's own id would be
 
@@ -126,7 +138,15 @@ std::string BrowserWindow::RecentPagesOf(const std::string& previewed, int* coun
   asked->SetString("icon", IconData(icon));
   CefRefPtr<CefValue> value = CefValue::Create();
   value->SetDictionary(asked);
-  const std::string state = core::RecentPagesState(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
+  const std::optional<core::SiteCardSource> source = incognito_ ? std::nullopt : core::SiteCardSourceFor(tab->url);
+  if (source) {
+    if (!SiteCardReady(previewed, *tab, *source)) return std::string();
+    const SiteCard& card = site_cards_[space_ + "\n" + source->url];
+    asked->SetInt("status", card.status);
+    asked->SetString("body", card.body);
+  }
+  const std::string question = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+  const std::string state = source ? core::SiteCardState(question) : core::RecentPagesState(question);
   if (state.empty()) return state;
   CefRefPtr<CefValue> read = CefParseJSON(state, JSON_PARSER_RFC);
   CefRefPtr<CefDictionaryValue> card = read && read->GetType() == VTYPE_DICTIONARY ? read->GetDictionary() : nullptr;
@@ -136,6 +156,41 @@ std::string BrowserWindow::RecentPagesOf(const std::string& previewed, int* coun
   for (size_t i = 0; i < pages->GetSize(); ++i) urls->push_back(pages->GetDictionary(i)->GetString("url").ToString());
   *count = static_cast<int>(pages->GetSize());
   return state;
+}
+
+bool BrowserWindow::SiteCardReady(const std::string& previewed, const Tab& tab, const core::SiteCardSource& source) {
+  const std::string key = space_ + "\n" + source.url;
+  const auto now = std::chrono::steady_clock::now();
+  SiteCard& card = site_cards_[key];
+  if (card.status >= 0 && now - card.came < kCardFresh) return true;
+  if (card.reading && now - card.asked < kCardAnswer) return false;
+  card.reading = true;
+  card.asked = now;
+  auto got = [self = CefRefPtr<BrowserWindow>(this), key, previewed, asked = now, url = tab.url](int status, const std::string& body) {
+    const auto found = self->site_cards_.find(key);
+    if (found == self->site_cards_.end() || found->second.asked != asked) return;
+    found->second.reading = false;
+    found->second.status = status;
+    found->second.body = body;
+    found->second.came = std::chrono::steady_clock::now();
+    if (!self->window_ || self->window_closing_) return;
+    CHECK_TRACE_OF(self, "site card read: " << status << ", " << body.size() << " bytes");
+    // The pointer is still on the tab, and the tab where it was.
+    const std::optional<CefPoint> at = PointerAt();
+    if (!at || !InFront(self->window_->GetWindowHandle()) || self->PreviewedAt(*at) != previewed) return;
+    const Tab* rested = self->FindTab(std::atoi(previewed.c_str() + kTabMark.size()));
+    if (rested && rested->url == url && self->folder_preview_.folder != previewed) self->OpenFolderPreview(previewed);
+  };
+  // The website check's own server stands in for Google.
+  const char* test = checking_ ? std::getenv(source.script.empty() ? "ARGO_TEST_MAIL_FEED" : "ARGO_TEST_CALENDAR") : nullptr;
+  const std::string address = test && *test ? test : source.url;
+  if (source.script.empty()) {
+    FetchSignedIn(address, SpaceContext(), std::move(got));
+  } else {
+    SearchPage::Read(content_, address, source.script, SpaceContext(), kCalendarAnswer,
+                     [got](const std::string& answer) { got(answer.empty() ? 0 : 200, answer); });
+  }
+  return false;
 }
 
 void BrowserWindow::FolderHover(const CefPoint& at) {
