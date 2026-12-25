@@ -1361,12 +1361,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # The pointer resting on the closed folder previews it: typing searches its tabs, Enter goes to the one picked.
   $checks += Test-Argo "folder-preview" "https://example.org/" "row:2||row:1||exam" "foldered" $null "loaded * https://example.org/" "check: folder preview: 1 tabs" $null $null 25
   $checks += Test-Argo "folder-preview-pick" "https://example.org/" "row:2||row:1||until:check: folder preview has the keys||exam||{ENTER}" "foldered" $null "loaded * https://example.org/" "check: folder preview picked https://example.com/" $null $null 40
-  # Change Icon in a folder's menu, its first row: Enter opens it, and the first icon is Star. Then the same with the
-  # mouse: Change Icon is just below the press, and Star at the top of what it opens.
+  # Change Icon in a folder's menu, its first row: Enter opens it, and the first icon is Star. The engine takes the
+  # pointer, still at the menu's corner, for a move when the icons appear and goes back to Change Icon, so one more Enter
+  # returns to Star and the last picks it. Then the same with the mouse: Change Icon is just below the press, and Star at
+  # the top of what it opens.
   $iconFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-folder-icon-mouse"
   Remove-Item $iconFolder -Recurse -Force -ErrorAction SilentlyContinue
   Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-foldered") $iconFolder -Recurse
-  $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:0D||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
+  $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:0D||chord:0D||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 30
   $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-190||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
   # Export Spaces from the bar: a bookmarks file with the folder and its tab.
   $exportFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-exported"
