@@ -14,6 +14,7 @@ public enum IncognitoWindow {
     /// favorites, folders, splits), brings back a closed tab or imports into a new space. Everything else runs there.
     static let leftOut: Set<String> = [
         "newSpace", "editSpace", "editTheme", "deleteSpace", "newProfile", "changeProfile", "shareFavorites", "importBookmarks",
+        "exportSpaces",
         "pinTab", "favoriteTab", "newFolder", "newLiveFolder", "renameFolder", "collapseAllFolders", "expandAllFolders",
         "addSplitView", "closeSplitPane", "separateFromSplit", "flipSplitOrientation", "reopenClosedTab",
     ]

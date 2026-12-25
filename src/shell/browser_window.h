@@ -492,6 +492,9 @@ class BrowserWindow : public CefWindowDelegate,
   // Save Page As (Ctrl+Shift+S, the Mac's ⇧⌘S): a dialog for where, then the page
   // as one MHTML file, or its HTML for a .html name, as on the Mac.
   void SavePageAs();
+  // Export Spaces…: every space's favorites and pinned tabs as a bookmarks file, where the person says.
+  void ExportSpaces();
+  void ExportSpacesTo(const std::string& path);
   void SavePageTo(CefRefPtr<CefBrowser> browser, const std::string& path);
  private:
   void ShowTab(int id);
@@ -749,6 +752,31 @@ class BrowserWindow : public CefWindowDelegate,
   void SidebarDragged(const CefPoint& at);
   void SidebarReleased(const CefPoint& at);
   static void WatchSidebar();
+  // A folder's preview (folder_preview.cc): a rest on a closed folder lists its tabs in a card beside the sidebar.
+  struct FolderPreview {
+    std::string folder;
+    int serial = 0;
+    bool held = false;  // typed in, or its menu opened: it stays when the pointer leaves
+    CefRefPtr<CefBrowserView> view;
+    CefRefPtr<CefOverlayController> overlay;
+  };
+  FolderPreview folder_preview_;
+  std::string hover_folder_;  // the closed folder under the pointer
+  int hover_serial_ = 0;
+  std::string ClosedFolderAt(const CefPoint& at);
+  void FolderHover(const CefPoint& at);
+  std::string FolderPreviewState(const std::string& id, int* count);
+  void OpenFolderPreview(const std::string& id);
+  CefRect FolderPreviewPlace();  // on the screen
+  void WatchFolderPreview(int serial, int away);
+  // `refocus`: the shown page has the keys again.
+  void CloseFolderPreview(bool refocus);
+  void PressBesideFolderPreview(const CefPoint& at);
+  void FolderPreviewChanged(const std::string& key, const std::string& value);
+  void RefreshFolderPreview();
+  void RunPreviewedItem(const std::string& item, int id);
+  // Open in Split View: the tab beside the page shown, or in its split.
+  void SplitWithShown(int id);
   // For the website check's pointer: where the rows and the edge are, once they have been laid out.
   void TraceSidebar();
   // What the window's pages ask for: permissions, sign-ins, links to other apps (src/shell/page_asks).

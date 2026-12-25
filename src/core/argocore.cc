@@ -182,6 +182,8 @@ struct Api {
   char* (*lookout_ahead)(const char*, const char*, const char*, const char*, int, int) = nullptr;
   char* (*sidebar_pinned_home)(const char*, const char*) = nullptr;
   char* (*sidebar_set_pinned_home)(const char*, const char*, const char*) = nullptr;
+  char* (*folder_preview)(const char*) = nullptr;
+  char* (*sidebar_export)(const char*, const char*) = nullptr;
   char* (*sidebar_pick)(const char*, int32_t, const char*, const char*, const char*, const char*) = nullptr;
   char* (*windows_collapsed_pinned)(const char*) = nullptr;
   char* (*windows_set_collapsed_pinned)(const char*, const char*) = nullptr;
@@ -317,7 +319,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 103;
+constexpr int kAbi = 104;
 
 struct State {
   std::once_flag once;
@@ -616,6 +618,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_pinned_home", &api.sidebar_pinned_home) &&
                      Bind(library, "argo_core_sidebar_set_pinned_home", &api.sidebar_set_pinned_home) &&
                      Bind(library, "argo_core_sidebar_pick", &api.sidebar_pick) &&
+                     Bind(library, "argo_core_folder_preview", &api.folder_preview) &&
+                     Bind(library, "argo_core_sidebar_export", &api.sidebar_export) &&
                      Bind(library, "argo_core_windows_collapsed_pinned", &api.windows_collapsed_pinned) &&
                      Bind(library, "argo_core_windows_set_collapsed_pinned", &api.windows_set_collapsed_pinned) &&
                      Bind(library, "argo_core_pinned_listed", &api.pinned_listed) &&
@@ -2108,6 +2112,18 @@ std::vector<SidebarMenuRow> SidebarMenuRows(const std::string& place) {
     rows.push_back({parts[0], parts[1], parts[2].find('d') == std::string::npos, parts[2].find('c') != std::string::npos});
   }
   return rows;
+}
+
+std::string FolderPreviewState(const std::string& asked) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.folder_preview(asked.c_str())) : std::string();
+}
+
+std::string ExportedSpaces(const std::string& date) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  const std::optional<std::string> json = ReadFile(state.data_dir / "sidebar.json");
+  return json ? Take(state.api, state.api.sidebar_export(json->c_str(), date.c_str())) : std::string();
 }
 
 std::vector<int> PickTab(int id, bool range, const std::vector<int>& rows, const std::vector<int>& picked, int open, int anchor) {

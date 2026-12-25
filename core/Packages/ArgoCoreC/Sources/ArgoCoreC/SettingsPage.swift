@@ -139,6 +139,9 @@ public enum SettingsPage {
             Row(section: "Data", key: "clearHistory", kind: .button, value: "", label: "Clear browsing data",
                 detail: "Delete the pages you visited and the tabs you closed in a time you choose.",
                 options: [("", "Clear…")]),
+            Row(section: "Data", key: "exportSpaces", kind: .button, value: "", label: "Export spaces and pinned tabs",
+                detail: "Save every space’s favorites, pinned tabs and folders as a bookmarks file that Chrome, Edge, Firefox and "
+                    + "other browsers can import.", options: [("", "Export…")]),
             Row(section: "Advanced", key: "restoreWindows", kind: .toggle, value: bit(s.restoreWindows),
                 label: "When opening Argo, restore windows from previous session",
                 detail: "Every window open when Argo closed opens again, each on its space, where it was."),
@@ -164,6 +167,10 @@ public enum SettingsPage {
                 options: AutoArchiveThreshold.allCases.map { ($0.rawValue, $0.label) } + [("never", "Never")]),
             Row(section: "Split View", key: "splitMorePanes", kind: .toggle, value: bit(s.splitMorePanes),
                 label: "More than four panes in a split", detail: "Up to eight."),
+            // The Mac's Settings ▸ General ▸ Show Previews, whose other rows read mail and calendars.
+            Row(section: "Previews", key: "folderPreviews", kind: .toggle, value: bit(s.folderPreviews),
+                label: "Show what’s in a folder",
+                detail: "Rest the pointer on a closed folder to search its tabs and go to one."),
             // The Mac's bundled Argo Proof, on by default as its extension is; nothing is checked until asked or a site
             // is turned on.
             Row(section: "Argo Proof", key: "argoProof", kind: .toggle, value: bit(Proof.on(settings: json)),
@@ -231,6 +238,7 @@ public enum SettingsPage {
             s.setAutoArchive(choice, profileID: DownloadLocations.profileID(parts[0]),
                              otherProfiles: parts[2].split(separator: ",").compactMap { DownloadLocations.profileID(String($0)) })
         case "splitMorePanes": guard let v = on() else { return nil }; s.splitMorePanes = v
+        case "folderPreviews": guard let v = on() else { return nil }; s.folderPreviews = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v
         case "tabSleepTimerEnabled": guard let v = on() else { return nil }; s.tabSleepTimerEnabled = v

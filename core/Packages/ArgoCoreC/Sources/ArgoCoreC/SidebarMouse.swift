@@ -93,6 +93,10 @@ public enum SidebarMenu {
                         [Row("mute", p.muted ? "Unmute" : "Mute"), Row("copyLink", "Copy Link", enabled: p.web),
                          Row("copyMarkdown", "Copy link as Markdown", enabled: p.web)],
                         [Row("archive", "Archive Item")]]
+        case "previewed":
+            // A tab in a folder's preview (FolderPreviewAction.ContextMenuAction).
+            sections = [[Row("copyLink", "Copy Link", enabled: p.web), Row("splitWithOpen", "Open in Split View"), Row("duplicate", "Duplicate")],
+                        [Row("archive", "Archive")]]
         case "split":
             sections = [[Row("separateAll", "Separate All Tabs"),
                          Row("flip", p.vertical ? "Convert to Horizontal Split View" : "Convert to Vertical Split View")],

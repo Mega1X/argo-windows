@@ -138,6 +138,7 @@ bool BrowserWindow::OverSidebar(const CefPoint& at) {
 // ---- The menus -----------------------------------------------------------------
 
 bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
+  PressBesideFolderPreview(at);
   if (!OverSidebar(at)) return false;
   std::string key;
   if (Holds(tab_scroll_->GetBoundsInScreen(), at)) {
@@ -157,10 +158,10 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
   CefRefPtr<CefDictionaryValue> place = CefDictionaryValue::Create();
   std::string kind = "space";
   const char what = key.empty() ? ' ' : key[0];
-  const Tab* tab = what == 't' ? FindTab(std::atoi(key.c_str() + 1)) : nullptr;
+  const Tab* tab = what == 't' || what == 'p' ? FindTab(std::atoi(key.c_str() + 1)) : nullptr;
   // On one of several picked tabs, the menu is all of theirs.
   const std::vector<int> picked = Picked();
-  const bool several = tab && picked.size() > 1 && picks_.count(tab->id);
+  const bool several = tab && what == 't' && picked.size() > 1 && picks_.count(tab->id);
   if (several) {
     kind = "picked";
     place->SetInt("count", static_cast<int>(picked.size()));
@@ -171,6 +172,9 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     place->SetBool("web", each([](const Tab& t) { return t.url.rfind("http", 0) == 0; }) > 0);
     place->SetBool("muted", each([](const Tab& t) { return !t.muted; }) == 0);
     place->SetBool("inSplit", each([](const Tab& t) { return t.split != 0; }) > 0);
+  } else if (tab && what == 'p') {
+    kind = "previewed";
+    place->SetBool("web", tab->url.rfind("http", 0) == 0);
   } else if (tab) {
     kind = tab->split ? "pane" : tab->section == "today" ? "tab" : tab->section;
     place->SetBool("web", tab->url.rfind("http", 0) == 0);
@@ -323,6 +327,10 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
   }
   Tab* tab = FindTab(id);
   if (!tab) return;
+  if (key[0] == 'p' && item != "copyLink") {
+    RunPreviewedItem(item, id);
+    return;
+  }
   if (item == "copyLink") {
     CopyToClipboard(core::CleanUrl(tab->url));
   } else if (item == "copyMarkdown") {
@@ -649,6 +657,8 @@ void BrowserWindow::ResizeSidebar(int width) {
 // ---- The pointer -----------------------------------------------------------------
 
 PointerDrag::Press BrowserWindow::SidebarPress(const CefPoint& at) {
+  PressBesideFolderPreview(at);
+  hover_serial_++;  // a press on a folder waiting to be previewed is a press
   const auto now = std::chrono::steady_clock::now();
   drag_ = SidebarDrag();
   drag_.start = drag_.last = at;
@@ -786,6 +796,9 @@ void BrowserWindow::WatchSidebar() {
       if (window->OverSidebarEdge(at)) return true;
     }
     return false;
+  };
+  drag.passed = [](const CefPoint& at) {
+    for (BrowserWindow* window : Windows()) window->FolderHover(at);
   };
   WatchPointerDrags(std::move(drag));
 }

@@ -679,7 +679,7 @@ bool IsBoostEditorPage(std::string_view url) {
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
   if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url) &&
-      !IsAgentsPage(url) && !IsShortcutsPage(url) && !IsBlockListsPage(url) && !IsWelcomePage(url)) {
+      !IsAgentsPage(url) && !IsShortcutsPage(url) && !IsBlockListsPage(url) && !IsWelcomePage(url) && !IsFolderPreviewPage(url)) {
     return std::nullopt;
   }
   return FragmentChange(url, token);
@@ -1064,6 +1064,68 @@ std::string WelcomePageUrl(std::string_view state, std::string_view token) {
 }
 
 bool IsWelcomePage(std::string_view url) { return url.substr(0, kWelcomePrefix.size()) == kWelcomePrefix; }
+
+namespace {
+
+constexpr std::string_view kFolderPreviewPrefix = "data:text/html;charset=utf-8,%3C!--argo-folder--%3E";
+
+// A folder's preview: a field that has the keys and, under it, the folder's tabs. Up and Down pick one, Enter goes to it.
+constexpr std::string_view kFolderPreviewPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Folder preview</title>"
+    "<style>"
+    ":root{--ground:#fff;--ink:#111827;--soft:#4B5563;--line:#E5E0D5;--lit:#ECE8DF}"
+    ":root.dark{--ground:#1C2541;--ink:#F3F4F6;--soft:#B6BECB;--line:rgba(255,255,255,.14);--lit:rgba(255,255,255,.1)}"
+    "*{box-sizing:border-box}html,body{height:100%}"
+    "body{margin:0;display:flex;flex-direction:column;overflow:hidden;background:var(--ground);color:var(--ink);"
+    "font:13px/1.3 'Segoe UI',system-ui,sans-serif;border:1px solid var(--line)}"
+    "#q{flex:none;height:48px;padding:0 12px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;"
+    "outline:0}#q::placeholder{color:var(--soft);opacity:1}#q::-webkit-search-cancel-button{display:none}"
+    "#list{flex:1;overflow-y:auto;padding:4px 4px 0;scrollbar-width:thin}"
+    ".tab{display:flex;align-items:center;gap:10px;height:44px;margin-bottom:1px;padding:0 10px;border-radius:6px;cursor:default}"
+    ".tab:hover,.tab[aria-selected=true]{background:var(--lit)}"
+    ".tab img,.tab i{flex:none;width:16px;height:16px}.tab i{border:1px solid var(--soft);border-radius:50%;opacity:.6}"
+    ".words{min-width:0}.words div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.age{color:var(--soft);font-size:11px}"
+    "#none{color:var(--soft);text-align:center;margin:24px}[hidden]{display:none}"
+    "</style></head><body>"
+    "<input id=\"q\" type=\"search\" spellcheck=\"false\" autocomplete=\"off\" role=\"combobox\" aria-expanded=\"true\" "
+    "aria-controls=\"list\"><div id=\"list\" role=\"listbox\" aria-label=\"Tabs\"></div>"
+    "<p id=\"none\" role=\"status\" hidden>No tabs match that search</p>"
+    "<script>const token=@TOKEN@;let n=0,s={tabs:[]},shown=[],at=0;const $=i=>document.getElementById(i);"
+    "const send=(k,v)=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v);"
+    "function light(){[...$('list').children].forEach((e,i)=>e.setAttribute('aria-selected',i===at));"
+    "const e=$('list').children[at];if(e){e.scrollIntoView({block:'nearest'});$('q').setAttribute('aria-activedescendant',e.id)}"
+    "else $('q').removeAttribute('aria-activedescendant')}"
+    "function draw(){const w=$('q').value.toLowerCase().split(' ').filter(Boolean),l=$('list');"
+    "shown=s.tabs.filter(t=>{const h=(t.title+' '+t.url).toLowerCase();return w.every(x=>h.includes(x))});l.textContent='';"
+    "for(const t of shown){const e=document.createElement('div');e.className='tab';e.id='tab'+t.id;e.setAttribute('role','option');"
+    "const p=document.createElement(t.icon?'img':'i');if(t.icon){p.src=t.icon;p.alt=''}"
+    "const d=document.createElement('div');d.className='words';const a=document.createElement('div'),b=document.createElement('div');"
+    "a.textContent=t.title;b.textContent=t.age;b.className='age';d.append(a,b);e.append(p,d);e.title=t.title;"
+    "e.addEventListener('click',()=>send('pick',t.id));"
+    "e.addEventListener('contextmenu',v=>send('menu',t.id+'x'+Math.round(v.clientX)+'x'+Math.round(v.clientY)));l.append(e)}"
+    "$('none').hidden=shown.length>0;l.hidden=!shown.length;at=Math.max(0,Math.min(at,shown.length-1));light()}"
+    "function argoFolder(x){const id=shown[at]?.id;s=x;document.documentElement.classList.toggle('dark',s.dark);"
+    "const name='Search '+s.title+'\xE2\x80\xA6';$('q').placeholder=name;$('q').setAttribute('aria-label',name);draw();"
+    "const i=shown.findIndex(t=>t.id===id);if(i>=0){at=i;light()}}"
+    "addEventListener('contextmenu',e=>e.preventDefault());"
+    "$('q').addEventListener('input',()=>{at=0;send('held',1);draw()});"
+    "addEventListener('keydown',e=>{const d=e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0;"
+    "if(d&&shown.length){e.preventDefault();send('held',1);at=Math.max(0,Math.min(at+d,shown.length-1));light()}"
+    "else if(e.key==='Enter'&&shown[at]){e.preventDefault();send('pick',shown[at].id)}"
+    "else if(e.key==='Escape'){e.preventDefault();send('close',1)}});"
+    "argoFolder(JSON.parse(@STATE@));$('q').focus();</script></body></html>";
+
+}  // namespace
+
+std::string FolderPreviewPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kFolderPreviewPage);
+  // The state last: a tab's title could hold the other's mark.
+  html.replace(html.find("@TOKEN@"), 7, JsonString(token));
+  html.replace(html.rfind("@STATE@"), 7, JsonString(state));
+  return std::string(kFolderPreviewPrefix) + PercentEncode(html);
+}
+
+bool IsFolderPreviewPage(std::string_view url) { return url.substr(0, kFolderPreviewPrefix.size()) == kFolderPreviewPrefix; }
 
 namespace {
 
