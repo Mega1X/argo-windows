@@ -10,6 +10,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/agents.h"
 #include "shell/browser_window.h"
+#include "shell/clipboard.h"
 #include "shell/shortcuts.h"
 
 #define CHECK_TRACE(msg)                               \
@@ -22,6 +23,7 @@ namespace argo {
 namespace {
 
 constexpr int kKeyEscape = 0x1B;
+constexpr int kKeyControl = 0x11;
 
 // The page behind shows at 28 % (PeekLayout.pageAlpha) through the window's colour.
 cef_color_t VeilOf(cef_color_t color) {
@@ -139,6 +141,14 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   layout->SetFlexForView(peek.view, 1);
   CHECK_TRACE("peek opens: " << url.substr(0, 80));
   PlacePeeks();
+  if (!checking_) return;
+  // Where its button is, for the website check, once the card is laid out.
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int id) {
+    const Peek* open = self->PeekOver(id);
+    if (!open || !open->expand || !self->window_) return;
+    const CefRect button = open->expand->GetBoundsInScreen();
+    LOG(WARNING) << "check: peek expand is at " << button.x + button.width / 2 << " " << button.y + button.height / 2;
+  }, CefRefPtr<BrowserWindow>(this), tab_id), 500);
 }
 
 void BrowserWindow::PlacePeeks() {
@@ -171,7 +181,10 @@ bool BrowserWindow::PeekPressed(CefRefPtr<CefButton> button) {
   for (const Peek& peek : peeks_) {
     void (BrowserWindow::*run)(int) = nullptr;
     if (button->IsSame(peek.veil) || button->IsSame(peek.close)) run = &BrowserWindow::ClosePeek;
-    if (button->IsSame(peek.expand)) run = &BrowserWindow::ExpandPeek;
+    if (button->IsSame(peek.expand)) {
+      // Ctrl held, with Settings > Links' switch on: the page goes in the tab it was opened from.
+      run = KeyHeld(kKeyControl) && core::SettingOn("peekExpandInSourceTab") ? &BrowserWindow::LoadPeekInTab : &BrowserWindow::ExpandPeek;
+    }
     if (button->IsSame(peek.split)) run = &BrowserWindow::SplitPeek;
     if (button->IsSame(peek.heading)) return true;
     if (!run) continue;
@@ -222,6 +235,16 @@ void BrowserWindow::ExpandPeek(int tab_id) {
   ShowTab(id);
   SaveTabs();
   CHECK_TRACE("peek is a tab now: " << peek.url.substr(0, 80));
+}
+
+void BrowserWindow::LoadPeekInTab(int tab_id) {
+  const Peek* peek = PeekOver(tab_id);
+  if (!peek) return;
+  const std::string url = peek->url;
+  ClosePeek(tab_id);
+  if (shown_ != tab_id) return;
+  OpenInShownTab(url);
+  CHECK_TRACE("peek went in its tab: " << url.substr(0, 80));
 }
 
 void BrowserWindow::SplitPeek(int tab_id) {

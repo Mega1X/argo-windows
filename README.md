@@ -324,8 +324,10 @@ builds behave the same.
 - **Recent pages**: rest the pointer on a favorite or pinned tab on Linear, Notion, Figma or Confluence and a card lists
   the pages you visited there, with a button for a new one. A click opens it in that tab. The list comes from your
   history on this PC; Settings, Previews turns it off.
+- **New documents**: pick Google Docs, Notion, Word or Confluence in Settings, Command bar and the bar gets a command that
+  makes one, such as New Google Doc. Each profile has its own choice.
 - **Mail and calendar cards**: rest the pointer on a Gmail favorite or pinned tab and a card lists your unread mail; on
-  Google Calendar, what's left of today, where a click on a call that is on or about to start joins it. Argo asks Google
+  Google Calendar or Notion Calendar, what's left of today, where a click on a call that is on or about to start joins it. Argo asks Google
   only then, with the space's own sign-in, and keeps nothing. Settings, Previews turns each off.
 - **Tabs in every space**: turn off Settings, Command bar, Only this space’s tabs and the bar finds the tabs of your
   other spaces too, and goes to the space to show one. Tabs you switch to often come first.

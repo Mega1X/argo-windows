@@ -83,6 +83,13 @@ struct DownloadPlace {
   std::string folder;
 };
 DownloadPlace DownloadPlaceOf(const std::string& profile);
+// The app a profile's "New documents" are made in, whose command the bar has; none until one is chosen in Settings.
+struct DocumentApp {
+  std::string id;
+  std::string command;  // "New Google Doc"
+  std::string url;
+};
+std::optional<DocumentApp> NewDocumentOf(const std::string& profile);
 // Settings > Block lists' page. A change from it: false when nothing was saved, `note` what to tell the person.
 std::string BlockListsState(const std::string& note, bool busy);
 bool ChangeBlockLists(const std::string& key, const std::string& value, std::string* note);
