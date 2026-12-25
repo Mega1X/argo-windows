@@ -700,6 +700,11 @@ void SaveHistory();
 // the tabs closed in it, as on the Mac. Pages removed, or -1. Nothing without ArgoCore.
 std::vector<std::pair<int, std::string>> ClearHistoryChoices();
 int ClearHistory(int period);
+// The command bar learns (commandbar.json): the row picked for what was typed comes first the next time, and a command run
+// often comes before others the text names as well. DeleteFromHistory: Delete Suggestion; false when the page isn't there.
+void RecordPicked(const std::string& query, const std::string& url);
+void RecordCommand(const std::string& id);
+bool DeleteFromHistory(const std::string& url);
 // View History: the pages visited, the latest first, at most `limit`. Empty without ArgoCore.
 std::vector<HistoryRow> VisitedPages(int limit);
 
@@ -1239,6 +1244,11 @@ std::vector<PageMenuRow> PageMenuRows(const PageMenuPlace& place);
 // Where a link clicked with a key held or the middle button opens, by the engine's disposition: "page" (as any click),
 // "behind", "front", "little", "save" or "nothing".
 std::string LinkClick(int disposition, bool user_gesture, bool is_private);
+// Before it: "split" or "little" for a link clicked with Ctrl and Alt, or with the middle button in a split of `panes`
+// (`middle_age`: seconds since that button was let go, -1 for never); else empty.
+std::string LinkPlace(const std::string& url, int disposition, bool ctrl_alt, int panes, double middle_age);
+// Whether a Little Window unused for `idle` seconds closes (Settings > Little Window).
+bool LittleWindowExpired(double idle);
 // "Switch to links opened in new tabs": the menu's Open Link in New Tab shows the tab.
 bool LinksOpenInFront();
 // The file name a site's icon is kept under, empty for an address without a site.

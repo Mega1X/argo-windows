@@ -379,6 +379,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
         [Argo.Keys]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
       }
+      elseif ($part -eq "ctrlaltclick:") {
+        # A left press and release where the pointer is, with Ctrl and Alt held.
+        foreach ($key in 0x11, 0x12) { [Argo.Keys]::keybd_event($key, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+        [Argo.Keys]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        foreach ($key in 0x12, 0x11) { [Argo.Keys]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }
+      }
       elseif ($part -eq "shiftclick:") {
         # A left press and release where the pointer is, with Shift held.
         [Argo.Keys]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
@@ -857,6 +864,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Back in a tab a link opened returns to the page's tab; with the sidebar hidden, words say a tab opened behind.
   $checks += Test-Argo "link-back" $lookoutPage "mouse:-200||mouse:-80||ctrlclick:||chord:11+22||chord:12+25" $null $null "loaded 200 $lookoutPage" "check: back to the tab it came from" $local $null 25
   $checks += Test-Argo "link-toast" $lookoutPage "chord:11+53||mouse:-200||mouse:-80||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: toast: new tab created" $local $null 20
+  # Ctrl+Alt on a link opens it beside the page.
+  $checks += Test-Argo "link-split" $lookoutPage "mouse:-200||mouse:-80||ctrlaltclick:" $null $null "loaded 200 $lookoutPage" "check: split view: 2 panes" $local $null 20
   $checks += Test-Argo "page-menu" $lookoutPage "mouse:-80||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: page menu: picked linkTab" $local $null 20
   $menuLog = Join-Path $out "page-menu.log"
   if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "check: page menu: linkTab, linkSplit, linkLittle, linkIncognito, linkSave, linkCopy, inspect" -Quiet)) {
@@ -1358,6 +1367,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not ($exported -and (Get-Content -Raw $exported.FullName) -match '>Recipes</H3>[\s\S]*HREF="https://example\.com/"')) {
     $checks += "exported: no bookmarks file with Recipes and example.com in it"
   }
+  # The bar learns what was picked for the text typed (commandbar.json); Shift+Delete takes a suggestion out of history.
+  $checks += Test-Argo "learned" $null "example.com{ENTER}||{F6}||example.org{ENTER}||{F6}||example.c||chord:10+2E" $null $null "loaded 200 https://example.com/" "check: suggestion deleted" '{"searchSuggestions": false}' $null 30
+  $learnedFile = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-learned\commandbar.json"
+  if (-not ((Test-Path $learnedFile) -and (Get-Content -Raw $learnedFile) -match '"example\.org"\s*:')) { $checks += "learned: commandbar.json doesn't have what was picked" }
+  # A Little Window left alone for longer than Settings says closes; the check pretends seven hours.
+  $env:ARGO_TEST_LITTLE_IDLE = "25200"
+  $checks += Test-Argo "little-idle" "https://example.com/" "{F6}||new little window{ENTER}" $null $null "loaded 200 https://example.com/" "check: little window closes, unused" '{"searchSuggestions": false}' $null 25
+  Remove-Item Env:ARGO_TEST_LITTLE_IDLE
   # A Today tab dragged onto the folder goes in it.
   $checks += Test-Argo "row-filed" "https://example.org/" "row:2||dragto:1,0" "foldered" $null "loaded * https://example.org/" "check: dragged a tab to pinned, in a folder" $null $null 20
   # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.

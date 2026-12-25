@@ -1445,6 +1445,13 @@ int main(int argc, char* argv[]) {
     Check(!menu.empty() && menu.back().id == "archiveBelow" && !menu.back().enabled, "with none below, that row is dimmed");
     Check(FolderPreviewState(R"({"title":"F","dark":false,"now":100,"tabs":[{"id":4,"title":"A","url":"","used":90}]})")
               .find("Just now") != std::string::npos, "a folder's preview says when its tabs were used");
+    RecordVisit("https://learned.example/", "Learned");
+    RecordPicked("lea", "https://learned.example/");
+    RecordCommand("newTab");
+    Check(DeleteFromHistory("https://learned.example/") && !DeleteFromHistory("https://learned.example/"), "a suggestion goes once");
+    Check(LinkPlace("https://a.example/", 12, false, 1, -1) == "split" && LinkPlace("https://a.example/", 4, false, 1, -1).empty(),
+          "Ctrl+Alt opens a link beside the page");
+    Check(LittleWindowExpired(7 * 3600) && !LittleWindowExpired(60), "an unused Little Window closes");
     Check(ExportedSpaces("today").find("NETSCAPE-Bookmark-file-1") != std::string::npos, "the spaces export as bookmarks");
     Check(PickTab(3, false, {1, 2, 3}, {}, 1, 0) == std::vector<int>{1, 3}, "a tab picked with Ctrl joins the open one");
     Check(PickTab(1, true, {1, 2, 3}, {3}, 9, 3) == std::vector<int>{1, 2, 3}, "Shift picks the tabs between");

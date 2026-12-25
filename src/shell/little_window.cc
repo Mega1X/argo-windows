@@ -1,6 +1,7 @@
 #include "shell/little_window.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <optional>
 #include <utility>
 
@@ -69,6 +70,26 @@ void LittleWindow::CloseAll() {
   }
 }
 
+void LittleWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
+  in_front_ = active;
+  last_used_ = std::chrono::steady_clock::now();
+}
+
+void LittleWindow::WatchIdle() {
+  // A check says how long it has been unused, in seconds.
+  const char* pretend = checking_ ? std::getenv("ARGO_TEST_LITTLE_IDLE") : nullptr;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<LittleWindow> self, double more) {
+    if (!self->window_ || self->closing_) return;
+    const double idle = std::chrono::duration<double>(std::chrono::steady_clock::now() - self->last_used_).count() + more;
+    if ((more > 0 || !self->in_front_) && core::LittleWindowExpired(idle)) {
+      if (self->checking_) LOG(WARNING) << "check: little window closes, unused";
+      self->window_->Close();
+      return;
+    }
+    self->WatchIdle();
+  }, CefRefPtr<LittleWindow>(this), pretend ? std::atof(pretend) : 0.0), pretend ? 3000 : 60000);
+}
+
 // static
 size_t LittleWindow::Count() { return OpenLittle().size(); }
 
@@ -79,6 +100,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   SetArgoIcon(window);
   window_ = window;
   OpenLittle().push_back(this);
+  WatchIdle();
   PageAsks::Host host;
   host.window = [this] { return window_; };
   host.known = [this](CefRefPtr<CefBrowser> browser) { return Browser() && Browser()->IsSame(browser); };

@@ -256,13 +256,15 @@ public enum CommandBar {
 
     /// Commands, switches to the other spaces and moves of the shown tab to them, for two letters or more.
     static func actionRows(_ q: String, spaces: [SpaceEntry], shownSpace: String?, hasTab: Bool,
-                           all: Bool = false) -> [Row] {
+                           all: Bool = false, ranking: RankingData = RankingData()) -> [Row] {
         guard all || q.count >= 2 else { return [] }
         var out: [Row] = []
         for c in commands {
             let s = nameScore(q, name: c.name, triggers: c.triggers)
             if s > 0 { out.append(Row(id: "cmd:\(c.id)", kind: .command, title: c.name, subtitle: "Command", url: c.id, score: s)) }
         }
+        // With nothing typed the list stays in its own order.
+        if !q.isEmpty, !ranking.commandUsage.isEmpty { out = CommandRanking.byUse(out, ranking: ranking) }
         for space in spaces where space.id != shownSpace {
             if space.id.hasPrefix("folder:") {
                 let m = hasTab ? nameScore(q, name: "Move Tab to \(space.title)", triggers: ["move", space.title.lowercased()]) : 0
@@ -326,7 +328,7 @@ public enum CommandBar {
 
     public static func rows(for rawQuery: String, tabs: [Tab], shown: Int?, history: [HistoryEntry],
                             engine: SearchEngine, spaces: [SpaceEntry] = [], shownSpace: String? = nil,
-                            suggestions: Bool = false, now: Date = Date()) -> Result {
+                            suggestions: Bool = false, ranking: RankingData = RankingData(), now: Date = Date()) -> Result {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let q = query.lowercased()
         guard !q.isEmpty else { return Result() }
@@ -382,7 +384,9 @@ public enum CommandBar {
             }
         }
 
-        items += actionRows(q, spaces: spaces, shownSpace: shownSpace, hasTab: shown != nil)
+        items += actionRows(q, spaces: spaces, shownSpace: shownSpace, hasTab: shown != nil, ranking: ranking)
+        // The page picked for this text before.
+        items = CommandRanking.lifted(items, for: q, ranking: ranking)
 
         // One row per page: the open tab's if there is one, with the group's best score.
         let kept = CommandBarDedupe.kept(items.map {
@@ -532,6 +536,7 @@ public func argo_core_command_bar(_ query: UnsafePointer<CChar>?, _ tabs: Unsafe
     }
     let result = CommandBar.rows(for: string(query), tabs: CommandBar.tabs(string(tabs)), shown: shown >= 0 ? shown : nil,
                                  history: History.newestFirst(), engine: engine(e), spaces: entries,
-                                 shownSpace: shownID.isEmpty ? nil : shownID, suggestions: suggestions != 0)
+                                 shownSpace: shownID.isEmpty ? nil : shownID, suggestions: suggestions != 0,
+                                 ranking: CommandRanking.data)
     return returned(CommandBar.lines(result))
 }

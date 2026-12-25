@@ -43,8 +43,13 @@ bool EscapeHeld();
 std::optional<CefPoint> PointerAt();
 bool InFront(cef_window_handle_t window);
 
+// Seconds since the middle button was let go over Argo with no key held, -1 for never; `taken` forgets it.
+double MiddleClickAge();
+void MiddleClickTaken();
+
 // Whether Ctrl, or Shift, is down now. Always false off Windows.
 bool ControlHeld();
 bool ShiftHeld();
+bool AltHeld();
 
 }  // namespace argo

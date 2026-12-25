@@ -167,6 +167,16 @@ public enum SettingsPage {
                 options: AutoArchiveThreshold.allCases.map { ($0.rawValue, $0.label) } + [("never", "Never")]),
             Row(section: "Split View", key: "splitMorePanes", kind: .toggle, value: bit(s.splitMorePanes),
                 label: "More than four panes in a split", detail: "Up to eight."),
+            Row(section: "Split View", key: "splitMiddleClickAddsPane", kind: .toggle, value: bit(s.splitMiddleClickAddsPane),
+                label: "Middle-click a link in a split to add a pane",
+                detail: "The link opens beside the page. Outside a split it still opens a tab behind the page."),
+            // The Mac's Settings ▸ Links ▸ Little Window, ⌥⌘ in Windows' keys.
+            Row(section: "Little Window", key: "littleWindowOnOptionCommandClick", kind: .toggle,
+                value: bit(s.littleWindowOnOptionCommandClick), label: "Open a Little Window when clicking a link with Ctrl+Alt held",
+                detail: "Off, a Ctrl+Alt click opens the link in Split View."),
+            Row(section: "Little Window", key: "littleWindowArchiveAfter", kind: .choice, value: s.littleWindowArchiveAfter.rawValue,
+                label: "Close Little Windows after", detail: "One you haven’t used for this long closes.",
+                options: LittleWindowArchive.allCases.map { ($0.rawValue, $0.label) }),
             // The Mac's Settings ▸ General ▸ Show Previews, whose other rows read mail and calendars.
             Row(section: "Previews", key: "folderPreviews", kind: .toggle, value: bit(s.folderPreviews),
                 label: "Show what’s in a folder",
@@ -238,6 +248,11 @@ public enum SettingsPage {
             s.setAutoArchive(choice, profileID: DownloadLocations.profileID(parts[0]),
                              otherProfiles: parts[2].split(separator: ",").compactMap { DownloadLocations.profileID(String($0)) })
         case "splitMorePanes": guard let v = on() else { return nil }; s.splitMorePanes = v
+        case "splitMiddleClickAddsPane": guard let v = on() else { return nil }; s.splitMiddleClickAddsPane = v
+        case "littleWindowOnOptionCommandClick": guard let v = on() else { return nil }; s.littleWindowOnOptionCommandClick = v
+        case "littleWindowArchiveAfter":
+            guard let v = LittleWindowArchive(rawValue: value) else { return nil }
+            s.littleWindowArchiveAfter = v
         case "folderPreviews": guard let v = on() else { return nil }; s.folderPreviews = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v
