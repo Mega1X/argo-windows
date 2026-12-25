@@ -508,6 +508,20 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllBytes((Join-Path $chromeProfile "Sessions\Session_13380000000000000"), $session.ToArray())
   $env:ARGO_TEST_LOCALAPPDATA = $importRoot
   $checks += Test-Argo "imported" "https://example.com/" "{F6}||import book{ENTER}||chord:10+09||chord:20" $null $null "loaded 200 https://example.com/" "check: imported 1 bookmarks and 1 open tabs from Chrome into 1 spaces" '{"searchSuggestions": false}' $null 20
+  # The first launch's welcome over the window: through its steps, Chrome imported (Shift+Tab twice from Continue to its
+  # button) and Canva picked for the favorites. Done, it doesn't come back.
+  $env:ARGO_TEST_WELCOME = "12"
+  $checks += Test-Argo "welcome" "https://example.com/" "until:check: welcome open, 1 browsers||{ENTER}||{ENTER}||{ENTER}||chord:10+09||chord:10+09||chord:20||{ENTER}||chord:10+09||chord:10+09||chord:20||{TAB}{TAB}{ENTER}||{ENTER}||{ENTER}" $null $null "loaded 200 https://example.*/" "check: welcome finished, saved" '{"searchSuggestions": false}' $null 55
+  $welcomeLog = Join-Path $out "welcome.log"
+  foreach ($line in @("check: welcome imported 1 bookmarks and 1 open tabs from Chrome into 1 spaces", "check: welcome favorites 11 added")) {
+    if (-not ((Test-Path $welcomeLog) -and (Select-String -Path $welcomeLog -Pattern $line -SimpleMatch -Quiet))) { $checks += "welcome: the log has no '$line'" }
+  }
+  # With nothing open yet, the import takes the place of the empty first space.
+  $checks += Test-Argo "welcome-empty" $null "until:check: welcome open, 1 browsers||{ENTER}||{ENTER}||{ENTER}||chord:10+09||chord:10+09||chord:20" $null $null "loaded *" "check: welcome: the empty space went" '{"searchSuggestions": false}' $null 10
+  $env:ARGO_TEST_WELCOME = "1"
+  $checks += Test-Argo "welcome-once" "https://example.com/" $null "welcome" $null "loaded 200 https://example.*/" $null $null $null 5
+  if (Select-String -Path (Join-Path $out "welcome-once.log") -Pattern "check: welcome open" -SimpleMatch -Quiet) { $checks += "welcome-once: the welcome came back" }
+  Remove-Item Env:ARGO_TEST_WELCOME
   Remove-Item Env:ARGO_TEST_LOCALAPPDATA
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"

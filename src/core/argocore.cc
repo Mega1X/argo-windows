@@ -118,6 +118,11 @@ struct Api {
   double (*sidebar_resize_move)(double, double) = nullptr;
   double (*windows_sidebar_width)(const char*) = nullptr;
   char* (*windows_set_sidebar_width)(const char*, double) = nullptr;
+  int32_t (*welcome_due)(const char*, const char*) = nullptr;
+  char* (*welcome_state)(const char*, const char*, int32_t) = nullptr;
+  int32_t (*welcome_may_change)(const char*, const char*) = nullptr;
+  char* (*welcome_imported)(int32_t, int32_t, const char*) = nullptr;
+  char* (*sidebar_welcome_favorites)(const char*, const char*, const char*) = nullptr;
   char* (*shortcuts_state)(const char*, const char*, const char*) = nullptr;
   char* (*shortcuts_change)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*sidebar_space_symbol)(const char*, const char*, const char*) = nullptr;
@@ -310,7 +315,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 101;
+constexpr int kAbi = 102;
 
 struct State {
   std::once_flag once;
@@ -544,6 +549,11 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_resize_move", &api.sidebar_resize_move) &&
                      Bind(library, "argo_core_windows_sidebar_width", &api.windows_sidebar_width) &&
                      Bind(library, "argo_core_windows_set_sidebar_width", &api.windows_set_sidebar_width) &&
+                     Bind(library, "argo_core_welcome_due", &api.welcome_due) &&
+                     Bind(library, "argo_core_welcome_state", &api.welcome_state) &&
+                     Bind(library, "argo_core_welcome_may_change", &api.welcome_may_change) &&
+                     Bind(library, "argo_core_welcome_imported", &api.welcome_imported) &&
+                     Bind(library, "argo_core_sidebar_welcome_favorites", &api.sidebar_welcome_favorites) &&
                      Bind(library, "argo_core_shortcuts_state", &api.shortcuts_state) &&
                      Bind(library, "argo_core_shortcuts_change", &api.shortcuts_change) &&
                      Bind(library, "argo_core_sidebar_space_symbol", &api.sidebar_space_symbol) &&
@@ -1318,6 +1328,45 @@ bool ChangeSpaceTheme(const std::string& space, const std::string& key, const st
   return ChangeSidebar(state, [&](const char* json) {
     return state.api.sidebar_space_theme(json, space.c_str(), key.c_str(), value.c_str());
   });
+}
+
+bool WelcomeDue() {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  const std::optional<std::string> sidebar = ReadFile(state.data_dir / "sidebar.json");
+  return state.api.welcome_due(settings ? settings->c_str() : nullptr, sidebar ? sidebar->c_str() : nullptr) != 0;
+}
+
+std::string WelcomeState(const std::vector<ImportSource>& browsers, bool offers_default) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  std::string lines;
+  for (const ImportSource& browser : browsers) lines += browser.name + '\t' + std::to_string(browser.profiles.size()) + '\n';
+  const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
+  return Take(state.api, state.api.welcome_state(settings ? settings->c_str() : nullptr, lines.c_str(), offers_default ? 1 : 0));
+}
+
+bool WelcomeMayChange(const std::string& key, const std::string& value) {
+  const State& state = Shared();
+  return state.loaded && state.api.welcome_may_change(key.c_str(), value.c_str()) != 0;
+}
+
+std::string WelcomeImported(int bookmarks, int tabs, const std::string& browser) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.welcome_imported(bookmarks, tabs, browser.c_str())) : std::string();
+}
+
+bool AddWelcomeFavorites(const std::string& space, const std::string& picked) {
+  State& state = Shared();
+  if (!state.loaded) return false;
+  if (!ChangeSidebar(state, [&](const char* json) {
+        return state.api.sidebar_welcome_favorites(json, space.c_str(), picked.c_str());
+      })) {
+    return false;
+  }
+  if (SharingOn(state)) Shape(state, true);
+  return true;
 }
 
 bool SetSpaceEngine(const std::string& space, const std::string& engine) {

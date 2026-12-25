@@ -679,7 +679,7 @@ bool IsBoostEditorPage(std::string_view url) {
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
   if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url) &&
-      !IsAgentsPage(url) && !IsShortcutsPage(url) && !IsBlockListsPage(url)) {
+      !IsAgentsPage(url) && !IsShortcutsPage(url) && !IsBlockListsPage(url) && !IsWelcomePage(url)) {
     return std::nullopt;
   }
   return FragmentChange(url, token);
@@ -981,6 +981,89 @@ std::string BlockListsPageUrl(std::string_view state, std::string_view token) {
 }
 
 bool IsBlockListsPage(std::string_view url) { return url.substr(0, kBlockListsPrefix.size()) == kBlockListsPrefix; }
+
+namespace {
+
+constexpr std::string_view kWelcomePrefix = "data:text/html;charset=utf-8,%3C!--argo-welcome--%3E";
+
+// The welcome: one step on screen at a time, each a heading, a line and what to choose, with the way on at the foot. The
+// first and last are Argo's navy-to-Aegean glow. Browsers' names come from the folders found, so they go in as text.
+constexpr std::string_view kWelcomePage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Welcome to Argo</title>"
+    "<style>"
+    "html,body{height:100%}html{background:#F7F5F0}"
+    "body{margin:0;color:#111827;font:14px/1.45 'Segoe UI',system-ui,sans-serif}"
+    "main{box-sizing:border-box;height:100%;display:flex;flex-direction:column;padding:44px 56px 32px}"
+    "main.glow{background:linear-gradient(160deg,#0F1E3A,#1E3F66 55%,#3C6E9F);color:#fff;border-bottom:3px solid #B8864B}"
+    "h1{font:400 34px/1.15 'Instrument Serif',Georgia,serif;margin:0 0 8px;outline:none}.glow h1{font-size:54px;margin-top:88px}"
+    "p{margin:0;color:#4B5563;max-width:460px}.glow p{color:rgba(255,255,255,.8);font-size:16px}"
+    "#body{flex:1;min-height:0;overflow:auto;margin:20px -4px 0;padding:4px}"
+    ".card{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:12px 16px;"
+    "margin-bottom:8px}.card div{flex:1;min-width:0;overflow-wrap:anywhere}.card span{display:block;color:#4B5563;font-size:12px}"
+    "label.card{cursor:pointer}input[type=checkbox],input[type=radio]{accent-color:#1F4E79;margin:0;flex:none}"
+    ".grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}"
+    ".site{background:#fff;border:1px solid #E5E0D5;border-radius:10px;padding:18px 8px;color:#111827}"
+    ".site[aria-pressed=true]{border-color:#1F4E79;box-shadow:inset 0 0 0 1px #1F4E79}"
+    ".colors{display:flex;gap:16px;margin-bottom:12px}"
+    ".colors button{width:36px;height:36px;border-radius:50%;border:1px solid rgba(17,24,39,.15);padding:0}"
+    ".colors button[aria-pressed=true]{box-shadow:0 0 0 2px #F7F5F0,0 0 0 4px #1F4E79}"
+    ".sides{display:flex;gap:16px;margin-top:20px}.sides label{display:flex;gap:6px;align-items:center}"
+    ".tip{display:flex;gap:16px;align-items:center;margin-bottom:12px}kbd{font:600 12px 'Segoe UI',sans-serif;min-width:104px;"
+    "text-align:center;border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:4px 8px;box-sizing:border-box}"
+    "#note:empty{display:none}#note{margin-top:12px;color:#1F4E79}"
+    "footer{display:flex;gap:8px;margin-top:16px}footer i{flex:1}footer .quiet:first-child{margin-left:-18px}"
+    "button{font:inherit;border:0;border-radius:6px;padding:8px 18px;cursor:pointer;background:#ECE8DF;color:#111827}"
+    "button.go{background:#1F4E79;color:#fff}button.quiet{background:none;color:#4B5563}"
+    ".glow button.go{background:#fff;color:#0F1E3A}.glow button.quiet{color:rgba(255,255,255,.8)}"
+    "button:disabled{opacity:.5;cursor:default}"
+    ":focus-visible{outline:2px solid #1F4E79;outline-offset:2px}.glow :focus-visible{outline-color:#fff}"
+    "</style></head><body><main id=\"main\"><h1 id=\"title\" tabindex=\"-1\"></h1><p id=\"about\"></p><div id=\"body\"></div>"
+    "<p id=\"note\" role=\"status\"></p><footer id=\"foot\"></footer></main>"
+    "<script>const token=@TOKEN@,s=JSON.parse(@STATE@);let n=0,at=0,color='',busy=false,sent='';const picked=new Set();"
+    "const $=i=>document.getElementById(i);"
+    "const hex=t=>Array.from(new TextEncoder().encode(t),x=>x.toString(16).padStart(2,'0')).join('');"
+    "const send=(k,v)=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+hex(String(v)));"
+    "const make=(t,p,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;p.append(e);return e};"
+    "const button=(p,x,c,f)=>{const b=make('button',p,c,x);b.addEventListener('click',f);return b};"
+    "const go=d=>{at+=d;$('note').textContent='';show()};"
+    "const steps=[{glow:1,title:'Welcome to Argo',about:'A calm, private browser. It takes a minute to set up, and you can change everything later.',"
+    "next:'Get started',other:['Skip',()=>send('done','skipped')]},"
+    "...s.offersDefault?[{title:'Open links in Argo',about:'Windows lets only you choose your browser. Pick Argo on the page it opens, then come back.',"
+    "body(p){button(p,'Choose in Windows Settings','',()=>send('default',''))}}]:[],"
+    "{title:'Your privacy',about:'Your spaces, tabs and archive stay on this PC. Argo sends no usage reports.',body(p){for(const o of s.privacy){"
+    "const l=make('label',p,'card'),b=make('input',l),t=make('div',l,'',o.name);b.type='checkbox';b.checked=o.on;make('span',t,'',o.detail);"
+    "b.addEventListener('change',()=>{o.on=b.checked;send(o.key,b.checked?1:0)})}}},"
+    "...s.browsers.length?[{title:'Bring your tabs',about:'Bookmarks become pinned tabs, and open tabs go in Today. The other browser stays as it is.',"
+    "body(p){s.browsers.forEach((o,i)=>{const c=make('div',p,'card'),t=make('div',c,'',o.name);make('span',t,'',o.detail);"
+    "const b=button(c,o.done?'Imported':'Import','',()=>{busy=true;sent=i;show();$('note').textContent='Importing from '+o.name+'\xE2\x80\xA6';send('import',i)});"
+    "b.setAttribute('aria-label',(o.done?'Imported from ':'Import from ')+o.name);b.disabled=busy||o.done})}}]:[],"
+    "{title:'Keep favorites close',about:'Pick the sites you use most. They stay at the top of the sidebar.',body(p){const g=make('div',p,'grid');"
+    "s.sites.forEach((o,i)=>{const b=button(g,o,'site',()=>{picked.has(i)?picked.delete(i):picked.add(i);b.setAttribute('aria-pressed',picked.has(i))});"
+    "b.setAttribute('aria-pressed',picked.has(i))})},leave(){if(picked.size)send('sites',[...picked].join(','))}},"
+    "{title:'Make it yours',about:'Pick a color for this space, and where the sidebar goes.',body(p){s.colors.forEach((g,i)=>{const r=make('div',p,'colors');"
+    "g.forEach((c,j)=>{const v=i+'x'+j,b=button(r,'','',()=>{color=v;send('color',v);for(const e of p.querySelectorAll('.colors button'))"
+    "e.setAttribute('aria-pressed',e===b)});b.style.background=c;b.setAttribute('aria-label','Color '+(i*g.length+j+1));b.setAttribute('aria-pressed',color===v)})});"
+    "const w=make('div',p,'sides');for(const[x,v]of[['Sidebar on the left',false],['On the right',true]]){const l=make('label',w),b=make('input',l);"
+    "b.type='radio';b.name='side';b.checked=s.right===v;l.append(x);b.addEventListener('change',()=>{s.right=v;send('sidebarOnRight',v?1:0)})}}},"
+    "{glow:1,title:'All set',about:'Three keys worth knowing.',next:'Start browsing',body(p){for(const[k,x]of[['Ctrl + K','Find a tab, a page or a command'],"
+    "['Alt + Shift + =','Put two pages side by side'],['Ctrl + ,','Open Settings']]){const t=make('div',p,'tip');make('kbd',t,'',k);make('div',t,'',x)}}}];"
+    "function show(){const o=steps[at],last=at===steps.length-1;$('main').className=o.glow?'glow':'';$('title').textContent=o.title;"
+    "$('about').textContent=o.about;const p=$('body'),f=$('foot');p.textContent='';f.textContent='';if(o.body)o.body(p);"
+    "if(at&&!last)button(f,'Back','quiet',()=>go(-1)).disabled=busy;make('i',f);if(o.other)button(f,o.other[0],'quiet',o.other[1]);"
+    "const b=button(f,o.next||'Continue','go',()=>{if(o.leave)o.leave();last?send('done','finished'):go(1)});b.disabled=busy;b.focus()}"
+    "function argoWelcome(r){busy=false;if(r.imported)s.browsers[sent].done=true;show();$('note').textContent=r.note}"
+    "show()</script></body></html>";
+
+}  // namespace
+
+std::string WelcomePageUrl(std::string_view state, std::string_view token) {
+  std::string html(kWelcomePage);
+  html.replace(html.find("@TOKEN@"), 7, JsonString(token));
+  html.replace(html.find("@STATE@"), 7, JsonString(state));
+  return std::string(kWelcomePrefix) + PercentEncode(html);
+}
+
+bool IsWelcomePage(std::string_view url) { return url.substr(0, kWelcomePrefix.size()) == kWelcomePrefix; }
 
 namespace {
 

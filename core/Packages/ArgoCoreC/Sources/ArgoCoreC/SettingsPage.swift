@@ -238,6 +238,8 @@ public enum SettingsPage {
         case "tabSleepAfter":
             guard let after = TabSleepThreshold(rawValue: value) else { return nil }
             s.tabSleepAfter = after
+        // The first launch's welcome is done (Welcome.isDue), under the Mac's name for it.
+        case "welcomed": guard let v = on() else { return nil }; s.hasSeenImportPrompt = v
         // The bar's Keep This Site Active: `value` is the page, whose site goes into or out of keepActiveSites.
         case "keepActiveSite":
             guard value.hasPrefix("http"), let host = AppSettings.filterHost(value) else { return nil }

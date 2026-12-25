@@ -25,10 +25,15 @@ class BoostWindow : public CefWindowDelegate,
   // The theme editor (ThemeEditorPageUrl) opens in it as well, as "Theme color".
   static void Open(const std::string& title, const std::string& url, const std::string& token, const CefRect& beside,
                    Changed on_change);
+  // The welcome (WelcomePageUrl): wider, in the middle of `over`. Closed by the person, it says "closed" to `on_change`.
+  static void OpenOver(const std::string& title, const std::string& url, const std::string& token, const CefRect& over,
+                       Changed on_change);
   static void CloseOpen();
   static bool IsOpen();
   // Runs `script` in the editor's page (argoState, argoZapping).
   static void Run(const std::string& script);
+  // In front again, with the keys, after something it did gave them to the browser window.
+  static void TakeKeys();
   // Zap: the editor stays over the page clicked behind it.
   static void StayOnTop(bool on);
 
@@ -68,6 +73,7 @@ class BoostWindow : public CefWindowDelegate,
   std::string token_;
   CefRect beside_;
   Changed on_change_;
+  bool centered_ = false;
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefBrowserView> page_;
 

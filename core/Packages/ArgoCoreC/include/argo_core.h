@@ -531,6 +531,15 @@ void argo_core_sidebar_resize_begin(double width);
 double argo_core_sidebar_resize_move(double translation, double speed);
 double argo_core_windows_sidebar_width(const char *json);
 char *argo_core_windows_set_sidebar_width(const char *json, double width);
+/* The first launch's welcome (ABI 102). due: 1 until settings.json's hasSeenImportPrompt (the setting "welcomed"), for a
+   sidebar with two tabs at most. state: its page's object, from "name<TAB>profiles" lines of browsers. may_change: 1 for a
+   setting and value the page may give. imported: what an import brought, as a sentence. sidebar_welcome_favorites:
+   sidebar.json's text with the picked sites (their places, by commas) in the space's favorites. */
+int32_t argo_core_welcome_due(const char *settings, const char *sidebar);
+char *argo_core_welcome_state(const char *settings, const char *browsers, int32_t offers_default);
+int32_t argo_core_welcome_may_change(const char *key, const char *value);
+char *argo_core_welcome_imported(int32_t bookmarks, int32_t tabs, const char *browser);
+char *argo_core_sidebar_welcome_favorites(const char *json, const char *space, const char *picked);
 
 #ifdef __cplusplus
 }

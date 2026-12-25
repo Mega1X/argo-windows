@@ -1418,6 +1418,25 @@ int main(int argc, char* argv[]) {
     Check(ChangeShortcuts(actions, "resetAll", "1", &note) && ShortcutLines(actions).rfind("newTab\t1,84\t", 0) == 0, "and all go back");
   }
 
+  // The first launch's welcome: its page, what it may change, favorites, and done for good.
+  if (ArgoCoreLoaded()) {
+    const std::string state = WelcomeState({{"Chrome", {{"one", "Chrome"}, {"two", "Work"}}}}, true);
+    Check(state.find("2 profiles") != std::string::npos, "the welcome lists a browser");
+    const std::string page = WelcomePageUrl(state, "tok");
+    Check(IsWelcomePage(page) && !IsBlockListsPage(page), "the welcome page knows itself");
+    const auto change = BoostEditorChange(page + "#argo:tok:1:httpsOnly=31", "tok");
+    Check(change && change->first == "httpsOnly" && TextFromHex(change->second) == "1", "and gives its changes");
+    Check(WelcomeMayChange("httpsOnly", "1") && !WelcomeMayChange("lookout", "0"), "only its own settings");
+    Check(WelcomeImported(2, 0, "Edge") == "Brought over 2 bookmarks from Edge.", "an import is said");
+    const std::string space = LoadSpaces().front().id;
+    const size_t before = SpaceTabs(space).size();
+    Check(AddWelcomeFavorites(space, "11") && SpaceTabs(space).size() == before + 1, "a picked site is a favorite");
+    ChangeSetting("welcomed", "1");
+    Check(!WelcomeDue(), "and the welcome is done");
+  } else {
+    Check(!WelcomeDue() && WelcomeState({}, false).empty(), "no welcome without ArgoCore");
+  }
+
   // The sidebar with the mouse: a menu's rows, where a drag lands, and a width that is kept.
   if (ArgoCoreLoaded()) {
     const std::vector<SidebarMenuRow> menu = SidebarMenuRows(R"({"kind":"tab","web":true,"others":true})");

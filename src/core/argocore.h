@@ -208,6 +208,15 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
 // over, -1 when sidebar.json couldn't be written.
 int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces, int* open_tabs = nullptr);
 
+// The first launch's welcome (Welcome.swift): whether it shows, its page's state, the settings its switches may change, what
+// an import brought, as a sentence, and the sites picked for the space's favorites (their places, by commas). Done, the
+// setting "welcomed" is 1.
+bool WelcomeDue();
+std::string WelcomeState(const std::vector<ImportSource>& browsers, bool offers_default);
+bool WelcomeMayChange(const std::string& key, const std::string& value);
+std::string WelcomeImported(int bookmarks, int tabs, const std::string& browser);
+bool AddWelcomeFavorites(const std::string& space, const std::string& picked);
+
 // A Chromium profile's last session: its newest Sessions/Session_* file, else
 // an older Chromium's "Current Session"; empty for none.
 std::filesystem::path LastSession(const std::filesystem::path& profile);
