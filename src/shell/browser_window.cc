@@ -1062,6 +1062,10 @@ bool BrowserWindow::OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEve
   CHECK_TRACE("page key " << event.windows_key_code << " modifiers " << event.modifiers);
   if (SpeakTakesKey(event, browser)) return true;
   if (LensTakesKey(event)) return true;
+  if (event.windows_key_code == kKeyEscape && !picks_.empty()) {
+    ClearPicks();
+    return true;
+  }
   if (event.windows_key_code == kKeyEscape && full_screen_browser_ && browser->GetIdentifier() == full_screen_browser_) {
     // Esc leaves full screen before the page sees it, so no page can keep it.
     LeavePageFullScreen(true);
@@ -1151,7 +1155,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       NewTab(std::string());
       return true;
     case kCommandCloseTab:
-      if (shown_) CloseTab(shown_);
+      if (!ClosePicked() && shown_) CloseTab(shown_);
       return true;
     case kCommandFocusAddress:
       PeekSidebar();
@@ -1788,7 +1792,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   } else if (button->IsSame(space_confirm_)) {
     if (space_panel_mode_ == SpacePanel::kEdit || space_panel_mode_ == SpacePanel::kFolder ||
         space_panel_mode_ == SpacePanel::kTab || space_panel_mode_ == SpacePanel::kTabIcon ||
-        space_panel_mode_ == SpacePanel::kLanguages) {
+        space_panel_mode_ == SpacePanel::kLanguages || space_panel_mode_ == SpacePanel::kPinnedPage) {
       SaveSpaceName();
     } else if (space_panel_mode_ == SpacePanel::kDelete) {
       DeleteShownSpace();
@@ -1905,7 +1909,10 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     }
     for (const Tab& tab : tabs_) {
       if (button->IsSame(tab.label)) {
-        ShowTab(tab.id);
+        const int id = tab.id;
+        if ((ControlHeld() || ShiftHeld()) && PickRow(id, ShiftHeld())) return;
+        ClearPicks(id);
+        ShowTab(id);
         return;
       }
       if (button->IsSame(tab.close)) {
@@ -1992,6 +1999,10 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
     return true;
   }
   if (event.windows_key_code == kKeyEscape) {
+    if (!bar_open && !picks_.empty()) {
+      ClearPicks();
+      return true;
+    }
     if (bar_open) {
       // First Escape closes the rows and drops the completion; the next puts the
       // page's address back.
@@ -2992,7 +3003,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "manageSpaces") {
     OpenManageSpaces();
   } else if (id == "closeTab") {
-    if (shown_) CloseTab(shown_);
+    if (!ClosePicked() && shown_) CloseTab(shown_);
   } else if (id == "pinTab") {
     if (page) MoveToSection(tab->id, tab->section == "pinned" ? "today" : "pinned");
   } else if (id.rfind("spaceEngine:", 0) == 0) {
@@ -3129,7 +3140,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "toggleSidebar") {
     ToggleSidebar();
   } else if (id == "copyURL") {
-    if (page) CopyToClipboard(core::CleanUrl(tab->url));
+    if (Picked().size() > 1) RunPicked("copyLinks");
+    else if (page) CopyToClipboard(core::CleanUrl(tab->url));
   } else if (id == "copyURLMarkdown") {
     if (page) {
       const std::string link = core::MarkdownLink(tab->name, tab->title, tab->url);
@@ -4634,6 +4646,8 @@ void BrowserWindow::SwitchSpace(const std::string& space, int show) {
     return;
   }
   if (BrowserWindow* holder = HolderOf(space, false)) holder->ReleaseParked(space);
+  picks_.clear();
+  pick_anchor_ = 0;
   SaveTabs();  // this space's tabs, as they are
   // The tab on screen was until now, for the recent tabs' order.
   if (Tab* leaving_tab = FindTab(shown_)) leaving_tab->last_shown = std::chrono::steady_clock::now();
@@ -5171,6 +5185,10 @@ void BrowserWindow::SaveSpaceName() {
   }
   if (space_panel_mode_ == SpacePanel::kTabIcon) {
     SaveTabIcon();
+    return;
+  }
+  if (space_panel_mode_ == SpacePanel::kPinnedPage) {
+    SavePinnedPage();
     return;
   }
   if (space_panel_mode_ == SpacePanel::kTab && space_name_) {
@@ -6469,6 +6487,67 @@ void BrowserWindow::OpenTabEditor(int id) {
   CHECK_TRACE("tab editor open");
 }
 
+void BrowserWindow::OpenPinnedPageEditor(int id) {
+  SaveTabs();  // its item in sidebar.json, as it is now
+  const Tab* tab = FindTab(id);
+  const std::optional<core::PinnedHomePage> home = tab && !own_space_ ? core::PinnedHome(tab->saved_id) : std::nullopt;
+  if (!space_panel_ || !home) return;
+  editing_tab_ = id;
+  space_panel_mode_ = SpacePanel::kPinnedPage;
+  space_heading_->SetText("Edit pinned URL");
+  space_name_->SetText(home->url);
+  space_name_->SetVisible(true);
+  space_icon_->SetVisible(false);
+  space_swatches_->SetVisible(false);
+  space_profile_->SetVisible(false);
+  space_profile_name_->SetVisible(false);
+  space_symbols_->SetVisible(false);
+  space_picture_->SetVisible(false);
+  space_note_->SetText("What opens first when you click this tab.");
+  space_note_->SetVisible(true);
+  space_note_more_->SetVisible(false);
+  space_confirm_->SetText("Save");
+  space_cancel_->SetVisible(true);
+  PeekSidebar();
+  space_panel_->SetVisible(true);
+  Relayout();
+  space_name_->RequestFocus();
+  space_name_->SelectAll(false);
+  CHECK_TRACE("pinned page editor open: " << home->url.substr(0, 80));
+}
+
+void BrowserWindow::SavePinnedPage() {
+  Tab* tab = FindTab(editing_tab_);
+  const std::optional<core::PinnedHomePage> before = tab ? core::PinnedHome(tab->saved_id) : std::nullopt;
+  const std::string typed = space_name_ ? space_name_->GetText().ToString() : std::string();
+  if (before && !core::SetPinnedHome(tab->saved_id, &typed)) {
+    // Words or a script can't be the pinned page: the panel stays for another try.
+    space_note_->SetText("Type a web address, such as example.com.");
+    CHECK_TRACE("pinned page not an address");
+    return;
+  }
+  const std::optional<core::PinnedHomePage> home = before ? core::PinnedHome(tab->saved_id) : std::nullopt;
+  if (home) {
+    // A tab on its old page goes to the new one; one that went elsewhere stays there.
+    if (tab->url == before->url && home->url != before->url) {
+      tab->title.clear();
+      ResetToHome(*tab, *home);
+    }
+    RefreshToolbar();
+    SaveTabs();
+    CHECK_TRACE("pinned page now " << home->url.substr(0, 80));
+  }
+  editing_tab_ = 0;
+  CloseSpacePanel();
+}
+
+void BrowserWindow::ReplacePinnedPage(int id) {
+  SaveTabs();  // the page it is on is the one sidebar.json has
+  const Tab* tab = FindTab(id);
+  if (!tab || own_space_ || !core::SetPinnedHome(tab->saved_id, nullptr)) return;
+  CHECK_TRACE("pinned page now " << tab->url.substr(0, 80));
+}
+
 void BrowserWindow::OpenTabIconEditor(int id) {
   if (!space_panel_ || !FindTab(id) || !core::ArgoCoreLoaded()) return;
   editing_tab_ = id;
@@ -7613,6 +7692,75 @@ void BrowserWindow::PlaceTabAfter(int id, int after) {
   tabs_.insert(to == tabs_.end() ? to : to + 1, tab);
 }
 
+int BrowserWindow::PaneOf(int id) {
+  Tab* tab = FindTab(id);
+  if (!tab) return 0;
+  if (tab->section == "today") {
+    tab->group = 0;
+    return id;
+  }
+  // A favorite or pinned tab stays where it is: its page goes into the split as a Today copy, as the Mac's createSplit
+  // does. It loads once the split shows.
+  const std::string url = tab->url;
+  const std::string title = tab->title;
+  const int copy = AddTab(nullptr);
+  FindTab(copy)->url = url;
+  FindTab(copy)->title = title;
+  return copy;
+}
+
+int BrowserWindow::StartSplit(int id) {
+  const int anchor = PaneOf(id);
+  if (!anchor) return 0;
+  if (anchor != id) {
+    // The copy comes first in Today.
+    const auto from = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == anchor; });
+    const Tab moved = *from;
+    tabs_.erase(from);
+    tabs_.insert(std::find_if(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; }), moved);
+  }
+  SplitView split;
+  split.id = next_split_++;
+  split.saved_id = NewItemId();
+  split.focus = anchor;
+  split.row = CefPanel::CreatePanel(nullptr);
+  split.label = MakeButton("Split View", "Show split view", false);
+  split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  split.row->AddChildView(split.label);
+  FindTab(anchor)->split = split.id;
+  splits_.push_back(std::move(split));
+  return anchor;
+}
+
+void BrowserWindow::SplitTabs(const std::vector<int>& ids) {
+  const bool nested = std::any_of(ids.begin(), ids.end(), [this](int id) {
+    const Tab* tab = FindTab(id);
+    return !tab || tab->split;
+  });
+  if (own_space_ || nested || ids.size() < 2 || static_cast<int>(ids.size()) > core::SplitPaneLimit()) {
+    AlertSound();
+    return;
+  }
+  const int anchor = StartSplit(ids.front());
+  const int split = FindTab(anchor)->split;
+  int last = anchor;
+  for (size_t i = 1; i < ids.size(); ++i) {
+    const int pane = PaneOf(ids[i]);
+    FindTab(pane)->split = split;
+    PlaceTabAfter(pane, last);
+    last = pane;
+  }
+  // The pages already open lie in the sidebar's order; ShowTab places them again if one has to load.
+  for (const int pane : PanesOf(split)) {
+    if (const Tab* tab = FindTab(pane); tab->view) content_->ReorderChildView(tab->view, -1);
+  }
+  RebuildTabRows();
+  ShowTab(anchor);
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("split view: " << PanesOf(split).size() << " picked tabs side by side");
+}
+
 void BrowserWindow::AddSplitView(const std::string& link) {
   const Tab* shown = ShownTab();
   if (!shown || !shown->view || own_space_) return;
@@ -7624,34 +7772,8 @@ void BrowserWindow::AddSplitView(const std::string& link) {
       AlertSound();
       return;
     }
-  } else if (shown->section != "today") {
-    // A favorite or pinned tab stays where it is: its page goes into the split as a
-    // Today copy, first in Today, as the Mac's createSplit does.
-    const std::string url = shown->url;
-    const std::string title = shown->title;
-    CefBrowserSettings settings;
-    anchor = AddTab(CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this));
-    Tab* copy = FindTab(anchor);
-    copy->url = url;
-    copy->title = title;
-    const auto today = std::find_if(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; });
-    if (today != tabs_.end() && today->id != anchor) {
-      Tab moved = *copy;
-      tabs_.erase(std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return t.id == anchor; }));
-      tabs_.insert(std::find_if(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; }), moved);
-    }
-  }
-  if (!FindTab(anchor)->split) {
-    SplitView split;
-    split.id = next_split_++;
-    split.saved_id = NewItemId();
-    split.focus = anchor;
-    split.row = CefPanel::CreatePanel(nullptr);
-    split.label = MakeButton("Split View", "Show split view", false);
-    split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    split.row->AddChildView(split.label);
-    FindTab(anchor)->split = split.id;
-    splits_.push_back(std::move(split));
+  } else {
+    anchor = StartSplit(anchor);
   }
   const int split = FindTab(anchor)->split;
   // The new pane opens on the start page, after the one in front, with the cursor
@@ -9469,6 +9591,7 @@ void BrowserWindow::RemoveTab(int id) {
   std::erase(order_, "t" + std::to_string(id));
   tabs_.erase(tabs_.begin() + (tab - tabs_.data()));
   if (previous_ == id) previous_.reset();
+  picks_.erase(id);
   DissolveLoneSplits();
   RebuildTabRows();
 
@@ -9570,7 +9693,7 @@ CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
 
 void BrowserWindow::RefreshTabRow(const Tab& tab) {
   const bool shown = tab.id == shown_;
-  tab.row->SetBackgroundColor(shown ? ShownColor() : SidebarColor());
+  tab.row->SetBackgroundColor(shown || picks_.count(tab.id) ? ShownColor() : SidebarColor());
   // Its site's icon: the one kept, until the page gives its own.
   if (const std::string file = core::SiteIconFile(tab.url); file != tab.icon_file || (!tab.icon && !file.empty())) {
     if (file != tab.icon_file) tab.icon = nullptr;

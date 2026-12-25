@@ -2,11 +2,11 @@ import ArgoCore
 import Foundation
 
 /// The menus of the sidebar's rows (the Mac's SidebarMenus): right-click a tab, a pinned tab or favorite, a split and its
-/// panes, a group, a folder, a live folder, or the space. What Windows has no way to do yet is left out.
+/// panes, a group, a folder, a live folder, several picked tabs, or the space. What Windows has no way to do yet is left out.
 public enum SidebarMenu {
     /// What was clicked, as the shell's JSON gives it; a missing key is off.
     public struct Place: Decodable, Equatable {
-        /// tab, pinned, favorite, pane, split, group, folder, live or space.
+        /// tab, pinned, favorite, pane, split, group, folder, live, picked or space.
         public var kind: String
         public var web = false        // its page is a website's
         public var open = false       // it is the tab on screen
@@ -16,12 +16,17 @@ public enum SidebarMenu {
         public var vertical = false   // a split's panes are stacked
         public var others = false     // Today has other tabs
         public var below = false      // Today has tabs below it
+        public var home = false       // a pinned tab or favorite with a page of its own, which can change
+        public var away = false       // and it is on another page
+        public var count = 0          // how many tabs are picked
+        public var inSplit = false    // one of them is a split's pane
+        public var panes = 0          // the most a split holds
         public var isPrivate = false  // an incognito window's, or a Blank Window's
         public var space = ""
         public var spaces: [[String]] = []  // id and title
 
         enum CodingKeys: String, CodingKey {
-            case kind, web, open, muted, named, customIcon, vertical, others, below, isPrivate, space, spaces
+            case kind, web, open, muted, named, customIcon, vertical, others, below, home, away, count, inSplit, panes, isPrivate, space, spaces
         }
 
         public init(kind: String) { self.kind = kind }
@@ -32,6 +37,9 @@ public enum SidebarMenu {
             kind = try c.decode(String.self, forKey: .kind)
             web = flag(.web); open = flag(.open); muted = flag(.muted); named = flag(.named)
             customIcon = flag(.customIcon); vertical = flag(.vertical); others = flag(.others); below = flag(.below)
+            home = flag(.home); away = flag(.away); inSplit = flag(.inSplit)
+            count = (try? c.decode(Int.self, forKey: .count)) ?? 0
+            panes = (try? c.decode(Int.self, forKey: .panes)) ?? 0
             isPrivate = flag(.isPrivate)
             space = (try? c.decode(String.self, forKey: .space)) ?? ""
             spaces = (try? c.decode([[String]].self, forKey: .spaces)) ?? []
@@ -58,6 +66,10 @@ public enum SidebarMenu {
                 if p.customIcon { look.append(Row("siteIcon", "Use Site Icon")) }
                 look.append(Row("rename", "Rename…"))
                 if p.named { look.append(Row("pageTitle", "Use Page Title")) }
+                if p.home {
+                    look.append(Row("editPinnedURL", "Edit Pinned URL…"))
+                    look.append(Row("replacePinnedURL", "Replace Pinned URL with Current", enabled: p.away))
+                }
             }
             look.append(Row("mute", p.muted ? "Unmute" : "Mute"))
             if p.open, p.web, !p.isPrivate { look.append(Row("customize", "Customize Page…")) }
@@ -74,6 +86,8 @@ public enum SidebarMenu {
                        Row("archiveBelow", p.isPrivate ? "Close Tabs Below" : "Archive Tabs Below", enabled: p.below)]
             }
             sections = [[Row("copyLink", "Copy Link", enabled: p.web)], look, more, end]
+        case "picked":
+            sections = picked(p)
         case "pane":
             sections = [[Row("separate", "Separate from Split View")],
                         [Row("mute", p.muted ? "Unmute" : "Mute"), Row("copyLink", "Copy Link", enabled: p.web),
@@ -101,13 +115,34 @@ public enum SidebarMenu {
         return Array(sections.filter { !$0.isEmpty }.joined(separator: [Row.line]))
     }
 
-    /// Move to ▸: every space, the tab's own ticked. ">" opens a submenu and "<" ends it.
+    /// Several tabs picked with Ctrl- or Shift-click: PickedTabsMenu's rows, without the ones it always dims (Change Icon…,
+    /// Archive Tabs Below) and Share, which the Mac's Argo leaves out too. A private window's tabs are only closed.
+    private static func picked(_ p: Place) -> [[Row]] {
+        // The shell doesn't follow which tabs play sound, so Mute stays lit, as on one tab.
+        let picks = PickedTabsMenu.Picks(count: p.count, allMuted: p.muted, anySound: true, anyInSplit: p.inSplit,
+                                         paneLimit: p.panes > 0 ? p.panes : PickedTabsMenu.maxPanes)
+        return PickedTabsMenu.shown(for: picks).map { section in
+            section.flatMap { id -> [Row] in
+                let row = Row(id, PickedTabsMenu.title(id, for: picks), enabled: PickedTabsMenu.isEnabled(id, for: picks))
+                switch id {
+                case "copyLinks": return [Row(id, row.title, enabled: p.web)]
+                case "mute", "duplicate": return [row]
+                case "openInSplitView", "newFolder": return p.isPrivate ? [] : [row]
+                case "moveTo": return moveTo(p)
+                case "archive": return [Row(id, p.isPrivate ? "Close Tabs" : row.title)]
+                default: return []
+                }
+            }
+        }
+    }
+
+    /// Move to ▸: every space, the tab's own ticked, then a new one. ">" opens a submenu and "<" ends it.
     private static func moveTo(_ p: Place) -> [Row] {
         let spaces = p.spaces.filter { $0.count == 2 }
-        guard !p.isPrivate, p.web, spaces.count > 1 else { return [] }
+        guard !p.isPrivate, p.web, !spaces.isEmpty else { return [] }
         return [Row(">", "Move to")]
             + spaces.map { Row("moveTo:" + $0[0], $0[1].isEmpty ? "Space" : $0[1], checked: $0[0] == p.space) }
-            + [Row("<", "")]
+            + [Row.line, Row("moveToNew", "New Space…"), Row("<", "")]
     }
 
     /// "id<TAB>title<TAB>flags" lines, flags "d" for dimmed and "c" for ticked.
@@ -117,6 +152,25 @@ public enum SidebarMenu {
             let title = String(row.title.map { $0.isNewline || $0 == "\t" ? " " : $0 })
             return "\(row.id)\t\(title)\t\(row.enabled ? "" : "d")\(row.checked ? "c" : "")"
         }.joined(separator: "\n")
+    }
+}
+
+/// Tabs picked in the sidebar with Ctrl- or Shift-click, which its menu and a drag then act on together (the Mac's
+/// SidebarUIState.pick).
+public enum SidebarPicks {
+    /// What is picked once `id` was clicked, in the order of `rows` (the tabs listed, from the top). Ctrl picks a tab or lets
+    /// it go; Shift (`range`) adds the run from `anchor`, the last one clicked. The open tab counts as picked at the start.
+    public static func picking(_ id: String, range: Bool, rows: [String], picked: [String], open: String, anchor: String) -> [String] {
+        var picks = Set(picked).intersection(rows)
+        guard let place = rows.firstIndex(of: id) else { return rows.filter(picks.contains) }
+        if picks.isEmpty, rows.contains(open) { picks = [open] }
+        if range {
+            let from = rows.firstIndex(of: anchor) ?? rows.firstIndex(of: open) ?? place
+            picks.formUnion(rows[min(from, place)...max(from, place)])
+        } else if picks.remove(id) == nil {
+            picks.insert(id)
+        }
+        return rows.filter(picks.contains)
     }
 }
 
@@ -302,4 +356,13 @@ public func argo_core_windows_sidebar_width(_ json: UnsafePointer<CChar>?) -> Do
 @_cdecl("argo_core_windows_set_sidebar_width")
 public func argo_core_windows_set_sidebar_width(_ json: UnsafePointer<CChar>?, _ width: Double) -> UnsafeMutablePointer<CChar> {
     returned(KeptSidebarWidth.setting(width, in: json.map { String(cString: $0) }))
+}
+
+/// `rows` and `picked`: tab ids, one a line. The picked ones after a click on `id`, one a line (ABI 103).
+@_cdecl("argo_core_sidebar_pick")
+public func argo_core_sidebar_pick(_ id: UnsafePointer<CChar>?, _ range: Int32, _ rows: UnsafePointer<CChar>?,
+                                   _ picked: UnsafePointer<CChar>?, _ open: UnsafePointer<CChar>?,
+                                   _ anchor: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    returned(SidebarPicks.picking(string(id), range: range != 0, rows: textLines(rows), picked: textLines(picked),
+                                  open: string(open), anchor: string(anchor)).joined(separator: "\n"))
 }

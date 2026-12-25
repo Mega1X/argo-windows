@@ -24,6 +24,35 @@ public enum PinnedHome {
         }
         return nil
     }
+
+    /// Edit Pinned URL…: `item`'s home becomes what was typed, nil when that is no address or the tab has no home of its own
+    /// to change (SidebarStore.setPinnedURL). A tab on its old home goes along; one on another page keeps that.
+    public static func setting(_ typed: String, item: UUID, in document: SidebarDocument) -> SidebarDocument? {
+        guard let url = TypedURL.pinnedDestination(typed) else { return nil }
+        return changing(item, in: document) { tab in
+            if tab.url == tab.savedURL, tab.url != url {
+                tab.url = url
+                tab.savedTitle = ""
+                tab.faviconKey = FaviconKey.key(for: url)
+            }
+            if tab.savedURL != url { tab.homeTitle = nil }
+            tab.savedURL = url
+        }
+    }
+
+    /// Replace Pinned URL with Current: the page `item` is on becomes its home.
+    public static func replacing(item: UUID, in document: SidebarDocument) -> SidebarDocument? {
+        changing(item, in: document) { $0.makeCurrentPageHome() }
+    }
+
+    private static func changing(_ item: UUID, in document: SidebarDocument, _ change: (inout TabData) -> Void) -> SidebarDocument? {
+        guard home(document, item: item) != nil, let at = document.items.firstIndex(where: { $0.id == item }),
+              var tab = document.items[at].tab, tab.liveItemURL == nil else { return nil }
+        change(&tab)
+        var changed = document
+        changed.items[at].data = .tab(tab)
+        return changed
+    }
 }
 
 /// Collapse Pinned Tabs / Expand Pinned Tabs (the Mac's View menu, a click on the space's name; Arc's
@@ -62,6 +91,17 @@ public func argo_core_sidebar_pinned_home(_ json: UnsafePointer<CChar>?, _ item:
     guard let id = UUID(uuidString: string(item)), let home = PinnedHome.home(document(json), item: id) else { return returned("") }
     let title = String((home.title ?? "").map { $0 == "\t" || $0 == "\n" || $0 == "\r" ? " " : $0 })
     return returned("\(home.url)\t\(title)")
+}
+
+/// Edit Pinned URL… with what was typed, or with NULL Replace Pinned URL with Current (ABI 103): sidebar.json's new text,
+/// "" when nothing changes.
+@_cdecl("argo_core_sidebar_set_pinned_home")
+public func argo_core_sidebar_set_pinned_home(_ json: UnsafePointer<CChar>?, _ item: UnsafePointer<CChar>?,
+                                              _ typed: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    guard let id = UUID(uuidString: string(item)) else { return returned("") }
+    let read = document(json)
+    let changed = typed.map { PinnedHome.setting(String(cString: $0), item: id, in: read) } ?? PinnedHome.replacing(item: id, in: read)
+    return changed.map(encoded) ?? returned("")
 }
 
 @_cdecl("argo_core_windows_collapsed_pinned")

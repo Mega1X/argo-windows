@@ -181,6 +181,8 @@ struct Api {
   int (*keeps_active)(const char*, const char*) = nullptr;
   char* (*lookout_ahead)(const char*, const char*, const char*, const char*, int, int) = nullptr;
   char* (*sidebar_pinned_home)(const char*, const char*) = nullptr;
+  char* (*sidebar_set_pinned_home)(const char*, const char*, const char*) = nullptr;
+  char* (*sidebar_pick)(const char*, int32_t, const char*, const char*, const char*, const char*) = nullptr;
   char* (*windows_collapsed_pinned)(const char*) = nullptr;
   char* (*windows_set_collapsed_pinned)(const char*, const char*) = nullptr;
   char* (*pinned_listed)(const char*, const char*, const char*) = nullptr;
@@ -315,7 +317,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 102;
+constexpr int kAbi = 103;
 
 struct State {
   std::once_flag once;
@@ -612,6 +614,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_keeps_active", &api.keeps_active) &&
                      Bind(library, "argo_core_lookout_ahead", &api.lookout_ahead) &&
                      Bind(library, "argo_core_sidebar_pinned_home", &api.sidebar_pinned_home) &&
+                     Bind(library, "argo_core_sidebar_set_pinned_home", &api.sidebar_set_pinned_home) &&
+                     Bind(library, "argo_core_sidebar_pick", &api.sidebar_pick) &&
                      Bind(library, "argo_core_windows_collapsed_pinned", &api.windows_collapsed_pinned) &&
                      Bind(library, "argo_core_windows_set_collapsed_pinned", &api.windows_set_collapsed_pinned) &&
                      Bind(library, "argo_core_pinned_listed", &api.pinned_listed) &&
@@ -1484,6 +1488,14 @@ std::optional<PinnedHomePage> PinnedHome(const std::string& item) {
   return PinnedHomePage{line.substr(0, tab), line.substr(tab + 1)};
 }
 
+bool SetPinnedHome(const std::string& item, const std::string* typed) {
+  State& state = Shared();
+  if (!state.loaded || item.empty()) return false;
+  return ChangeSidebar(state, [&](const char* json) {
+    return state.api.sidebar_set_pinned_home(json, item.c_str(), typed ? typed->c_str() : nullptr);
+  });
+}
+
 std::set<std::string> LoadCollapsedPinned() {
   const State& state = Shared();
   if (!state.loaded) return {};
@@ -2096,6 +2108,24 @@ std::vector<SidebarMenuRow> SidebarMenuRows(const std::string& place) {
     rows.push_back({parts[0], parts[1], parts[2].find('d') == std::string::npos, parts[2].find('c') != std::string::npos});
   }
   return rows;
+}
+
+std::vector<int> PickTab(int id, bool range, const std::vector<int>& rows, const std::vector<int>& picked, int open, int anchor) {
+  const State& state = Shared();
+  if (!state.loaded) return {};
+  const auto lines = [](const std::vector<int>& ids) {
+    std::string text;
+    for (const int each : ids) text += std::to_string(each) + '\n';
+    return text;
+  };
+  std::vector<int> picks;
+  const std::string answer = Take(state.api, state.api.sidebar_pick(std::to_string(id).c_str(), range ? 1 : 0, lines(rows).c_str(),
+                                                                    lines(picked).c_str(), std::to_string(open).c_str(),
+                                                                    std::to_string(anchor).c_str()));
+  for (const std::string& line : Split(answer, '\n')) {
+    if (!line.empty()) picks.push_back(std::atoi(line.c_str()));
+  }
+  return picks;
 }
 
 std::optional<SidebarLanding> SidebarDrop(const std::vector<SidebarRowPlace>& rows, const std::string& dragged, int y) {

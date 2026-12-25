@@ -28,6 +28,12 @@ builds behave the same.
   panes, a group, a folder or the space for its menu. Drag a tab or folder to another place, into a folder, or between
   Today and the pinned tabs; a line shows where it lands, and Esc calls it off. Drag the sidebar's edge to make it wider or
   narrower, far in to hide it; a double click puts it at 228. The next launch keeps the width (`windows.json`).
+- **Several tabs at once**, as on the Mac: Ctrl-click picks tabs in the sidebar beside the open one, and Shift-click all
+  the ones between. Right-click one of them to copy their links, mute them, open them side by side, duplicate them, move
+  them to another space, put them in a new folder or archive them. Dragging one takes the others along, Ctrl+W closes them
+  all, and Esc or a plain click lets them go.
+- **Edit Pinned URL** and **Replace Pinned URL with Current**, in a pinned tab's or favorite's menu, change the page it
+  opens on.
 - **Archive tabs after** and **More than four panes in a split** are in Settings. The first is for the
   profile of the space you're in.
 - **Peek**, as on the Mac: Shift-click a link, or click a link to another site in a pinned tab or
@@ -470,6 +476,6 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 
 ## Not yet
 
-Code signing, importing passwords, previews of folders and favorites, page info, exporting a
-space, and picking several tabs at once. Translate, Cast and Chrome extensions need Chrome's own browser layer, which
+Code signing, importing passwords, previews of folders and favorites, page info, and exporting a
+space. Translate, Cast and Chrome extensions need Chrome's own browser layer, which
 CEF doesn't have. The Mac app's `ArgoCore` and its tests are the specification to port from.

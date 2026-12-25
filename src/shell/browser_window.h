@@ -347,6 +347,10 @@ class BrowserWindow : public CefWindowDelegate,
   void SetMuted(Tab& tab, bool muted);
   // Change Icon…: the space editor's emoji, symbols and picture, for a tab. Save with none is Use Site Icon.
   void OpenTabIconEditor(int id);
+  // Edit Pinned URL…: the page a pinned tab or favorite opens on. Replace Pinned URL with Current: the one it shows.
+  void OpenPinnedPageEditor(int id);
+  void SavePinnedPage();
+  void ReplacePinnedPage(int id);
   void SaveTabIcon();
   void SetTabIcon(Tab& tab, const std::string& key);
   void RefreshFolderRow(const Folder& folder);
@@ -676,6 +680,12 @@ class BrowserWindow : public CefWindowDelegate,
   std::vector<int> PanesOf(int split) const;
   // Moves the tab in tabs_ to just after `after`.
   void PlaceTabAfter(int id, int after);
+  // The Today tab that `id` is as a split's pane: itself, or a copy of a pinned tab or favorite.
+  int PaneOf(int id);
+  // A split of one pane, for others to join; the pane's tab.
+  int StartSplit(int id);
+  // Open in Split View on several picked tabs.
+  void SplitTabs(const std::vector<int>& ids);
   // `link`: a page for the new pane (Open Link in Split View), else the start page with the cursor in the address.
   void AddSplitView(const std::string& link = std::string());
   // A link opened from the page of the tab `source` (0: none): a new Today tab, `front` shown, else loading behind.
@@ -716,6 +726,20 @@ class BrowserWindow : public CefWindowDelegate,
   // tabs_ in the sidebar's order: favorites and pinned tabs as order_ has them, then Today.
   void SortTabs();
   void DropRow(const std::string& key, const core::SidebarLanding& landing);
+  // Tabs picked with Ctrl- or Shift-click, which the menu, a drag, Ctrl+W and Copy URL act on together. False when `id`
+  // can't be picked.
+  bool PickRow(int id, bool range);
+  void ClearPicks(int anchor = 0);
+  // The picked tabs, in the sidebar's order.
+  std::vector<int> Picked();
+  void RunPicked(const std::string& item);
+  // Ctrl+W with several picked: with a Today tab among them all go to the archive, else they only lose their pages.
+  bool ClosePicked();
+  // Another tab comes to the front when the one shown is among `going`.
+  void ShowBesides(const std::vector<int>& going);
+  void MoveToNewSpace(const std::vector<int>& ids);
+  std::set<int> picks_;
+  int pick_anchor_ = 0;  // where the next Shift-click's run starts
   void ShowDropLine(const std::optional<core::SidebarLanding>& landing);
   // The sidebar's edge on the page's side; 0 hides it.
   bool OverSidebarEdge(const CefPoint& at);
@@ -1214,7 +1238,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> space_note_more_;
   CefRefPtr<CefLabelButton> space_confirm_;   // Save, Delete or OK
   CefRefPtr<CefLabelButton> space_cancel_;
-  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kTabIcon, kClearHistory, kImport, kLanguages };
+  enum class SpacePanel { kNone, kEdit, kDelete, kOnlyOne, kFolder, kTab, kTabIcon, kPinnedPage, kClearHistory, kImport, kLanguages };
   // Import Bookmarks… (the Mac's Import Browser Data…, bookmarks only), in the same
   // place: a browser to choose, pressed through as Clear History's time, then Import.
   void AskImportBookmarks();

@@ -134,4 +134,12 @@ bool ControlHeld() {
 #endif
 }
 
+bool ShiftHeld() {
+#if defined(_WIN32)
+  return GetKeyState(VK_SHIFT) < 0;
+#else
+  return false;
+#endif
+}
+
 }  // namespace argo

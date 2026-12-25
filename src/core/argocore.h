@@ -369,6 +369,9 @@ struct PinnedHomePage {
   std::string title;
 };
 std::optional<PinnedHomePage> PinnedHome(const std::string& item);
+// Edit Pinned URL…: that home becomes the address typed; without one (Replace Pinned URL with Current) the page the tab was
+// last saved on. False when nothing changed: what was typed is no address.
+bool SetPinnedHome(const std::string& item, const std::string* typed);
 
 // Collapse / Expand Pinned Tabs: the spaces whose pinned section is collapsed
 // (windows.json's collapsedPinnedSpaces, as on the Mac), and saving them.
@@ -567,6 +570,8 @@ struct SidebarLanding {
   int line = 0;
   int depth = 0;
 };
+// The tabs picked once `id` was clicked with Ctrl, or with Shift (`range`), in the order of `rows`, the tabs listed.
+std::vector<int> PickTab(int id, bool range, const std::vector<int>& rows, const std::vector<int>& picked, int open, int anchor);
 std::optional<SidebarLanding> SidebarDrop(const std::vector<SidebarRowPlace>& rows, const std::string& dragged, int y);
 
 // A window to open at launch, or one open now, as windows.json keeps it (the Mac's

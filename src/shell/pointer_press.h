@@ -37,7 +37,8 @@ void WatchPointerDrags(PointerDrag drag);
 bool PointerIn(cef_window_handle_t window);
 bool EscapeHeld();
 
-// Whether Ctrl is down now. Always false off Windows.
+// Whether Ctrl, or Shift, is down now. Always false off Windows.
 bool ControlHeld();
+bool ShiftHeld();
 
 }  // namespace argo
