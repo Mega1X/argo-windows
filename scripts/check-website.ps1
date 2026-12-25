@@ -100,6 +100,8 @@
 #               check's folder (ARGO_TEST_SAVE_FOLDER), in place of the dialog
 #   folder-preview, folder-preview-pick - the pointer rests on the closed folder: its tabs in a card, one
 #               searched for and gone to with Enter
+#   recent-pages - the pointer rests on a pinned tab at linear.app: the issues in history in a card, and a click opens one
+#   bar-spaces - "Only this space's tabs" off, then an address open in the space Work: the bar goes to its tab there
 #   exported  - Export Spaces from the bar writes a bookmarks file (ARGO_TEST_SAVE_FOLDER)
 #   collapsed - Argo again on foldered's data: Collapse All Folders from the bar
 #               closes Recipes, and the next launch (folders-closed) keeps it closed
@@ -536,7 +538,28 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_WELCOME = "1"
   $checks += Test-Argo "welcome-once" "https://example.com/" $null "welcome" $null "loaded 200 https://example.*/" $null $null $null 5
   if (Select-String -Path (Join-Path $out "welcome-once.log") -Pattern "check: welcome open" -SimpleMatch -Quiet) { $checks += "welcome-once: the welcome came back" }
+  # Firefox in place of Chrome (tests/fixtures/firefox): its bookmarks and open tab come over, and the favorites step then
+  # offers the sites visited most in it, picked.
+  $firefoxRoot = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-import-firefox"
+  Remove-Item $firefoxRoot -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force (Join-Path $firefoxRoot "Mozilla") | Out-Null
+  Copy-Item (Join-Path (Split-Path -Parent $PSScriptRoot) "tests\fixtures\firefox") (Join-Path $firefoxRoot "Mozilla\Firefox") -Recurse
+  $env:ARGO_TEST_LOCALAPPDATA = $firefoxRoot
+  $env:ARGO_TEST_WELCOME = "12"
+  $checks += Test-Argo "welcome-firefox" "https://example.com/" "until:check: welcome open, 1 browsers||{ENTER}||{ENTER}||{ENTER}||chord:10+09||chord:10+09||chord:20||until:check: welcome offers Zephyr first||{ENTER}||{ENTER}||{ENTER}||{ENTER}" $null $null "loaded 200 https://example.*/" "check: welcome favorites 0,1,2 added" '{"searchSuggestions": false}' $null 45
+  $welcomeLog = Join-Path $out "welcome-firefox.log"
+  if (-not ((Test-Path $welcomeLog) -and (Select-String -Path $welcomeLog -Pattern "check: welcome imported 4 bookmarks and 1 open tabs from Firefox into 1 spaces" -SimpleMatch -Quiet))) {
+    $checks += "welcome-firefox: Firefox's bookmarks and tab didn't come over"
+  }
   Remove-Item Env:ARGO_TEST_WELCOME
+  # Arc's spaces from the bar (tests/fixtures/arc), in the folder Windows gives an installed app.
+  $arcRoot = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-import-arc"
+  Remove-Item $arcRoot -Recurse -Force -ErrorAction SilentlyContinue
+  $arcFolder = Join-Path $arcRoot "Packages\TheBrowserCompany.Arc_check\LocalCache\Local\Arc"
+  New-Item -ItemType Directory -Force $arcFolder | Out-Null
+  Copy-Item (Join-Path (Split-Path -Parent $PSScriptRoot) "tests\fixtures\arc\StorableSidebar.json") $arcFolder
+  $env:ARGO_TEST_LOCALAPPDATA = $arcRoot
+  $checks += Test-Argo "imported-arc" "https://example.com/" "{F6}||import book{ENTER}||chord:10+09||chord:20" $null $null "loaded 200 https://example.com/" "check: imported 6 bookmarks and 5 open tabs from Arc into 2 spaces" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_TEST_LOCALAPPDATA
   # Argo again on windows' data: both windows open again, the new one in front with the page given.
   $checks += Test-Argo "windows-kept" "https://example.org/" $null "windows" $null "loaded * https://example.org/" "check: restoring 2 windows"
@@ -1172,6 +1195,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "spaces" $null "new spa{ENTER}||Work{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space renamed to Work"
   Reset-Windows "spaces"
   $checks += Test-Argo "switched" $null "work{DOWN}{ENTER}" "spaces" $null "loaded 200 https://example.com/" "check: bar opens space"
+  # With "Only this space's tabs" off the bar finds Work's tab from the first space, and goes there.
+  Reset-Windows "spaces"
+  $checks += Test-Argo "bar-spaces" "https://example.org/" "{F6}||example.c||{ENTER}" "spaces" $null "loaded *" "check: bar went to a tab in space " '{"searchSuggestions": false, "commandBarCurrentSpaceOnly": false, "commandBarScopeMigrated": true}' $null 20
   Reset-Windows "spaces"
   $checks += Test-Argo "shared" $null "example.org{ENTER}||{F6}||add to fav{ENTER}||{F6}||share fav{ENTER}||{F6}||work{DOWN}{ENTER}" "spaces" $null "loaded * https://example.org/" "check: restored the favorite tab https://example.org/" '{"searchSuggestions": false}' $null 30
   $listed = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-listed.html"
@@ -1370,6 +1396,18 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-foldered") $iconFolder -Recurse
   $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:0D||chord:0D||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 30
   $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-190||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
+  # The pointer resting on a pinned tab at Linear: the pages history has there, and a click opens the one in the middle.
+  $pagesData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-recent-pages"
+  Remove-Item $pagesData -Recurse -Force -ErrorAction SilentlyContinue
+  Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-pinned") $pagesData -Recurse
+  # An earlier check left this space's pinned tabs collapsed, which windows.json keeps.
+  Remove-Item (Join-Path $pagesData "windows.json") -Force -ErrorAction SilentlyContinue
+  $pagesSidebar = Join-Path $pagesData "sidebar.json"
+  [System.IO.File]::WriteAllText($pagesSidebar, ([System.IO.File]::ReadAllText($pagesSidebar) -replace 'https:(\\?/){2}example\.com\\?/', 'https://linear.app/argo'))
+  $visit = (Get-Date).ToUniversalTime().AddHours(-2).ToString("yyyy-MM-ddTHH:mm:ssZ")
+  $visits = 1..3 | ForEach-Object { "{`"url`": `"https://linear.app/argo/issue/SAIL-$_`", `"title`": `"SAIL-$_ Mend the sail`", `"lastVisit`": `"$visit`", `"visitCount`": 1}" }
+  [System.IO.File]::WriteAllText((Join-Path $pagesData "history.json"), "[" + ($visits -join ", ") + "]")
+  $checks += Test-Argo "recent-pages" "https://example.org/" "row:2||row:1||until:check: recent pages: 3 pages||move:200||click:" "recent-pages" $null "loaded *" "check: recent page picked https://linear.app/argo/issue/SAIL-" $null $null 25
   # Export Spaces from the bar: a bookmarks file with the folder and its tab.
   $exportFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-exported"
   Remove-Item $exportFolder -Recurse -Force -ErrorAction SilentlyContinue

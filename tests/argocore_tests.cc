@@ -1,6 +1,7 @@
 // Tests for src/core/argocore: the shell's way to ArgoCore. Without a library they
 // check the C++ stand-ins; with --require-library (and ARGO_CORE_LIBRARY naming
 // ArgoCoreC) they check that ArgoCore loads and answers as the stand-ins do.
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include "core/address.h"
 #include "core/argocore.h"
 #include "core/incognito.h"
+#include "core/sqlite_copy.h"
 
 using namespace argo::core;
 
@@ -1013,6 +1015,77 @@ int main(int argc, char* argv[]) {
     std::filesystem::remove_all(local);
   }
 
+  // Firefox: its default profile's bookmarks and open tabs, then the sites visited most in it. Its files stay as they are.
+  {
+    const std::filesystem::path local = data / "firefox-import";
+    std::filesystem::create_directories(local / "Mozilla");
+    std::filesystem::copy(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "firefox", local / "Mozilla" / "Firefox",
+                          std::filesystem::copy_options::recursive);
+    const std::vector<ImportSource> sources = BookmarkSources(local, local);
+    if (require) {
+      Check(sources.size() == 1 && sources[0].name == "Firefox" && sources[0].kind == ImportSource::Kind::kFirefox && sources[0].profiles.size() == 1 &&
+                sources[0].profiles[0].folder.filename() == "check.default-release",
+            "Firefox's default profile is found");
+      std::vector<std::string> added;
+      int open_tabs = -1;
+      Check(!sources.empty() && ImportBookmarks(sources[0], &added, &open_tabs) == 4 && open_tabs == 1 && added.size() == 1,
+            "Firefox's bookmarks and open tab come over");
+      const std::vector<SavedTab> tabs = added.empty() ? std::vector<SavedTab>() : LoadSidebarTabs(added[0]);
+      const auto has = [&](const char* section, const char* url, const char* name) {
+        return std::any_of(tabs.begin(), tabs.end(), [&](const SavedTab& tab) {
+          return tab.section == section && tab.url == url && (tab.name.empty() ? tab.title : tab.name) == name;
+        });
+      };
+      Check(has("pinned", "https://example.org/", "Example Domain") && has("pinned", "https://zephyr.example/news/today", "Zephyr news") &&
+                has("pinned", "https://github.com/pulls", "Pulls") && has("today", "https://example.net/", "Example"),
+            "pinned, in the menu's folder and in Today");
+      const std::vector<WelcomeSite> sites = sources.empty() ? std::vector<WelcomeSite>() : WelcomeSites(sources[0]);
+      Check(sites.size() == 12 && sites[0].name == "Zephyr" && sites[0].url == "https://zephyr.example/" && sites[0].visited &&
+                sites[1].name == "GitHub" && sites[1].visited && sites[2].visited && !sites[3].visited && sites[3].name == "Gmail",
+            "the sites visited most come first, without the search engine");
+      if (!added.empty()) {
+        Check(AddWelcomeFavorites(added[0], "0,3", sites), "picked ones are added");
+        size_t favorites = 0;
+        for (const SavedTab& tab : LoadSidebarTabs(added[0])) {
+          favorites += tab.section == "favorite" && (tab.url == "https://zephyr.example/" || tab.url == "https://mail.google.com/");
+        }
+        Check(favorites == 2, "to the favorites");
+        Check(DeleteSpace(added[0]), "and the space can go again");
+      }
+      Check(QueryCopy(local / "Mozilla" / "Firefox" / "profiles.ini", "SELECT 1 FROM moz_places").empty(), "a file that isn't a database");
+    } else {
+      Check(sources.empty(), "nothing to import without ArgoCore");
+    }
+    std::filesystem::remove_all(local);
+  }
+
+  // Arc, in the folder Windows gives an installed app: its two spaces come over in order, with their names and tabs.
+  {
+    const std::filesystem::path local = data / "arc-import";
+    const std::filesystem::path arc = local / "Packages" / "TheBrowserCompany.Arc_check" / "LocalCache" / "Local" / "Arc";
+    std::filesystem::create_directories(arc);
+    std::filesystem::create_directories(local / "Packages" / "TheBrowserCompany.ArcBeta_check");
+    std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "StorableSidebar.json",
+                               arc / "StorableSidebar.json");
+    const std::vector<ImportSource> sources = BookmarkSources(local, local);
+    if (require) {
+      Check(sources.size() == 1 && sources[0].name == "Arc" && sources[0].kind == ImportSource::Kind::kArc, "Arc is found");
+      std::vector<std::string> added;
+      int open_tabs = -1;
+      const int count = sources.empty() ? -1 : ImportBookmarks(sources[0], &added, &open_tabs);
+      Check(count == 6 && open_tabs == 5 && added.size() == 2, "its favorites, pinned tabs and open tabs come over");
+      const std::vector<SpaceInfo> spaces = LoadSpaces();
+      Check(spaces.size() > 2 && spaces[spaces.size() - 2].title == "Home" && spaces.back().title == "Work" && added.size() == 2 &&
+                added[0] == spaces[spaces.size() - 2].id && added[1] == spaces.back().id,
+            "as its two spaces");
+      Check(sources.empty() || WelcomeSites(sources[0]).empty(), "with no other favorites offered");
+      for (const std::string& space : added) DeleteSpace(space);
+    } else {
+      Check(sources.empty(), "no Arc without ArgoCore");
+    }
+    std::filesystem::remove_all(local);
+  }
+
   // A first launch: the first space keeps its id once sidebar.json is written, so
   // the editor can change it.
   if (require) {
@@ -1431,7 +1504,7 @@ int main(int argc, char* argv[]) {
     Check(WelcomeImported(2, 0, "Edge") == "Brought over 2 bookmarks from Edge.", "an import is said");
     const std::string space = LoadSpaces().front().id;
     const size_t before = SpaceTabs(space).size();
-    Check(AddWelcomeFavorites(space, "11") && SpaceTabs(space).size() == before + 1, "a picked site is a favorite");
+    Check(AddWelcomeFavorites(space, "11", {}) && SpaceTabs(space).size() == before + 1, "a picked site is a favorite");
     ChangeSetting("welcomed", "1");
     Check(!WelcomeDue(), "and the welcome is done");
   } else {
@@ -1449,6 +1522,16 @@ int main(int argc, char* argv[]) {
     RecordVisit("https://learned.example/", "Learned");
     RecordPicked("lea", "https://learned.example/");
     RecordCommand("newTab");
+    RecordShown("6F1D5C1E-2C5B-4B8E-9C53-0A4F7C0F1D11");
+    {
+      std::ifstream file(data / "commandbar.json");
+      const std::string kept((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+      Check(kept.find("6F1D5C1E") != std::string::npos, "a tab switched to counts");
+    }
+    RecordVisit("https://linear.app/argo/issue/A-1", "A-1 Fix the sail");
+    Check(RecentPagesState(R"({"url":"https://linear.app/argo","title":"Linear","dark":false,"now":0})").find("Fix the sail") !=
+              std::string::npos, "a Linear tab lists the issues visited");
+    Check(RecentPagesState(R"({"url":"https://a.example/","title":"A","dark":false,"now":0})").empty(), "another site has no card");
     Check(DeleteFromHistory("https://learned.example/") && !DeleteFromHistory("https://learned.example/"), "a suggestion goes once");
     Check(LinkPlace("https://a.example/", 12, false, 1, -1) == "split" && LinkPlace("https://a.example/", 4, false, 1, -1).empty(),
           "Ctrl+Alt opens a link beside the page");
@@ -1473,7 +1556,7 @@ int main(int argc, char* argv[]) {
     Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
     Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
   } else {
-    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
   }
 
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.

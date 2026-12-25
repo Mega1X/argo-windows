@@ -2,8 +2,8 @@ import ArgoCore
 import Foundation
 
 /// commandbar.json, what the command bar learned (the Mac's RankingData): the page picked for each text typed, and how often
-/// each command ran. The shell loads it once, reports each pick, and writes `json()` back. The Mac's own key for the tabs
-/// switched to is kept as it was read.
+/// each command ran. The shell loads it once, reports each pick, and writes `json()` back. And when each tab was
+/// switched to, the last ten times.
 public enum CommandRanking {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var held = RankingData()
@@ -47,6 +47,20 @@ public enum CommandRanking {
         return r
     }
 
+    /// The tab `id` was switched to (selectTab).
+    static func shown(_ id: String, in ranking: RankingData, now: Date = Date()) -> RankingData {
+        guard let id = UUID(uuidString: id) else { return ranking }
+        var r = ranking
+        r.recentlySwitchedToTabs[id] = ((r.recentlySwitchedToTabs[id] ?? []) + [now]).suffix(10)
+        return r
+    }
+
+    /// What a tab gains for how often it was switched to lately.
+    static func switched(to id: String, ranking: RankingData, now: Date) -> Double {
+        guard !ranking.recentlySwitchedToTabs.isEmpty, let id = UUID(uuidString: id) else { return 0 }
+        return Double(CommandBarRanking.recentSwitches(ranking.recentlySwitchedToTabs[id], now: now)) * 3
+    }
+
     /// The rows with the page picked before for this text lifted.
     static func lifted(_ rows: [CommandBar.Row], for query: String, ranking: RankingData) -> [CommandBar.Row] {
         guard let url = ranking.queriesToSelected[key(query)] else { return rows }
@@ -82,6 +96,12 @@ public func argo_core_ranking_json() -> UnsafeMutablePointer<CChar> { returned(C
 public func argo_core_ranking_record(_ query: UnsafePointer<CChar>?, _ value: UnsafePointer<CChar>?) {
     if query == nil { CommandRanking.data = CommandRanking.used(string(value), in: CommandRanking.data) }
     else { CommandRanking.data = CommandRanking.picked(string(value), for: string(query), in: CommandRanking.data) }
+}
+
+/// The tab `id` (its item in sidebar.json) was switched to (ABI 106).
+@_cdecl("argo_core_ranking_shown")
+public func argo_core_ranking_shown(_ id: UnsafePointer<CChar>?) {
+    CommandRanking.data = CommandRanking.shown(string(id), in: CommandRanking.data)
 }
 
 /// Delete Suggestion: the page leaves history and what was learned for it. 1 when it was there.

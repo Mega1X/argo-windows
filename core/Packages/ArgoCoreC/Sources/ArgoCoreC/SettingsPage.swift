@@ -181,6 +181,12 @@ public enum SettingsPage {
             Row(section: "Previews", key: "folderPreviews", kind: .toggle, value: bit(s.folderPreviews),
                 label: "Show what’s in a folder",
                 detail: "Rest the pointer on a closed folder to search its tabs and go to one."),
+            Row(section: "Previews", key: "recentPagesPreviews", kind: .toggle, value: bit(s.recentPagesPreviews),
+                label: "Show recent pages on Linear, Notion and Figma",
+                detail: "Rest the pointer on a favorite or pinned tab of theirs. The list comes from your history on this PC."),
+            Row(section: "Command bar", key: "commandBarCurrentSpaceOnly", kind: .toggle, value: bit(s.commandBarCurrentSpaceOnly),
+                label: "Only this space’s tabs",
+                detail: "The command bar finds open tabs in the space you’re in, not in all your spaces."),
             // The Mac's bundled Argo Proof, on by default as its extension is; nothing is checked until asked or a site
             // is turned on.
             Row(section: "Argo Proof", key: "argoProof", kind: .toggle, value: bit(Proof.on(settings: json)),
@@ -254,6 +260,8 @@ public enum SettingsPage {
             guard let v = LittleWindowArchive(rawValue: value) else { return nil }
             s.littleWindowArchiveAfter = v
         case "folderPreviews": guard let v = on() else { return nil }; s.folderPreviews = v
+        case "recentPagesPreviews": guard let v = on() else { return nil }; s.recentPagesPreviews = v
+        case "commandBarCurrentSpaceOnly": guard let v = on() else { return nil }; s.commandBarCurrentSpaceOnly = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v
         case "tabSleepTimerEnabled": guard let v = on() else { return nil }; s.tabSleepTimerEnabled = v
@@ -328,6 +336,8 @@ public enum SettingsPage {
         if let json, let read = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] { object = read }
         let after = encoded(s)
         for (k, v) in after where !same(before[k], v) { object[k] = v }
+        // The Mac's one-time move to "Only this space’s tabs" passes over a choice in a file without its mark.
+        if !same(before["commandBarCurrentSpaceOnly"], after["commandBarCurrentSpaceOnly"] ?? true) { object["commandBarScopeMigrated"] = true }
         for k in before.keys where after[k] == nil { object.removeValue(forKey: k) }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else {
             return nil

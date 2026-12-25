@@ -1,7 +1,8 @@
 // A folder's preview (the Mac's FolderPreview): the pointer resting on a closed folder opens a card beside the sidebar with
 // every tab in it, the last used first, under a field to search them. Leaving the card and its folder closes it, unless the
 // person has typed, used the arrows or opened a tab's menu in it: then Escape, a pick or a press elsewhere does. What it
-// lists is ArgoCore's (FolderPreviews.swift); Settings > Previews turns it off.
+// lists is ArgoCore's (FolderPreviews.swift); Settings > Previews turns it off. A favorite or pinned tab on Linear, Notion,
+// Figma or Confluence has a card too, of the pages visited there (RecentPages.swift).
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
@@ -40,7 +41,10 @@ constexpr int kKeysTries = 3;
 constexpr int kAwayLooks = 2;    // looks in a row without it before the card goes
 constexpr int kCardWidth = 240, kCardTallest = 320;
 constexpr int kCardFixed = 54, kCardRow = 45;  // the page's field and edges, and each of its tabs
+constexpr int kPagesFixed = 46, kPagesEmpty = 124;  // a tab's card: no field, but a row for a new page
 constexpr int kBeside = 4, kInside = 18;       // from the sidebar, and from the window's top and bottom
+
+const std::string kTabMark = "tab:";  // before a tab's id, where a folder's own id would be
 
 bool Holds(const CefRect& rect, const CefPoint& at) {
   return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
@@ -87,16 +91,55 @@ std::string IconData(CefRefPtr<CefImage> icon) {
 
 }  // namespace
 
-std::string BrowserWindow::ClosedFolderAt(const CefPoint& at) {
+std::string BrowserWindow::PreviewedAt(const CefPoint& at) {
   if (!OverSidebar(at) || !Holds(tab_scroll_->GetBoundsInScreen(), at)) return std::string();
   for (const Folder& folder : folders_) {
     if (!folder.open && folder.row && folder.row->IsDrawn() && Holds(folder.row->GetBoundsInScreen(), at)) return folder.id;
   }
+  for (const Tab& tab : tabs_) {
+    if (tab.section != "today" && tab.row && tab.row->IsDrawn() && Holds(tab.row->GetBoundsInScreen(), at)) {
+      return kTabMark + std::to_string(tab.id);
+    }
+  }
   return std::string();
 }
 
+CefRefPtr<CefPanel> BrowserWindow::PreviewedRow(const std::string& previewed) {
+  if (previewed.rfind(kTabMark, 0) == 0) {
+    const Tab* tab = FindTab(std::atoi(previewed.c_str() + kTabMark.size()));
+    return tab ? tab->row : nullptr;
+  }
+  const Folder* folder = FindFolder(previewed);
+  return folder ? folder->row : nullptr;
+}
+
+std::string BrowserWindow::RecentPagesOf(const std::string& previewed, int* count, std::vector<std::string>* urls) {
+  const Tab* tab = FindTab(std::atoi(previewed.c_str() + kTabMark.size()));
+  if (!tab) return std::string();
+  CefRefPtr<CefImage> icon = KeptTabIcon(tab->own_icon);
+  if (!icon) icon = tab->icon ? tab->icon : KeptSiteIcon(core::SiteIconFile(tab->url));
+  CefRefPtr<CefDictionaryValue> asked = CefDictionaryValue::Create();
+  asked->SetString("url", tab->url);
+  asked->SetString("title", core::TabLabel(tab->name.empty() ? tab->title : tab->name, tab->url));
+  asked->SetBool("dark", dark_look_);
+  asked->SetDouble("now", static_cast<double>(std::time(nullptr)));
+  asked->SetString("icon", IconData(icon));
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetDictionary(asked);
+  const std::string state = core::RecentPagesState(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
+  if (state.empty()) return state;
+  CefRefPtr<CefValue> read = CefParseJSON(state, JSON_PARSER_RFC);
+  CefRefPtr<CefDictionaryValue> card = read && read->GetType() == VTYPE_DICTIONARY ? read->GetDictionary() : nullptr;
+  CefRefPtr<CefListValue> pages = card ? card->GetList("tabs") : nullptr;
+  if (!pages) return std::string();
+  urls->assign(1, card->GetString("newURL").ToString());
+  for (size_t i = 0; i < pages->GetSize(); ++i) urls->push_back(pages->GetDictionary(i)->GetString("url").ToString());
+  *count = static_cast<int>(pages->GetSize());
+  return state;
+}
+
 void BrowserWindow::FolderHover(const CefPoint& at) {
-  const std::string folder = ClosedFolderAt(at);
+  const std::string folder = PreviewedAt(at);
   if (folder == hover_folder_) return;
   hover_folder_ = folder;
   ++hover_serial_;
@@ -104,7 +147,7 @@ void BrowserWindow::FolderHover(const CefPoint& at) {
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int rest, std::string resting) {
     if (rest != self->hover_serial_ || !self->window_ || self->window_closing_) return;
     const std::optional<CefPoint> now = PointerAt();
-    if (now && InFront(self->window_->GetWindowHandle()) && self->ClosedFolderAt(*now) == resting) self->OpenFolderPreview(resting);
+    if (now && InFront(self->window_->GetWindowHandle()) && self->PreviewedAt(*now) == resting) self->OpenFolderPreview(resting);
     else self->hover_folder_.clear();
   }, CefRefPtr<BrowserWindow>(this), hover_serial_, folder), kRest);
 }
@@ -139,23 +182,29 @@ std::string BrowserWindow::FolderPreviewState(const std::string& id, int* count)
 }
 
 void BrowserWindow::OpenFolderPreview(const std::string& id) {
-  if (!core::SettingOn("folderPreviews")) return;
+  // A tab's card has nothing to type in, so the page keeps the keys.
+  const bool pages = id.rfind(kTabMark, 0) == 0;
+  if (!pages && !core::SettingOn("folderPreviews")) return;
   int count = 0;
-  const std::string state = FolderPreviewState(id, &count);
+  std::vector<std::string> urls;
+  const std::string state = pages ? RecentPagesOf(id, &count, &urls) : FolderPreviewState(id, &count);
   if (state.empty()) return;
   CloseFolderPreview(false);
+  folder_preview_.urls = std::move(urls);
   const std::string token = NewSettingsToken();
   const int serial = ++folder_preview_.serial;
   CefRefPtr<FolderCard> client(new FolderCard(token, [self = CefRefPtr<BrowserWindow>(this), serial](const std::string& key,
                                                                                                     const std::string& value) {
     if (self->folder_preview_.serial == serial && self->folder_preview_.view) self->FolderPreviewChanged(key, value);
-  }, [self = CefRefPtr<BrowserWindow>(this), serial] { self->GiveFolderPreviewKeys(serial, 0); }));
+  }, [self = CefRefPtr<BrowserWindow>(this), serial, pages] {
+    if (!pages) self->GiveFolderPreviewKeys(serial, 0);
+  }));
   CefBrowserSettings settings;
   settings.background_color = dark_look_ ? CefColorSetARGB(255, 0x1C, 0x25, 0x41) : CefColorSetARGB(255, 255, 255, 255);
   folder_preview_.folder = id;
   folder_preview_.view =
       CefBrowserView::CreateBrowserView(client, core::FolderPreviewPageUrl(state, token), settings, nullptr, nullptr, client);
-  folder_preview_.overlay = window_->AddOverlayView(folder_preview_.view, CEF_DOCKING_MODE_CUSTOM, true);
+  folder_preview_.overlay = window_->AddOverlayView(folder_preview_.view, CEF_DOCKING_MODE_CUSTOM, !pages);
   if (!folder_preview_.overlay) {
     folder_preview_.view = nullptr;
     folder_preview_.folder.clear();
@@ -164,14 +213,15 @@ void BrowserWindow::OpenFolderPreview(const std::string& id) {
   // Beside the sidebar, its middle at the folder's, inside the window.
   const CefRect window = window_->GetClientAreaBoundsInScreen();
   const CefRect side = sidebar_->GetBoundsInScreen();
-  const CefRect row = FindFolder(id)->row->GetBoundsInScreen();
-  const int height = (std::min)(kCardFixed + kCardRow * count, kCardTallest);
+  const CefRect row = PreviewedRow(id)->GetBoundsInScreen();
+  const int fixed = pages ? (count ? kPagesFixed : kPagesEmpty) : kCardFixed;
+  const int height = (std::min)(fixed + kCardRow * count, kCardTallest);
   const int x = core::SidebarOnRight() ? side.x - window.x - kBeside - kCardWidth : side.x - window.x + side.width + kBeside;
   const int y = (std::max)(kInside, (std::min)(row.y - window.y + row.height / 2 - height / 2, window.height - kInside - height));
   folder_preview_.overlay->SetBounds(CefRect(x, y, kCardWidth, height));
   folder_preview_.overlay->SetVisible(true);
-  folder_preview_.view->RequestFocus();
-  CHECK_TRACE("folder preview: " << count << " tabs");
+  if (!pages) folder_preview_.view->RequestFocus();
+  CHECK_TRACE((pages ? "recent pages: " : "folder preview: ") << count << (pages ? " pages" : " tabs"));
   WatchFolderPreview(serial, 0);
 }
 
@@ -207,8 +257,8 @@ void BrowserWindow::WatchFolderPreview(int serial, int away) {
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int card_serial, int looks) {
     if (card_serial != self->folder_preview_.serial || !self->folder_preview_.overlay || !self->window_ || self->window_closing_) return;
     const std::optional<CefPoint> at = PointerAt();
-    const Folder* folder = self->FindFolder(self->folder_preview_.folder);
-    if (!folder || !InFront(self->window_->GetWindowHandle())) {
+    const CefRefPtr<CefPanel> previewed = self->PreviewedRow(self->folder_preview_.folder);
+    if (!previewed || !InFront(self->window_->GetWindowHandle())) {
       self->CloseFolderPreview(false);
       return;
     }
@@ -216,7 +266,7 @@ void BrowserWindow::WatchFolderPreview(int serial, int away) {
     if (at) {
       // The folder's row reaches over the gap to the card.
       const CefRect card = self->FolderPreviewPlace();
-      CefRect row = folder->row->GetBoundsInScreen();
+      CefRect row = previewed->GetBoundsInScreen();
       const int left = (std::min)(row.x, card.x), right = (std::max)(row.x + row.width, card.x + card.width);
       row.x = left;
       row.width = right - left;
@@ -234,6 +284,7 @@ void BrowserWindow::CloseFolderPreview(bool refocus) {
   if (folder_preview_.overlay) folder_preview_.overlay->Destroy();
   folder_preview_.overlay = nullptr;
   folder_preview_.folder.clear();
+  folder_preview_.urls.clear();
   folder_preview_.held = false;
   ++folder_preview_.serial;
   if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) browser->GetHost()->CloseBrowser(true);
@@ -261,6 +312,17 @@ void BrowserWindow::FolderPreviewChanged(const std::string& key, const std::stri
     CloseFolderPreview(true);
   } else if (key == "pick") {
     const int id = std::atoi(value.c_str());
+    if (folder_preview_.folder.rfind(kTabMark, 0) == 0) {
+      // A page goes in the favorite or pinned tab, as on the Mac.
+      const int previewed = std::atoi(folder_preview_.folder.c_str() + kTabMark.size());
+      if (id < 0 || static_cast<size_t>(id) >= folder_preview_.urls.size()) return;
+      const std::string url = folder_preview_.urls[static_cast<size_t>(id)];
+      CHECK_TRACE("recent page picked " << url.substr(0, 80));
+      CloseFolderPreview(false);
+      ShowTab(previewed);
+      OpenInShownTab(url);
+      return;
+    }
     if (!FindTab(id)) return;
     CHECK_TRACE("folder preview picked " << FindTab(id)->url.substr(0, 80));
     CloseFolderPreview(false);
@@ -277,7 +339,7 @@ void BrowserWindow::FolderPreviewChanged(const std::string& key, const std::stri
 }
 
 void BrowserWindow::RefreshFolderPreview() {
-  if (!folder_preview_.view) return;
+  if (!folder_preview_.view || folder_preview_.folder.rfind(kTabMark, 0) == 0) return;
   int count = 0;
   const std::string state = FolderPreviewState(folder_preview_.folder, &count);
   if (state.empty()) {

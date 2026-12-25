@@ -64,8 +64,8 @@ import Testing
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         #expect(lines.first == "example.com")
         #expect(lines.dropFirst().first == "history\t-1\thttps://example.com/\tExample Domain\texample.com")
-        #expect(CommandBar.tabs("12\thttps://a.example/\tA\n-1\thttps://b.example/\t") ==
-                [CommandBar.Tab(title: "A", url: "https://a.example/", age: 12), CommandBar.Tab(title: "", url: "https://b.example/", age: nil)])
+        #expect(CommandBar.tabs("12\tID\thttps://a.example/\tA\n-1\t\thttps://b.example/\t") ==
+                [CommandBar.Tab(title: "A", url: "https://a.example/", age: 12, id: "ID"), CommandBar.Tab(title: "", url: "https://b.example/", age: nil)])
     }
 
     @Test func historyIsKeptAsTheMacKeepsIt() throws {

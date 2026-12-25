@@ -194,10 +194,12 @@ struct ImportSource {
     std::string space;             // the new space's name
   };
   std::vector<Profile> profiles;
+  // Firefox's profile holds places.sqlite instead, and Arc's one folder StorableSidebar.json, whose spaces come over.
+  enum class Kind { kChromium, kFirefox, kArc } kind = Kind::kChromium;
 };
 
-// The Chromium browsers under `local_app_data` (%LOCALAPPDATA%) and `app_data`
-// (%APPDATA%, Opera's) with a profile holding bookmarks, in the Mac's order. Empty
+// Arc, the Chromium browsers and Firefox under `local_app_data` (%LOCALAPPDATA%) and `app_data`
+// (%APPDATA%, Opera's and Firefox's) with a profile holding bookmarks, in the Mac's order. Empty
 // without ArgoCore.
 std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app_data,
                                           const std::filesystem::path& app_data);
@@ -209,6 +211,14 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
 // over, -1 when sidebar.json couldn't be written.
 int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces, int* open_tabs = nullptr);
 
+// The welcome's sites once `source` was imported: the ones visited most in it, then the usual ones.
+struct WelcomeSite {
+  std::string name;
+  std::string url;
+  bool visited = false;
+};
+std::vector<WelcomeSite> WelcomeSites(const ImportSource& source);
+
 // The first launch's welcome (Welcome.swift): whether it shows, its page's state, the settings its switches may change, what
 // an import brought, as a sentence, and the sites picked for the space's favorites (their places, by commas). Done, the
 // setting "welcomed" is 1.
@@ -216,7 +226,7 @@ bool WelcomeDue();
 std::string WelcomeState(const std::vector<ImportSource>& browsers, bool offers_default);
 bool WelcomeMayChange(const std::string& key, const std::string& value);
 std::string WelcomeImported(int bookmarks, int tabs, const std::string& browser);
-bool AddWelcomeFavorites(const std::string& space, const std::string& picked);
+bool AddWelcomeFavorites(const std::string& space, const std::string& picked, const std::vector<WelcomeSite>& offered);
 
 // A Chromium profile's last session: its newest Sessions/Session_* file, else
 // an older Chromium's "Current Session"; empty for none.
@@ -580,6 +590,9 @@ struct SidebarLanding {
 };
 // A folder's preview: its page's state for the tabs given ({"title", "dark", "now", "tabs"}), empty without any.
 std::string FolderPreviewState(const std::string& asked);
+// The card beside a favorite or pinned tab on Linear, Notion, Figma or Confluence: its page's state for the tab given
+// ({"url", "title", "dark", "now", "icon"}), empty for another site or with the setting off.
+std::string RecentPagesState(const std::string& asked);
 // Export Spaces…: every space's favorites and pinned tabs as a bookmarks file, with `date` in its heading.
 std::string ExportedSpaces(const std::string& date);
 // The tabs picked once `id` was clicked with Ctrl, or with Shift (`range`), in the order of `rows`, the tabs listed.
@@ -635,6 +648,7 @@ struct BarTab {
   std::string url;
   std::string title;
   double age = -1;  // seconds since it was last shown, -1 for never
+  std::string id;   // its item in sidebar.json, once saved
 };
 
 // A row of the command bar. kind: "navigate", "search", "tab", "history", "site",
@@ -712,6 +726,7 @@ int ClearHistory(int period);
 // often comes before others the text names as well. DeleteFromHistory: Delete Suggestion; false when the page isn't there.
 void RecordPicked(const std::string& query, const std::string& url);
 void RecordCommand(const std::string& id);
+void RecordShown(const std::string& tab);  // a tab switched to, by its item in sidebar.json
 bool DeleteFromHistory(const std::string& url);
 // View History: the pages visited, the latest first, at most `limit`. Empty without ArgoCore.
 std::vector<HistoryRow> VisitedPages(int limit);

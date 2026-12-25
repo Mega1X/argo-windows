@@ -2586,7 +2586,11 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
     if (tab.id == shown_) shown = i;
     const double age = tab.last_shown
         ? std::chrono::duration<double>(now - *tab.last_shown).count() : -1.0;
-    tabs.push_back({core::IsBuiltInPage(tab.url) ? std::string() : tab.url, tab.name.empty() ? tab.title : tab.name, age});
+    tabs.push_back({core::IsBuiltInPage(tab.url) ? std::string() : tab.url, tab.name.empty() ? tab.title : tab.name, age, tab.saved_id});
+  }
+  for (const ElsewhereTab& other : BarElsewhere()) {
+    const double age = other.tab.last_active ? std::difftime(std::time(nullptr), static_cast<std::time_t>(other.tab.last_active)) : -1.0;
+    tabs.push_back({other.tab.url, other.tab.name.empty() ? other.tab.title : other.tab.name, age, other.tab.id});
   }
   // The shown space's folders go with the spaces, as places to move the tab to.
   std::vector<core::SpaceInfo> places = spaces_;
@@ -2597,6 +2601,11 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   std::optional<core::BarRow> chosen;
   if (keep && bar_selected_ < bar_rows_.size()) chosen = bar_rows_[bar_selected_];
   bar_rows_ = result.rows;
+  for (core::BarRow& row : bar_rows_) {
+    if (row.kind == "tab" && row.tab && *row.tab >= tabs_.size() && *row.tab - tabs_.size() < BarElsewhere().size()) {
+      row.subtitle = BarElsewhere()[*row.tab - tabs_.size()].space_name + "  \xC2\xB7  " + row.subtitle;
+    }
+  }
   // An incognito window lists only the commands it runs, and no closed tabs to bring back. A Blank Window runs the
   // same commands (its sidebar has no spaces, pins or folders) and brings closed tabs back.
   if (own_space_) {
@@ -2622,6 +2631,43 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   if (!chosen) return;
   for (size_t i = 0; i < bar_rows_.size() && i < bar_buttons_.size(); ++i) {
     if (bar_rows_[i].kind == chosen->kind && bar_rows_[i].url == chosen->url) SelectBarRow(i);
+  }
+}
+
+const std::vector<BrowserWindow::ElsewhereTab>& BrowserWindow::BarElsewhere() {
+  if (bar_elsewhere_) return *bar_elsewhere_;
+  bar_elsewhere_.emplace();
+  if (own_space_ || core::SettingOn("commandBarCurrentSpaceOnly") || !core::ArgoCoreLoaded()) return *bar_elsewhere_;
+  // The profile's other spaces, as the Mac's; favorites the spaces share are listed once.
+  std::string profile;
+  for (const core::SpaceInfo& space : spaces_) if (space.id == space_) profile = space.profile;
+  std::set<std::string> listed;
+  for (const Tab& tab : tabs_) listed.insert(tab.saved_id);
+  for (const core::SpaceInfo& space : spaces_) {
+    if (space.id == space_ || space.profile != profile) continue;
+    for (core::SavedTab& tab : core::LoadSidebarTabs(space.id)) {
+      if (tab.folder || tab.split || tab.url.empty() || core::IsBuiltInPage(tab.url) || !listed.insert(tab.id).second) continue;
+      bar_elsewhere_->push_back({space.id, space.title, std::move(tab)});
+    }
+  }
+  CHECK_TRACE("bar searches " << bar_elsewhere_->size() << " tabs of other spaces");
+  return *bar_elsewhere_;
+}
+
+void BrowserWindow::ShowTabElsewhere(const std::string& space, const std::string& saved_id) {
+  int show = 0;
+  if (auto it = parked_.find(space); it != parked_.end()) {
+    for (const Tab& tab : it->second.tabs) if (tab.saved_id == saved_id) show = tab.id;
+  }
+  SwitchSpace(space, show);
+  BrowserWindow* window = space_ == space ? this : HolderOf(space, true);
+  if (!window) return;
+  for (const Tab& tab : window->tabs_) {
+    if (tab.saved_id != saved_id) continue;
+    const int id = tab.id;
+    window->ShowTab(id);
+    CHECK_TRACE("bar went to a tab in space " << space << ": " << window->FindTab(id)->url.substr(0, 80));
+    return;
   }
 }
 
@@ -2776,7 +2822,19 @@ void BrowserWindow::OpenBarRow(size_t index) {
     if (row.kind == "command") core::RecordCommand(row.url);
     else if (row.kind != "space" && row.kind != "move") core::RecordPicked(bar_typed_, row.url);
   }
+  std::optional<ElsewhereTab> elsewhere;
+  if (row.kind == "tab" && row.tab && *row.tab >= tabs_.size() && *row.tab - tabs_.size() < BarElsewhere().size()) {
+    elsewhere = BarElsewhere()[*row.tab - tabs_.size()];
+  }
   HideBar();
+  if (elsewhere) {
+    const Tab* shown = ShownTab();
+    if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
+    // Once this press or keystroke is done: the window changes under the row.
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ShowTabElsewhere, CefRefPtr<BrowserWindow>(this), elsewhere->space,
+                                       elsewhere->tab.id));
+    return;
+  }
   if (row.kind == "command" || row.kind == "space" || row.kind == "move") {
     // The field goes back to the shown page's address before the action runs.
     bar_typed_.clear();
@@ -2840,6 +2898,7 @@ void BrowserWindow::HideBar() {
   bar_buttons_.clear();
   bar_pill_ = nullptr;
   bar_offer_.reset();
+  bar_elsewhere_.reset();
   if (bar_scope_ && address_) address_->SetPlaceholderText("Search or enter an address");
   bar_scope_.reset();
   bar_text_.clear();
@@ -5195,8 +5254,6 @@ void BrowserWindow::AskImportBookmarks() {
     space_cancel_->SetVisible(false);
   } else {
     space_panel_mode_ = SpacePanel::kImport;
-    space_note_->SetText("Each profile becomes a space:");
-    space_note_more_->SetText("bookmarks pinned, open tabs in Today.");
     space_profile_->SetVisible(true);
     RefreshImportChoice();
     space_confirm_->SetText("Import");
@@ -5213,7 +5270,11 @@ void BrowserWindow::AskImportBookmarks() {
 
 void BrowserWindow::RefreshImportChoice() {
   if (!space_profile_ || import_sources_.empty()) return;
-  space_profile_->SetText("From: " + import_sources_[chosen_import_ % import_sources_.size()].name);
+  const core::ImportSource& source = import_sources_[chosen_import_ % import_sources_.size()];
+  space_profile_->SetText("From: " + source.name);
+  const bool arc = source.kind == core::ImportSource::Kind::kArc;
+  space_note_->SetText(arc ? "Its spaces come over with their" : "Each profile becomes a space:");
+  space_note_more_->SetText(arc ? "favorites, pinned tabs and folders." : "bookmarks pinned, open tabs in Today.");
   Relayout();
 }
 
@@ -7717,6 +7778,8 @@ void BrowserWindow::ShowTab(int id) {
     if (Tab* hidden = FindTab(shown_)) hidden->last_shown = now;
     if (shown_) previous_ = shown_;
     shown_ = id;
+    // The bar counts how often a tab was switched to lately.
+    if (!own_space_) core::RecordShown(tab->saved_id);
   }
   tab->last_shown = now;
   tab->last_active = static_cast<long long>(std::time(nullptr));
