@@ -1025,14 +1025,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $speakPage = "http://127.0.0.1:$port/speak"
   $speakSettings = '{"searchSuggestions": false, "httpsOnly": false}'
   $env:ARGO_TEST_SPEAK_WAV = $speakWave
+  # Argo gives Whisper ninety seconds. A busy runner needed more than twenty for what takes one, so the words are waited for.
+  $heard = "until:check: speak: inserted"
   foreach ($speak in @(
-      @("speak", $speakPage, "chord:11+10+20||chord:11+10+20", "check: speak: inserted"),
-      @("speak-hold", $speakPage, "hold:A3+87+87+87", "check: speak: inserted"),
-      @("speak-address", $speakPage, "{F6}||chord:11+10+20||chord:11+10+20", "check: speak: inserted"),
+      @("speak", $speakPage, "chord:11+10+20||chord:11+10+20||$heard", "check: speak: inserted"),
+      @("speak-hold", $speakPage, "hold:A3+87+87+87||$heard", "check: speak: inserted"),
+      @("speak-address", $speakPage, "{F6}||chord:11+10+20||chord:11+10+20||$heard", "check: speak: inserted"),
       @("speak-cancel", $speakPage, "chord:11+10+20||{ESC}", "check: speak: cancelled"),
       @("speak-secret", "http://127.0.0.1:$port/speak-secret", "chord:11+10+20", "check: speak: no field to type into"))) {
     Use-SpeakModel $speak[0]
-    $checks += Test-Argo $speak[0] $speak[1] $speak[2] $speak[0] $null "loaded 200 $($speak[1])" $speak[3] $speakSettings $null 35
+    $checks += Test-Argo $speak[0] $speak[1] $speak[2] $speak[0] $null "loaded 200 $($speak[1])" $speak[3] $speakSettings $null $(if ($speak[3] -like "*inserted") { 59 } else { 35 })
   }
   foreach ($name in @("speak", "speak-hold", "speak-address")) {
     $speakLog = Join-Path $out "$name.log"
