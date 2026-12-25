@@ -550,6 +550,13 @@ char *argo_core_firefox_profiles(const char *ini);
 /* Arc's spaces (ABI 107): sidebar.json's text with every space of a StorableSidebar.json. `count` gets the favorites and
    pinned tabs that came over, `tabs` the ones in Today; empty text when there were none. */
 char *argo_core_import_arc(const char *json, const char *arc, int *count, int *tabs);
+/* ABI 108. archive_import_arc: a StorableArchiveItems.json into the archive held, by date; how many tabs came over.
+   `spaces`: the ids of the spaces import_arc made from `sidebar`, one a line. import_zen: Zen's spaces from its
+   zen-sessions.jsonlz4, or with that NULL from `store`, Firefox's session store, and zen_workspaces' rows (uuid, name, icon,
+   theme_colors, theme_opacity, theme_texture); `bookmarks` as import_firefox takes them. */
+int32_t argo_core_archive_import_arc(const char *archive, const char *sidebar, const char *spaces);
+char *argo_core_import_zen(const char *json, const unsigned char *session, int session_length, const unsigned char *store,
+                           int store_length, const char *workspaces, const char *bookmarks, int *count, int *tabs);
 char *argo_core_import_firefox(const char *json, const char *title, const char *bookmarks, const unsigned char *session,
                                int length, int *count, int *tabs);
 char *argo_core_welcome_sites(const char *visited);
@@ -584,6 +591,11 @@ char *argo_core_sidebar_set_folder_icon(const char *json, const char *folder, co
    pages visited on its site, "" for a site without a card or with recentPagesPreviews off. */
 void argo_core_ranking_shown(const char *id);
 char *argo_core_recent_pages(const char *settings, const char *json);
+/* The cards beside Gmail and Google Calendar (ABI 108). site_card_source: where the card of a tab at `url` is read,
+   "feed<TAB>address", "page<TAB>address<TAB>script", or "" for none. site_card: its page state from recent_pages' JSON with
+   the "status" and "body" that came, "" for none. */
+char *argo_core_site_card_source(const char *settings, const char *url);
+char *argo_core_site_card(const char *settings, const char *json);
 
 #ifdef __cplusplus
 }

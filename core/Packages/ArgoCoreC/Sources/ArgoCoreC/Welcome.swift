@@ -49,7 +49,7 @@ public enum Welcome {
         let found: [[String: Any]] = browsers.split(separator: "\n").map { line in
             let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
             let count = parts.count > 1 ? Int(parts[1]) ?? 1 : 1
-            if parts[0] == "Arc" { return ["name": "Arc", "detail": "Its spaces, with their favorites and tabs"] }
+            if hasSpaces(String(parts[0])) { return ["name": String(parts[0]), "detail": "Its spaces, with their favorites and tabs"] }
             return ["name": String(parts[0]), "detail": count == 1 ? "Becomes a space" : "\(count) profiles, a space for each"]
         }
         let state: [String: Any] = [
@@ -66,11 +66,14 @@ public enum Welcome {
         (value == "0" || value == "1") && (key == "sidebarOnRight" || privacy.contains { $0.0 == key })
     }
 
+    /// A browser whose spaces come over as they are.
+    static func hasSpaces(_ browser: String) -> Bool { browser == "Arc" || browser == "Zen" }
+
     /// "Brought over 12 bookmarks and 3 open tabs from Chrome."
     public static func imported(bookmarks: Int, tabs: Int, from browser: String) -> String {
         func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
         guard bookmarks > 0 || tabs > 0 else { return "\(browser) had nothing to bring over." }
-        let parts = [bookmarks > 0 ? count(bookmarks, browser == "Arc" ? "pinned tab" : "bookmark") : nil, tabs > 0 ? count(tabs, "open tab") : nil].compactMap { $0 }
+        let parts = [bookmarks > 0 ? count(bookmarks, hasSpaces(browser) ? "pinned tab" : "bookmark") : nil, tabs > 0 ? count(tabs, "open tab") : nil].compactMap { $0 }
         return "Brought over \(parts.joined(separator: " and ")) from \(browser)."
     }
 

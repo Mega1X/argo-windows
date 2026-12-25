@@ -195,10 +195,12 @@ struct ImportSource {
   };
   std::vector<Profile> profiles;
   // Firefox's profile holds places.sqlite instead, and Arc's one folder StorableSidebar.json, whose spaces come over.
-  enum class Kind { kChromium, kFirefox, kArc } kind = Kind::kChromium;
+  // Zen is Firefox with spaces.
+  enum class Kind { kChromium, kFirefox, kArc, kZen } kind = Kind::kChromium;
+  bool has_spaces() const { return kind == Kind::kArc || kind == Kind::kZen; }
 };
 
-// Arc, the Chromium browsers and Firefox under `local_app_data` (%LOCALAPPDATA%) and `app_data`
+// Arc, the Chromium browsers, Firefox and Zen under `local_app_data` (%LOCALAPPDATA%) and `app_data`
 // (%APPDATA%, Opera's and Firefox's) with a profile holding bookmarks, in the Mac's order. Empty
 // without ArgoCore.
 std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app_data,
@@ -593,6 +595,15 @@ std::string FolderPreviewState(const std::string& asked);
 // The card beside a favorite or pinned tab on Linear, Notion, Figma or Confluence: its page's state for the tab given
 // ({"url", "title", "dark", "now", "icon"}), empty for another site or with the setting off.
 std::string RecentPagesState(const std::string& asked);
+// Where the card beside a Gmail or Google Calendar tab at `url` is read, with the tab's own sign-in: a feed, or with a
+// script a hidden page to run it in. None for another site or with its setting off.
+struct SiteCardSource {
+  std::string url;
+  std::string script;
+};
+std::optional<SiteCardSource> SiteCardSourceFor(const std::string& url);
+// That card's page state: RecentPagesState's question with the "status" and "body" that came.
+std::string SiteCardState(const std::string& asked);
 // Export Spaces…: every space's favorites and pinned tabs as a bookmarks file, with `date` in its heading.
 std::string ExportedSpaces(const std::string& date);
 // The tabs picked once `id` was clicked with Ctrl, or with Shift (`range`), in the order of `rows`, the tabs listed.

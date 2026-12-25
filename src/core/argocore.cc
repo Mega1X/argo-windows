@@ -126,6 +126,9 @@ struct Api {
   char* (*sidebar_welcome_favorites)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*firefox_profiles)(const char*) = nullptr;
   char* (*import_firefox)(const char*, const char*, const char*, const unsigned char*, int, int*, int*) = nullptr;
+  int32_t (*archive_import_arc)(const char*, const char*, const char*) = nullptr;
+  char* (*import_zen)(const char*, const unsigned char*, int, const unsigned char*, int, const char*, const char*, int*,
+                      int*) = nullptr;
   char* (*import_arc)(const char*, const char*, int*, int*) = nullptr;
   char* (*welcome_sites)(const char*) = nullptr;
   char* (*shortcuts_state)(const char*, const char*, const char*) = nullptr;
@@ -193,6 +196,8 @@ struct Api {
   void (*ranking_record)(const char*, const char*) = nullptr;
   void (*ranking_shown)(const char*) = nullptr;
   char* (*recent_pages)(const char*, const char*) = nullptr;
+  char* (*site_card_source)(const char*, const char*) = nullptr;
+  char* (*site_card)(const char*, const char*) = nullptr;
   int32_t (*history_delete)(const char*) = nullptr;
   char* (*sidebar_folder_icons)(const char*) = nullptr;
   char* (*sidebar_set_folder_icon)(const char*, const char*, const char*) = nullptr;
@@ -334,7 +339,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 107;
+constexpr int kAbi = 108;
 
 struct State {
   std::once_flag once;
@@ -575,6 +580,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sidebar_welcome_favorites", &api.sidebar_welcome_favorites) &&
                      Bind(library, "argo_core_firefox_profiles", &api.firefox_profiles) &&
                      Bind(library, "argo_core_import_firefox", &api.import_firefox) &&
+                     Bind(library, "argo_core_archive_import_arc", &api.archive_import_arc) &&
+                     Bind(library, "argo_core_import_zen", &api.import_zen) &&
                      Bind(library, "argo_core_import_arc", &api.import_arc) &&
                      Bind(library, "argo_core_welcome_sites", &api.welcome_sites) &&
                      Bind(library, "argo_core_shortcuts_state", &api.shortcuts_state) &&
@@ -643,6 +650,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ranking_record", &api.ranking_record) &&
                      Bind(library, "argo_core_ranking_shown", &api.ranking_shown) &&
                      Bind(library, "argo_core_recent_pages", &api.recent_pages) &&
+                     Bind(library, "argo_core_site_card_source", &api.site_card_source) &&
+                     Bind(library, "argo_core_site_card", &api.site_card) &&
                      Bind(library, "argo_core_history_delete", &api.history_delete) &&
                      Bind(library, "argo_core_sidebar_folder_icons", &api.sidebar_folder_icons) &&
                      Bind(library, "argo_core_sidebar_set_folder_icon", &api.sidebar_set_folder_icon) &&
@@ -1274,6 +1283,13 @@ bool ChangeSidebar(State& state, const std::function<char*(const char*)>& change
   return !written.empty() && WriteAtomically(path, written, &note);
 }
 
+void SaveArchive(State& state) {
+  std::string note;
+  if (!WriteAtomically(state.data_dir / "archive.json", Take(state.api, state.api.archive_json()), &note)) {
+    state.last_save = "archive.json" + note;
+  }
+}
+
 bool SharingOn(const State& state) {
   const std::optional<std::string> settings = ReadFile(state.data_dir / "settings.json");
   return state.api.settings_shared_favorites(settings ? settings->c_str() : nullptr) != 0;
@@ -1400,8 +1416,8 @@ std::vector<WelcomeSite> WelcomeSites(const ImportSource& source) {
   const State& state = Shared();
   std::vector<WelcomeSite> sites;
   if (!state.loaded) return sites;
-  // Arc's favorites come over themselves.
-  if (source.kind == ImportSource::Kind::kArc) return sites;
+  // Arc's and Zen's favorites come over themselves.
+  if (source.has_spaces()) return sites;
   std::string visited;
   for (const ImportSource::Profile& profile : source.profiles) {
     const std::string rows =
@@ -2256,6 +2272,26 @@ std::string RecentPagesState(const std::string& asked) {
   return Take(state.api, state.api.recent_pages(state.settings_text ? state.settings_text->c_str() : nullptr, asked.c_str()));
 }
 
+std::optional<SiteCardSource> SiteCardSourceFor(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const std::string found =
+      Take(state.api, state.api.site_card_source(state.settings_text ? state.settings_text->c_str() : nullptr, url.c_str()));
+  const size_t kind = found.find('\t');
+  if (kind == std::string::npos) return std::nullopt;
+  const size_t address = found.find('\t', kind + 1);
+  SiteCardSource source;
+  source.url = found.substr(kind + 1, address == std::string::npos ? address : address - kind - 1);
+  if (address != std::string::npos) source.script = found.substr(address + 1);
+  return source;
+}
+
+std::string SiteCardState(const std::string& asked) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.site_card(state.settings_text ? state.settings_text->c_str() : nullptr, asked.c_str()));
+}
+
 std::string ExportedSpaces(const std::string& date) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
@@ -2708,7 +2744,7 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
       continue;
     }
     if (!std::filesystem::is_directory(root, error)) continue;
-    if (parts.size() > 2 && parts[2] == "firefox") {
+    if (parts.size() > 2 && (parts[2] == "firefox" || parts[2] == "zen")) {
       // The profile Firefox starts with: the first that is there, as the Mac takes it.
       const std::optional<std::string> ini = ReadFile(root / "profiles.ini");
       for (const std::string& place : Split(Take(state.api, state.api.firefox_profiles(ini ? ini->c_str() : "")), '\n')) {
@@ -2718,7 +2754,7 @@ std::vector<ImportSource> BookmarkSources(const std::filesystem::path& local_app
         if (!std::filesystem::is_regular_file(folder / "places.sqlite", error)) continue;
         ImportSource firefox;
         firefox.name = parts[0];
-        firefox.kind = ImportSource::Kind::kFirefox;
+        firefox.kind = parts[2] == "zen" ? ImportSource::Kind::kZen : ImportSource::Kind::kFirefox;
         firefox.profiles.push_back({folder, parts[0]});
         sources.push_back(std::move(firefox));
         break;
@@ -2778,43 +2814,81 @@ int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces
   State& state = Shared();
   if (open_tabs) *open_tabs = 0;
   if (!state.loaded) return -1;
+  using Kind = ImportSource::Kind;
+  struct Bytes {
+    std::optional<std::string> held;
+    const unsigned char* data() const { return held ? reinterpret_cast<const unsigned char*>(held->data()) : nullptr; }
+    int size() const { return held ? static_cast<int>(std::min<size_t>(held->size(), 0x7FFFFFFF)) : 0; }
+  };
+  const auto read = [](const std::filesystem::path& file) { return Bytes{file.empty() ? std::nullopt : ReadFile(file)}; };
+  const auto text = [](const std::optional<std::string>& held) { return held ? held->c_str() : nullptr; };
   int total = 0;
-  const bool firefox = source.kind == ImportSource::Kind::kFirefox;
-  const bool arc = source.kind == ImportSource::Kind::kArc;
   for (const ImportSource::Profile& profile : source.profiles) {
-    const std::optional<std::string> local = arc ? ReadFile(profile.folder / "StorableSidebar.json") : firefox
-        ? QueryCopy(profile.folder / "places.sqlite",
-                    "SELECT b.id, b.type, b.parent, b.title, b.guid, b.dateAdded, p.url, p.title "
-                    "FROM moz_bookmarks b LEFT JOIN moz_places p ON b.fk = p.id ORDER BY b.parent, b.position")
-        : ReadFile(profile.folder / "Bookmarks");
-    const std::optional<std::string> account = firefox || arc ? std::nullopt : ReadFile(profile.folder / "AccountBookmarks");
     const std::vector<SpaceInfo> before = LoadSpaces();
-    const std::filesystem::path session_file = arc       ? std::filesystem::path()
-                                               : firefox ? FirefoxSession(profile.folder)
-                                                         : LastSession(profile.folder);
-    const std::optional<std::string> session =
-        session_file.empty() ? std::nullopt : ReadFile(session_file);
-    int count = 0;
-    int tabs = 0;
     const std::filesystem::path path = state.data_dir / "sidebar.json";
     const std::optional<std::string> json = ReadFile(path);
-    const unsigned char* open = session ? reinterpret_cast<const unsigned char*>(session->data()) : nullptr;
-    const int open_size = session ? static_cast<int>(std::min<size_t>(session->size(), 0x7FFFFFFF)) : 0;
-    const std::string written = Take(
-        state.api, arc ? state.api.import_arc(json ? json->c_str() : nullptr, local ? local->c_str() : "", &count, &tabs)
-                   : firefox
-                       ? state.api.import_firefox(json ? json->c_str() : nullptr, profile.space.c_str(), local->c_str(), open,
-                                                  open_size, &count, &tabs)
-                       : state.api.import_profile(json ? json->c_str() : nullptr, profile.space.c_str(),
-                                                  local ? local->c_str() : nullptr, account ? account->c_str() : nullptr, open,
-                                                  open_size, &count, &tabs));
+    const std::filesystem::path places = profile.folder / "places.sqlite";
+    std::string bookmarks;
+    if (source.kind == Kind::kFirefox || source.kind == Kind::kZen) {
+      bookmarks = QueryCopy(places, "SELECT b.id, b.type, b.parent, b.title, b.guid, b.dateAdded, p.url, p.title "
+                                    "FROM moz_bookmarks b LEFT JOIN moz_places p ON b.fk = p.id ORDER BY b.parent, b.position");
+    }
+    int count = 0;
+    int tabs = 0;
+    std::optional<std::string> arc;
+    std::string written;
+    switch (source.kind) {
+      case Kind::kArc:
+        arc = ReadFile(profile.folder / "StorableSidebar.json");
+        written = Take(state.api, state.api.import_arc(text(json), text(arc), &count, &tabs));
+        break;
+      case Kind::kFirefox: {
+        const Bytes open = read(FirefoxSession(profile.folder));
+        written = Take(state.api, state.api.import_firefox(text(json), profile.space.c_str(), bookmarks.c_str(), open.data(),
+                                                           open.size(), &count, &tabs));
+        break;
+      }
+      case Kind::kZen: {
+        for (const char* name : {"zen-sessions.jsonlz4", "zen-sessions-backup/clean.jsonlz4"}) {
+          const Bytes session = read(profile.folder / name);
+          if (!written.empty() || !session.held) continue;
+          written = Take(state.api, state.api.import_zen(text(json), session.data(), session.size(), nullptr, 0, nullptr,
+                                                         bookmarks.c_str(), &count, &tabs));
+        }
+        if (!written.empty()) break;
+        // Before Zen 1.15; the oldest had no colours.
+        const Bytes store = read(FirefoxSession(profile.folder));
+        std::string workspaces = QueryCopy(places, "SELECT uuid, name, icon, theme_colors, theme_opacity, theme_texture "
+                                                   "FROM zen_workspaces ORDER BY position");
+        if (workspaces.empty()) workspaces = QueryCopy(places, "SELECT uuid, name, icon FROM zen_workspaces ORDER BY position");
+        written = Take(state.api, state.api.import_zen(text(json), nullptr, 0, store.data(), store.size(), workspaces.c_str(),
+                                                       bookmarks.c_str(), &count, &tabs));
+        break;
+      }
+      case Kind::kChromium: {
+        const std::optional<std::string> local = ReadFile(profile.folder / "Bookmarks");
+        const std::optional<std::string> account = ReadFile(profile.folder / "AccountBookmarks");
+        const Bytes open = read(LastSession(profile.folder));
+        written = Take(state.api, state.api.import_profile(text(json), profile.space.c_str(), text(local), text(account),
+                                                           open.data(), open.size(), &count, &tabs));
+        break;
+      }
+    }
     if (written.empty()) continue;  // nothing in this profile
     std::string note;
     if (!WriteAtomically(path, written, &note)) return -1;
     total += count;
     if (open_tabs) *open_tabs += tabs;
     const std::vector<SpaceInfo> after = LoadSpaces();
-    for (size_t i = before.size(); spaces && i < after.size(); ++i) spaces->push_back(after[i].id);
+    std::string made;
+    for (size_t i = before.size(); i < after.size(); ++i) {
+      made += after[i].id + '\n';
+      if (spaces) spaces->push_back(after[i].id);
+    }
+    if (const std::optional<std::string> old = arc ? ReadFile(profile.folder / "StorableArchiveItems.json") : std::nullopt;
+        old && state.api.archive_import_arc(old->c_str(), arc->c_str(), made.c_str()) > 0) {
+      SaveArchive(state);
+    }
   }
   // With shared favorites on, the new spaces show their profile's list (SidebarStore.addSpace).
   if (SharingOn(state)) Shape(state, true);
@@ -2892,15 +2966,6 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
   }
   return result;
 }
-
-namespace {
-void SaveArchive(State& state) {
-  std::string note;
-  if (!WriteAtomically(state.data_dir / "archive.json", Take(state.api, state.api.archive_json()), &note)) {
-    state.last_save = "archive.json" + note;
-  }
-}
-}  // namespace
 
 // ---- Settings sync ---------------------------------------------------------
 

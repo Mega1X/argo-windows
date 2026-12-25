@@ -177,13 +177,19 @@ public enum SettingsPage {
             Row(section: "Little Window", key: "littleWindowArchiveAfter", kind: .choice, value: s.littleWindowArchiveAfter.rawValue,
                 label: "Close Little Windows after", detail: "One you haven’t used for this long closes.",
                 options: LittleWindowArchive.allCases.map { ($0.rawValue, $0.label) }),
-            // The Mac's Settings ▸ General ▸ Show Previews, whose other rows read mail and calendars.
+            // The Mac's Settings ▸ General ▸ Show Previews.
             Row(section: "Previews", key: "folderPreviews", kind: .toggle, value: bit(s.folderPreviews),
                 label: "Show what’s in a folder",
                 detail: "Rest the pointer on a closed folder to search its tabs and go to one."),
             Row(section: "Previews", key: "recentPagesPreviews", kind: .toggle, value: bit(s.recentPagesPreviews),
                 label: "Show recent pages on Linear, Notion and Figma",
                 detail: "Rest the pointer on a favorite or pinned tab of theirs. The list comes from your history on this PC."),
+            Row(section: "Previews", key: "favoritePreviews", kind: .toggle, value: bit(s.favoritePreviews),
+                label: "Show new mail from Gmail",
+                detail: "Rest the pointer on a Gmail favorite or pinned tab. Argo asks Gmail then, with your sign-in there."),
+            Row(section: "Previews", key: "calendarHoverPreview", kind: .toggle, value: bit(s.liveCalendar && s.calendarHoverPreview),
+                label: "Show today from Google Calendar",
+                detail: "Rest the pointer on a Google Calendar favorite or pinned tab to see what’s left of today and join a call."),
             Row(section: "Command bar", key: "commandBarCurrentSpaceOnly", kind: .toggle, value: bit(s.commandBarCurrentSpaceOnly),
                 label: "Only this space’s tabs",
                 detail: "The command bar finds open tabs in the space you’re in, not in all your spaces."),
@@ -261,6 +267,11 @@ public enum SettingsPage {
             s.littleWindowArchiveAfter = v
         case "folderPreviews": guard let v = on() else { return nil }; s.folderPreviews = v
         case "recentPagesPreviews": guard let v = on() else { return nil }; s.recentPagesPreviews = v
+        case "favoritePreviews": guard let v = on() else { return nil }; s.favoritePreviews = v
+        case "calendarHoverPreview":
+            guard let v = on() else { return nil }
+            s.calendarHoverPreview = v
+            if v { s.liveCalendar = true }
         case "commandBarCurrentSpaceOnly": guard let v = on() else { return nil }; s.commandBarCurrentSpaceOnly = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v

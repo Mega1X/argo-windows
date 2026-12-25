@@ -86,4 +86,8 @@ class LivePage : public CefBrowserViewDelegate,
   IMPLEMENT_REFCOUNTING(LivePage);
 };
 
+// One GET of `url` with the profile's cookies: its status, 0 when nothing came, and its body. A redirect isn't followed.
+void FetchSignedIn(const std::string& url, CefRefPtr<CefRequestContext> context,
+                   std::function<void(int status, const std::string& body)> got);
+
 }  // namespace argo

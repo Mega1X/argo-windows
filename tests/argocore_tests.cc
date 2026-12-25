@@ -1059,6 +1059,41 @@ int main(int argc, char* argv[]) {
     std::filesystem::remove_all(local);
   }
 
+  // Zen: its spaces, whichever file they are in. A damaged newest file leaves its backup.
+  {
+    const std::filesystem::path local = data / "zen-import";
+    const std::filesystem::path profile = local / "zen" / "Profiles" / "check";
+    std::filesystem::create_directories(profile / "zen-sessions-backup");
+    std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "firefox" / "Profiles" /
+                                   "check.default-release" / "places.sqlite",
+                               profile / "places.sqlite");
+    { std::ofstream(local / "zen" / "profiles.ini") << "[Profile0]\nPath=Profiles/check\nIsRelative=1\n"; }
+    { std::ofstream(profile / "zen-sessions.jsonlz4", std::ios::binary) << "mozLz4"; }
+    {
+      const std::string json = "{\"spaces\":[{\"uuid\":\"a\",\"name\":\"Garden\"}],\"tabs\":[{\"zenWorkspace\":\"a\","
+                               "\"entries\":[{\"url\":\"https://moss.example/\",\"title\":\"Moss\"}]}]}";
+      std::string packed("mozLz40\0", 8);
+      for (int i = 0; i < 4; ++i) packed += static_cast<char>((json.size() >> (8 * i)) & 0xFF);
+      packed += static_cast<char>(0xF0);
+      packed += static_cast<char>(json.size() - 15);  // one run of literals, under 270 long
+      std::ofstream(profile / "zen-sessions-backup" / "clean.jsonlz4", std::ios::binary) << packed + json;
+      Check(json.size() < 270, "the made-up session fits one run");
+    }
+    const std::vector<ImportSource> sources = BookmarkSources(local, local);
+    if (require) {
+      Check(sources.size() == 1 && sources[0].name == "Zen" && sources[0].has_spaces(), "Zen is found");
+      std::vector<std::string> added;
+      int open_tabs = -1;
+      const int count = sources.empty() ? -1 : ImportBookmarks(sources[0], &added, &open_tabs);
+      Check(count == 4 && open_tabs == 1 && added.size() == 1 && LoadSpaces().back().title == "Garden",
+            "its space comes over, with the bookmarks in it");
+      for (const std::string& space : added) DeleteSpace(space);
+    } else {
+      Check(sources.empty(), "no Zen without ArgoCore");
+    }
+    std::filesystem::remove_all(local);
+  }
+
   // Arc, in the folder Windows gives an installed app: its two spaces come over in order, with their names and tabs.
   {
     const std::filesystem::path local = data / "arc-import";
@@ -1067,8 +1102,16 @@ int main(int argc, char* argv[]) {
     std::filesystem::create_directories(local / "Packages" / "TheBrowserCompany.ArcBeta_check");
     std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "StorableSidebar.json",
                                arc / "StorableSidebar.json");
+    std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "StorableArchiveItems.json",
+                               arc / "StorableArchiveItems.json");
     const std::vector<ImportSource> sources = BookmarkSources(local, local);
     if (require) {
+      const auto old = [] {
+        const std::vector<HistoryRow> archived = ArchivedTabs(1000);
+        return std::count_if(archived.begin(), archived.end(),
+                             [](const HistoryRow& row) { return row.url.rfind("https://example.com/old/", 0) == 0; });
+      };
+      Check(old() == 0, "nothing of Arc's in the archive yet");
       Check(sources.size() == 1 && sources[0].name == "Arc" && sources[0].kind == ImportSource::Kind::kArc, "Arc is found");
       std::vector<std::string> added;
       int open_tabs = -1;
@@ -1079,6 +1122,9 @@ int main(int argc, char* argv[]) {
                 added[0] == spaces[spaces.size() - 2].id && added[1] == spaces.back().id,
             "as its two spaces");
       Check(sources.empty() || WelcomeSites(sources[0]).empty(), "with no other favorites offered");
+      Check(old() == 2, "and its archived tabs");
+      if (!sources.empty()) ImportBookmarks(sources[0], &added);
+      Check(old() == 2 && added.size() == 4, "once, when it's imported again");
       for (const std::string& space : added) DeleteSpace(space);
     } else {
       Check(sources.empty(), "no Arc without ArgoCore");
@@ -1532,6 +1578,14 @@ int main(int argc, char* argv[]) {
     Check(RecentPagesState(R"({"url":"https://linear.app/argo","title":"Linear","dark":false,"now":0})").find("Fix the sail") !=
               std::string::npos, "a Linear tab lists the issues visited");
     Check(RecentPagesState(R"({"url":"https://a.example/","title":"A","dark":false,"now":0})").empty(), "another site has no card");
+    const auto feed = SiteCardSourceFor("https://mail.google.com/mail/u/0/#inbox");
+    const auto today = SiteCardSourceFor("https://calendar.google.com/calendar/u/0/r");
+    Check(feed && feed->url == "https://mail.google.com/mail/u/0/feed/atom" && feed->script.empty(), "Gmail's card reads its feed");
+    Check(today && today->url == "https://calendar.google.com/calendar/u/0/embed" &&
+              today->script.find("primary/events") != std::string::npos, "Calendar's card reads its embed");
+    Check(!SiteCardSourceFor("https://a.example/"), "another site isn't asked");
+    Check(SiteCardState(R"({"url":"https://mail.google.com/","title":"Gmail","dark":false,"now":0,"status":200,"body":"<feed><entry><title>Sails</title></entry></feed>"})")
+                  .find("Sails") != std::string::npos, "unread mail is listed");
     Check(DeleteFromHistory("https://learned.example/") && !DeleteFromHistory("https://learned.example/"), "a suggestion goes once");
     Check(LinkPlace("https://a.example/", 12, false, 1, -1) == "split" && LinkPlace("https://a.example/", 4, false, 1, -1).empty(),
           "Ctrl+Alt opens a link beside the page");
@@ -1556,7 +1610,7 @@ int main(int argc, char* argv[]) {
     Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
     Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
   } else {
-    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && SiteCardState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
   }
 
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.

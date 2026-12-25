@@ -8,14 +8,14 @@ import Foundation
 /// Bookmarks" folder after them. Folders come over closed, and a bookmark keeps its name as the tab's own. A blank or
 /// new tab page and a blob: are left out (ImportedAddress), as is a folder left empty. The profile's last session's
 /// open tabs come over in the space's Today, as the Mac's ChromiumImporter.openTabs reads them.
-/// Windows reads the Chromium browsers there are on Windows, Firefox (FirefoxImport) and Arc
-/// (ArcImport); the Mac's favicons, passwords and the other browsers' formats aren't on Windows yet.
+/// Windows reads the Chromium browsers there are on Windows, Firefox (FirefoxImport), Arc
+/// (ArcImport) and Zen (ZenImport); the Mac's favicons, passwords and the other browsers' formats aren't on Windows yet.
 public enum BookmarksImport {
     /// A browser to import from: its name and its "User Data" folder (Opera keeps its one profile in the folder itself).
     public struct Source: Equatable, Sendable {
         public var name: String
         public var folder: String
-        public var kind = "chromium"  // or "firefox", or "arc", whose folder's name goes on after a "*"
+        public var kind = "chromium"  // or "firefox", "zen", or "arc", whose folder's name goes on after a "*"
     }
 
     /// The browsers Windows looks for, in the Mac's order, under %LOCALAPPDATA% and (Opera) %APPDATA%.
@@ -33,6 +33,7 @@ public enum BookmarksImport {
             Source(name: "Vivaldi", folder: under(localAppData, "Vivaldi\\User Data")),
             Source(name: "Chromium", folder: under(localAppData, "Chromium\\User Data")),
             Source(name: "Firefox", folder: under(appData, "Mozilla\\Firefox"), kind: "firefox"),
+            Source(name: "Zen", folder: under(appData, "zen"), kind: "zen"),
         ].filter { !$0.folder.isEmpty }
     }
 
@@ -264,6 +265,32 @@ public enum BookmarksImport {
             document.items[t].children += today
         }
         return (document, made.id, count, today.count)
+    }
+}
+
+/// A space of a browser that has spaces of its own (ArcImport, ZenImport).
+struct ImportedSpace {
+    var title: String
+    var icon: SpaceIcon
+    var theme: SpaceTheme?
+    var favorites: [BookmarksImport.Item] = [], pinned: [BookmarksImport.Item] = [], today: [BookmarksImport.Item] = []
+
+    /// The document with `spaces` after its own, in their order; nil when they hold no tabs. `count`: the favorites, pinned
+    /// tabs and those in folders; `tabs`: the ones in Today.
+    static func adding(_ spaces: [ImportedSpace], to document: SidebarDocument, now: Date)
+        -> (document: SidebarDocument, count: Int, tabs: Int)? {
+        var out = (document: document, count: 0, tabs: 0)
+        for space in spaces {
+            guard let added = BookmarksImport.adding(title: Space.limitedTitle(space.title), emoji: "", favorites: space.favorites,
+                                                     pinned: space.pinned, open: space.today, empty: true, to: out.document,
+                                                     now: now) else { continue }
+            out = (added.document, out.count + added.count, out.tabs + added.tabs)
+            if let i = out.document.spaces.firstIndex(where: { $0.id == added.space }) {
+                out.document.spaces[i].icon = space.icon
+                if let theme = space.theme { out.document.spaces[i].theme = theme }
+            }
+        }
+        return out.count + out.tabs > 0 ? out : nil
     }
 }
 

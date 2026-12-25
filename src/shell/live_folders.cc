@@ -101,6 +101,13 @@ class SessionFetch : public CefURLRequestClient {
 
 }  // namespace
 
+void FetchSignedIn(const std::string& url, CefRefPtr<CefRequestContext> context,
+                   std::function<void(int status, const std::string& body)> got) {
+  SessionFetch::Start(url, {}, context, [got = std::move(got)](int status, const std::string&, const std::string& body) {
+    got(status, body);
+  });
+}
+
 std::filesystem::path LivePluginsFolder() { return ProgramFile().parent_path() / "live-folder-plugins"; }
 
 LivePage::LivePage(Permit permit, CefRefPtr<CefRequestContext> context, Done done)

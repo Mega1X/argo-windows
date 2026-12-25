@@ -782,6 +782,17 @@ class BrowserWindow : public CefWindowDelegate,
   std::string PreviewedAt(const CefPoint& at);
   CefRefPtr<CefPanel> PreviewedRow(const std::string& previewed);
   std::string RecentPagesOf(const std::string& previewed, int* count, std::vector<std::string>* urls);
+  // What a Gmail or Google Calendar tab's card was made of, by space and address: read again after a minute, in memory only.
+  struct SiteCard {
+    std::chrono::steady_clock::time_point asked;
+    std::chrono::steady_clock::time_point came;
+    bool reading = false;
+    int status = -1;  // the site's answer, once it came
+    std::string body;
+  };
+  std::map<std::string, SiteCard> site_cards_;
+  // Whether that tab's card can open now; otherwise its site is asked, and the card opens when it answers.
+  bool SiteCardReady(const std::string& previewed, const Tab& tab, const core::SiteCardSource& source);
   void FolderHover(const CefPoint& at);
   std::string FolderPreviewState(const std::string& id, int* count);
   void OpenFolderPreview(const std::string& id);
