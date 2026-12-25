@@ -534,6 +534,15 @@ class BrowserWindow : public CefWindowDelegate,
   // Shows `space`'s Today tabs in place of these, which stay saved in theirs.
   // `show`: the tab to show there (Next Recent Tab in All Spaces), else the one it showed last.
   void SwitchSpace(const std::string& space, int show = 0);
+  // The other spaces' tabs, for the bar with "Only this space's tabs" off: read as typing starts, let go with the bar.
+  struct ElsewhereTab {
+    std::string space, space_name;
+    core::SavedTab tab;
+  };
+  std::optional<std::vector<ElsewhereTab>> bar_elsewhere_;
+  const std::vector<ElsewhereTab>& BarElsewhere();
+  // Goes to a tab of another space, in the window that shows the space if one does.
+  void ShowTabElsewhere(const std::string& space, const std::string& saved_id);
   // Moves the shown tab to the end of `space`'s Today tabs.
   bool MoveShownTab(const std::string& space);
   bool MoveTab(int id, const std::string& space);
@@ -753,9 +762,11 @@ class BrowserWindow : public CefWindowDelegate,
   void SidebarDragged(const CefPoint& at);
   void SidebarReleased(const CefPoint& at);
   static void WatchSidebar();
-  // A folder's preview (folder_preview.cc): a rest on a closed folder lists its tabs in a card beside the sidebar.
+  // A folder's preview (folder_preview.cc): a rest on a closed folder lists its tabs in a card beside the sidebar, and on a
+  // favorite or pinned tab of Linear, Notion, Figma or Confluence the pages visited there.
   struct FolderPreview {
-    std::string folder;
+    std::string folder;             // or "tab:<id>", a favorite or pinned tab with its site's recent pages
+    std::vector<std::string> urls;  // those pages, after the address of a new one
     int serial = 0;
     int tries = 0;      // to give its page the keys
     bool held = false;  // typed in, or its menu opened: it stays when the pointer leaves
@@ -766,9 +777,11 @@ class BrowserWindow : public CefWindowDelegate,
   // The folders' icons (Change Icon in a folder's menu), of every space; read once, and again once sync brought others.
   static std::optional<std::map<std::string, core::FolderIcon>> folder_icons_;
   static const std::map<std::string, core::FolderIcon>& KeptFolderIcons();
-  std::string hover_folder_;  // the closed folder under the pointer
+  std::string hover_folder_;  // the closed folder, favorite or pinned tab under the pointer
   int hover_serial_ = 0;
-  std::string ClosedFolderAt(const CefPoint& at);
+  std::string PreviewedAt(const CefPoint& at);
+  CefRefPtr<CefPanel> PreviewedRow(const std::string& previewed);
+  std::string RecentPagesOf(const std::string& previewed, int* count, std::vector<std::string>* urls);
   void FolderHover(const CefPoint& at);
   std::string FolderPreviewState(const std::string& id, int* count);
   void OpenFolderPreview(const std::string& id);

@@ -186,6 +186,8 @@ struct Api {
   void (*ranking_load)(const char*) = nullptr;
   char* (*ranking_json)() = nullptr;
   void (*ranking_record)(const char*, const char*) = nullptr;
+  void (*ranking_shown)(const char*) = nullptr;
+  char* (*recent_pages)(const char*, const char*) = nullptr;
   int32_t (*history_delete)(const char*) = nullptr;
   char* (*sidebar_folder_icons)(const char*) = nullptr;
   char* (*sidebar_set_folder_icon)(const char*, const char*, const char*) = nullptr;
@@ -327,7 +329,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 105;
+constexpr int kAbi = 106;
 
 struct State {
   std::once_flag once;
@@ -630,6 +632,8 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ranking_load", &api.ranking_load) &&
                      Bind(library, "argo_core_ranking_json", &api.ranking_json) &&
                      Bind(library, "argo_core_ranking_record", &api.ranking_record) &&
+                     Bind(library, "argo_core_ranking_shown", &api.ranking_shown) &&
+                     Bind(library, "argo_core_recent_pages", &api.recent_pages) &&
                      Bind(library, "argo_core_history_delete", &api.history_delete) &&
                      Bind(library, "argo_core_sidebar_folder_icons", &api.sidebar_folder_icons) &&
                      Bind(library, "argo_core_sidebar_set_folder_icon", &api.sidebar_set_folder_icon) &&
@@ -2105,6 +2109,13 @@ void RecordCommand(const std::string& id) {
   SaveRanking();
 }
 
+void RecordShown(const std::string& tab) {
+  const State& state = Shared();
+  if (!state.loaded || tab.empty()) return;
+  state.api.ranking_shown(tab.c_str());
+  SaveRanking();
+}
+
 bool DeleteFromHistory(const std::string& url) {
   const State& state = Shared();
   if (!state.loaded || !state.api.history_delete(url.c_str())) return false;
@@ -2201,6 +2212,12 @@ std::vector<SidebarMenuRow> SidebarMenuRows(const std::string& place) {
 std::string FolderPreviewState(const std::string& asked) {
   const State& state = Shared();
   return state.loaded ? Take(state.api, state.api.folder_preview(asked.c_str())) : std::string();
+}
+
+std::string RecentPagesState(const std::string& asked) {
+  const State& state = Shared();
+  if (!state.loaded) return std::string();
+  return Take(state.api, state.api.recent_pages(state.settings_text ? state.settings_text->c_str() : nullptr, asked.c_str()));
 }
 
 std::string ExportedSpaces(const std::string& date) {
@@ -2751,7 +2768,7 @@ BarResult CommandBarRows(std::string_view query, const std::vector<BarTab>& tabs
   std::string lines;
   for (const BarTab& tab : tabs) {
     if (!lines.empty()) lines += '\n';
-    lines += std::to_string(static_cast<long long>(tab.age)) + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title);
+    lines += std::to_string(static_cast<long long>(tab.age)) + '\t' + tab.id + '\t' + OneLine(tab.url) + '\t' + OneLine(tab.title);
   }
   std::string space_lines;
   for (const SpaceInfo& space : spaces) {

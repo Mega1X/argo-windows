@@ -1449,6 +1449,16 @@ int main(int argc, char* argv[]) {
     RecordVisit("https://learned.example/", "Learned");
     RecordPicked("lea", "https://learned.example/");
     RecordCommand("newTab");
+    RecordShown("6F1D5C1E-2C5B-4B8E-9C53-0A4F7C0F1D11");
+    {
+      std::ifstream file(data / "commandbar.json");
+      const std::string kept((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+      Check(kept.find("6F1D5C1E") != std::string::npos, "a tab switched to counts");
+    }
+    RecordVisit("https://linear.app/argo/issue/A-1", "A-1 Fix the sail");
+    Check(RecentPagesState(R"({"url":"https://linear.app/argo","title":"Linear","dark":false,"now":0})").find("Fix the sail") !=
+              std::string::npos, "a Linear tab lists the issues visited");
+    Check(RecentPagesState(R"({"url":"https://a.example/","title":"A","dark":false,"now":0})").empty(), "another site has no card");
     Check(DeleteFromHistory("https://learned.example/") && !DeleteFromHistory("https://learned.example/"), "a suggestion goes once");
     Check(LinkPlace("https://a.example/", 12, false, 1, -1) == "split" && LinkPlace("https://a.example/", 4, false, 1, -1).empty(),
           "Ctrl+Alt opens a link beside the page");
@@ -1473,7 +1483,7 @@ int main(int argc, char* argv[]) {
     Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
     Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
   } else {
-    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
   }
 
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.

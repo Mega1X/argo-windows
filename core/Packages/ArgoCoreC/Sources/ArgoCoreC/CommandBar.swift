@@ -307,11 +307,14 @@ public enum CommandBar {
         public var title: String
         public var url: String
         public var age: TimeInterval?
+        /// Its item in sidebar.json, empty for one not saved yet.
+        public var id: String
 
-        public init(title: String, url: String, age: TimeInterval?) {
+        public init(title: String, url: String, age: TimeInterval?, id: String = "") {
             self.title = title
             self.url = url
             self.age = age
+            self.id = id
         }
     }
 
@@ -344,7 +347,7 @@ public enum CommandBar {
             let loose = score < looseBelow && !named
             if named { score += 40 }
             if score < 30 { continue }
-            score += CommandBarRanking.recencyBoost(age: tab.age)
+            score += CommandBarRanking.recencyBoost(age: tab.age) + CommandRanking.switched(to: tab.id, ranking: ranking, now: now)
             let id = "tab:\(n)"
             pages[id] = CommandBarDedupe.keys(id: id, url: tab.url, title: tab.title)
             items.append(Row(id: id, kind: .tab, title: tab.title.isEmpty ? humanURL(tab.url) : tab.title,
@@ -492,12 +495,12 @@ public enum CommandBar {
         return out.joined(separator: "\n")
     }
 
-    /// Tabs as the shell gives them: a line each, "age\turl\ttitle", age in seconds or -1 for never shown.
+    /// Tabs as the shell gives them: a line each, "age\tid\turl\ttitle", age in seconds or -1 for never shown.
     public static func tabs(_ text: String) -> [Tab] {
         text.split(separator: "\n", omittingEmptySubsequences: true).map { line in
-            let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            let parts = line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
             let age = parts.first.flatMap(Double.init).flatMap { $0 < 0 ? nil : $0 }
-            return Tab(title: parts.count > 2 ? parts[2] : "", url: parts.count > 1 ? parts[1] : "", age: age)
+            return Tab(title: parts.count > 3 ? parts[3] : "", url: parts.count > 2 ? parts[2] : "", age: age, id: parts.count > 1 ? parts[1] : "")
         }
     }
 }

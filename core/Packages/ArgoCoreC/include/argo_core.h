@@ -180,8 +180,8 @@ void argo_core_history_record(const char *url, const char *title, int kind);
 char *argo_core_history_json(void);
 
 /* The command bar's rows for query, as the Mac app ranks them, from the window's tabs, the history held above,
- * popular sites, the commands Windows has and the spaces. tabs: a line per tab in window order, "age\turl\ttitle"
- * (seconds since it was shown, -1 never). shown: the shown tab's place (left out), or -1. engine: as
+ * popular sites, the commands Windows has and the spaces. tabs: a line per tab in window order, "age\tid\turl\ttitle"
+ * (seconds since it was shown, -1 never; its item in sidebar.json or ""). shown: the shown tab's place (left out), or -1. engine: as
  * argo_core_navigation_for. spaces: as argo_core_sidebar_spaces gives them; shown_space: the id of the space the
  * window shows (no "Switch to" it). The answer's first line is what the query completes to (empty for nothing);
  * then a line per row, best first: "kind\ttab\turl\ttitle\tsubtitle", kind one of navigate, search, tab,
@@ -566,6 +566,11 @@ int32_t argo_core_little_window_expired(const char *settings, double idle);
    when nothing changes. */
 char *argo_core_sidebar_folder_icons(const char *json);
 char *argo_core_sidebar_set_folder_icon(const char *json, const char *folder, const char *symbol);
+/* ABI 106. ranking_shown: the tab with this item id was switched to, which command_bar's tabs ("age\tid\turl\ttitle") count.
+   recent_pages: the page state of the card beside a favorite or pinned tab {"url", "title", "dark", "now", "icon"} with the
+   pages visited on its site, "" for a site without a card or with recentPagesPreviews off. */
+void argo_core_ranking_shown(const char *id);
+char *argo_core_recent_pages(const char *settings, const char *json);
 
 #ifdef __cplusplus
 }

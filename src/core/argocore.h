@@ -580,6 +580,9 @@ struct SidebarLanding {
 };
 // A folder's preview: its page's state for the tabs given ({"title", "dark", "now", "tabs"}), empty without any.
 std::string FolderPreviewState(const std::string& asked);
+// The card beside a favorite or pinned tab on Linear, Notion, Figma or Confluence: its page's state for the tab given
+// ({"url", "title", "dark", "now", "icon"}), empty for another site or with the setting off.
+std::string RecentPagesState(const std::string& asked);
 // Export Spaces…: every space's favorites and pinned tabs as a bookmarks file, with `date` in its heading.
 std::string ExportedSpaces(const std::string& date);
 // The tabs picked once `id` was clicked with Ctrl, or with Shift (`range`), in the order of `rows`, the tabs listed.
@@ -635,6 +638,7 @@ struct BarTab {
   std::string url;
   std::string title;
   double age = -1;  // seconds since it was last shown, -1 for never
+  std::string id;   // its item in sidebar.json, once saved
 };
 
 // A row of the command bar. kind: "navigate", "search", "tab", "history", "site",
@@ -712,6 +716,7 @@ int ClearHistory(int period);
 // often comes before others the text names as well. DeleteFromHistory: Delete Suggestion; false when the page isn't there.
 void RecordPicked(const std::string& query, const std::string& url);
 void RecordCommand(const std::string& id);
+void RecordShown(const std::string& tab);  // a tab switched to, by its item in sidebar.json
 bool DeleteFromHistory(const std::string& url);
 // View History: the pages visited, the latest first, at most `limit`. Empty without ArgoCore.
 std::vector<HistoryRow> VisitedPages(int limit);
