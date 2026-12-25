@@ -547,6 +547,11 @@ char *argo_core_sidebar_welcome_favorites(const char *json, const char *space, c
 char *argo_core_sidebar_pick(const char *id, int32_t range, const char *rows, const char *picked, const char *open,
                              const char *anchor);
 char *argo_core_sidebar_set_pinned_home(const char *json, const char *item, const char *typed);
+/* Folder previews and Export Spaces (ABI 104). folder_preview: the preview's page state for {"title", "dark", "now", "tabs":
+   [{"id", "title", "url", "used", "icon"}]} (seconds since 1970), "" without tabs. sidebar_export: sidebar.json's favorites and
+   pinned tabs as a bookmarks file, with `date` in its heading. */
+char *argo_core_folder_preview(const char *json);
+char *argo_core_sidebar_export(const char *json, const char *date);
 
 #ifdef __cplusplus
 }

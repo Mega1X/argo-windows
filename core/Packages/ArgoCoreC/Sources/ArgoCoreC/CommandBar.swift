@@ -195,6 +195,7 @@ public enum CommandBar {
         // The Mac's Window ▸ Stay On Top, and its Help menu's Reveal Browser Data and Copy Browser Info, last as there.
         Command(id: "stayOnTop", name: "Stay On Top", triggers: ["stay on top", "float", "always on top", "pin window"]),
         Command(id: "revealData", name: "Reveal Browser Data", triggers: ["data folder", "reveal data"]),
+        Command(id: "exportSpaces", name: "Export Spaces…", triggers: ["export spaces", "export bookmarks", "export pinned tabs"]),
         Command(id: "copyAppInfo", name: "Copy Browser Info", triggers: ["version", "copy info"]),
         // The Mac's Show App in Finder, in Windows' words.
         Command(id: "revealApplication", name: "Show App in File Explorer", triggers: ["show app", "app folder", "program folder"]),

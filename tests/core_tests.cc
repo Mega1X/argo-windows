@@ -358,6 +358,11 @@ void ThemeEditorPage() {
   CHECK(!BoostEditorChange(url + "#argo:0000:1:pad=120x30", "th3m"));
   // A live folder's two pages.
   for (const std::string& live : {LiveFolderPageUrl(R"({"title":"</script>"})", "l1ve"), NewLiveFolderPageUrl("[]", "l1ve")}) {
+    const std::string folder = FolderPreviewPageUrl(R"({"title":"@STATE@","dark":false,"tabs":[]})", "tok");
+    CHECK(IsFolderPreviewPage(folder) && !IsWelcomePage(folder) && !IsBuiltInPage(folder));
+    const auto menu = BoostEditorChange(folder + "#argo:tok:1:menu=4x120x88", "tok");
+    CHECK(menu && menu->first == "menu" && menu->second == "4x120x88");
+    CHECK(!BoostEditorChange(folder + "#argo:other:1:pick=4", "tok"));
     CHECK(IsLiveFolderPage(live) && !IsLinkRoutesPage(live) && !IsBuiltInPage(live));
     CHECK(BoostEditorChange(live + "#argo:l1ve:2:add=6162x", "l1ve") == Change({"add", "6162x"}));
     CHECK(PercentDecode(live).find("@STATE@") == std::string::npos && PercentDecode(live).find("@TOKEN@") == std::string::npos);

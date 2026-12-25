@@ -98,6 +98,9 @@
 #               and the toast says "Paused 1 Tab"
 #   saved     - example.com, then Ctrl+Shift+S: Save Page As saves it as MHTML into the
 #               check's folder (ARGO_TEST_SAVE_FOLDER), in place of the dialog
+#   folder-preview, folder-preview-pick - the pointer rests on the closed folder: its tabs in a card, one
+#               searched for and gone to with Enter
+#   exported  - Export Spaces from the bar writes a bookmarks file (ARGO_TEST_SAVE_FOLDER)
 #   collapsed - Argo again on foldered's data: Collapse All Folders from the bar
 #               closes Recipes, and the next launch (folders-closed) keeps it closed
 #   stopped   - a page on this PC that goes on to an address that never answers, then
@@ -1341,6 +1344,20 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Collapse All Folders from the bar closes Recipes; the next launch keeps it closed (windows.json).
   $checks += Test-Argo "collapsed" "https://example.org/" "{F6}||collapse all folders{ENTER}" "foldered" $null "loaded * https://example.org/" "check: folders collapsed: 1" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "folders-closed" "https://example.org/" $null "foldered" $null "loaded * https://example.org/" "check: restored the folder Recipes, closed"
+  # The pointer resting on the closed folder previews it: typing searches its tabs, Enter goes to the one picked.
+  $checks += Test-Argo "folder-preview" "https://example.org/" "row:2||row:1||exam" "foldered" $null "loaded * https://example.org/" "check: folder preview: 1 tabs" $null $null 25
+  $checks += Test-Argo "folder-preview-pick" "https://example.org/" "row:2||row:1||until:check: folder preview has the keys||exam||{ENTER}" "foldered" $null "loaded * https://example.org/" "check: folder preview picked https://example.com/" $null $null 40
+  # Export Spaces from the bar: a bookmarks file with the folder and its tab.
+  $exportFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-exported"
+  Remove-Item $exportFolder -Recurse -Force -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force $exportFolder | Out-Null
+  $env:ARGO_TEST_SAVE_FOLDER = $exportFolder
+  $checks += Test-Argo "exported" "https://example.org/" "{F6}||export spaces{ENTER}" "foldered" $null "loaded * https://example.org/" "check: exported spaces " '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_TEST_SAVE_FOLDER
+  $exported = Get-ChildItem $exportFolder -Filter "Argo Spaces *.html" | Select-Object -First 1
+  if (-not ($exported -and (Get-Content -Raw $exported.FullName) -match '>Recipes</H3>[\s\S]*HREF="https://example\.com/"')) {
+    $checks += "exported: no bookmarks file with Recipes and example.com in it"
+  }
   # A Today tab dragged onto the folder goes in it.
   $checks += Test-Argo "row-filed" "https://example.org/" "row:2||dragto:1,0" "foldered" $null "loaded * https://example.org/" "check: dragged a tab to pinned, in a folder" $null $null 20
   # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.

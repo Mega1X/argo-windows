@@ -570,6 +570,10 @@ struct SidebarLanding {
   int line = 0;
   int depth = 0;
 };
+// A folder's preview: its page's state for the tabs given ({"title", "dark", "now", "tabs"}), empty without any.
+std::string FolderPreviewState(const std::string& asked);
+// Export Spaces…: every space's favorites and pinned tabs as a bookmarks file, with `date` in its heading.
+std::string ExportedSpaces(const std::string& date);
 // The tabs picked once `id` was clicked with Ctrl, or with Shift (`range`), in the order of `rows`, the tabs listed.
 std::vector<int> PickTab(int id, bool range, const std::vector<int>& rows, const std::vector<int>& picked, int open, int anchor);
 std::optional<SidebarLanding> SidebarDrop(const std::vector<SidebarRowPlace>& rows, const std::string& dragged, int y);

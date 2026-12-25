@@ -1,0 +1,332 @@
+// A folder's preview (the Mac's FolderPreview): the pointer resting on a closed folder opens a card beside the sidebar with
+// every tab in it, the last used first, under a field to search them. Leaving the card and its folder closes it, unless the
+// person has typed, used the arrows or opened a tab's menu in it: then Escape, a pick or a press elsewhere does. What it
+// lists is ArgoCore's (FolderPreviews.swift); Settings > Previews turns it off.
+#include <algorithm>
+#include <cstdlib>
+#include <ctime>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/argocore.h"
+#include "core/start_page.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_display_handler.h"
+#include "include/cef_load_handler.h"
+#include "include/cef_parser.h"
+#include "include/cef_task.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "shell/browser_window.h"
+#include "shell/clipboard.h"
+#include "shell/link_preview.h"
+#include "shell/pointer_press.h"
+#include "shell/site_icons.h"
+#include "shell/tab_icon.h"
+
+#define CHECK_TRACE(msg)                             \
+  do {                                               \
+    if (checking_) LOG(WARNING) << "check: " << msg; \
+  } while (false)
+
+namespace argo {
+namespace {
+
+constexpr int64_t kRest = 450;   // how long the pointer rests on the folder first, in ms
+constexpr int64_t kWatch = 100;  // how often the open card looks where the pointer is
+constexpr int64_t kKeysLook = 150;  // when the card is asked whether it has the keys
+constexpr int kKeysTries = 3;
+constexpr int kAwayLooks = 2;    // looks in a row without it before the card goes
+constexpr int kCardWidth = 240, kCardTallest = 320;
+constexpr int kCardFixed = 54, kCardRow = 45;  // the page's field and edges, and each of its tabs
+constexpr int kBeside = 4, kInside = 18;       // from the sidebar, and from the window's top and bottom
+
+bool Holds(const CefRect& rect, const CefPoint& at) {
+  return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
+}
+
+// The card's page: its changes come as its own fragment.
+class FolderCard : public CardPage, public CefDisplayHandler, public CefLoadHandler {
+ public:
+  using Changed = std::function<void(const std::string& key, const std::string& value)>;
+  // `loaded` runs once the page is there: only then can it keep the keys.
+  FolderCard(std::string token, Changed changed, std::function<void()> loaded)
+      : token_(std::move(token)), changed_(std::move(changed)), loaded_(std::move(loaded)) {}
+
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) override {
+    if (frame->IsMain()) CefPostTask(TID_UI, base::BindOnce([](std::function<void()> loaded) { loaded(); }, loaded_));
+  }
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override {
+    if (!frame->IsMain()) return;
+    const auto change = core::BoostEditorChange(url.ToString(), token_);
+    // Outside the engine's call: a change may close the card.
+    if (change) CefPostTask(TID_UI, base::BindOnce([](Changed changed, std::string key, std::string value) { changed(key, value); },
+                                                   changed_, change->first, change->second));
+  }
+
+ private:
+  std::string token_;
+  Changed changed_;
+  std::function<void()> loaded_;
+  IMPLEMENT_REFCOUNTING(FolderCard);
+};
+
+// A sidebar icon as a picture for the page, empty where there is none.
+std::string IconData(CefRefPtr<CefImage> icon) {
+  if (!icon || icon->IsEmpty()) return std::string();
+  int width = 0, height = 0;
+  CefRefPtr<CefBinaryValue> png = icon->GetAsPNG(2.0f, true, width, height);
+  if (!png || !png->GetSize()) return std::string();
+  std::vector<unsigned char> bytes(png->GetSize());
+  png->GetData(bytes.data(), bytes.size(), 0);
+  return "data:image/png;base64," + CefBase64Encode(bytes.data(), bytes.size()).ToString();
+}
+
+}  // namespace
+
+std::string BrowserWindow::ClosedFolderAt(const CefPoint& at) {
+  if (!OverSidebar(at) || !Holds(tab_scroll_->GetBoundsInScreen(), at)) return std::string();
+  for (const Folder& folder : folders_) {
+    if (!folder.open && folder.row && folder.row->IsDrawn() && Holds(folder.row->GetBoundsInScreen(), at)) return folder.id;
+  }
+  return std::string();
+}
+
+void BrowserWindow::FolderHover(const CefPoint& at) {
+  const std::string folder = ClosedFolderAt(at);
+  if (folder == hover_folder_) return;
+  hover_folder_ = folder;
+  ++hover_serial_;
+  if (folder.empty() || folder == folder_preview_.folder) return;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int rest, std::string resting) {
+    if (rest != self->hover_serial_ || !self->window_ || self->window_closing_) return;
+    const std::optional<CefPoint> now = PointerAt();
+    if (now && InFront(self->window_->GetWindowHandle()) && self->ClosedFolderAt(*now) == resting) self->OpenFolderPreview(resting);
+    else self->hover_folder_.clear();
+  }, CefRefPtr<BrowserWindow>(this), hover_serial_, folder), kRest);
+}
+
+std::string BrowserWindow::FolderPreviewState(const std::string& id, int* count) {
+  const Folder* folder = FindFolder(id);
+  if (!folder) return std::string();
+  CefRefPtr<CefListValue> tabs = CefListValue::Create();
+  for (const std::string& key : order_) {
+    if (key[0] != 't' || !Within(key, id)) continue;
+    const Tab* tab = FindTab(std::atoi(key.c_str() + 1));
+    if (!tab) continue;
+    CefRefPtr<CefImage> icon = KeptTabIcon(tab->own_icon);
+    if (!icon) icon = tab->icon ? tab->icon : KeptSiteIcon(core::SiteIconFile(tab->url));
+    CefRefPtr<CefDictionaryValue> row = CefDictionaryValue::Create();
+    row->SetInt("id", tab->id);
+    row->SetString("title", core::TabLabel(tab->name.empty() ? tab->title : tab->name, tab->url));
+    row->SetString("url", tab->url);
+    row->SetDouble("used", static_cast<double>(tab->last_active));
+    row->SetString("icon", IconData(icon));
+    tabs->SetDictionary(tabs->GetSize(), row);
+  }
+  *count = static_cast<int>(tabs->GetSize());
+  CefRefPtr<CefDictionaryValue> asked = CefDictionaryValue::Create();
+  asked->SetString("title", folder->name);
+  asked->SetBool("dark", dark_look_);
+  asked->SetDouble("now", static_cast<double>(std::time(nullptr)));
+  asked->SetList("tabs", tabs);
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetDictionary(asked);
+  return core::FolderPreviewState(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
+}
+
+void BrowserWindow::OpenFolderPreview(const std::string& id) {
+  if (!core::SettingOn("folderPreviews")) return;
+  int count = 0;
+  const std::string state = FolderPreviewState(id, &count);
+  if (state.empty()) return;
+  CloseFolderPreview(false);
+  const std::string token = NewSettingsToken();
+  const int serial = ++folder_preview_.serial;
+  CefRefPtr<FolderCard> client(new FolderCard(token, [self = CefRefPtr<BrowserWindow>(this), serial](const std::string& key,
+                                                                                                    const std::string& value) {
+    if (self->folder_preview_.serial == serial && self->folder_preview_.view) self->FolderPreviewChanged(key, value);
+  }, [self = CefRefPtr<BrowserWindow>(this), serial] { self->GiveFolderPreviewKeys(serial, 0); }));
+  CefBrowserSettings settings;
+  settings.background_color = dark_look_ ? CefColorSetARGB(255, 0x1C, 0x25, 0x41) : CefColorSetARGB(255, 255, 255, 255);
+  folder_preview_.folder = id;
+  folder_preview_.view =
+      CefBrowserView::CreateBrowserView(client, core::FolderPreviewPageUrl(state, token), settings, nullptr, nullptr, client);
+  folder_preview_.overlay = window_->AddOverlayView(folder_preview_.view, CEF_DOCKING_MODE_CUSTOM, true);
+  if (!folder_preview_.overlay) {
+    folder_preview_.view = nullptr;
+    folder_preview_.folder.clear();
+    return;
+  }
+  // Beside the sidebar, its middle at the folder's, inside the window.
+  const CefRect window = window_->GetClientAreaBoundsInScreen();
+  const CefRect side = sidebar_->GetBoundsInScreen();
+  const CefRect row = FindFolder(id)->row->GetBoundsInScreen();
+  const int height = (std::min)(kCardFixed + kCardRow * count, kCardTallest);
+  const int x = core::SidebarOnRight() ? side.x - window.x - kBeside - kCardWidth : side.x - window.x + side.width + kBeside;
+  const int y = (std::max)(kInside, (std::min)(row.y - window.y + row.height / 2 - height / 2, window.height - kInside - height));
+  folder_preview_.overlay->SetBounds(CefRect(x, y, kCardWidth, height));
+  folder_preview_.overlay->SetVisible(true);
+  folder_preview_.view->RequestFocus();
+  CHECK_TRACE("folder preview: " << count << " tabs");
+  WatchFolderPreview(serial, 0);
+}
+
+void BrowserWindow::GiveFolderPreviewKeys(int serial, int tries) {
+  if (serial != folder_preview_.serial || !folder_preview_.view || !window_ || window_closing_) return;
+  // The view may hold the focus from before its page was laid out, with the keys going nowhere, and asking again would
+  // change nothing: the focus goes to the tab's page first. A card that still has none is shown afresh.
+  if (tries > 0) {
+    folder_preview_.overlay->SetVisible(false);
+    folder_preview_.overlay->SetVisible(true);
+  }
+  if (const Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
+  folder_preview_.view->RequestFocus();
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int card_serial, int tried) {
+    if (card_serial != self->folder_preview_.serial || !self->folder_preview_.view) return;
+    // The page says whether it has them ("keys").
+    self->folder_preview_.tries = tried;
+    if (CefRefPtr<CefBrowser> page = self->folder_preview_.view->GetBrowser()) {
+      page->GetMainFrame()->ExecuteJavaScript("$('q').focus();send('keys',document.hasFocus()?1:0)", std::string(), 0);
+    }
+  }, CefRefPtr<BrowserWindow>(this), serial, tries), kKeysLook);
+}
+
+CefRect BrowserWindow::FolderPreviewPlace() {
+  CefRect card = folder_preview_.overlay->GetBounds();
+  const CefRect window = window_->GetClientAreaBoundsInScreen();
+  card.x += window.x;
+  card.y += window.y;
+  return card;
+}
+
+void BrowserWindow::WatchFolderPreview(int serial, int away) {
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int card_serial, int looks) {
+    if (card_serial != self->folder_preview_.serial || !self->folder_preview_.overlay || !self->window_ || self->window_closing_) return;
+    const std::optional<CefPoint> at = PointerAt();
+    const Folder* folder = self->FindFolder(self->folder_preview_.folder);
+    if (!folder || !InFront(self->window_->GetWindowHandle())) {
+      self->CloseFolderPreview(false);
+      return;
+    }
+    bool near_card = self->folder_preview_.held || !at;
+    if (at) {
+      // The folder's row reaches over the gap to the card.
+      const CefRect card = self->FolderPreviewPlace();
+      CefRect row = folder->row->GetBoundsInScreen();
+      const int left = (std::min)(row.x, card.x), right = (std::max)(row.x + row.width, card.x + card.width);
+      row.x = left;
+      row.width = right - left;
+      near_card = near_card || Holds(card, *at) || Holds(row, *at);
+      if (!Holds(row, *at)) self->hover_folder_.clear();
+    }
+    if (!near_card && looks + 1 >= kAwayLooks) self->CloseFolderPreview(true);
+    else self->WatchFolderPreview(card_serial, near_card ? 0 : looks + 1);
+  }, CefRefPtr<BrowserWindow>(this), serial, away), kWatch);
+}
+
+void BrowserWindow::CloseFolderPreview(bool refocus) {
+  if (!folder_preview_.view) return;
+  const CefRefPtr<CefBrowserView> view = std::exchange(folder_preview_.view, nullptr);
+  if (folder_preview_.overlay) folder_preview_.overlay->Destroy();
+  folder_preview_.overlay = nullptr;
+  folder_preview_.folder.clear();
+  folder_preview_.held = false;
+  ++folder_preview_.serial;
+  if (CefRefPtr<CefBrowser> browser = view->GetBrowser()) browser->GetHost()->CloseBrowser(true);
+  CHECK_TRACE("folder preview closed");
+  if (!refocus) return;
+  if (const Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
+}
+
+void BrowserWindow::PressBesideFolderPreview(const CefPoint& at) {
+  // A press on a menu over the window isn't one in it.
+  if (!folder_preview_.overlay || !window_ || !PointerIn(window_->GetWindowHandle()) || Holds(FolderPreviewPlace(), at)) return;
+  // The page has the keys again before the press gives them to what is under it; the card goes once it has.
+  if (const Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
+  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::CloseFolderPreview, CefRefPtr<BrowserWindow>(this), false));
+}
+
+void BrowserWindow::FolderPreviewChanged(const std::string& key, const std::string& value) {
+  if (key == "held") {
+    folder_preview_.held = true;
+  } else if (key == "keys") {
+    CHECK_TRACE("folder preview " << (value == "1" ? "has" : "lacks") << " the keys, try " << folder_preview_.tries << ", view focus "
+                << folder_preview_.view->HasFocus() << ", window active " << window_->IsActive());
+    if (value != "1" && folder_preview_.tries + 1 < kKeysTries) GiveFolderPreviewKeys(folder_preview_.serial, folder_preview_.tries + 1);
+  } else if (key == "close") {
+    CloseFolderPreview(true);
+  } else if (key == "pick") {
+    const int id = std::atoi(value.c_str());
+    if (!FindTab(id)) return;
+    CHECK_TRACE("folder preview picked " << FindTab(id)->url.substr(0, 80));
+    CloseFolderPreview(false);
+    ShowTab(id);
+  } else if (key == "menu") {
+    // "<tab>x<x>x<y>", inside the card.
+    const size_t first = value.find('x'), second = value.find('x', first + 1);
+    if (first == std::string::npos || second == std::string::npos) return;
+    folder_preview_.held = true;
+    const CefRect card = FolderPreviewPlace();
+    ShowSidebarMenu("p" + value.substr(0, first), CefPoint(card.x + std::atoi(value.c_str() + first + 1),
+                                                           card.y + std::atoi(value.c_str() + second + 1)));
+  }
+}
+
+void BrowserWindow::RefreshFolderPreview() {
+  if (!folder_preview_.view) return;
+  int count = 0;
+  const std::string state = FolderPreviewState(folder_preview_.folder, &count);
+  if (state.empty()) {
+    CloseFolderPreview(true);
+    return;
+  }
+  if (CefRefPtr<CefBrowser> browser = folder_preview_.view->GetBrowser()) {
+    browser->GetMainFrame()->ExecuteJavaScript("argoFolder(" + state + ")", std::string(), 0);
+  }
+}
+
+void BrowserWindow::RunPreviewedItem(const std::string& item, int id) {
+  if (!FindTab(id)) return;
+  if (item == "duplicate") {
+    DuplicateTab(id);
+    RefreshFolderPreview();
+  } else if (item == "archive") {
+    // The card stays, without the tab, unless the page behind it has to change.
+    if (id == shown_) CloseFolderPreview(false);
+    ArchiveTabs({id});
+    RefreshFolderPreview();
+  } else if (item == "splitWithOpen") {
+    CloseFolderPreview(false);
+    SplitWithShown(id);
+  }
+}
+
+void BrowserWindow::SplitWithShown(int id) {
+  const Tab* shown = ShownTab();
+  const Tab* tab = FindTab(id);
+  if (!shown || !tab || id == shown_) return;
+  if (!shown->split) {
+    SplitTabs({shown_, id});
+    return;
+  }
+  const int split = shown->split;
+  const std::vector<int> panes = PanesOf(split);
+  if (own_space_ || tab->split || static_cast<int>(panes.size()) >= core::SplitPaneLimit()) {
+    AlertSound();
+    return;
+  }
+  const int pane = PaneOf(id);
+  FindTab(pane)->split = split;
+  PlaceTabAfter(pane, panes.back());
+  RebuildTabRows();
+  ShowTab(pane);
+  Relayout();
+  SaveTabs();
+  CHECK_TRACE("split view: " << PanesOf(split).size() << " panes");
+}
+
+}  // namespace argo

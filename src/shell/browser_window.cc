@@ -990,6 +990,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   find_panel_ = nullptr;
   find_overlay_ = nullptr;
   preview_overlay_ = nullptr;
+  folder_preview_ = FolderPreview();
   switcher_.reset();
   preview_view_ = nullptr;
   find_field_ = nullptr;
@@ -2700,6 +2701,7 @@ void BrowserWindow::SearchSuggestionsAnswered(const std::string& query, const st
 
 void BrowserWindow::ShowBarRows() {
   if (!bar_) return;
+  CloseFolderPreview(false);
   bar_->RemoveAllChildViews();
   bar_buttons_.clear();
   bar_pill_ = nullptr;
@@ -2866,6 +2868,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (window_) window_->Close();
   } else if (id == "importBookmarks") {
     AskImportBookmarks();
+  } else if (id == "exportSpaces") {
+    ExportSpaces();
   } else if (id == "addSplitView") {
     AddSplitView();
   } else if (id == "closeSplitPane") {
@@ -3349,6 +3353,31 @@ class SavePageDialog : public CefRunFileDialogCallback {
   IMPLEMENT_REFCOUNTING(SavePageDialog);
 };
 
+class ExportSpacesDialog : public CefRunFileDialogCallback {
+ public:
+  explicit ExportSpacesDialog(CefRefPtr<BrowserWindow> window) : window_(window) {}
+  void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+    if (!paths.empty()) window_->ExportSpacesTo(paths.front().ToString());
+  }
+
+ private:
+  CefRefPtr<BrowserWindow> window_;
+  IMPLEMENT_REFCOUNTING(ExportSpacesDialog);
+};
+
+// Today, as `format` (strftime) says it.
+std::string Today(const char* format) {
+  const std::time_t now = std::time(nullptr);
+  std::tm local{};
+#if defined(_WIN32)
+  localtime_s(&local, &now);
+#else
+  localtime_r(&now, &local);
+#endif
+  char text[64] = {};
+  return std::string(text, std::strftime(text, sizeof(text), format, &local));
+}
+
 }  // namespace
 
 void BrowserWindow::SavePageAs() {
@@ -3397,6 +3426,37 @@ void BrowserWindow::SavePageTo(CefRefPtr<CefBrowser> browser, const std::string&
     // The Mac's toasts.
     if (self->window_) self->ShowNotice(saved ? "Page Saved" : "Couldn\xE2\x80\x99t Save the Page");
   });
+}
+
+void BrowserWindow::ExportSpaces() {
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  if (!browser || !core::ArgoCoreLoaded() || own_space_) return;
+  const std::string name = "Argo Spaces " + Today("%Y-%m-%d") + ".html";
+  if (checking_) {
+    if (const char* folder = std::getenv("ARGO_TEST_SAVE_FOLDER")) {
+      ExportSpacesTo(core::PathToUtf8(core::PathFromUtf8(folder) / core::PathFromUtf8(name)));
+      return;
+    }
+  }
+  browser->GetHost()->RunFileDialog(FILE_DIALOG_SAVE, "Export Spaces", core::PathToUtf8(DownloadsFolder() / core::PathFromUtf8(name)),
+                                    {".html"}, new ExportSpacesDialog(this));
+}
+
+void BrowserWindow::ExportSpacesTo(const std::string& path) {
+  for (BrowserWindow* window : OpenWindows()) window->SaveTabs();
+  const std::string html = core::ExportedSpaces(Today("%d %B %Y"));
+  const std::filesystem::path file = core::PathFromUtf8(path);
+  bool saved = false;
+  if (!html.empty()) {
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(html.data(), static_cast<std::streamsize>(html.size()));
+    out.close();
+    saved = static_cast<bool>(out);
+  }
+  if (!saved) LOG(WARNING) << "export spaces failed: " << (html.empty() ? "nothing to write" : "couldn't write the file");
+  CHECK_TRACE("exported spaces " << (saved ? "" : "failed ") << html.size() << " bytes");
+  if (window_) ShowNotice(saved ? "Spaces Exported" : "Couldn\xE2\x80\x99t Export Spaces");
+  if (saved && !checking_) ShowInFolder(file);
 }
 
 void BrowserWindow::PictureInPicture() {
@@ -4447,6 +4507,10 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     AskClearHistory();
     return;
   }
+  if (key == "exportSpaces") {
+    ExportSpaces();
+    return;
+  }
   if (key == "shortcutsOpen") {
     OpenShortcuts();
     return;
@@ -4639,6 +4703,7 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
 
 void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   if (space == space_ || !core::ArgoCoreLoaded() || own_space_) return;
+  CloseFolderPreview(false);
   LeavePageFullScreen(true);
   // A space shows in one window at a time: the window showing it comes to the front.
   if (BrowserWindow* holder = HolderOf(space, true)) {
@@ -7593,6 +7658,7 @@ void BrowserWindow::ArchiveUnusedTabsLater() {
 
 void BrowserWindow::ShowTab(int id) {
   ClosePreview();
+  CloseFolderPreview(false);
   if (lens_ && lens_->tab != id) ClosePageLens(false);
   if (id != shown_) LeavePageFullScreen(true);
   Tab* tab = FindTab(id);

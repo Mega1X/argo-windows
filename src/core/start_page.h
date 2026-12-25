@@ -128,6 +128,11 @@ bool IsBlockListsPage(std::string_view url);
 // argoWelcome({note}) says how an import went.
 std::string WelcomePageUrl(std::string_view state, std::string_view token);
 bool IsWelcomePage(std::string_view url);
+
+// A folder's preview (core::FolderPreviewState): its tabs under a field to search them. `argoFolder(state)` draws it again. Its
+// changes: "pick" a tab, "menu" "<tab>x<x>x<y>" for a right click, "held" once the person typed or used the arrows, "close".
+std::string FolderPreviewPageUrl(std::string_view state, std::string_view token);
+bool IsFolderPreviewPage(std::string_view url);
 std::string ShortcutsPageUrl(std::string_view state, std::string_view token);
 bool IsShortcutsPage(std::string_view url);
 bool IsBoostEditorPage(std::string_view url);

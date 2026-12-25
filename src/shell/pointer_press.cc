@@ -21,6 +21,18 @@ std::function<bool(const CefPoint&)>& RightPressed() {
   return pressed;
 }
 
+#if defined(_WIN32)
+// Where the pointer last was, in pixels.
+POINT& LastPoint() {
+  static POINT last = [] {
+    POINT at = {};
+    GetCursorPos(&at);
+    return at;
+  }();
+  return last;
+}
+#endif
+
 PointerDrag& Drag() {
   static PointerDrag drag;
   return drag;
@@ -57,7 +69,14 @@ bool TakesDrag(WPARAM message, LPARAM info) {
         drag.moved(PlaceOf(info));
         return held == PointerDrag::Press::kTake;
       }
-      if (GetKeyState(VK_LBUTTON) < 0 || !drag.over_edge(PlaceOf(info))) return false;
+      if (GetKeyState(VK_LBUTTON) < 0) return false;
+      if (drag.passed) {
+        // A window opening under a still pointer says it moved as well.
+        const POINT now = reinterpret_cast<const MOUSEHOOKSTRUCT*>(info)->pt;
+        const POINT last = std::exchange(LastPoint(), now);
+        if (now.x != last.x || now.y != last.y) drag.passed(PlaceOf(info));
+      }
+      if (!drag.over_edge(PlaceOf(info))) return false;
       // IDC_SIZEWE, in the form LoadCursorW takes whatever UNICODE says.
       SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32644)));
       return true;
@@ -84,6 +103,7 @@ LRESULT CALLBACK MouseHook(int code, WPARAM message, LPARAM info) {
 
 // A hook on this thread only: it sees the presses meant for Argo's own windows.
 void Watch() {
+  LastPoint();
   static HHOOK hook = SetWindowsHookExW(WH_MOUSE, MouseHook, nullptr, GetCurrentThreadId());
   (void)hook;
 }
@@ -123,6 +143,22 @@ bool EscapeHeld() {
   return GetAsyncKeyState(VK_ESCAPE) < 0;
 #else
   return false;
+#endif
+}
+
+std::optional<CefPoint> PointerAt() {
+#if defined(_WIN32)
+  POINT at;
+  if (GetCursorPos(&at)) return CefDisplay::ConvertScreenPointFromPixels(CefPoint(at.x, at.y));
+#endif
+  return std::nullopt;
+}
+
+bool InFront(cef_window_handle_t window) {
+#if defined(_WIN32)
+  return window && GetForegroundWindow() == GetAncestor(window, GA_ROOT);
+#else
+  return window != 0;
 #endif
 }
 

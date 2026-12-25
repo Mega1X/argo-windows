@@ -7,6 +7,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 
 #include "include/views/cef_window.h"
 
@@ -30,12 +31,17 @@ struct PointerDrag {
   std::function<void(const CefPoint&)> released;
   // Whether a pointer that only passes is over an edge to drag sideways: it shows as one.
   std::function<bool(const CefPoint&)> over_edge;
+  // A pointer that only passes, wherever it is: a rest on a folder previews it.
+  std::function<void(const CefPoint&)> passed;
 };
 void WatchPointerDrags(PointerDrag drag);
 
 // Whether what is under the pointer is `window`, not another one over it; and whether Escape is down now.
 bool PointerIn(cef_window_handle_t window);
 bool EscapeHeld();
+// Where the pointer is on the screen, in DIPs, none off Windows; and whether `window` is the one in front.
+std::optional<CefPoint> PointerAt();
+bool InFront(cef_window_handle_t window);
 
 // Whether Ctrl, or Shift, is down now. Always false off Windows.
 bool ControlHeld();

@@ -314,6 +314,11 @@ builds behave the same.
   open in the space in use. Starting Argo again without a page brings its window forward.
 - **Collapse All Folders** and **Expand All Folders** in the bar close or open every folder of
   the shown space's pinned tabs at once, as on the Mac; Argo remembers which are open.
+- **Folder previews**: rest the pointer on a closed folder and a card beside the sidebar lists every tab in it, the
+  last used first, with a field to search them. Up, Down and Enter or a click go to one; a right click copies its
+  link, opens it in Split View, duplicates or archives it. Settings, Previews turns it off.
+- **Export Spaces…** in the bar, or Settings, Data, Export…, saves every space's favorites, pinned tabs and folders
+  as a bookmarks file that Chrome, Edge, Firefox and other browsers can import.
 - **Paste and Go**: Ctrl+Alt+V (the Mac's ⌥⌘V) or the bar's Paste and Go opens the copied link
   in a new tab, or searches the copied text there. In a text field, Argo's own or a page's, it
   pastes instead, so a stray press never leaves what you write.
@@ -476,6 +481,5 @@ These were chosen without asking. Each is marked `GUESS` in the code where it ap
 
 ## Not yet
 
-Code signing, importing passwords, previews of folders and favorites, page info, and exporting a
-space. Translate, Cast and Chrome extensions need Chrome's own browser layer, which
+Code signing, importing passwords, previews of favorites, and page info. Translate, Cast and Chrome extensions need Chrome's own browser layer, which
 CEF doesn't have. The Mac app's `ArgoCore` and its tests are the specification to port from.

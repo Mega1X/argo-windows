@@ -1443,6 +1443,9 @@ int main(int argc, char* argv[]) {
     const std::vector<SidebarMenuRow> menu = SidebarMenuRows(R"({"kind":"tab","web":true,"others":true})");
     Check(!menu.empty() && menu.front().id == "copyLink" && menu.front().enabled, "a tab's menu starts with its link");
     Check(!menu.empty() && menu.back().id == "archiveBelow" && !menu.back().enabled, "with none below, that row is dimmed");
+    Check(FolderPreviewState(R"({"title":"F","dark":false,"now":100,"tabs":[{"id":4,"title":"A","url":"","used":90}]})")
+              .find("Just now") != std::string::npos, "a folder's preview says when its tabs were used");
+    Check(ExportedSpaces("today").find("NETSCAPE-Bookmark-file-1") != std::string::npos, "the spaces export as bookmarks");
     Check(PickTab(3, false, {1, 2, 3}, {}, 1, 0) == std::vector<int>{1, 3}, "a tab picked with Ctrl joins the open one");
     Check(PickTab(1, true, {1, 2, 3}, {3}, 9, 3) == std::vector<int>{1, 2, 3}, "Shift picks the tabs between");
     std::vector<SidebarRowPlace> rows(3);
@@ -1462,7 +1465,7 @@ int main(int argc, char* argv[]) {
     Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
     Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
   } else {
-    Check(SidebarMenuRows("{}").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
   }
 
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.
