@@ -9437,6 +9437,10 @@ void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int comma
   }
 }
 
+void BrowserWindow::MenuWillShow(CefRefPtr<CefMenuModel> menu_model) {
+  CHECK_TRACE((menu_model->IsSubMenu() ? "submenu" : "menu") << " shows, " << menu_model->GetCount() << " rows");
+}
+
 void BrowserWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
   // popup_menu_ stays: the engine can report the pick after the menu has closed.
 }

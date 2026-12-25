@@ -217,6 +217,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefMenuModelDelegate: the blocked pop-ups' menu.
   void ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) override;
+  void MenuWillShow(CefRefPtr<CefMenuModel> menu_model) override;
   void MenuClosed(CefRefPtr<CefMenuModel> menu_model) override;
 
   // CefLoadHandler
