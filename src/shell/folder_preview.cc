@@ -177,10 +177,14 @@ void BrowserWindow::OpenFolderPreview(const std::string& id) {
 
 void BrowserWindow::GiveFolderPreviewKeys(int serial, int tries) {
   if (serial != folder_preview_.serial || !folder_preview_.view || !window_ || window_closing_) return;
-  CefRefPtr<CefBrowser> browser = folder_preview_.view->GetBrowser();
-  if (!browser) return;
-  if (tries == 0) folder_preview_.view->RequestFocus();
-  else browser->GetHost()->SetFocus(true);
+  // The view may hold the focus from before its page was laid out, with the keys going nowhere, and asking again would
+  // change nothing: the focus goes to the tab's page first. A card that still has none is shown afresh.
+  if (tries > 0) {
+    folder_preview_.overlay->SetVisible(false);
+    folder_preview_.overlay->SetVisible(true);
+  }
+  if (const Tab* tab = ShownTab(); tab && tab->view) tab->view->RequestFocus();
+  folder_preview_.view->RequestFocus();
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int card_serial, int tried) {
     if (card_serial != self->folder_preview_.serial || !self->folder_preview_.view) return;
     // The page says whether it has them ("keys").
@@ -250,7 +254,8 @@ void BrowserWindow::FolderPreviewChanged(const std::string& key, const std::stri
   if (key == "held") {
     folder_preview_.held = true;
   } else if (key == "keys") {
-    CHECK_TRACE("folder preview " << (value == "1" ? "has" : "lacks") << " the keys, try " << folder_preview_.tries);
+    CHECK_TRACE("folder preview " << (value == "1" ? "has" : "lacks") << " the keys, try " << folder_preview_.tries << ", view focus "
+                << folder_preview_.view->HasFocus() << ", window active " << window_->IsActive());
     if (value != "1" && folder_preview_.tries + 1 < kKeysTries) GiveFolderPreviewKeys(folder_preview_.serial, folder_preview_.tries + 1);
   } else if (key == "close") {
     CloseFolderPreview(true);
