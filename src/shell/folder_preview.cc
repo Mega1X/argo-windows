@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <ctime>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "core/start_page.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_display_handler.h"
+#include "include/cef_load_handler.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -33,6 +35,8 @@ namespace {
 
 constexpr int64_t kRest = 450;   // how long the pointer rests on the folder first, in ms
 constexpr int64_t kWatch = 100;  // how often the open card looks where the pointer is
+constexpr int64_t kKeysLook = 150;  // when the card is asked whether it has the keys
+constexpr int kKeysTries = 3;
 constexpr int kAwayLooks = 2;    // looks in a row without it before the card goes
 constexpr int kCardWidth = 240, kCardTallest = 320;
 constexpr int kCardFixed = 54, kCardRow = 45;  // the page's field and edges, and each of its tabs
@@ -43,13 +47,18 @@ bool Holds(const CefRect& rect, const CefPoint& at) {
 }
 
 // The card's page: its changes come as its own fragment.
-class FolderCard : public CardPage, public CefDisplayHandler {
+class FolderCard : public CardPage, public CefDisplayHandler, public CefLoadHandler {
  public:
   using Changed = std::function<void(const std::string& key, const std::string& value)>;
-  FolderCard(std::string token, Changed changed) : token_(std::move(token)), changed_(std::move(changed)) {}
+  // `loaded` runs once the page is there: only then can it keep the keys.
+  FolderCard(std::string token, Changed changed, std::function<void()> loaded)
+      : token_(std::move(token)), changed_(std::move(changed)), loaded_(std::move(loaded)) {}
 
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
-  void OnBrowserCreated(CefRefPtr<CefBrowserView> view, CefRefPtr<CefBrowser> browser) override { view->RequestFocus(); }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) override {
+    if (frame->IsMain()) CefPostTask(TID_UI, base::BindOnce([](std::function<void()> loaded) { loaded(); }, loaded_));
+  }
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override {
     if (!frame->IsMain()) return;
     const auto change = core::BoostEditorChange(url.ToString(), token_);
@@ -61,6 +70,7 @@ class FolderCard : public CardPage, public CefDisplayHandler {
  private:
   std::string token_;
   Changed changed_;
+  std::function<void()> loaded_;
   IMPLEMENT_REFCOUNTING(FolderCard);
 };
 
@@ -139,7 +149,7 @@ void BrowserWindow::OpenFolderPreview(const std::string& id) {
   CefRefPtr<FolderCard> client(new FolderCard(token, [self = CefRefPtr<BrowserWindow>(this), serial](const std::string& key,
                                                                                                     const std::string& value) {
     if (self->folder_preview_.serial == serial && self->folder_preview_.view) self->FolderPreviewChanged(key, value);
-  }));
+  }, [self = CefRefPtr<BrowserWindow>(this), serial] { self->GiveFolderPreviewKeys(serial, 0); }));
   CefBrowserSettings settings;
   settings.background_color = dark_look_ ? CefColorSetARGB(255, 0x1C, 0x25, 0x41) : CefColorSetARGB(255, 255, 255, 255);
   folder_preview_.folder = id;
@@ -163,6 +173,22 @@ void BrowserWindow::OpenFolderPreview(const std::string& id) {
   folder_preview_.view->RequestFocus();
   CHECK_TRACE("folder preview: " << count << " tabs");
   WatchFolderPreview(serial, 0);
+}
+
+void BrowserWindow::GiveFolderPreviewKeys(int serial, int tries) {
+  if (serial != folder_preview_.serial || !folder_preview_.view || !window_ || window_closing_) return;
+  CefRefPtr<CefBrowser> browser = folder_preview_.view->GetBrowser();
+  if (!browser) return;
+  if (tries == 0) folder_preview_.view->RequestFocus();
+  else browser->GetHost()->SetFocus(true);
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int card_serial, int tried) {
+    if (card_serial != self->folder_preview_.serial || !self->folder_preview_.view) return;
+    // The page says whether it has them ("keys").
+    self->folder_preview_.tries = tried;
+    if (CefRefPtr<CefBrowser> page = self->folder_preview_.view->GetBrowser()) {
+      page->GetMainFrame()->ExecuteJavaScript("$('q').focus();send('keys',document.hasFocus()?1:0)", std::string(), 0);
+    }
+  }, CefRefPtr<BrowserWindow>(this), serial, tries), kKeysLook);
 }
 
 CefRect BrowserWindow::FolderPreviewPlace() {
@@ -223,6 +249,9 @@ void BrowserWindow::PressBesideFolderPreview(const CefPoint& at) {
 void BrowserWindow::FolderPreviewChanged(const std::string& key, const std::string& value) {
   if (key == "held") {
     folder_preview_.held = true;
+  } else if (key == "keys") {
+    CHECK_TRACE("folder preview " << (value == "1" ? "has" : "lacks") << " the keys, try " << folder_preview_.tries);
+    if (value != "1" && folder_preview_.tries + 1 < kKeysTries) GiveFolderPreviewKeys(folder_preview_.serial, folder_preview_.tries + 1);
   } else if (key == "close") {
     CloseFolderPreview(true);
   } else if (key == "pick") {

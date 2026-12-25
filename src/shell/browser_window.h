@@ -756,6 +756,7 @@ class BrowserWindow : public CefWindowDelegate,
   struct FolderPreview {
     std::string folder;
     int serial = 0;
+    int tries = 0;      // to give its page the keys
     bool held = false;  // typed in, or its menu opened: it stays when the pointer leaves
     CefRefPtr<CefBrowserView> view;
     CefRefPtr<CefOverlayController> overlay;
@@ -767,6 +768,7 @@ class BrowserWindow : public CefWindowDelegate,
   void FolderHover(const CefPoint& at);
   std::string FolderPreviewState(const std::string& id, int* count);
   void OpenFolderPreview(const std::string& id);
+  void GiveFolderPreviewKeys(int serial, int tries);
   CefRect FolderPreviewPlace();  // on the screen
   void WatchFolderPreview(int serial, int away);
   // `refocus`: the shown page has the keys again.
