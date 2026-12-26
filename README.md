@@ -148,6 +148,11 @@ builds behave the same.
 - **App icon**: the Mac's fluid A on a cream plate, on argo.exe, the installer, the Start menu, every
   window's title bar and the taskbar. argo.exe is CEF's bootstrap.exe copied, so the build writes the
   icon into it afterwards (`tools/set_exe_icon.cc`).
+- **Argo's menu**: the ⋯ button at the sidebar's top, or Alt+F, has what the Mac keeps in its menu bar: new tabs and
+  windows, zoom, history, downloads, the Library, spaces, printing, tools, Settings and Help, each with its keys as they
+  are now. What needs a website is off on Argo's own pages. **About Argo** in it shows the version and the engine and
+  where updates stand; **Check for updates** opens the same window and checks, and its button restarts Argo once an
+  update is ready.
 - **Check for Updates** in the bar reads the newest release's `argo-update.json`, downloads its
   ArgoSetup.exe from the same host with no cookies, and keeps it only when its SHA-256 matches. It
   installs quietly when you quit, or now with **Restart to Update**, which opens Argo again after.

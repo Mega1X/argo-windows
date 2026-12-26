@@ -45,6 +45,7 @@ add_library(argo_core STATIC
   src/core/shield.cc
   src/core/capture.cc
   src/core/about.cc
+  src/core/app_menu.cc
   src/core/little.cc
   src/core/essentials.cc
   src/core/max.cc
@@ -158,6 +159,8 @@ set(ARGO_SHELL_SRCS
   src/shell/agent_tabs.cc
   src/shell/agents.cc
   src/shell/agents.h
+  src/shell/about_window.cc
+  src/shell/about_window.h
   src/shell/app.cc
   src/shell/app.h
   src/shell/browser_window.cc
@@ -170,6 +173,7 @@ set(ARGO_SHELL_SRCS
   src/shell/site_shield.cc
   src/shell/helper_app.cc
   src/shell/helper_app.h
+  src/shell/app_menu.cc
   src/shell/peek.cc
   src/shell/sidebar_mouse.cc
   src/shell/folder_preview.cc

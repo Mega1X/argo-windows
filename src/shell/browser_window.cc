@@ -28,7 +28,6 @@
 #include "core/zoom.h"
 #include "shell/app.h"
 #include "include/cef_preference.h"
-#include "include/cef_version.h"
 #include "include/cef_app.h"
 #include "include/cef_image.h"
 #include "include/cef_parser.h"
@@ -61,6 +60,7 @@
 #include "shell/privacy_snapshot.h"
 #include "shell/shortcuts.h"
 #include "shell/site_controls.h"
+#include "shell/about_window.h"
 #include "shell/essentials_window.h"
 #include "shell/sign_in_warning.h"
 #include "shell/default_browser.h"
@@ -77,14 +77,6 @@
 #include "shell/proof_engine.h"
 #include "shell/proof_instruction.h"
 #include "shell/site_shield.h"
-
-// Argo's version, from the build (CMakeLists.txt): "dev" without one.
-#ifndef ARGO_VERSION
-#define ARGO_VERSION "dev"
-#endif
-#ifndef ARGO_BUILD
-#define ARGO_BUILD ""
-#endif
 
 namespace argo {
 namespace {
@@ -937,7 +929,10 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   std::erase(OpenWindows(), this);
   // Argo ends with its last window, and a panel open beside it isn't what was closed.
-  if (OpenWindows().empty()) BoostWindow::CloseOpen();
+  if (OpenWindows().empty()) {
+    BoostWindow::CloseOpen();
+    AboutWindow::CloseOpen();
+  }
   // The last incognito window takes its profile with it: the next starts empty.
   if (incognito_ && !stronghold_ && std::none_of(OpenWindows().begin(), OpenWindows().end(), [](const BrowserWindow* w) {
         return w->incognito_ && !w->stronghold_;
@@ -984,7 +979,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   instant_label_ = nullptr;
   content_ = nullptr;
   address_ = nullptr;
-  back_ = forward_ = reload_ = popups_ = new_tab_ = nullptr;
+  back_ = forward_ = reload_ = popups_ = menu_ = new_tab_ = nullptr;
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
   notice_ = nullptr;
@@ -1282,6 +1277,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
     case kCommandProofCheck:
       RunCommand("proofCheck");
       return true;
+    case kCommandMenu:
+      ShowAppMenu();
+      return true;
     case kCommandPrint:
       RunCommand("print");
       return true;
@@ -1448,7 +1446,7 @@ void BrowserWindow::BuildSidebar() {
   nav_row.horizontal = true;
   nav_row.between_child_spacing = 4;
   nav_row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
-  nav->SetToBoxLayout(nav_row);
+  CefRefPtr<CefBoxLayout> nav_layout = nav->SetToBoxLayout(nav_row);
   back_ = MakeButton(BackIcon(), "Back", true);
   forward_ = MakeButton(ForwardIcon(), "Forward", true);
   reload_ = MakeButton(ReloadIcon(), "Reload", true);
@@ -1460,6 +1458,13 @@ void BrowserWindow::BuildSidebar() {
   popups_->SetFontList(kSymbolFonts);
   popups_->SetVisible(false);
   nav->AddChildView(popups_);
+  // Argo's menu, at the row's other end.
+  CefRefPtr<CefPanel> gap = CefPanel::CreatePanel(nullptr);
+  nav->AddChildView(gap);
+  nav_layout->SetFlexForView(gap, 1);
+  menu_ = MakeButton("\xE2\x8B\xAF", "Menu", true);  // ⋯ U+22EF
+  menu_->SetTooltipText("Menu" + ShortcutHint("argoMenu"));
+  nav->AddChildView(menu_);
   sidebar_->AddChildView(nav);
 
   address_ = CefTextfield::CreateTextfield(this);
@@ -1778,6 +1783,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     } else if (browser) {
       browser->GoForward();
     }
+  } else if (menu_ && button->IsSame(menu_)) {
+    ShowAppMenu();
   } else if (popups_ && button->IsSame(popups_)) {
     ShowPopupsMenu();
   } else if (button->IsSame(reload_)) {
@@ -2980,14 +2987,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
     if (!checking_ && !program.empty()) ShowInFolder(program);
   } else if (id == "copyAppInfo") {
     // Help ▸ Copy Browser Info: Argo's version and the engine's, then Windows'.
-    const std::string chromium = std::to_string(CHROME_VERSION_MAJOR) + "." + std::to_string(CHROME_VERSION_MINOR) +
-                                 "." + std::to_string(CHROME_VERSION_BUILD) + "." + std::to_string(CHROME_VERSION_PATCH);
-    const std::string cef = std::to_string(CEF_VERSION_MAJOR) + "." + std::to_string(CEF_VERSION_MINOR) + "." +
-                            std::to_string(CEF_VERSION_PATCH);
-    const WindowsVersion windows = CurrentWindowsVersion();
-    const std::string info =
-        core::BrowserInfo(core::VersionLine(ARGO_VERSION, ARGO_BUILD, core::EngineLabel(chromium, cef)),
-                          core::WindowsLabel(windows.major, windows.minor, windows.build));
+    const std::string info = ArgoInfo();
     const bool copied = CopyToClipboard(info);
     CHECK_TRACE("copy info: " << (copied ? "copied " : "not copied ") << info.substr(0, info.find('\n')) << " / "
                               << info.substr(info.find('\n') + 1));
@@ -3006,6 +3006,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "checkForUpdates") {
     // The Mac's App ▸ Check for Updates…: the feed, then a newer release's installer (src/shell/updates.cc).
     CheckForUpdates(true);
+  } else if (id == "about" || id == "aboutUpdates") {
+    // The Mac's Argo ▸ About; the menu's Check for updates… is the same window, checking.
+    AboutWindow::Open(checking_, id == "aboutUpdates");
+  } else if (id == "releaseNotes") {
+    if (const std::string notes = UpdateReleasesPage(); !notes.empty()) OpenTab(notes);
   } else if (id == "restartToUpdate") {
     // The Mac's update banner's Restart: a ready update installs now, and Argo opens again after it.
     const bool restarting = RestartToUpdate();
@@ -9487,7 +9492,7 @@ void BrowserWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) {
 }
 
 void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
-  if (SidebarMenuPicked(command_id)) return;
+  if (SidebarMenuPicked(command_id) || AppMenuPicked(command_id)) return;
   if (command_id >= kHistoryCommand && command_id < kHistoryCommand + static_cast<int>(history_menu_.size())) {
     GoToHistory(history_menu_[command_id - kHistoryCommand]);
   } else if (command_id == 1000) {

@@ -120,6 +120,8 @@
 #   split-pane - example.com, a split with example.org, then Switch to Next Split View: pane 1
 #   capture   - example.com, then Capture Full Page (and capture-portrait: Capture in Portrait
 #               Mode) from the bar: the page is copied as a picture, the portrait one 1170x2532
+#   menu, menu-about - the menu button opens Argo's menu, and About Argo in it the About window (about-close: Escape)
+#   menu-updates - Check for updates in the menu (Alt+F): the About window finds one ready, and its button restarts
 #   back      - example.com, example.org typed over it, then Go Back from the bar
 #   split-copy - example.com, a split with example.org, then Copy Split as Markdown: both as links
 #   collapse  - Argo again on pinned's data with example.org, then Collapse / Expand Pinned Tabs
@@ -334,6 +336,12 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: back is at (\d+) (\d+)" | Select-Object -Last 1
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where Back is" }
+      }
+      elseif ($part -eq "menubutton:") {
+        # The pointer over the menu button, where Argo's log says it is.
+        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: menu button is at (\d+) (\d+)" | Select-Object -Last 1
+        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        else { Write-Host "$name`: the log doesn't say where the menu button is" }
       }
       elseif ($part -eq "zapthis:") {
         # The pointer over "Zap this", where Argo's log says it is.
@@ -1154,6 +1162,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-ready\Updates\ArgoSetup-99.0.0.exe"))) {
     $checks += "update-ready: no ArgoSetup-99.0.0.exe in the data folder"
   }
+  # Argo's menu on Alt+F, up past Quit and About to Check for updates: the About window checks and says one is ready, and
+  # its button then restarts Argo.
+  $checks += Test-Argo "menu-updates" "https://example.com/" "chord:12+46||chord:26||chord:26||chord:26||chord:0D||until:is ready. It installs when you quit||chord:20" $null $null "loaded 200 https://example.com/" "check: update: restart installs" '{"searchSuggestions": false}' $null 25
+  $menuLog = Join-Path $out "menu-updates.log"
+  if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "Argo 99.0.0 is ready. It installs when you quit: Restart to update" -Quiet)) {
+    $checks += "menu-updates: the About window didn't say the update is ready"
+  }
   $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-bad.json"
   $checks += Test-Argo "update-mismatch" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: mismatch 99.0.0" '{"searchSuggestions": false}' $null 20
   if (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-mismatch\Updates\ArgoSetup-99.0.0.exe")) {
@@ -1325,6 +1340,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $shortcutsFile = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-shortcuts\shortcuts.json"
   Set-Content -Path $shortcutsFile -Value '{"newFolder": {"keys": ["Ctrl+Shift+1"], "websites": true}}' -Encoding ascii
   $checks += Test-Argo "shortcuts-websites" "https://example.com/" "mouse:0||click:||chord:11+10+31" "shortcuts" $null "loaded 200 https://example.com/" "check: page key for newFolder, left by the page" '{"searchSuggestions": false}' $null 20
+  # Argo's menu from its button: the picture shows it open, and About from it (up past Quit).
+  $checks += Test-Argo "menu" "https://example.com/" "menubutton:||click:" $null $null "loaded 200 https://example.com/" "check: argo menu, " '{"searchSuggestions": false}' $null 15
+  $checks += Test-Argo "menu-about" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D" $null $null "loaded 200 https://example.com/" "check: about: Version dev: This copy of Argo was built from source" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "about-close" "https://example.com/" "{F6}||about this browser{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: about closed" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "essentials-close" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts closed" '{"searchSuggestions": false}' $null 20

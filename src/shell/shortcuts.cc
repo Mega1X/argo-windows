@@ -125,6 +125,8 @@ constexpr Keys kDefaults[] = {
     {kCommandFullScreen, kKeyF11, false, false, false},
     // Print…, the Mac's ⌘P.
     {kCommandPrint, 'P', false, true, false},
+    // Argo's menu, where Windows browsers have it.
+    {kCommandMenu, 'F', false, false, true},
     // Site Controls, the Mac's ⌘E.
     {kCommandSiteControls, 'E', false, true, false},
     // Argo Proof's Check This Draft and Fix Selected Text, the Mac's ⌥⇧P and ⌥⇧R.
@@ -218,6 +220,7 @@ constexpr Name kNames[] = {
     {kCommandToggleDeveloperMode, "toggleDeveloperMode", "Toggle Developer Mode for this Site"},
     {kCommandFullScreen, "toggleFullScreen", "Enter / Exit Full Screen"},
     {kCommandPrint, "print", "Print"},
+    {kCommandMenu, "argoMenu", "Open the Menu"},
     {kCommandSiteControls, "siteControls", "Site Controls"},
     {kCommandProofCheck, "proofCheck", "Check This Draft"},
     {kCommandProofRewrite, "proofRewrite", "Fix Selected Text"},

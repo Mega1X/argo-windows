@@ -779,7 +779,10 @@ void BrowserWindow::TraceSidebar() {
     for (const core::SidebarRowPlace& row : self->SidebarRows()) {
       if (row.kind != 'd') text += " " + std::to_string(side.x + side.width / 2) + "," + std::to_string(row.top + row.height / 2);
     }
-    if (std::exchange(self->sidebar_traced_, text) != text) LOG(WARNING) << "check: sidebar " << text;
+    if (std::exchange(self->sidebar_traced_, text) == text) return;
+    LOG(WARNING) << "check: sidebar " << text;
+    const CefRect menu = self->menu_->GetBoundsInScreen();
+    LOG(WARNING) << "check: menu button is at " << menu.x + menu.width / 2 << " " << menu.y + menu.height / 2;
   }, CefRefPtr<BrowserWindow>(this)), kSettled);
 }
 
