@@ -596,6 +596,9 @@ char *argo_core_recent_pages(const char *settings, const char *json);
    the "status" and "body" that came, "" for none. */
 char *argo_core_site_card_source(const char *settings, const char *url);
 char *argo_core_site_card(const char *settings, const char *json);
+/* ABI 109. new_document: the "New documents" app of a profile (its folder's name), "id<TAB>command's name<TAB>address", or "".
+   command_bar lists its command for a space line whose id is "document:<id>". */
+char *argo_core_new_document(const char *settings, const char *profile);
 
 #ifdef __cplusplus
 }

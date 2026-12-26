@@ -263,9 +263,18 @@ public enum CommandBar {
             let s = nameScore(q, name: c.name, triggers: c.triggers)
             if s > 0 { out.append(Row(id: "cmd:\(c.id)", kind: .command, title: c.name, subtitle: "Command", url: c.id, score: s)) }
         }
+        // The profile's "New documents" app as one command, "New Google Doc".
+        for space in spaces where space.id.hasPrefix("document:") {
+            guard let app = NewDocumentApp(rawValue: String(space.id.dropFirst("document:".count))) else { continue }
+            let s = nameScore(q, name: app.commandName, triggers: app.triggers)
+            if s > 0 {
+                out.append(Row(id: "cmd:\(NewDocumentApp.commandID)", kind: .command, title: app.commandName, subtitle: "Command",
+                               url: NewDocumentApp.commandID, score: s))
+            }
+        }
         // With nothing typed the list stays in its own order.
         if !q.isEmpty, !ranking.commandUsage.isEmpty { out = CommandRanking.byUse(out, ranking: ranking) }
-        for space in spaces where space.id != shownSpace {
+        for space in spaces where space.id != shownSpace && !space.id.hasPrefix("document:") {
             if space.id.hasPrefix("folder:") {
                 let m = hasTab ? nameScore(q, name: "Move Tab to \(space.title)", triggers: ["move", space.title.lowercased()]) : 0
                 if m > 0 {

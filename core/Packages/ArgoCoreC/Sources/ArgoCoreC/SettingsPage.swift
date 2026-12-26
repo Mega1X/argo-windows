@@ -85,6 +85,9 @@ public enum SettingsPage {
             Row(section: "Links", key: "peekInEveryTab", kind: .toggle, value: bit(s.peekInEveryTab),
                 label: "Peek at links to other sites in every tab",
                 detail: "Today tabs peek too, while the switch above is on."),
+            Row(section: "Links", key: "peekExpandInSourceTab", kind: .toggle, value: bit(s.peekExpandInSourceTab),
+                label: "Ctrl-click Open as Tab to stay in the tab",
+                detail: "The page you’re peeking at opens in the tab you peeked from. Back takes that tab to where it was."),
             Row(section: "Links", key: "backgroundTabsBelowCurrent", kind: .toggle, value: bit(s.backgroundTabsBelowCurrent),
                 label: "Open background tabs below the current tab",
                 detail: "A link you Ctrl-click or middle-click opens right below the tab you’re reading, in the order you open "
@@ -190,6 +193,13 @@ public enum SettingsPage {
             Row(section: "Previews", key: "calendarHoverPreview", kind: .toggle, value: bit(s.liveCalendar && s.calendarHoverPreview),
                 label: "Show today from Google Calendar",
                 detail: "Rest the pointer on a Google Calendar favorite or pinned tab to see what’s left of today and join a call."),
+            Row(section: "Previews", key: "notionCalendarPreviews", kind: .toggle, value: bit(s.notionCalendarPreviews),
+                label: "Show today from Notion Calendar",
+                detail: "The same on a Notion Calendar tab, whose events come from your Google Calendar."),
+            Row(section: "Command bar", key: "newDocument", kind: .choice, value: s.newDocumentApp(profileID: profileID)?.rawValue ?? "none",
+                label: "New documents",
+                detail: "The command bar gets a command that makes one, in the profile of the space you’re in.",
+                options: [("none", "None")] + NewDocumentApp.allCases.map { ($0.rawValue, $0.name) }),
             Row(section: "Command bar", key: "commandBarCurrentSpaceOnly", kind: .toggle, value: bit(s.commandBarCurrentSpaceOnly),
                 label: "Only this space’s tabs",
                 detail: "The command bar finds open tabs in the space you’re in, not in all your spaces."),
@@ -267,6 +277,15 @@ public enum SettingsPage {
             s.littleWindowArchiveAfter = v
         case "folderPreviews": guard let v = on() else { return nil }; s.folderPreviews = v
         case "recentPagesPreviews": guard let v = on() else { return nil }; s.recentPagesPreviews = v
+        case "peekExpandInSourceTab": guard let v = on() else { return nil }; s.peekExpandInSourceTab = v
+        case "notionCalendarPreviews": guard let v = on() else { return nil }; s.notionCalendarPreviews = v
+        // "<profile>|<app>", or "none" for no command.
+        case "newDocument":
+            let parts = value.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2 else { return nil }
+            let app = NewDocumentApp(rawValue: parts[1])
+            guard app != nil || parts[1] == "none" else { return nil }
+            s.setNewDocumentApp(app, profileID: DownloadLocations.profileID(parts[0]))
         case "favoritePreviews": guard let v = on() else { return nil }; s.favoritePreviews = v
         case "calendarHoverPreview":
             guard let v = on() else { return nil }
