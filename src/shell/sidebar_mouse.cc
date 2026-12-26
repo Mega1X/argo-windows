@@ -33,7 +33,7 @@ constexpr int kSidebarCommand = 3000;  // the menus' commands, one for each row
 constexpr int kDragStart = 6;          // the pointer goes this far before a press is a drag
 constexpr int kEdgeInside = 4, kEdgeOutside = 2;
 constexpr int kLineHeight = 2;
-constexpr int kDefaultWidth = 248;    // on the 4 pt grid
+constexpr int kDefaultWidth = 272;    // on the 4 pt grid
 constexpr int kSnapWidth = 228;       // SidebarResize.doubleClickWidth
 constexpr std::chrono::milliseconds kTwoClicks{500};
 constexpr cef_color_t kAegean = 0xFF1F4E79;

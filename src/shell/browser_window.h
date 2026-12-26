@@ -1428,7 +1428,8 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> download_list_;
   CefRefPtr<CefLabelButton> downloads_close_;
   bool downloads_open_ = false;
-  CefRefPtr<CefLabelButton> notice_;  // after tabs were archived
+  CefRefPtr<CefPanel> notice_;  // after tabs were archived
+  std::vector<CefRefPtr<CefLabelButton>> notice_lines_;
   int archived_pending_ = 0;          // archived since the notice last showed
   int notice_shown_ = 0;
   // The rename the notice shows (Tidy Downloads' "Download renamed to"): pressing the notice takes the old name back.

@@ -1220,7 +1220,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # from source (dev) doesn't update.
   $env:ARGO_UPDATE_VERSION = "0.1.0"
   $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-newer.json"
-  $checks += Test-Argo "update-ready" "https://example.com/" "{F6}||check for updates{ENTER}||||{F6}||restart to update{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: restart installs" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "update-ready" "https://example.com/" "{F6}||check for updates{ENTER}||until:notice: Argo 99.0.0 is ready||shot:update-notice||{F6}||restart to update{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: restart installs" '{"searchSuggestions": false}' $null 25
+  # The sidebar says it whole, over as many lines as that takes.
+  $checks += Test-Log "update-ready" "check: notice (shows|is cut off)" "shows all of itself"
   $readyLog = Join-Path $out "update-ready.log"
   if ((Test-Path $readyLog) -and -not (Select-String -Path $readyLog -SimpleMatch "check: update: ready 99.0.0" -Quiet)) {
     $checks += "update-ready: the installer wasn't kept"
@@ -1317,8 +1319,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "suggested" $null "argo ship||{DOWN}{ENTER}" $null $null "loaded *" "check: bar opens row 1, search"
-  # A long address shows its start, the site's name, not its end.
-  $checks += Test-Log "suggested" "check: address field says" "says 'https://.*', cursor at 0$"
+  # A search's address says the site and the words, from its start, not the end or the escapes of a long address.
+  $checks += Test-Log "suggested" "check: address field says" "says 'google\.com .* argo ship.*', cursor at 0$"
   # Tab in the bar: a site's name searches it, "%" the open tabs (Backspace takes it back), and the empty field the
   # browser's actions.
   $checks += Test-Argo "site-search" $null "youtu||{TAB}||sea shanties{ENTER}" $null $null "loaded *" "check: bar opens search https://www.youtube.com/results?search_query=sea%20shanties" '{"searchSuggestions": false}'
@@ -1575,8 +1577,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.
   $checks += Test-Argo "pinned-url" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||row:1||rclick:||chord:28||chord:28||chord:28||chord:28||chord:0D||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: pinned page now https://example.org" '{"searchSuggestions": false}' $null 40
   # The sidebar's edge dragged 60 to the right; the next launch opens it as wide.
-  $checks += Test-Argo "edge-drag" "https://example.com/" "edge:||drag:60" $null $null "loaded 200 https://example.com/" "check: sidebar width 308" $null $null 20
-  $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 308 wide"
+  $checks += Test-Argo "edge-drag" "https://example.com/" "edge:||drag:60" $null $null "loaded 200 https://example.com/" "check: sidebar width 332" $null $null 20
+  $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 332 wide"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
   # The editor's icons: every one is in sight, and the screenshot shows only the last one pressed as chosen.
