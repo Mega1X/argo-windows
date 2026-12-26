@@ -1,6 +1,7 @@
 #include "shell/spaces_window.h"
 
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 #include <algorithm>
 
 #include "include/base/cef_callback.h"
@@ -112,8 +113,7 @@ void SpacesWindow::Fill(const std::string& focus, Act act) {
   if (!focused && !buttons_.empty()) focused = buttons_.front();
   if (window_) {
     window_->Layout();
-    const CefSize preferred = window_->GetPreferredSize();
-    window_->SetSize(CefSize((std::max)(kWidth, preferred.width), preferred.height));
+    FitWindow(window_, kWidth, 200, "manage spaces", checking_);
   }
   if (focused) focused->RequestFocus();
   if (checking_) LOG(WARNING) << "check: manage spaces: " << order;

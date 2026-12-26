@@ -780,6 +780,21 @@ void BrowserWindow::TraceSidebar() {
       if (row.kind != 'd') text += " " + std::to_string(side.x + side.width / 2) + "," + std::to_string(row.top + row.height / 2);
     }
     if (std::exchange(self->sidebar_traced_, text) != text) LOG(WARNING) << "check: sidebar " << text;
+    // What its views paint: the space's colour, and the shown tab's row its own from end to end.
+    const Tab* shown = self->ShownTab();
+    if (!shown || !self->new_tab_) return;
+    std::string wrong;
+    const auto paints = [&wrong](const char* name, CefRefPtr<CefView> view, cef_color_t color) {
+      if (view && view->GetBackgroundColor() != color) wrong += std::string(" ") + name;
+    };
+    paints("new-tab", self->new_tab_, self->SidebarColor());
+    paints("space", self->space_label_, self->SidebarColor());
+    paints("list", self->tab_list_, self->SidebarColor());
+    paints("row", shown->row, self->ShownColor());
+    paints("title", shown->label, self->ShownColor());
+    paints("close", shown->close, self->ShownColor());
+    const std::string colors = wrong.empty() ? "sidebar in its colors" : "sidebar colors wrong:" + wrong;
+    if (std::exchange(self->colors_traced_, colors) != colors) LOG(WARNING) << "check: " << colors;
   }, CefRefPtr<BrowserWindow>(this)), kSettled);
 }
 

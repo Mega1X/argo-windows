@@ -8,6 +8,7 @@
 #include "include/views/cef_display.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 #include "shell/shortcuts.h"
 
 namespace argo {
@@ -108,11 +109,12 @@ void EssentialsWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
   window->SetAlwaysOnTop(true);
-  const int height = window->GetPreferredSize().height;
+  const CefSize size = SizeAroundContents(window, kWidth, 460);
   CefRefPtr<CefDisplay> display = CefDisplay::GetPrimaryDisplay();
   const CefRect area = display ? display->GetWorkArea() : CefRect(0, 0, 1920, 1080);
-  window->SetBounds(CefRect(area.x + area.width - kWidth - kEdge, area.y + kEdge, kWidth, height > 0 ? height : 460));
+  window->SetBounds(CefRect(area.x + area.width - size.width - kEdge, area.y + kEdge, size.width, size.height));
   window->Show();
+  FitWindow(window, kWidth, 460, "essential shortcuts", checking_);
   if (checking_) LOG(WARNING) << logged;
 }
 

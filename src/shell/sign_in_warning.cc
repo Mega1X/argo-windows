@@ -1,6 +1,7 @@
 #include "shell/sign_in_warning.h"
 
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 #include <algorithm>
 
 #include "include/base/cef_logging.h"
@@ -95,9 +96,9 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(buttons);
 
   window->SetAccelerator(kStay, kKeyEscape, false, false, false, false);
-  const int height = window->GetPreferredSize().height;
-  window->CenterWindow(CefSize((std::max)(kWidth, window->GetPreferredSize().width), height > 0 ? height : 180));
+  window->CenterWindow(SizeAroundContents(window, kWidth, 180));
   window->Show();
+  FitWindow(window, kWidth, 180, "sign-in guard", checking_);
   // The way to the real site has the keys: Return takes it.
   (answered_ && stay_ ? stay_ : go_)->RequestFocus();
   if (checking_) {

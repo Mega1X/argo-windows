@@ -1,6 +1,7 @@
 #include "shell/privacy_snapshot.h"
 
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 #include "include/base/cef_logging.h"
 #include "include/views/cef_box_layout.h"
 #include "include/wrapper/cef_helpers.h"
@@ -103,8 +104,9 @@ void PrivacySnapshot::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   window->SetAccelerator(kCloseReturn, kKeyReturn, false, false, false, false);
   window->SetAccelerator(kCloseEscape, kKeyEscape, false, false, false, false);
-  window->CenterWindow(CefSize(kWidth, window->GetPreferredSize().height));
+  window->CenterWindow(SizeAroundContents(window, kWidth, 300));
   window->Show();
+  FitWindow(window, kWidth, 300, "privacy snapshot", checking_);
   done_->RequestFocus();
 
   if (checking_) {

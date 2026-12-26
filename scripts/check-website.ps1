@@ -6,6 +6,7 @@
 # The build is first copied to a new folder, as a downloaded zip would be, so it
 # has none of the build folder's permissions. The checks:
 #   typed     - starts Argo, types example.com in the address bar, presses Enter
+#   click-address - example.com, then a click in the address field and "example.org": it replaces the address
 #   argument  - starts Argo with https://example.com/ as its argument
 #   restored  - with ArgoCoreC.dll: starts Argo again on typed's data, with nothing
 #               typed or given, and expects the saved example.com tab to come back
@@ -335,6 +336,12 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where Back is" }
       }
+      elseif ($part -eq "address:") {
+        # The pointer over the address field, where Argo's log says it is.
+        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: address field is at (\d+) (\d+)" | Select-Object -Last 1
+        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        else { Write-Host "$name`: the log doesn't say where the address field is" }
+      }
       elseif ($part -eq "zapthis:") {
         # The pointer over "Zap this", where Argo's log says it is.
         $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: zap asks at (\d+) (\d+)" | Select-Object -Last 1
@@ -452,6 +459,16 @@ function Test-StaysOpen($name) {
   return $null
 }
 
+# A line that an earlier check's log has too, and as the last of its kind: what the window came to, not what it passed.
+function Test-Log($name, $kind, $pattern) {
+  $log = Join-Path $out "$name.log"
+  if (-not (Test-Path $log)) { return "$name`: no log" }
+  $last = Select-String -Path $log -Pattern $kind | Select-Object -Last 1
+  if (-not $last) { return "$name`: the log has no '$kind'" }
+  if ($last.Line -notmatch $pattern) { return "$name`: '$($last.Line)', expected '$pattern'" }
+  return $null
+}
+
 # The checks on spaces' data start on the first space: Argo reopens its window on the
 # space it showed last (windows.json), so that's forgotten before each.
 function Reset-Windows($name) {
@@ -464,6 +481,10 @@ $checks = @(
 )
 if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "restored" $null $null "typed"
+  # The sidebar in the space's colour from edge to edge, and the shown tab's row in its own.
+  $checks += Test-Log "restored" "check: sidebar (in its colors|colors wrong)" "in its colors"
+  # A click in the address field selects the address, so what's typed next replaces it.
+  $checks += Test-Argo "click-address" "https://example.com/" "address:||click:||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: address https://example.org/" '{"searchSuggestions": false}' $null 20
   $seen = '[{"url":"https://example.com/","title":"Example Domain","lastVisit":"2026-12-01T09:00:00Z","visitCount":3,"typedCount":2}]'
   $checks += Test-Argo "completed" $null "exam{ENTER}" $null $seen "loaded 200 https://example.com/"
   $checks += Test-Argo "cleared" "https://example.com/" "{F6}||clear hist{ENTER}||chord:10+09||chord:20" $null $seen "loaded 200 https://example.com/" "check: cleared history, Last hour: 1 pages" '{"searchSuggestions": false}' $null 20
@@ -486,6 +507,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "change-profile" "https://example.com/" "{F6}||change profile{ENTER}" $null $null "loaded 200 https://example.com/" "check: change profile: the space's editor" '{"searchSuggestions": false}' $null 15
   $checks += Test-Argo "cookies" "https://example.com/" "{F6}||clear cookies{ENTER}" $null $null "loaded 200 https://example.com/" "site data: cleared cookies of https://example.com, reloading" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "history" "https://example.com/" "chord:11+59" $null $seen "loaded 200 https://example.com/" "check: history page lists 1 pages" '{"searchSuggestions": false}' $null 20
+  # Argo's own page has no address to show: not the last page's.
+  $checks += Test-Log "history" "check: address field says" "says '', cursor at 0"
   # Paste and Go with the check's own clipboard: Ctrl+Alt+V with the page's keys (the page says
   # it isn't typing), then the bar's command, which opens example.org in a new tab.
   $env:ARGO_TEST_CLIPBOARD = "example.org"
@@ -683,7 +706,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $checks += "boost: boosts.json didn't keep Invert lightness"
   }
   # Open Task Manager from the bar: the engine's processes, the browser first, example.com's page among them.
-  $checks += Test-Argo "tasks" "https://example.com/" "{F6}||task manager{ENTER}" $null $null "loaded 200 https://example.com/" "check: task manager: " '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "tasks" "https://example.com/" "{F6}||task manager{ENTER}" $null $null "loaded 200 https://example.com/" "check: task manager measures: " '{"searchSuggestions": false}' $null 20
   $tasksLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-tasks\argo.log"
   $tasksLine = Select-String -Path $tasksLog -Pattern "check: task manager: " -SimpleMatch | Select-Object -First 1
   if ($tasksLine) { Write-Host $tasksLine.Line }
@@ -1222,6 +1245,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText($listed, '<!doctype html><title>Listed</title><p>Argo blocks this once EasyList is in.</p><script>setInterval(function () { fetch("https://example.com/pagead/conversion.js", { mode: "no-cors", cache: "no-store" }).catch(function () {}); }, 500);</script>')
   $checks += Test-Argo "listed" ([System.Uri]$listed).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked xmlhttprequest by filter" '{"customBlocklists": ["https://easylist.to/easylist/easylist.txt"]}'
   $checks += Test-Argo "suggested" $null "argo ship||{DOWN}{ENTER}" $null $null "loaded *" "check: bar opens row 1, search"
+  # A long address shows its start, the site's name, not its end.
+  $checks += Test-Log "suggested" "check: address field says" "says 'https://.*', cursor at 0$"
   # Tab in the bar: a site's name searches it, "%" the open tabs (Backspace takes it back), and the empty field the
   # browser's actions.
   $checks += Test-Argo "site-search" $null "youtu||{TAB}||sea shanties{ENTER}" $null $null "loaded *" "check: bar opens search https://www.youtube.com/results?search_query=sea%20shanties" '{"searchSuggestions": false}'
@@ -1327,13 +1352,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "shortcuts-websites" "https://example.com/" "mouse:0||click:||chord:11+10+31" "shortcuts" $null "loaded 200 https://example.com/" "check: page key for newFolder, left by the page" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Log "essentials" "check: essential shortcuts (shows|is cut)" "shows all of itself"
   $checks += Test-Argo "essentials-close" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts closed" '{"searchSuggestions": false}' $null 20
   # Privacy Snapshot in the bar: the shown page's rows, as the Mac's sheet has them; Escape closes it.
   $checks += Test-Argo "privacy" "https://example.com/" "{F6}||privacy snapshot{ENTER}" $null $null "loaded 200 https://example.com/" "check: privacy snapshot example.com: Address scheme HTTPS; Page engine Chromium; Browsing mode Standard; Filter lists " '{"searchSuggestions": false}' $null 20
+  $checks += Test-Log "privacy" "check: privacy snapshot (shows|is cut)" "shows all of itself"
   $checks += Test-Argo "privacy-close" "https://example.com/" "{F6}||privacy snapshot{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: privacy snapshot closed" '{"searchSuggestions": false}' $null 20
   # Site Controls (the Mac's ⌘E): Ctrl+E opens the sheet for example.com with the Mac's actions and rows; from the bar,
   # Tab from the first switch to Ad Blocking and Enter turns it off for the site, which the sheet shows; Escape closes it.
   $checks += Test-Argo "site-controls" "https://example.com/" "chord:11+45" $null $null "loaded 200 https://example.com/" "check: site controls example.com: share newBoost captureFullPage capturePortrait; developerSite=off filtersSite=on" '{"searchSuggestions": false}' $null 15
+  $checks += Test-Log "site-controls" "check: site controls (shows|is cut)" "shows all of itself"
   $checks += Test-Argo "site-controls-block" "https://example.com/" "{F6}||site controls{ENTER}||{TAB}||{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: ad blocking off for example.com" '{"searchSuggestions": false}' $null 25
   $siteLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-site-controls-block\argo.log"
   if (-not (Select-String -Path $siteLog -Pattern "developerSite=off filtersSite=off" -SimpleMatch -Quiet)) {

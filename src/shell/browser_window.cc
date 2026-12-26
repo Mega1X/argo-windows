@@ -1346,8 +1346,14 @@ void BrowserWindow::TakeIncognitoLook() {
 }
 
 void BrowserWindow::ThemeFields(CefRefPtr<CefWindow> window, bool changed) {
-  // A light window on a light Windows has the engine's own colours.
-  if (!dark_look_ && !fields_themed_ && !core::SystemDark()) return;
+  // A light window on a light Windows keeps the engine's own colours, but for what a view without a colour of its own
+  // paints: white, over the space's colour.
+  if (!dark_look_ && !fields_themed_ && !core::SystemDark()) {
+    window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
+    window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());
+    if (changed) window->ThemeChanged();
+    return;
+  }
   fields_themed_ = true;
   // Text fields take their colours from the window's theme: the window's own,
   // before any is made, and again whenever Windows' theme comes back.
@@ -1664,8 +1670,10 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
   // A scroll view's content keeps its own size: as wide as the sidebar, as tall
   // as its rows.
   if (tab_scroll_ && view->IsSame(tab_scroll_)) {
-    const int width = new_bounds.width - tab_scroll_->GetVerticalScrollbarWidth();
-    tab_list_->SetSize(CefSize(width, tab_list_->GetPreferredSize().height));
+    const int height = tab_list_->GetPreferredSize().height;
+    // Room for the scroll bar only while there is one, so the rows end where the rest of the sidebar does.
+    const int width = new_bounds.width - (height > new_bounds.height ? tab_scroll_->GetVerticalScrollbarWidth() : 0);
+    tab_list_->SetSize(CefSize(width, height));
   }
   // A split's panes have their lengths, not shares, once one is at the minimum: again at the new size.
   if (content_ && view->IsSame(content_)) {
@@ -1724,11 +1732,29 @@ void BrowserWindow::ShowNotice(const std::string& text) {
 void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
   CHECK_TRACE("focus " << view->GetTypeString().ToString());
   if (address_ && view->IsSame(address_)) {
-    address_->SelectAll(false);
+    // From its end back, which leaves a long address showing its start.
+    address_->SelectAll(true);
+    SelectAddressAfterPress();
     // Typing starts over: the first letters replace the selected address.
     bar_typed_.clear();
     bar_text_ = address_->GetText().ToString();
   }
+}
+
+void BrowserWindow::SelectAddressAfterPress() {
+  // A press in the field gives it the keys, then puts the cursor under the pointer and drops the selection. Once the
+  // button is up the whole address is selected again, as in any browser, unless the press dragged over a part of it.
+  if (!LeftButtonHeld()) return;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (!self->address_ || !self->address_->HasFocus() || !self->bar_typed_.empty()) return;
+    if (LeftButtonHeld()) {
+      self->SelectAddressAfterPress();
+      return;
+    }
+    if (self->address_->HasSelection()) return;
+    self->address_->SelectAll(true);
+    if (self->checking_) LOG(WARNING) << "check: address selected after a press";
+  }, CefRefPtr<BrowserWindow>(this)), 30);
 }
 
 void BrowserWindow::Relayout() {
@@ -1982,7 +2008,7 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
     if (!typed.empty() && !core::LooksLikeUrl(typed)) {
       HideBar();
       const Tab* tab = ShownTab();
-      textfield->SetText(tab ? ShownAddress(tab->url) : std::string());
+      ShowAddress(tab ? tab->url : std::string());
       InstantLinks(typed);
       return true;
     }
@@ -2025,7 +2051,7 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
     }
     // Put back the shown page's address and hand focus back to the page.
     const Tab* tab = ShownTab();
-    textfield->SetText(tab ? ShownAddress(tab->url) : std::string());
+    ShowAddress(tab ? tab->url : std::string());
     if (tab && tab->view) tab->view->RequestFocus();
     return true;
   }
@@ -2059,7 +2085,11 @@ void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
     if (self->address_ && !self->address_->HasFocus()) {
       const bool scoped = self->bar_scope_.has_value();
       self->HideBar();
-      if (const Tab* tab = self->ShownTab(); scoped) self->SetAddressText(tab ? ShownAddress(tab->url) : std::string());
+      // The page may have gone on while the field had the keys. What was typed and not opened stays.
+      if (const Tab* tab = self->ShownTab(); scoped || self->bar_typed_.empty()) {
+        self->ShowAddress(tab ? tab->url : std::string());
+      }
+      self->address_->SelectRange(CefRange(0, 0));
       self->SettleSidebar();
     }
   }, CefRefPtr<BrowserWindow>(this)), 200);
@@ -2725,14 +2755,25 @@ void BrowserWindow::CancelBarScope() {
 
 void BrowserWindow::SetAddressText(const std::string& text) {
   if (!address_) return;
+  // First, so the field's own word of the change isn't taken for typing.
+  bar_text_ = text;
   if (text.empty()) {
+    // SetText leaves the field as it is when given nothing: CEF passes an empty string on as none.
     address_->SelectAll(false);
     address_->ExecuteCommand(CEF_TFC_DELETE);
   } else {
     address_->SetText(text);
     address_->SelectRange(CefRange(FieldLength(text), FieldLength(text)));
   }
+}
+
+void BrowserWindow::ShowAddress(const std::string& url) {
+  if (!address_) return;
+  const std::string text = ShownAddress(url);
   bar_text_ = text;
+  if (address_->GetText().ToString() != text) SetAddressText(text);
+  // From its start: the end of a long address says nothing of whose page it is.
+  if (!address_->HasFocus()) address_->SelectRange(CefRange(0, 0));
 }
 
 void BrowserWindow::AskForSuggestions() {
@@ -2829,7 +2870,7 @@ void BrowserWindow::OpenBarRow(size_t index) {
   HideBar();
   if (elsewhere) {
     const Tab* shown = ShownTab();
-    if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
+    ShowAddress(shown ? shown->url : std::string());
     // Once this press or keystroke is done: the window changes under the row.
     CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ShowTabElsewhere, CefRefPtr<BrowserWindow>(this), elsewhere->space,
                                        elsewhere->tab.id));
@@ -2856,7 +2897,7 @@ void BrowserWindow::OpenBarRow(size_t index) {
       const Tab* tab = self->ShownTab();
       if (!self->address_) return;
       const std::string before = self->address_->GetText().ToString();
-      self->address_->SetText(tab ? ShownAddress(tab->url) : std::string());
+      self->ShowAddress(tab ? tab->url : std::string());
       self->address_->SelectAll(false);
       self->bar_typed_.clear();
       self->bar_text_ = self->address_->GetText().ToString();
@@ -2869,16 +2910,14 @@ void BrowserWindow::OpenBarRow(size_t index) {
   if (row.kind == "archived") {
     // Back out of the archive, as a tab of its own.
     core::RestoreArchived(row.url);
-    if (address_) {
-      const Tab* shown = ShownTab();
-      address_->SetText(shown ? ShownAddress(shown->url) : std::string());
-    }
+    const Tab* shown = ShownTab();
+    ShowAddress(shown ? shown->url : std::string());
     OpenTab(row.url);
     return;
   }
   if (row.kind == "tab" && row.tab && *row.tab < tabs_.size()) {
     const Tab* shown = ShownTab();
-    if (address_) address_->SetText(shown ? ShownAddress(shown->url) : std::string());
+    ShowAddress(shown ? shown->url : std::string());
     ShowTab(tabs_[*row.tab].id);
     return;
   }
@@ -4472,6 +4511,7 @@ void BrowserWindow::OpenTaskManager() {
 void BrowserWindow::TickTaskManager() {
   if (!window_) {
     tasks_ticking_ = false;
+    tasks_manager_ = nullptr;
     return;
   }
   // Only while a task manager page is open in this window.
@@ -4484,10 +4524,14 @@ void BrowserWindow::TickTaskManager() {
   for (const Tab& tab : tabs_) waiting = waiting || (core::IsTaskManagerPage(tab.url) && !tab.view);
   if (pages.empty() && !waiting) {
     tasks_ticking_ = false;
+    tasks_manager_ = nullptr;
     return;
   }
   std::vector<core::EngineTask> tasks;
-  if (CefRefPtr<CefTaskManager> manager = CefTaskManager::GetTaskManager()) {
+  // The same one from tick to tick: the engine measures the processes only while one is held, and each call makes a new
+  // one, so memory and processor use stayed at zero.
+  if (!tasks_manager_) tasks_manager_ = CefTaskManager::GetTaskManager();
+  if (const CefRefPtr<CefTaskManager>& manager = tasks_manager_) {
     CefTaskManager::TaskIdList ids;
     if (manager->GetTaskIdsList(ids)) {
       for (const int64_t id : ids) {
@@ -4513,6 +4557,10 @@ void BrowserWindow::TickTaskManager() {
   if (!tasks_traced_ && rows.size() >= 3 && kinds.find("Browser") != std::string::npos) {
     tasks_traced_ = true;
     CHECK_TRACE("task manager: " << summary << ": " << kinds.substr(0, 400));
+  }
+  if (tasks_traced_ && !tasks_measured_ && std::any_of(tasks.begin(), tasks.end(), [](const core::EngineTask& t) { return t.memory > 0; })) {
+    tasks_measured_ = true;
+    CHECK_TRACE("task manager measures: " << summary);
   }
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) { self->TickTaskManager(); },
                                             CefRefPtr<BrowserWindow>(this)), 2000);
@@ -4911,8 +4959,9 @@ void BrowserWindow::RefreshSpaceLabel() {
       secondary_color_ = color(look.secondary);
       divider_color_ = color(look.divider);
     }
-    // The fields' colours are the window's; the views' own come back in Recolor, after the window's theme.
-    if (dark_look_ != was_dark || (dark_look_ && sidebar_color_ != was)) {
+    // The fields' and the plain views' colours are the window's; the views' own come back in Recolor, after the
+    // window's theme.
+    if (dark_look_ != was_dark || sidebar_color_ != was) {
       ThemeFields(window_, true);
       Recolor();
     }
@@ -5308,7 +5357,7 @@ void BrowserWindow::CloseSpacePanel() {
   if (const Tab* tab = ShownTab()) {
     if (core::IsStartPage(tab->url) && address_) {
       // Its address, selected, so what's typed next replaces anything the bar left.
-      address_->SetText(ShownAddress(tab->url));
+      ShowAddress(tab->url);
       address_->SelectAll(false);
       address_->RequestFocus();
       SettleSidebar();
@@ -5655,6 +5704,9 @@ void BrowserWindow::RebuildTabRows() {
     LayoutRow(tab.row, tab.label, tab.split ? 1 : 0);
     tab_list_->AddChildView(tab.row);
   }
+  // A view put in the window takes its theme's colour, in place of the one it was given.
+  for (const Tab& tab : tabs_) PaintTabRow(tab);
+  tab_divider_->SetBackgroundColor(DividerColor());
 }
 
 void BrowserWindow::MoveToSection(int id, const std::string& section, const std::string& folder) {
@@ -7773,7 +7825,8 @@ void BrowserWindow::ShowTab(int id) {
       if (on_screen && !stays) LeaveVideoTab(t);
     }
   }
-  if (shown_ != id) {
+  const bool switched = shown_ != id;
+  if (switched) {
     if (Tab* hidden = FindTab(shown_)) hidden->last_shown = now;
     if (shown_) previous_ = shown_;
     shown_ = id;
@@ -7802,6 +7855,8 @@ void BrowserWindow::ShowTab(int id) {
       std::any_of(groups_.begin(), groups_.end(), [](const TodayGroup& g) { return !g.open; })) {
     RebuildTabRows();
   }
+  // The field may still have the keys, with the last tab's address or what was typed there.
+  if (switched) ShowAddress(tab->url);
   RefreshToolbar();
   RefreshWindowTitle();
   Relayout();
@@ -8611,7 +8666,7 @@ bool BrowserWindow::TakeAhead(const std::string& url) {
   CHECK_TRACE("lookout ahead: taken " << taken.address.substr(0, 80) << (taken.loading ? ", loading" : ", loaded"));
   ShowTab(id);
   RefreshTabRow(*FindTab(id));
-  if (address_) address_->SetText(ShownAddress(taken.address));
+  ShowAddress(taken.address);
   SaveTabs();
   // What its load would have done in a tab, now that it is one.
   if (!taken.loading && taken.status) {
@@ -9836,7 +9891,7 @@ void BrowserWindow::OpenInShownTab(const std::string& url) {
   RefreshWindowTitle();
   browser->GetMainFrame()->LoadURL(url);
   tab->view->RequestFocus();
-  address_->SetText(ShownAddress(url));
+  ShowAddress(url);
 }
 
 BrowserWindow::Tab* BrowserWindow::FindTab(int id) {
@@ -9863,9 +9918,18 @@ CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
   return tab && tab->view ? tab->view->GetBrowser() : nullptr;
 }
 
+void BrowserWindow::PaintTabRow(const Tab& tab) {
+  // Its buttons too: one without a colour paints the sidebar's over the row's, and the shown tab looks like any other.
+  const cef_color_t color = tab.id == shown_ || picks_.count(tab.id) ? ShownColor() : SidebarColor();
+  tab.row->SetBackgroundColor(color);
+  for (const CefRefPtr<CefLabelButton>& button : {tab.label, tab.developer, tab.mute, tab.close}) {
+    if (button) button->SetBackgroundColor(color);
+  }
+}
+
 void BrowserWindow::RefreshTabRow(const Tab& tab) {
   const bool shown = tab.id == shown_;
-  tab.row->SetBackgroundColor(shown || picks_.count(tab.id) ? ShownColor() : SidebarColor());
+  PaintTabRow(tab);
   // Its site's icon: the one kept, until the page gives its own.
   if (const std::string file = core::SiteIconFile(tab.url); file != tab.icon_file || (!tab.icon && !file.empty())) {
     if (file != tab.icon_file) tab.icon = nullptr;
@@ -9909,7 +9973,7 @@ void BrowserWindow::RefreshToolbar() {
   reload_->SetText(tab->loading ? StopIcon() : ReloadIcon());
   reload_->SetAccessibleName(tab->loading ? "Stop" : "Reload");
   reload_->SetTooltipText(tab->loading ? "Stop" : "Reload");
-  if (!address_->HasFocus()) address_->SetText(ShownAddress(tab->url));
+  if (!address_->HasFocus()) ShowAddress(tab->url);
   RefreshPopupsButton();
 }
 
@@ -10082,6 +10146,12 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
   if (checking_ && !is_loading && tab->can_go_back && tab->id == shown_ && back_) {
     const CefRect at = back_->GetBoundsInScreen();
     CHECK_TRACE("back is at " << at.x + at.width / 2 << " " << at.y + at.height / 2);
+  }
+  if (checking_ && !is_loading && tab->id == shown_ && address_) {
+    const CefRect at = address_->GetBoundsInScreen();
+    CHECK_TRACE("address field is at " << at.x + at.width / 2 << " " << at.y + at.height / 2);
+    CHECK_TRACE("address field says '" << address_->GetText().ToString().substr(0, 80) << "', cursor at "
+                                       << address_->GetCursorPosition());
   }
 }
 

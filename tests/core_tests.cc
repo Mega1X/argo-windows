@@ -412,6 +412,11 @@ void LibraryPage() {
         R"(window.argoPreview&&argoPreview(3,"data:image/png;base64,AA","Photos"))");
   CHECK(LibraryPreviewUpdate(0, "", "</script>") == R"(window.argoPreview&&argoPreview(0,"","\u003c/script\u003e"))");
 
+  // The preview's buttons as UTF-8: \u in a string was one Windows-1252 byte on Windows, which the page drew as "?".
+  CHECK(html.find("'ib','\xE2\x9C\x95'") != std::string::npos);   // the close button
+  CHECK(html.find("'ib','\xE2\x80\xB9'") != std::string::npos);   // back
+  CHECK(html.find("+' \xE2\x86\x97'") != std::string::npos);      // Open's arrow
+
   // Boosts on the Library page: each row's Delete.
   CHECK(html.find("if(page.id==='boosts')r.append(act('Delete','hide',i))") != std::string::npos);
 

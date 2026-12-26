@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 #include "include/base/cef_callback.h"
 #include "include/base/cef_logging.h"
 #include "include/cef_task.h"
@@ -94,18 +95,30 @@ void SiteControls::Fill(const std::string& focus) {
 
   body_->AddChildView(Words(this, shown_.title, kInk, "Segoe UI, Bold 18px"));
 
-  // The four actions, in a row.
+  // The four actions, two to a row: their names don't fit side by side.
   CefRefPtr<CefPanel> actions = CefPanel::CreatePanel(nullptr);
-  CefBoxLayoutSettings line;
-  line.horizontal = true;
-  line.between_child_spacing = 4;
-  CefRefPtr<CefBoxLayout> actions_layout = actions->SetToBoxLayout(line);
+  CefBoxLayoutSettings lines;
+  lines.horizontal = false;
+  lines.between_child_spacing = 2;
+  lines.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+  actions->SetToBoxLayout(lines);
   actions->SetBackgroundColor(kSheet);
+  CefRefPtr<CefPanel> pair;
+  CefRefPtr<CefBoxLayout> pair_layout;
   for (const auto& [id, label] : shown_.actions) {
+    if (!pair || pair->GetChildViewCount() == 2) {
+      pair = CefPanel::CreatePanel(nullptr);
+      CefBoxLayoutSettings line;
+      line.horizontal = true;
+      line.between_child_spacing = 4;
+      pair_layout = pair->SetToBoxLayout(line);
+      pair->SetBackgroundColor(kSheet);
+      actions->AddChildView(pair);
+    }
     CefRefPtr<CefLabelButton> button = Button(label, label, "Segoe UI, Semi-Bold 12px", kAegean, Act::kRun, id);
-    button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
-    actions->AddChildView(button);
-    actions_layout->SetFlexForView(button, 1);
+    button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    pair->AddChildView(button);
+    pair_layout->SetFlexForView(button, 1);
     if (id == focus) focused = button;
     log += " " + id;
   }
@@ -188,8 +201,7 @@ void SiteControls::Fill(const std::string& focus) {
   if (!focused && !buttons_.empty()) focused = buttons_.front();
   if (window_) {
     window_->Layout();
-    const CefSize preferred = window_->GetPreferredSize();
-    window_->SetSize(CefSize((std::max)(kWidth, preferred.width), preferred.height));
+    FitWindow(window_, kWidth, 300, "site controls", checking_);
   }
   if (focused) focused->RequestFocus();
   if (checking_) LOG(WARNING) << "check: site controls " << log;
