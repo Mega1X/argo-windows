@@ -1578,6 +1578,10 @@ int main(int argc, char* argv[]) {
     Check(RecentPagesState(R"({"url":"https://linear.app/argo","title":"Linear","dark":false,"now":0})").find("Fix the sail") !=
               std::string::npos, "a Linear tab lists the issues visited");
     Check(RecentPagesState(R"({"url":"https://a.example/","title":"A","dark":false,"now":0})").empty(), "another site has no card");
+    Check(!NewDocumentOf("") && ChangeSetting("newDocument", "|googleDoc"), "no app for new documents until one is chosen");
+    const auto document = NewDocumentOf("");
+    Check(document && document->command == "New Google Doc" && document->url == "https://doc.new", "the chosen app makes them");
+    ChangeSetting("newDocument", "|none");
     const auto feed = SiteCardSourceFor("https://mail.google.com/mail/u/0/#inbox");
     const auto today = SiteCardSourceFor("https://calendar.google.com/calendar/u/0/r");
     Check(feed && feed->url == "https://mail.google.com/mail/u/0/feed/atom" && feed->script.empty(), "Gmail's card reads its feed");

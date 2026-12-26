@@ -109,6 +109,7 @@ struct Api {
   char* (*sync_take)(const char*) = nullptr;
   char* (*shortcuts)(const char*, const char*) = nullptr;
   char* (*download_location)(const char*, const char*) = nullptr;
+  char* (*new_document)(const char*, const char*) = nullptr;
   char* (*quit_question)(const char*, int) = nullptr;
   char* (*setting_value)(const char*, const char*) = nullptr;
   char* (*block_lists_state)(const char*, const char*, const char*, int) = nullptr;
@@ -339,7 +340,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 108;
+constexpr int kAbi = 109;
 
 struct State {
   std::once_flag once;
@@ -563,6 +564,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_sync_take", &api.sync_take) &&
                      Bind(library, "argo_core_shortcuts", &api.shortcuts) &&
                      Bind(library, "argo_core_download_location", &api.download_location) &&
+                     Bind(library, "argo_core_new_document", &api.new_document) &&
                      Bind(library, "argo_core_quit_question", &api.quit_question) &&
                      Bind(library, "argo_core_setting_value", &api.setting_value) &&
                      Bind(library, "argo_core_block_lists_state", &api.block_lists_state) &&
@@ -1807,6 +1809,15 @@ DownloadPlace DownloadPlaceOf(const std::string& profile) {
   place.ask = !answer.empty() && answer[0] == '1';
   if (answer.size() > 2) place.folder = answer.substr(2);
   return place;
+}
+
+std::optional<DocumentApp> NewDocumentOf(const std::string& profile) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  const char* settings = state.settings_text ? state.settings_text->c_str() : nullptr;
+  const std::vector<std::string> parts = Split(Take(state.api, state.api.new_document(settings, profile.c_str())), '\t');
+  if (parts.size() < 3) return std::nullopt;
+  return DocumentApp{parts[0], parts[1], parts[2]};
 }
 
 std::optional<PageQuestion> QuitQuestion(bool downloads_running) {

@@ -2,7 +2,7 @@
 // every tab in it, the last used first, under a field to search them. Leaving the card and its folder closes it, unless the
 // person has typed, used the arrows or opened a tab's menu in it: then Escape, a pick or a press elsewhere does. What it
 // lists is ArgoCore's (FolderPreviews.swift); Settings > Previews turns it off. A favorite or pinned tab on Linear, Notion,
-// Figma or Confluence has a card too, of the pages visited there (RecentPages.swift), and one on Gmail or Google Calendar
+// Figma or Confluence has a card too, of the pages visited there (RecentPages.swift), and one on Gmail or a calendar
 // the unread mail or the rest of today (SiteCards.swift), read with the space's sign-in while the pointer rests there.
 #include <algorithm>
 #include <chrono>

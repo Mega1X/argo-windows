@@ -2625,6 +2625,7 @@ void BrowserWindow::UpdateBar(bool complete, bool keep) {
   // The shown space's folders go with the spaces, as places to move the tab to.
   std::vector<core::SpaceInfo> places = spaces_;
   for (const Folder& folder : folders_) if (!folder.live) places.push_back({"folder:" + folder.id, folder.name});
+  if (const auto app = incognito_ ? std::nullopt : core::NewDocumentOf(SpaceProfile())) places.push_back({"document:" + app->id, app->command});
   const core::BarResult result = core::CommandBarRows(bar_typed_, tabs, shown, places, space_,
                                                        bar_scope_ ? bar_scope_->id : std::string());
   bar_offer_ = result.scope;
@@ -3048,6 +3049,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
     OpenShortcuts();
   } else if (id == "joinNextMeeting") {
     JoinMeeting();
+  } else if (id == "newDocument") {
+    if (const auto app = core::NewDocumentOf(SpaceProfile())) {
+      CHECK_TRACE("new document: " << app->url);
+      OpenTab(app->url);
+    }
   } else if (id == "siteControls") {
     OpenSiteControls();
   } else if (id == "proofCheck") {
@@ -4632,7 +4638,7 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     PickDownloadFolder();
     return;
   }
-  if (key == "downloadAsk") {
+  if (key == "downloadAsk" || key == "newDocument") {
     const bool saved = core::ChangeSetting(key, SpaceProfile() + "|" + value);
     CHECK_TRACE("setting " << key << "=" << value << (saved ? " saved" : " not saved"));
     return;
