@@ -67,18 +67,22 @@ class NoPresses : public CefButtonDelegate {
   IMPLEMENT_REFCOUNTING(NoPresses);
 };
 
-// A panel with nothing in it asks for the size it last had (CEF's view_view.h), so a row whose corners came and went
-// grew by their height each time. One point instead: the layout stretches it.
-class AsksForLittle : public CefPanelDelegate {
+// What a row's ends ask for. Left to their layout they would ask for all the height the sidebar has: the box layout
+// gives a flexible child the whole room it is offered, even while it is only being measured. And a panel with nothing
+// in it asks for the size it last had (CEF's view_view.h). The row's own layout stretches the ends to its height.
+class AsksFor : public CefPanelDelegate {
  public:
-  CefSize GetPreferredSize(CefRefPtr<CefView> view) override { return CefSize(1, 1); }
+  explicit AsksFor(int width) : width_(width) {}
+  void SetWidth(int width) { width_ = width; }
+  CefSize GetPreferredSize(CefRefPtr<CefView> view) override { return CefSize(width_, 1); }
 
  private:
-  IMPLEMENT_REFCOUNTING(AsksForLittle);
+  int width_;
+  IMPLEMENT_REFCOUNTING(AsksFor);
 };
 
 CefRefPtr<CefPanel> MakeEnd(bool right) {
-  CefRefPtr<CefPanel> end = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> end = CefPanel::CreatePanel(new AsksFor(core::kRowEdge));
   end->SetID(kEndId);
   for (const int bottom : {0, 2}) {
     CefRefPtr<CefLabelButton> corner = CefLabelButton::CreateLabelButton(new NoPresses(), CefString());
@@ -90,7 +94,7 @@ CefRefPtr<CefPanel> MakeEnd(bool right) {
     corner->SetMaximumSize(CefSize(core::kRowEdge, core::kRowCorner));
     corner->SetVisible(false);
     end->AddChildView(corner);
-    if (!bottom) end->AddChildView(CefPanel::CreatePanel(new AsksForLittle()));  // holds the corners apart
+    if (!bottom) end->AddChildView(CefPanel::CreatePanel(new AsksFor(1)));  // holds the corners apart
   }
   return end;
 }
@@ -100,7 +104,7 @@ void LayoutEnd(CefRefPtr<CefView> view, bool right, int width) {
   CefBoxLayoutSettings settings;
   settings.horizontal = false;
   settings.cross_axis_alignment = right ? CEF_AXIS_ALIGNMENT_END : CEF_AXIS_ALIGNMENT_START;
-  settings.minimum_cross_axis_size = width;
+  static_cast<AsksFor*>(end->GetDelegate().get())->SetWidth(width);  // MakeEnd's
   end->SetToBoxLayout(settings)->SetFlexForView(end->GetChildViewAt(1), 1);
 }
 
