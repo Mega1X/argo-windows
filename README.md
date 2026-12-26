@@ -87,8 +87,8 @@ builds behave the same.
   bookmarks in an Other Bookmarks folder, and the tabs that were open in its last session in the
   space's Today; Argo shows the first new space when it's done. Firefox brings its default profile: the bookmarks
   toolbar pinned, and its menu and other bookmarks as folders. Arc brings every space, with its name, icon, colours,
-  favorites, pinned tabs, folders and open tabs; its archive joins Argo's, and its profiles and settings
-  stay behind. Zen brings its spaces the same way, its Essentials as each one's favorites.
+  favorites, pinned tabs, folders and open tabs; a space on its own profile gets one here of the same name,
+  signed out. Arc's Air Traffic Control and archive join Argo's; its other settings stay behind. Zen brings its spaces the same way, its Essentials as each one's favorites.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, loading pages before you click, sharing favorites across
@@ -326,9 +326,12 @@ builds behave the same.
   history on this PC; Settings, Previews turns it off.
 - **New documents**: pick Google Docs, Notion, Word or Confluence in Settings, Command bar and the bar gets a command that
   makes one, such as New Google Doc. Each profile has its own choice.
-- **Mail and calendar cards**: rest the pointer on a Gmail favorite or pinned tab and a card lists your unread mail; on
-  Google Calendar or Notion Calendar, what's left of today, where a click on a call that is on or about to start joins it. Argo asks Google
-  only then, with the space's own sign-in, and keeps nothing. Settings, Previews turns each off.
+- **Mail and calendar cards**: rest the pointer on a Gmail or Outlook favorite or pinned tab and a card lists your unread mail; on
+  Google Calendar, Outlook Calendar or Notion Calendar, what's left of today, where a click on a call that is on or about to
+  start joins it. Argo asks the site only then, with the space's own sign-in, and keeps nothing. Settings, Previews turns
+  each off.
+- **Time to the next meeting**: a Google Calendar favorite or pinned tab counts down the last hour to it ("12m"), and says Now
+  while a call runs. For that Argo asks Google every five minutes, as on the Mac; Settings, Previews turns it off.
 - **Tabs in every space**: turn off Settings, Command bar, Only this space’s tabs and the bar finds the tabs of your
   other spaces too, and goes to the space to show one. Tabs you switch to often come first.
 - **Folder icons**: Change Icon in a folder's menu gives it one of the Mac's 24 icons, shown before its name.

@@ -273,6 +273,8 @@ struct ImportedSpace {
     var title: String
     var icon: SpaceIcon
     var theme: SpaceTheme?
+    /// The name of the profile it was on, nil for Default.
+    var profile: String?
     var favorites: [BookmarksImport.Item] = [], pinned: [BookmarksImport.Item] = [], today: [BookmarksImport.Item] = []
 
     /// The document with `spaces` after its own, in their order; nil when they hold no tabs. `count`: the favorites, pinned
@@ -288,6 +290,13 @@ struct ImportedSpace {
             if let i = out.document.spaces.firstIndex(where: { $0.id == added.space }) {
                 out.document.spaces[i].icon = space.icon
                 if let theme = space.theme { out.document.spaces[i].theme = theme }
+                // One of Argo's of the same name, as an import before this may have made, else a new one.
+                if let name = space.profile.flatMap(ProfileNames.cleaned) {
+                    let known = out.document.profiles ?? []
+                    let profile = known.first { $0.name == name } ?? BrowserProfile(id: UUID(), name: name)
+                    if !known.contains(profile) { out.document.profiles = known + [profile] }
+                    out.document.spaces[i].profileID = profile.id
+                }
             }
         }
         return out.count + out.tabs > 0 ? out : nil

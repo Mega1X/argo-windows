@@ -87,4 +87,63 @@ struct SiteCardsTests {
         let card = SiteCards.state(asked(calendar, body), settings: AppSettings())
         #expect(card?.tabs.isEmpty == true && card?.empty == said)
     }
+
+    @Test func theCountdownIsItsOwnSetting() {
+        guard case .page(let embed, _) = SiteCards.watched(calendar, settings: AppSettings()) else { Issue.record("no page"); return }
+        #expect(embed == "https://calendar.google.com/calendar/u/0/embed" && SiteCards.watched(mail, settings: AppSettings()) == nil)
+        let noCard = SettingsPage.setting("calendarHoverPreview", to: "0", in: nil)
+        #expect(SiteCards.watched(calendar, settings: settingsLoaded(noCard).settings) != nil)
+        let off = settingsLoaded(SettingsPage.setting("calendarTimeToNextMeeting", to: "0", in: nil)).settings
+        #expect(SiteCards.watched(calendar, settings: off) == nil && SiteCards.source(calendar, settings: off) != nil)
+        // From a Mac's Live Calendar off, only the one asked for comes on.
+        let one = settingsLoaded(SettingsPage.setting("calendarTimeToNextMeeting", to: "1", in: #"{"liveCalendar": false}"#)).settings
+        #expect(SiteCards.watched(calendar, settings: one) != nil && SiteCards.source(calendar, settings: one) == nil)
+        let other = settingsLoaded(SettingsPage.setting("calendarHoverPreview", to: "1", in: #"{"liveCalendar": false}"#)).settings
+        #expect(SiteCards.watched(calendar, settings: other) == nil)
+    }
+
+    @Test func theCountdownSaysHowLong() {
+        func said(_ from: Double, _ to: Double, _ more: String = "") -> String {
+            SiteCards.countdown(#"{"items": [{"summary": "S", "start": {"dateTime": "\#(at(from))"}, "end": {"dateTime": "\#(at(to))"}\#(more)}]}"#, now: now)
+        }
+        #expect(said(12, 30) == "12m" && said(-5, 30, #", "hangoutLink": "https://meet.google.com/a""#) == "Now")
+        #expect(said(90, 120) == "" && said(-30, -5) == "" && SiteCards.countdown("", now: now) == "")
+    }
+
+    private let outlook = "https://outlook.live.com/mail/0/"
+
+    @Test func outlookIsAskedAsItsPageAsks() throws {
+        #expect(SiteCards.source(outlook, settings: AppSettings()) == .outlook(outlook))
+        #expect(SiteCards.source("https://outlook.office.com/calendar/", settings: AppSettings()) == .outlook("https://outlook.office.com/mail/"))
+        for key in ["outlookMailPreviews", "outlookCalendarPreviews"] {
+            let off = settingsLoaded(SettingsPage.setting(key, to: "0", in: nil)).settings
+            #expect(SiteCards.source(key == "outlookMailPreviews" ? outlook : "https://outlook.live.com/calendar/0/", settings: off) == nil)
+        }
+        func sent(_ url: String, _ headers: String) -> String { #"{"requestId": "1", "request": {"url": "\#(url)", "headers": \#(headers)}}"# }
+        let service = "https://outlook.live.com/owa/0/service.svc?action=GetFolder"
+        let script = try #require(SiteCards.outlookScript(sent(service, #"{"Authorization": "Bearer abc", "Accept": "*/*"}"#), now: now))
+        #expect(script.contains("Bearer abc") && !script.contains("*/*") && script.contains("FindItem"))
+        #expect(SiteCards.outlookScript(sent(service, "{}"), now: now) == nil && SiteCards.outlookScript("", now: now) == nil)
+        #expect(SiteCards.outlookScript(sent("https://evil.example/owa/0/service.svc", #"{"Authorization": "a"}"#), now: now) == nil)
+    }
+
+    @Test func outlookListsMailAndToday() throws {
+        let body = """
+            {"mail": {"Body": {"ResponseMessages": {"Items": [{"RootFolder": {"Items": [{"ItemId": {"Id": "a="}, "Subject": "Oars",
+              "From": {"Mailbox": {"Name": "Ada"}}, "DateTimeReceived": "\(at(-120))"}]}}]}}},
+             "calendar": {"Body": {"Items": [{"Subject": "Standup", "Start": "\(at(5))", "End": "\(at(30))", "OnlineMeetingJoinUrl": "https://teams.microsoft.com/l/x"}]}}}
+            """
+        let mail = try #require(SiteCards.state(asked(outlook, body), settings: AppSettings()))
+        #expect(mail.tabs.map(\.title) == ["Oars"] && mail.tabs[0].age == "Ada · 2 hours ago" && mail.newLabel == "New Mail")
+        #expect(mail.tabs[0].url == "https://outlook.live.com/owa/?ItemID=a%3D&exvsurl=1&viewmodel=ReadMessageItem")
+        let day = try #require(SiteCards.state(asked("https://outlook.live.com/calendar/0/", body), settings: AppSettings()))
+        #expect(day.tabs.map(\.url) == ["https://teams.microsoft.com/l/x"] && day.newURL == "https://outlook.live.com/calendar/0/deeplink/compose")
+        #expect(SiteCards.state(asked(outlook, #"{"status": 401}"#), settings: AppSettings())?.empty == "Sign in to Outlook to see new mail here")
+        #expect(SiteCards.state(asked(outlook, status: 0, ""), settings: AppSettings())?.empty == "Couldn’t read Outlook")
+    }
+
+    @Test func tomorrowStaysOffTheCard() throws {
+        let body = #"{"items": [{"summary": "Tomorrow", "start": {"dateTime": "\#(at(24 * 60))"}, "end": {"dateTime": "\#(at(25 * 60))"}}]}"#
+        #expect(try #require(SiteCards.state(asked(calendar, body), settings: AppSettings())).tabs.isEmpty)
+    }
 }
