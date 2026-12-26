@@ -549,7 +549,11 @@ char *argo_core_sidebar_welcome_favorites(const char *json, const char *space, c
 char *argo_core_firefox_profiles(const char *ini);
 /* Arc's spaces (ABI 107): sidebar.json's text with every space of a StorableSidebar.json. `count` gets the favorites and
    pinned tabs that came over, `tabs` the ones in Today; empty text when there were none. */
-char *argo_core_import_arc(const char *json, const char *arc, int *count, int *tabs);
+char *argo_core_import_arc(const char *json, const char *arc, const char *local_state, int *count, int *tabs);
+/* ABI 110. import_arc's `local_state`: Arc's User Data's Local State, for its profiles' names. settings_import_arc:
+   settings.json's text with the routes of a StorableLinkRouting.json, "" when nothing changes; `sidebar` and `spaces` as
+   archive_import_arc takes them. */
+char *argo_core_settings_import_arc(const char *settings, const char *routing, const char *sidebar, const char *spaces);
 /* ABI 108. archive_import_arc: a StorableArchiveItems.json into the archive held, by date; how many tabs came over.
    `spaces`: the ids of the spaces import_arc made from `sidebar`, one a line. import_zen: Zen's spaces from its
    zen-sessions.jsonlz4, or with that NULL from `store`, Firefox's session store, and zen_workspaces' rows (uuid, name, icon,
@@ -599,6 +603,14 @@ char *argo_core_site_card(const char *settings, const char *json);
 /* ABI 109. new_document: the "New documents" app of a profile (its folder's name), "id<TAB>command's name<TAB>address", or "".
    command_bar lists its command for a space line whose id is "document:<id>". */
 char *argo_core_new_document(const char *settings, const char *profile);
+/* ABI 110. site_card_source may answer "outlook<TAB>address": a hidden page of it, whose requests (DevTools'
+   Network.requestWillBeSent) go to outlook_script until it gives the script to run there; outlook_signed_out: 1 once the page
+   is at `url` to sign in. calendar_watched: where the countdown on a calendar tab is read, as site_card_source;
+   calendar_countdown: "12m", "Now" or "" from that script's answer. */
+char *argo_core_outlook_script(const char *params);
+int32_t argo_core_outlook_signed_out(const char *url);
+char *argo_core_calendar_watched(const char *settings, const char *url);
+char *argo_core_calendar_countdown(const char *answer);
 
 #ifdef __cplusplus
 }

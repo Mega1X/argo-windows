@@ -133,10 +133,26 @@ void AboutWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   Refresh();
 
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
-  const CefSize wanted = window->GetPreferredSize();
-  window->CenterWindow(CefSize((std::max)(kWidth, wanted.width), wanted.height > 0 ? wanted.height : 280));
+  window->CenterWindow(Size());
   window->Show();
+  // Again now that Windows has given it its frame.
+  window->CenterWindow(Size());
+  if (checking_) {
+    const int wanted = window->GetPreferredSize().height;
+    const int given = window->GetClientAreaBoundsInScreen().height;
+    LOG(WARNING) << "check: about " << (given >= wanted ? "shows all of itself, " : "is cut off, ") << given << " of " << wanted;
+  }
   act_->RequestFocus();
+}
+
+CefSize AboutWindow::Size() {
+  // A window's size counts its title bar and edges; its preferred size is only what's in it.
+  const CefSize wanted = window_->GetPreferredSize();
+  const CefRect whole = window_->GetBounds();
+  const CefRect inside = window_->GetClientAreaBoundsInScreen();
+  const int across = std::clamp(whole.width - inside.width, 0, 60);
+  const int down = std::clamp(whole.height - inside.height, 0, 100);
+  return CefSize((std::max)(kWidth, wanted.width + across), (wanted.height > 0 ? wanted.height : 280) + down);
 }
 
 void AboutWindow::Refresh() {

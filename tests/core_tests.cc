@@ -18,6 +18,7 @@
 #include "core/save_page.h"
 #include "core/shield.h"
 #include "core/max.h"
+#include "core/space_icon.h"
 #include "core/start_page.h"
 #include "core/about.h"
 #include "core/app_menu.h"
@@ -254,6 +255,38 @@ void ClosingTabs() {
   CHECK(CloseSuccessor<int>(2, 9, tabs) == std::optional<int>(1));  // previous already closed
   CHECK(CloseSuccessor<int>(2, 2, tabs) == std::optional<int>(1));
   CHECK(!CloseSuccessor<int>(1, std::nullopt, {1}).has_value());     // last tab
+}
+
+void ClosingTheLastTab() {
+  CHECK(AfterPageGone(true, false) == AfterPage::kNothing);
+  CHECK(AfterPageGone(false, false) == AfterPage::kNewTab);  // Argo stays open
+  CHECK(AfterPageGone(false, true) == AfterPage::kCloseWindow);
+  CHECK(AfterPageGone(true, true) == AfterPage::kNothing);  // it waits for the others
+  CHECK(CloseKeepsTab(true, false));    // the only new tab
+  CHECK(!CloseKeepsTab(true, true));
+  CHECK(!CloseKeepsTab(false, false));  // the only page gives way to a new tab
+}
+
+void IconBoxKeepsOneEmoji() {
+  const std::string globe = "\xF0\x9F\x8C\x90", party = "\xF0\x9F\x8E\x89", joiner = "\xE2\x80\x8D";
+  CHECK(IconTyped("", globe) == globe);
+  CHECK(IconTyped(globe, globe + party) == party);  // typed after it
+  CHECK(IconTyped(globe, party + globe) == party);  // and before it
+  CHECK(IconTyped(globe, globe + " ") == globe);
+  CHECK(IconTyped(globe, "") == "");
+  CHECK(IconTyped(globe, party) == party);  // typed over it
+  CHECK(IconTyped("W", "We") == "e");
+  // One emoji in parts: a sun and its look, a hand and its skin tone, a family, a flag.
+  const std::string sun = "\xE2\x98\x80", look = "\xEF\xB8\x8F";
+  CHECK(IconTyped(sun, sun + look) == sun + look);
+  const std::string hand = "\xF0\x9F\x91\x8B", tone = "\xF0\x9F\x8F\xBD";
+  CHECK(IconTyped(hand, hand + tone) == hand + tone);
+  const std::string man = "\xF0\x9F\x91\xA8", girl = "\xF0\x9F\x91\xA7";
+  CHECK(IconTyped(man, man + joiner) == man + joiner);
+  CHECK(IconTyped(man + joiner, man + joiner + girl) == man + joiner + girl);
+  const std::string n = "\xF0\x9F\x87\xB3", o = "\xF0\x9F\x87\xB4";
+  CHECK(IconTyped(n, n + o) == n + o);
+  CHECK(IconTyped(n + o, n + o + n) == n);  // another flag starts
 }
 
 std::string PercentDecode(const std::string& s) {
@@ -777,6 +810,14 @@ void Menu() {
       CHECK(row.title.find('!') == std::string::npos);
     }
     CHECK(!inside);
+    // The menu itself fits a small laptop's screen, 720 points high with the taskbar: 28 to a row, 13 to a line.
+    int height = 16, depth = 0;
+    for (const AppMenuRow& row : menu) {
+      if (row.id == "<") --depth;
+      else if (depth == 0) height += row.id == "-" ? 13 : 28;
+      if (row.id == ">") ++depth;
+    }
+    CHECK(height <= 720 - 48);
   }
 }
 
@@ -865,6 +906,8 @@ int main() {
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
       {"closing tabs", ClosingTabs},
+      {"closing the last tab", ClosingTheLastTab},
+      {"the icon box keeps one emoji", IconBoxKeepsOneEmoji},
       {"shortcuts", Shortcuts},
       {"recent tabs", RecentTabs},
       {"split panes", SplitPanes},

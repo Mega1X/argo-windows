@@ -602,13 +602,23 @@ std::string FolderPreviewState(const std::string& asked);
 // The card beside a favorite or pinned tab on Linear, Notion, Figma or Confluence: its page's state for the tab given
 // ({"url", "title", "dark", "now", "icon"}), empty for another site or with the setting off.
 std::string RecentPagesState(const std::string& asked);
-// Where the card beside a Gmail or Google Calendar tab at `url` is read, with the tab's own sign-in: a feed, or with a
-// script a hidden page to run it in. None for another site or with its setting off.
+// Where the card beside a Gmail, Outlook or Google Calendar tab at `url` is read, with the tab's own sign-in: a feed, with a
+// script a hidden page to run it in, or a hidden page of Outlook, whose requests give the script. None for another site or
+// with its setting off.
 struct SiteCardSource {
   std::string url;
   std::string script;
+  bool outlook = false;
 };
 std::optional<SiteCardSource> SiteCardSourceFor(const std::string& url);
+// Where the countdown to the next meeting on a Google Calendar tab at `url` is read, and what it says ("12m", "Now" or
+// nothing) from the answer.
+std::optional<SiteCardSource> WatchedCalendar(const std::string& url);
+std::string CalendarCountdown(const std::string& answer);
+// The script for Outlook's hidden page, once `params` (DevTools' Network.requestWillBeSent) shows its own sign-in to its
+// service, empty until then; and whether the page went to sign in instead.
+std::string OutlookScript(const std::string& params);
+bool OutlookSignedOut(const std::string& url);
 // That card's page state: RecentPagesState's question with the "status" and "body" that came.
 std::string SiteCardState(const std::string& asked);
 // Export Spaces…: every space's favorites and pinned tabs as a bookmarks file, with `date` in its heading.

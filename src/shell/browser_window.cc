@@ -23,6 +23,7 @@
 #include "core/argocore.h"
 #include "core/find.h"
 #include "core/profile.h"
+#include "core/space_icon.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
@@ -117,6 +118,22 @@ cef_color_t ColorOf(const std::string& hex) {
 }
 // A space's symbol is an emoji (ArgoCore's SpaceIcons): Windows' icon fonts draw as boxes in Argo's controls.
 constexpr char kSymbolFonts[] = "Segoe UI Emoji, Segoe UI Symbol, 16px";
+// The space editor's icons in a row: six fit the narrowest sidebar, and the 24 of them fill four rows.
+constexpr size_t kSymbolsAcross = 6;
+
+// `part` percent of `over` on `under`.
+cef_color_t Blend(cef_color_t under, cef_color_t over, uint32_t part) {
+  const auto mix = [part](uint32_t a, uint32_t b) { return (a * (100 - part) + b * part) / 100; };
+  return CefColorSetARGB(255, mix(CefColorGetR(under), CefColorGetR(over)), mix(CefColorGetG(under), CefColorGetG(over)),
+                         mix(CefColorGetB(under), CefColorGetB(over)));
+}
+
+// CEF's SetText passes over empty text, so a field is emptied as a person would.
+void EmptyField(CefRefPtr<CefTextfield> field) {
+  if (!field || field->GetText().empty()) return;
+  field->SelectAll(false);
+  field->ExecuteCommand(CEF_TFC_DELETE);
+}
 
 // A command bar row: its title, then its address or what it does.
 // Loads a page once the engine has answered the DevTools call that added the
@@ -819,6 +836,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   PlaceSidebar();
 
   SetShortcuts();
+  WatchCountdowns();
 
   if (blank_) {
     // Its own sidebar ("This Window"), kept nowhere, with the person's own profile: the start page. The other
@@ -1421,6 +1439,9 @@ void BrowserWindow::Recolor() {
   if (!sidebar_) return;
   PaintSidebar();
   if (dark_look_ || fields_themed_) InkControls();
+  // A new theme takes the backgrounds of the editor's choices away.
+  RefreshSwatches();
+  RefreshSymbols();
   if (find_panel_) find_panel_->SetBackgroundColor(SidebarColor());
   if (tab_divider_) tab_divider_->SetBackgroundColor(DividerColor());
   if (content_) content_->SetBackgroundColor(SidebarColor());
@@ -1518,10 +1539,14 @@ void BrowserWindow::BuildSidebar() {
   CefBoxLayoutSettings swatch_row;
   swatch_row.horizontal = true;
   swatch_row.between_child_spacing = 0;
+  swatch_row.default_flex = 1;  // they share the row, whatever the sidebar's width
   space_swatches_->SetToBoxLayout(swatch_row);
   swatch_colors_ = core::SpaceSwatches();
   for (size_t i = 0; i < swatch_colors_.size(); ++i) {
     CefRefPtr<CefLabelButton> swatch = MakeButton(std::string(), "Color " + std::to_string(i + 1), true);
+    swatch->SetInkDropEnabled(false);  // the engine's highlight stays after a press: PaintChoice shows the chosen one
+    swatch->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    swatch->SetInsets(CefInsets(6, 0, 6, 0));
     swatch_buttons_.push_back(swatch);
     space_swatches_->AddChildView(swatch);
   }
@@ -1531,18 +1556,25 @@ void BrowserWindow::BuildSidebar() {
   CefBoxLayoutSettings symbol_rows;
   symbol_rows.horizontal = false;
   space_symbols_->SetToBoxLayout(symbol_rows);
+  CefRefPtr<CefLabelButton> icon_words = text_line("Pick an icon, or type an emoji");
+  icon_words->SetText("Pick an icon, or type an emoji");
+  space_symbols_->AddChildView(icon_words);
   symbols_ = core::SpaceSymbols();
   CefRefPtr<CefPanel> symbol_row;
   for (size_t i = 0; i < symbols_.size(); ++i) {
-    if (i % 8 == 0) {
+    if (i % kSymbolsAcross == 0) {
       symbol_row = CefPanel::CreatePanel(nullptr);
       CefBoxLayoutSettings row;
       row.horizontal = true;
+      row.default_flex = 1;
       symbol_row->SetToBoxLayout(row);
       space_symbols_->AddChildView(symbol_row);
     }
     CefRefPtr<CefLabelButton> symbol = MakeButton(symbols_[i].second, "Symbol " + std::to_string(i + 1), false);
     symbol->SetFontList(kSymbolFonts);
+    symbol->SetInkDropEnabled(false);
+    symbol->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
+    symbol->SetInsets(CefInsets(6, 0, 6, 0));
     symbol_buttons_.push_back(symbol);
     symbol_row->AddChildView(symbol);
   }
@@ -1868,12 +1900,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     }
     for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
       if (button->IsSame(symbol_buttons_[i])) {
-        // A symbol in place of the emoji or a picked picture.
-        chosen_symbol_ = symbols_[i].first;
-        chosen_picture_.clear();
-        space_icon_->SetText(std::string());
-        space_picture_->SetText("Choose picture\xE2\x80\xA6");
-        RefreshSymbols();
+        PickSymbol(i);
         return;
       }
     }
@@ -2046,6 +2073,10 @@ void BrowserWindow::OnAfterUserAction(CefRefPtr<CefTextfield> textfield) {
     // Finds while typing, from the top of the page, as the Mac's bar does.
     find_query_ = text;
     FindOnShownPage(true);
+    return;
+  }
+  if (space_icon_ && textfield->IsSame(space_icon_)) {
+    IconBoxTyped();
     return;
   }
   if (!address_ || !textfield->IsSame(address_)) return;
@@ -4679,6 +4710,8 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
                              });
       }, CefRefPtr<BrowserWindow>(this), value), 1500);
     }
+  } else if (key == "calendarTimeToNextMeeting") {
+    for (BrowserWindow* window : OpenWindows()) window->RefreshCountdowns();
   } else if (key == "sidebarOnRight") {
     for (BrowserWindow* window : OpenWindows()) window->PlaceSidebar();
   } else if (key == "sharedFavorites") {
@@ -4854,6 +4887,7 @@ void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   } else {
     NewTab(std::string());
   }
+  RefreshCountdowns();
   Relayout();
 }
 
@@ -4947,6 +4981,7 @@ void BrowserWindow::RefreshSwatches() {
     const cef_color_t color = CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
     swatch_buttons_[i]->SetText(static_cast<int>(i) == chosen_swatch_ ? "\xE2\x97\x89" : "\xE2\x97\x8F");
     swatch_buttons_[i]->SetEnabledTextColors(color);
+    PaintChoice(swatch_buttons_[i], static_cast<int>(i) == chosen_swatch_);
   }
 }
 
@@ -4990,7 +5025,8 @@ void BrowserWindow::OpenSpaceEditor() {
   chosen_swatch_ = -1;
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id != space_) continue;
-    space_icon_->SetText(space.emoji);
+    // Its symbol shows as the emoji Windows has for it.
+    SetIconText(space.symbol.empty() ? space.emoji : space.glyph);
     chosen_swatch_ = space.swatch;
   }
   space_icon_->SetVisible(true);
@@ -5006,6 +5042,7 @@ void BrowserWindow::OpenSpaceEditor() {
   }
   chosen_symbol_.clear();
   chosen_picture_.clear();
+  icon_cleared_ = false;
   for (const core::SpaceInfo& space : spaces_) {
     if (space.id == space_) chosen_symbol_ = space.symbol;
   }
@@ -5013,7 +5050,7 @@ void BrowserWindow::OpenSpaceEditor() {
   space_picture_->SetVisible(true);
   space_picture_->SetText("Choose picture\xE2\x80\xA6");
   RefreshSymbols();
-  space_profile_name_->SetText(std::string());
+  EmptyField(space_profile_name_);
   space_profile_->SetVisible(!profiles_.empty());
   RefreshProfileChoice();
   space_note_->SetVisible(false);
@@ -5030,8 +5067,48 @@ void BrowserWindow::OpenSpaceEditor() {
 
 void BrowserWindow::RefreshSymbols() {
   for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
-    symbol_buttons_[i]->SetEnabledTextColors(symbols_[i].first == chosen_symbol_ ? (dark_look_ ? Ink() : kAegean) : Secondary());
+    PaintChoice(symbol_buttons_[i], symbols_[i].second == icon_text_);
   }
+}
+
+void BrowserWindow::PaintChoice(CefRefPtr<CefLabelButton> button, bool chosen) {
+  if (!space_panel_) return;
+  const cef_color_t plain = space_panel_->GetBackgroundColor();
+  const bool pointed = button->GetState() == CEF_BUTTON_STATE_HOVERED || button->GetState() == CEF_BUTTON_STATE_PRESSED;
+  button->SetBackgroundColor(chosen ? Blend(plain, dark_look_ ? Ink() : kAegean, 30) : pointed ? Blend(plain, Ink(), 8) : plain);
+}
+
+void BrowserWindow::SetIconText(const std::string& text) {
+  icon_text_ = text;  // first: the field says it changed while it does
+  if (text.empty()) EmptyField(space_icon_);
+  else space_icon_->SetText(text);
+}
+
+void BrowserWindow::IconBoxTyped() {
+  const std::string text = space_icon_->GetText().ToString();
+  if (text == icon_text_) return;  // the cursor moved, or Argo set it
+  const std::string kept = core::IconTyped(icon_text_, text);
+  if (kept != text) SetIconText(kept);
+  icon_text_ = kept;
+  chosen_symbol_.clear();
+  chosen_picture_.clear();
+  icon_cleared_ = core::Trim(kept).empty();
+  space_picture_->SetText("Choose picture\xE2\x80\xA6");
+  RefreshSymbols();
+  CHECK_TRACE("icon box '" << kept << "'");
+}
+
+void BrowserWindow::PickSymbol(size_t index) {
+  // An icon in place of the emoji or a picked picture. Pressing the chosen one takes it out again.
+  const auto& [symbol, emoji] = symbols_[index];
+  icon_cleared_ = emoji == icon_text_;
+  chosen_symbol_ = icon_cleared_ ? std::string() : symbol;
+  chosen_picture_.clear();
+  SetIconText(icon_cleared_ ? std::string() : emoji);
+  space_picture_->SetText("Choose picture\xE2\x80\xA6");
+  RefreshSymbols();
+  CHECK_TRACE("icon " << (icon_cleared_ ? "let go: " : "picked: ") << symbol << ", the box has '"
+                      << space_icon_->GetText().ToString() << "'");
 }
 
 namespace {
@@ -5066,7 +5143,8 @@ void BrowserWindow::PictureChosen(const std::string& path) {
   // ArgoCore takes only a PNG within the Mac's size; Save says if it did.
   chosen_picture_ = CefBase64Encode(bytes.data(), bytes.size()).ToString();
   chosen_symbol_.clear();
-  space_icon_->SetText(std::string());
+  icon_cleared_ = false;
+  SetIconText(std::string());
   space_picture_->SetText("Picture chosen");
   RefreshSymbols();
 }
@@ -5372,12 +5450,13 @@ void BrowserWindow::SaveSpaceName() {
   const std::string title = core::Trim(space_name_->GetText().ToString());
   const std::string icon = space_icon_ ? core::Trim(space_icon_->GetText().ToString()) : std::string();
   if (core::RenameSpace(space_, title)) CHECK_TRACE("space renamed to " << title);
-  if (core::StyleSpace(space_, icon, chosen_swatch_)) CHECK_TRACE("space icon '" << icon << "', colour " << chosen_swatch_);
-  // A typed emoji wins; otherwise a picked picture, then a chosen symbol.
-  if (icon.empty() && !chosen_picture_.empty()) {
+  // The box holds a typed emoji or a picked symbol's, which is kept as the symbol the Mac knows; a picture leaves it empty.
+  const std::string emoji = chosen_symbol_.empty() ? icon : std::string();
+  if (core::StyleSpace(space_, emoji, chosen_swatch_)) CHECK_TRACE("space icon '" << emoji << "', colour " << chosen_swatch_);
+  if (!chosen_picture_.empty()) {
     if (core::SetSpacePicture(space_, chosen_picture_)) CHECK_TRACE("space picture saved");
-  } else if (icon.empty() && !chosen_symbol_.empty()) {
-    if (core::SetSpaceSymbol(space_, chosen_symbol_)) CHECK_TRACE("space symbol " << chosen_symbol_);
+  } else if (!chosen_symbol_.empty() || (icon.empty() && icon_cleared_)) {
+    if (core::SetSpaceSymbol(space_, chosen_symbol_)) CHECK_TRACE("space symbol '" << chosen_symbol_ << "'");
   }
   // The profile: one of the list, or a new one when a name was typed for it.
   std::string profile_before;
@@ -6708,7 +6787,7 @@ void BrowserWindow::OpenTabIconEditor(int id) {
   editing_tab_ = id;
   space_panel_mode_ = SpacePanel::kTabIcon;
   space_heading_->SetText("Change icon");
-  space_icon_->SetText(std::string());
+  SetIconText(std::string());
   space_icon_->SetVisible(true);
   space_name_->SetVisible(false);
   space_swatches_->SetVisible(false);
@@ -6738,11 +6817,8 @@ void BrowserWindow::SaveTabIcon() {
     CloseSpacePanel();
     return;
   }
-  // What's typed, else the symbol pressed (as the emoji it shows), else the picture.
-  std::string emoji = space_icon_->GetText().ToString();
-  for (const auto& [symbol, shown] : symbols_) {
-    if (core::Trim(emoji).empty() && symbol == chosen_symbol_) emoji = shown;
-  }
+  // What the box has, typed or picked, else the picture.
+  const std::string emoji = space_icon_->GetText().ToString();
   std::string picture;
   if (!chosen_picture_.empty()) {
     if (CefRefPtr<CefBinaryValue> bytes = CefBase64Decode(chosen_picture_); bytes && bytes->GetSize()) {
@@ -9483,6 +9559,14 @@ void BrowserWindow::OpenHistoryPage(bool forward) {
 }
 
 void BrowserWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) {
+  if (space_panel_ && space_panel_->IsVisible()) {
+    for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
+      if (button->IsSame(symbol_buttons_[i])) return PaintChoice(symbol_buttons_[i], symbols_[i].second == icon_text_);
+    }
+    for (size_t i = 0; i < swatch_buttons_.size(); ++i) {
+      if (button->IsSame(swatch_buttons_[i])) return PaintChoice(swatch_buttons_[i], static_cast<int>(i) == chosen_swatch_);
+    }
+  }
   const bool forward = forward_ && button->IsSame(forward_);
   if (!forward && !(back_ && button->IsSame(back_))) return;
   const int press = ++nav_press_;
@@ -9724,6 +9808,15 @@ void BrowserWindow::CloseTab(int id, const char* archive) {
     CHECK_TRACE("unloading the " << (tab ? tab->section : std::string()) << " tab");
     return;
   }
+  const bool others = std::any_of(tabs_.begin(), tabs_.end(), [id](const Tab& t) { return t.id != id && IsOpen(t); });
+  if (!window_closing_ && core::CloseKeepsTab(core::IsStartPage(tab->url), others)) {
+    CHECK_TRACE("the only new tab stays");
+    if (address_) {
+      PeekSidebar();
+      address_->RequestFocus();
+    }
+    return;
+  }
   if (archive && !incognito_ && !tab->url.empty() && !core::IsBuiltInPage(tab->url)) {
     core::ArchiveTab(tab->url, tab->title, tab->saved_id, space_, archive);
     CHECK_TRACE("archived " << tab->url.substr(0, 80));
@@ -9789,15 +9882,16 @@ void BrowserWindow::RemoveTab(int id) {
   SaveTabs();
   if (const Tab* now = ShownTab()) CHECK_TRACE("closed tab, " << tabs_.size() << " left, showing " << now->url);
 
-  // The last page closes the window, as does a close that waited for the pages;
-  // favorites and pinned tabs without one don't keep it open.
+  // The last page leaves a new tab, unless the window waited for it to close.
   const bool pages_left = std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.view || t.asleep; });
-  if (!pages_left && window_) {
-    if (window_closing_ || tabs_.empty()) {
-      window_->Close();
-    } else {
+  if (!window_) return;
+  switch (core::AfterPageGone(pages_left, window_closing_)) {
+    case core::AfterPage::kNothing: break;
+    case core::AfterPage::kCloseWindow: window_->Close(); break;
+    case core::AfterPage::kNewTab:
       NewTab(std::string());
-    }
+      CHECK_TRACE("the last page closed: a new tab, " << tabs_.size() << " listed");
+      break;
   }
 }
 
@@ -9897,10 +9991,13 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
     tab.row->Layout();
   }
   if (tab.developer) {
-    const std::string subtitle = core::DeveloperSubtitle(tab.url);
+    std::string subtitle = core::DeveloperSubtitle(tab.url);
+    const bool counting = subtitle.empty();
+    if (counting) subtitle = tab.countdown;
     if (tab.developer->GetText().ToString() != subtitle || tab.developer->IsVisible() == subtitle.empty()) {
       tab.developer->SetText(subtitle);
-      tab.developer->SetAccessibleName("Developer Mode: " + subtitle);
+      tab.developer->SetTooltipText(counting ? "Next meeting" : "Developer Mode");
+      tab.developer->SetAccessibleName((counting ? "Next meeting: " : "Developer Mode: ") + subtitle);
       tab.developer->SetVisible(!subtitle.empty());
       tab.row->Layout();
     }

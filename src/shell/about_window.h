@@ -34,6 +34,8 @@ class AboutWindow : public CefWindowDelegate, public CefButtonDelegate {
  private:
   AboutWindow(bool checking, bool check) : checking_(checking), check_(check) {}
 
+  // As big as what's in it.
+  CefSize Size();
   // The line about updates, and what the button does about it.
   void Refresh();
 

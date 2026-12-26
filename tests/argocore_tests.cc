@@ -1104,8 +1104,13 @@ int main(int argc, char* argv[]) {
                                arc / "StorableSidebar.json");
     std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "StorableArchiveItems.json",
                                arc / "StorableArchiveItems.json");
+    std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "StorableLinkRouting.json",
+                               arc / "StorableLinkRouting.json");
+    std::filesystem::create_directories(arc / "User Data");
+    std::ofstream(arc / "User Data" / "Local State") << R"({"profile":{"info_cache":{"Profile 2":{"name":"Office"}}}})";
     const std::vector<ImportSource> sources = BookmarkSources(local, local);
     if (require) {
+      std::filesystem::copy_file(data / "sidebar.json", local / "sidebar.json");
       const auto old = [] {
         const std::vector<HistoryRow> archived = ArchivedTabs(1000);
         return std::count_if(archived.begin(), archived.end(),
@@ -1123,9 +1128,17 @@ int main(int argc, char* argv[]) {
             "as its two spaces");
       Check(sources.empty() || WelcomeSites(sources[0]).empty(), "with no other favorites offered");
       Check(old() == 2, "and its archived tabs");
+      const std::vector<ProfileInfo> profiles = LoadProfiles();
+      Check(std::count_if(profiles.begin(), profiles.end(), [](const ProfileInfo& profile) { return profile.name == "Office"; }) == 1,
+            "a space on a profile of its own gets one of its name");
+      const LinkDestination work = LinkDestinationFor("https://work.example.com/x"), standup = LinkDestinationFor("https://example.com/standup");
+      Check(added.size() == 2 && work.kind == LinkDestination::kLittleWindow && work.space == added[1] &&
+                standup.kind == LinkDestination::kSpace && standup.space == added[0], "and its routes point at the new spaces");
       if (!sources.empty()) ImportBookmarks(sources[0], &added);
       Check(old() == 2 && added.size() == 4, "once, when it's imported again");
       for (const std::string& space : added) DeleteSpace(space);
+      // Its profile goes too, for what is tested after.
+      std::filesystem::copy_file(local / "sidebar.json", data / "sidebar.json", std::filesystem::copy_options::overwrite_existing);
     } else {
       Check(sources.empty(), "no Arc without ArgoCore");
     }
@@ -1588,6 +1601,16 @@ int main(int argc, char* argv[]) {
     Check(today && today->url == "https://calendar.google.com/calendar/u/0/embed" &&
               today->script.find("primary/events") != std::string::npos, "Calendar's card reads its embed");
     Check(!SiteCardSourceFor("https://a.example/"), "another site isn't asked");
+    const auto outlook = SiteCardSourceFor("https://outlook.live.com/calendar/0/");
+    Check(outlook && outlook->outlook && outlook->url == "https://outlook.live.com/mail/0/" && !today->outlook, "Outlook's card reads its page");
+    Check(OutlookScript(R"({"request":{"url":"https://outlook.live.com/owa/0/service.svc","headers":{"authorization":"Bearer x"}}})")
+                  .find("GetCalendarView") != std::string::npos && OutlookScript("{}").empty(), "with the page's own sign-in");
+    Check(OutlookSignedOut("https://login.live.com/") && !OutlookSignedOut("https://outlook.live.com/mail/0/"), "or says to sign in");
+    Check(WatchedCalendar("https://calendar.google.com/calendar/u/0/r") && !WatchedCalendar("https://mail.google.com/"), "a calendar counts down");
+    ChangeSetting("calendarTimeToNextMeeting", "0");
+    Check(!WatchedCalendar("https://calendar.google.com/calendar/u/0/r"), "unless it's turned off");
+    ChangeSetting("calendarTimeToNextMeeting", "1");
+    Check(CalendarCountdown(R"({"items":[]})").empty(), "with nothing near, it says nothing");
     Check(SiteCardState(R"({"url":"https://mail.google.com/","title":"Gmail","dark":false,"now":0,"status":200,"body":"<feed><entry><title>Sails</title></entry></feed>"})")
                   .find("Sails") != std::string::npos, "unread mail is listed");
     Check(DeleteFromHistory("https://learned.example/") && !DeleteFromHistory("https://learned.example/"), "a suggestion goes once");
@@ -1614,7 +1637,7 @@ int main(int argc, char* argv[]) {
     Check(SidebarResizedTo(60, 100) == 308 && SaveSidebarWidth(308) && KeptSidebarWidth() == 308, "a width dragged to is kept");
     Check(SidebarResizedTo(-240, 100) == 0, "dragged away, it hides");
   } else {
-    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && SiteCardState("{}").empty() && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
+    Check(SidebarMenuRows("{}").empty() && FolderPreviewState("{}").empty() && RecentPagesState("{}").empty() && SiteCardState("{}").empty() && !WatchedCalendar("https://calendar.google.com/") && CalendarCountdown("{}").empty() && OutlookScript("{}").empty() && !OutlookSignedOut("https://login.live.com/") && ExportedSpaces("").empty() && PickTab(1, false, {1}, {}, 1, 0).empty() && !SidebarDrop({}, "t1", 0) && KeptSidebarWidth() == 0, "no menus or drags without ArgoCore");
   }
 
   // Agents in Argo: off until turned on, then an agent that connects is answered in the protocol.

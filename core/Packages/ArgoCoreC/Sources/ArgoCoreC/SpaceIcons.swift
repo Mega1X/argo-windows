@@ -57,7 +57,7 @@ public enum SpaceIcons {
         ("magnifyingglass", 0xE721, "\u{1F50D}"),
     ]
 
-    /// How many of `glyphs` the editor offers: three rows of eight.
+    /// How many of `glyphs` the editor offers: four rows of six.
     public static let offered = 24
 
     /// The glyph for an SF Symbol name, as UTF-8 text; nil when Windows has none.
@@ -73,11 +73,13 @@ public enum SpaceIcons {
         return glyphs.first(where: { $0.symbol == symbol })?.emoji
     }
 
-    /// The space with symbol `symbol` (one Windows has a glyph for) as its icon, in place of an emoji or picture.
+    /// The space with symbol `symbol` (one Windows has a glyph for) as its icon, in place of an emoji or picture;
+    /// "" takes its icon away.
     public static func settingSymbol(_ space: UUID, to symbol: String, in document: SidebarDocument) -> SidebarDocument {
         var document = document
-        guard glyph(for: symbol) != nil, let i = document.spaces.firstIndex(where: { $0.id == space }) else { return document }
-        document.spaces[i].icon = .symbol(symbol)
+        guard symbol.isEmpty || glyph(for: symbol) != nil,
+              let i = document.spaces.firstIndex(where: { $0.id == space }) else { return document }
+        document.spaces[i].icon = symbol.isEmpty ? .none : .symbol(symbol)
         return document
     }
 

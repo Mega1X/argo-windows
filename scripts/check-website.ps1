@@ -101,7 +101,7 @@
 #   folder-preview, folder-preview-pick - the pointer rests on the closed folder: its tabs in a card, one
 #               searched for and gone to with Enter
 #   recent-pages - the pointer rests on a pinned tab at linear.app: the issues in history in a card, and a click opens one
-#   mail-card, calendar-card - the same at Gmail and Google Calendar, whose answers this PC's server gives: an unread mail and
+#   mail-card, outlook-card, calendar-card - the same at Gmail, Outlook and Google Calendar, whose answers this PC's server gives: an unread mail and
 #               a call that is on, and a click opens it
 #   bar-spaces - "Only this space's tabs" off, then an address open in the space Work: the bar goes to its tab there
 #   peek-in-tab - Ctrl-click on a Peek's Open as Tab, with the setting on: the page goes in the tab under it
@@ -115,6 +115,9 @@
 #               goes back to example.com
 #   tab-closed - example.com, then example.org in a new tab and Ctrl+W: the tab goes from the
 #               sidebar and example.com is shown again (a page's close had waited forever)
+#   last-tab  - example.com as the only tab and Ctrl+W: a new tab takes its place and Argo stays open
+#   icons     - the space editor with three icons pressed in turn; icon-saved, icon-let-go and icon-typed save
+#               one over a typed one, take it out by pressing it again, and type one beside another
 #   reset     - example.com pinned, example.org typed in its tab, then Reset Pinned Tab from the
 #               bar: it goes back to example.com
 #   reset-all - the same, with Reset all tabs in this Space from the bar
@@ -349,6 +352,14 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where the menu button is" }
       }
+      elseif ($part -match "^icon:(\d+)$") {
+        # The pointer over one of the space editor's icons, where Argo's log says it is; "icon:25" is Save, after the 24.
+        $number = [int]$Matches[1]
+        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: icons \d+ of \d+ in sight, at (.*)$" | Select-Object -Last 1
+        $places = if ($at) { @($at.Matches[0].Groups[1].Value.Trim() -split " ") } else { @() }
+        if ($places.Count -ge $number) { $xy = $places[$number - 1] -split ","; $null = [Argo.Keys]::SetCursorPos([int]$xy[0], [int]$xy[1]) }
+        else { Write-Host "$name`: the log doesn't say where icon $number is" }
+      }
       elseif ($part -eq "peekexpand:") {
         # The pointer over a Peek's Open as Tab, where Argo's log says it is.
         $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: peek expand is at (\d+) (\d+)" | Select-Object -Last 1
@@ -580,6 +591,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $arcFolder = Join-Path $arcRoot "Packages\TheBrowserCompany.Arc_check\LocalCache\Local\Arc"
   New-Item -ItemType Directory -Force $arcFolder | Out-Null
   Copy-Item (Join-Path (Split-Path -Parent $PSScriptRoot) "tests\fixtures\arc\StorableSidebar.json") $arcFolder
+  Copy-Item (Join-Path (Split-Path -Parent $PSScriptRoot) "tests\fixtures\arc\StorableLinkRouting.json") $arcFolder
   $env:ARGO_TEST_LOCALAPPDATA = $arcRoot
   $checks += Test-Argo "imported-arc" "https://example.com/" "{F6}||import book{ENTER}||chord:10+09||chord:20" $null $null "loaded 200 https://example.com/" "check: imported 6 bookmarks and 5 open tabs from Arc into 2 spaces" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_TEST_LOCALAPPDATA
@@ -761,6 +773,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "switcher-arrow" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||hold:11+09+25" $null $null "loaded 200 https://example.com/" "check: tab switcher picked 1/2" '{"searchSuggestions": false}' $null 30
   # Close Tab (Ctrl+W, as the sidebar's x does): example.org's tab goes, and example.com is shown again.
   $checks += Test-Argo "tab-closed" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+57" $null $null "loaded 200 https://example.com/" "check: closed tab, 1 left, showing https://example.com/" '{"searchSuggestions": false}' $null 25
+  # Close Tab on the only tab leaves a new tab, and closing that one leaves it: Argo stays open.
+  $checks += Test-Argo "last-tab" "https://example.com/" "{F6}||chord:11+57||chord:11+57" $null $null "loaded 200 https://example.com/" "check: the only new tab stays" '{"searchSuggestions": false}' $null 25
+  $checks += Test-StaysOpen "last-tab"
+  if (-not (Select-String -Path (Join-Path $out "last-tab.log") -Pattern "check: the last page closed: a new tab, 1 listed" -SimpleMatch -Quiet)) {
+    $checks += "last-tab: no new tab took its place"
+  }
   # Lookout: a page from a small server on this PC whose link fills it; the pointer rests on it and
   # nothing is pressed. The server must be asked for the linked page ahead (Sec-Purpose: prefetch),
   # and Argo must log the speculation.
@@ -779,6 +797,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $setupAddress = "http://127.0.0.1:$port/ArgoSetup-test.exe"
     $feeds = @{
       "/mail-feed" = '<?xml version="1.0"?><feed><fullcount>3</fullcount>' + ((1..3 | ForEach-Object { '<entry><title>Oars {0}</title><link rel="alternate" href="https://mail.google.com/mail/u/0?message_id={0}"/><author><name>Ada</name></author></entry>' -f $_ }) -join "") + "</feed>"
+      "/outlook" = '<!doctype html><title>Outlook</title><script>setTimeout(()=>fetch("/owa/0/service.svc?action=Start",{headers:{"x-owa-canary":"c"}}),500)</script>'
+      "/owa/0/service.svc?action=FindItem&app=Mail" = '{"Body":{"ResponseMessages":{"Items":[{"RootFolder":{"Items":[{"ItemId":{"Id":"one"},"Subject":"Oars","From":{"Mailbox":{"Name":"Ada"}}},{"ItemId":{"Id":"two"},"Subject":"Sails","From":{"Mailbox":{"Name":"Bo"}}},{"ItemId":{"Id":"three"},"Subject":"Ropes","From":{"Mailbox":{"Name":"Cy"}}}]}}]}}}'
+      "/owa/0/service.svc?action=GetCalendarView&app=Mail" = '{"Body":{"Items":[]}}'
       "/update-newer.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
       "/update-bad.json" = "{`"version`": `"99.0.0`", `"setup`": `"$setupAddress`", `"sha256`": `"$('0' * 64)`"}"
       "/update-current.json" = "{`"version`": `"0.0.1`", `"setup`": `"$setupAddress`", `"sha256`": `"$setupSha`"}"
@@ -796,8 +817,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $stream = $client.GetStream()
         $reader = New-Object System.IO.StreamReader $stream
         $request = $reader.ReadLine()
-        $purpose = ""; $authorization = ""; $cookie = ""; $status = "200 OK"
-        while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line }; if ($line -like "Authorization:*") { $authorization = $line }; if ($line -like "Cookie:*") { $cookie = $line } }
+        $purpose = ""; $authorization = ""; $cookie = ""; $sent = 0; $status = "200 OK"
+        while ($true) { $line = $reader.ReadLine(); if (-not $line) { break }; if ($line -like "Sec-Purpose:*") { $purpose = $line }; if ($line -like "Authorization:*") { $authorization = $line }; if ($line -like "Cookie:*") { $cookie = $line }; if ($line -match "^Content-Length: *(\d+)") { $sent = [int]$Matches[1] } }
+        # What was sent is read, or closing the connection would lose the answer.
+        if ($sent) { [void]$reader.ReadBlock((New-Object char[] $sent), 0, $sent) }
         Add-Content -Path $log -Value "$request | $purpose"
         $merge = { param($n) "{`"iid`": $n, `"title`": `"Change $n`", `"web_url`": `"http://127.0.0.1:$port/team/app/-/merge_requests/$n`", `"state`": `"opened`", `"author`": {`"username`": `"ana`"}, `"created_at`": `"2026-12-0${n}T10:00:00Z`"}" }
         $body = if ($request -like "GET /gitlab *") { $status = "200 OK`r`nSet-Cookie: gitlab=in; Path=/; SameSite=Strict"; '<!doctype html><title>Signed in</title><p>Signed in</p>' } elseif ($request -like "GET /api/v4/*" -and $cookie -notlike "*gitlab=in*") { $status = "401 Unauthorized"; '{}' } elseif ($request -like "GET /api/v4/user *") { '{"id": 7}' } elseif ($request -like "GET /api/v4/merge_requests*reviewer_id=7*") { "[$(& $merge 2)]" } elseif ($request -like "GET /api/v4/merge_requests*") { "[$(& $merge 1)]" } elseif ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /camera *") { '<!doctype html><title>Camera</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{document.title=`Camera on ${s.getTracks().length}`},e=>{document.title=`Camera ${e.name}`})">Call</button>' } elseif ($request -like "GET /location *") { '<!doctype html><title>Location</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.geolocation.getCurrentPosition(()=>{document.title=`Location given`},e=>{document.title=`Location refused ${e.code}`})">Find</button>' } elseif ($request -like "GET /screen *") { '<!doctype html><title>Screen</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="document.documentElement.requestFullscreen()">Fill</button><script>document.onfullscreenchange=()=>{document.title=document.fullscreenElement?`Screen full`:`Screen left`}</script>' } elseif ($request -like "GET /hang *") { '<!doctype html><title>Hang</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="for(;;){}">Hang</button>' } elseif ($request -like "GET /film *") { '<!doctype html><title>Film</title><video id="v" playsinline style="position:fixed;inset:0;width:100%;height:100%"></video><script>const c=document.createElement("canvas"),x=c.getContext("2d"),v=document.getElementById("v");c.width=320;c.height=240;let n=0;setInterval(()=>{x.fillStyle="hsl("+(n++*7%360)+",60%,50%)";x.fillRect(0,0,320,240)},50);v.srcObject=c.captureStream(20);v.onclick=()=>{v.play().then(()=>{document.title="Film playing"},e=>{document.title="Film "+e.name})}</script>' } elseif ($request -like "GET /ad *") { '<!doctype html><title>Ad</title><div class="ad" style="position:fixed;left:0;top:0;width:400px;height:70%;background:#eee">Ad</div>' } elseif ($request -like "GET /app-link *") { '<!doctype html><title>App link</title><a href="argo-check:hello" style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%">Open the app</a>' } elseif ($request -like "GET /members *") { if ($authorization -eq "Authorization: Basic YXJnbzpib2F0") { '<!doctype html><title>Members in</title><p>Signed in</p>' } else { $status = "401 Unauthorized`r`nWWW-Authenticate: Basic realm=`"Members`""; '<!doctype html><title>Members out</title><p>Not signed in</p>' } } elseif ($request -like "GET /typed *") { '<!doctype html><title>Typed</title><textarea id="d"></textarea><script>document.getElementById("d").value="A line not sent yet"</script>' } elseif ($request -like "GET /icon *") { '<!doctype html><title>Icon</title><link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mOQ96ukKWIYtWDUglELRi0YtWDUglELRi0YtWDUglELhooFAGrnmC7RuLL6AAAAAElFTkSuQmCC"><p>A page with an icon</p>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /agent *") { '<!doctype html><title>Agent</title><textarea aria-label="Notes" style="width:600px;height:90px;font-size:18px" oninput="document.getElementById(`said`).textContent=this.value"></textarea><p id="said"></p>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
@@ -1183,6 +1206,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "Argo 99.0.0 is ready. It installs when you quit: Restart to update" -Quiet)) {
     $checks += "menu-updates: the About window didn't say the update is ready"
   }
+  if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "check: about shows all of itself" -Quiet)) {
+    $checks += "menu-updates: the About window's last row is cut off"
+  }
   $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-bad.json"
   $checks += Test-Argo "update-mismatch" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: mismatch 99.0.0" '{"searchSuggestions": false}' $null 20
   if (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-mismatch\Updates\ArgoSetup-99.0.0.exe")) {
@@ -1195,9 +1221,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_UPDATE_FEED -ErrorAction SilentlyContinue
   # The pointer resting on a pinned tab at Gmail or Google Calendar, on the data peek-pinned left: this PC's server answers
   # for Google, and a click opens the mail in the middle, or joins the call that is on.
+  $env:ARGO_TEST_OUTLOOK = "http://127.0.0.1:$port/outlook"
   $env:ARGO_TEST_MAIL_FEED = "http://127.0.0.1:$port/mail-feed"
   $env:ARGO_TEST_CALENDAR = "http://127.0.0.1:$port/calendar"
   foreach ($card in @(@("mail-card", "https://mail.google.com/mail/u/0/", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2"),
+                      @("outlook-card", "https://outlook.live.com/mail/0/", "3", "move:200,-12", "https://outlook.live.com/owa/?ItemID=two&exvsurl=1&viewmodel=ReadMessageItem"),
                       @("calendar-card", "https://calendar.google.com/calendar/u/0/r", "1", "move:200,-12", "http://127.0.0.1:$port/meet"))) {
     $cardData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$($card[0])"
     Remove-Item $cardData -Recurse -Force -ErrorAction SilentlyContinue
@@ -1206,7 +1234,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     [System.IO.File]::WriteAllText($cardSidebar, ([System.IO.File]::ReadAllText($cardSidebar) -replace "http:(\\?/){2}127\.0\.0\.1:$port\\?/preview", $card[1]))
     $checks += Test-Argo $card[0] "https://example.org/" "row:2||row:1||until:check: recent pages: $($card[2]) pages||$($card[3])||click:" $card[0] $null "loaded *" "check: recent page picked $($card[4])" $local $null 25
   }
+  # Its row counted down to that call, without the pointer.
+  $countdownLog = Join-Path $out "calendar-card.log"
+  if (-not ((Test-Path $countdownLog) -and (Select-String -Path $countdownLog -SimpleMatch "check: next meeting: Now" -Quiet))) {
+    $checks += "calendar-card: the calendar's row didn't count down to the meeting"
+  }
   Remove-Item Env:ARGO_TEST_MAIL_FEED
+  Remove-Item Env:ARGO_TEST_OUTLOOK
   Remove-Item Env:ARGO_TEST_CALENDAR
   Stop-Job $server -ErrorAction SilentlyContinue
   if (Test-Path $lookoutLog) { Get-Content $lookoutLog | ForEach-Object { Write-Host "lookout server: $_" } }
@@ -1489,6 +1523,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 308 wide"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
+  # The editor's icons: every one is in sight, and the screenshot shows only the last one pressed as chosen.
+  $checks += Test-Argo "icons" "https://example.com/" "{F6}||edit space{ENTER}||icon:1||click:||icon:12||click:||icon:24||click:||icon:15" $null $null "loaded 200 https://example.com/" "check: icons 24 of 24 in sight" '{"searchSuggestions": false}' $null 30
+  if (-not (Select-String -Path (Join-Path $out "icons.log") -Pattern "check: icon picked: creditcard.fill, the box has '\S+'" -Quiet)) {
+    $checks += "icons: the last icon pressed wasn't picked"
+  }
+  # An icon picked over a typed one and saved; then, in the same space, pressed again: it has none.
+  $checks += Test-Argo "icon-saved" "https://example.com/" "{F6}||edit space{ENTER}||+{TAB}W||icon:3||click:||icon:25||click:" $null $null "loaded 200 https://example.com/" "check: space symbol 'flag.fill'" '{"searchSuggestions": false}' $null 30
+  $checks += Test-Argo "icon-let-go" "https://example.com/" "{F6}||edit space{ENTER}||icon:3||click:||icon:25||click:" "icon-saved" $null "loaded 200 https://example.com/" "check: space symbol ''" $null $null 30
+  # A second icon typed beside the first takes its place.
+  $checks += Test-Argo "icon-typed" $null "edit space{ENTER}||+{TAB}W||V{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'V' #"
   # Search This Space With DuckDuckGo from the bar: words typed in the space search there, and still do at the next launch.
   $checks += Test-Argo "engined" $null "search this space with duckduckgo{ENTER}||{F6}||argo ship{ENTER}" $null $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo" '{"searchSuggestions": false}'
   $checks += Test-Argo "searched" $null "{F6}||argo ship{ENTER}" "engined" $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo"
