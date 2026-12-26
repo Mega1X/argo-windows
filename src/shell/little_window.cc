@@ -1,6 +1,7 @@
 #include "shell/little_window.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <optional>
 #include <utility>
@@ -18,6 +19,7 @@
 #include "shell/browser_window.h"
 #include "shell/devtools.h"
 #include "shell/page_menu.h"
+#include "shell/pointer_press.h"
 #include "shell/sheet_color.h"
 
 namespace argo {
@@ -43,12 +45,14 @@ std::string SpaceName(const std::string& id) {
 }
 
 // The space's profile, so the page keeps that space's sign-ins.
-CefRefPtr<CefRequestContext> SpaceContextOf(const std::string& id) {
+std::string ProfileOf(const std::string& id) {
   for (const core::SpaceInfo& space : core::LoadSpaces()) {
-    if (space.id == id) return ProfileContext(space.profile);
+    if (space.id == id) return space.profile;
   }
-  return nullptr;
+  return std::string();
 }
+
+constexpr int kFirstProfile = 1000;  // the menus' command ids: spaces from 1, profiles from here
 
 }  // namespace
 
@@ -61,6 +65,11 @@ CefRefPtr<CefRequestContext> SpaceContextOf(const std::string& id) {
 void LittleWindow::Open(const std::string& url, const std::string& space, bool checking) {
   CEF_REQUIRE_UI_THREAD();
   CefWindow::CreateTopLevelWindow(new LittleWindow(url, space, checking));
+}
+
+// static
+void LittleWindow::OpenLink(const std::string& url, const std::string& last_used, bool checking) {
+  Open(url, core::LittleSpaceFor(url, last_used), checking);
 }
 
 // static
@@ -95,7 +104,8 @@ void LittleWindow::WatchIdle() {
 size_t LittleWindow::Count() { return OpenLittle().size(); }
 
 LittleWindow::LittleWindow(const std::string& url, const std::string& space, bool checking)
-    : url_(url), space_(space), checking_(checking), request_filter_(new RequestFilter(checking)) {}
+    : url_(url), space_(space), checking_(checking), profile_(ProfileOf(space)), opened_url_(url),
+      request_filter_(new RequestFilter(checking)) {}
 
 void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   SetArgoIcon(window);
@@ -133,7 +143,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   CefBoxLayoutSettings column;
   column.horizontal = false;
-  CefRefPtr<CefBoxLayout> layout = window->SetToBoxLayout(column);
+  layout_ = window->SetToBoxLayout(column);
 
   // The bar: its page's address, and "Open in <space>".
   bar_ = CefPanel::CreatePanel(this);
@@ -149,6 +159,19 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   address_->SetPlaceholderText("Search or enter address");
   bar_->AddChildView(address_);
   bar_layout->SetFlexForView(address_, 1);
+  if (const std::vector<core::ProfileInfo> profiles = core::LoadProfiles(); profiles.size() > 1) {
+    std::string name = profiles.front().name;
+    for (const core::ProfileInfo& profile : profiles) {
+      if (profile.folder == profile_) name = profile.name;
+    }
+    profile_button_ = CefMenuButton::CreateMenuButton(this, name);
+    profile_button_->SetAccessibleName("Profile: " + name);
+    profile_button_->SetTooltipText("Open this page in another profile");
+    profile_button_->SetInkDropEnabled(true);
+    profile_button_->SetEnabledTextColors(kInk);
+    bar_->AddChildView(profile_button_);
+    LITTLE_TRACE("opens in profile " << name << " for '" << SpaceName(space_) << "'");
+  }
   open_in_ = CefLabelButton::CreateLabelButton(this, core::OpenInLabel(SpaceName(space_)));
   open_in_->SetAccessibleName(open_in_->GetText());
   open_in_->SetTooltipText(open_in_->GetText().ToString() + " (Ctrl+O)");
@@ -165,9 +188,9 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   const std::string first = url_.empty() ? std::string("about:blank") : url_;
   CefBrowserSettings settings;
-  page_ = CefBrowserView::CreateBrowserView(this, first, settings, nullptr, SpaceContextOf(space_), this);
+  page_ = CefBrowserView::CreateBrowserView(this, first, settings, nullptr, ProfileContext(profile_), this);
   window->AddChildView(page_);
-  layout->SetFlexForView(page_, 1);
+  layout_->SetFlexForView(page_, 1);
 
   // The size it was left at (1400 by 900 the first time) where it fits, centred on the screen.
   CefRefPtr<CefDisplay> display = CefDisplay::GetPrimaryDisplay();
@@ -186,6 +209,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     page_->RequestFocus();
     ShowAddress();
   }
+  if (!url_.empty()) FloatBar();
   LITTLE_TRACE("opened " << frame.width << "x" << frame.height << " for " << (url_.empty() ? "a blank page" : url_)
                          << ", open in '" << SpaceName(space_) << "'");
 }
@@ -201,6 +225,12 @@ void LittleWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   asks_->Close();
   request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
+  if (bar_overlay_) bar_overlay_->Destroy();
+  bar_overlay_ = nullptr;
+  retiring_.clear();
+  layout_ = nullptr;
+  profile_button_ = nullptr;
+  open_in_menu_ = nullptr;
   window_ = nullptr;
   bar_ = nullptr;
   address_ = nullptr;
@@ -249,6 +279,18 @@ void LittleWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
 void LittleWindow::OnMenuButtonPressed(CefRefPtr<CefMenuButton> menu_button, const CefPoint& screen_point,
                                        CefRefPtr<CefMenuButtonPressedLock> button_pressed_lock) {
   if (moved_) return;
+  menu_open_ = true;
+  if (profile_button_ && menu_button->IsSame(profile_button_)) {
+    CefRefPtr<CefMenuModel> profiles = CefMenuModel::CreateMenuModel(this);
+    menu_profiles_ = core::LoadProfiles();
+    for (size_t i = 0; i < menu_profiles_.size(); ++i) {
+      const int command = kFirstProfile + static_cast<int>(i);
+      profiles->AddCheckItem(command, menu_profiles_[i].name);
+      profiles->SetChecked(command, menu_profiles_[i].folder == profile_);
+    }
+    menu_button->ShowMenu(profiles, screen_point, CEF_MENU_ANCHOR_TOPRIGHT);
+    return;
+  }
   std::vector<core::OpenInSpaceName> names;
   for (const core::SpaceInfo& space : core::LoadSpaces()) names.push_back({space.id, space.emoji, space.title});
   const std::vector<core::OpenInRow> rows = core::OpenInMenu(names, space_);
@@ -267,10 +309,18 @@ void LittleWindow::OnMenuButtonPressed(CefRefPtr<CefMenuButton> menu_button, con
 }
 
 void LittleWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
+  menu_open_ = false;
   LITTLE_TRACE("open in menu closed");
 }
 
 void LittleWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
+  if (command_id >= kFirstProfile) {
+    const size_t at = static_cast<size_t>(command_id - kFirstProfile);
+    if (at >= menu_profiles_.size() || menu_profiles_[at].folder == profile_) return;
+    // Once the menu is done with.
+    CefPostTask(TID_UI, base::BindOnce(&LittleWindow::ChangeProfile, CefRefPtr<LittleWindow>(this), menu_profiles_[at]));
+    return;
+  }
   LITTLE_TRACE("open in menu picked " << command_id);
   if (command_id < 1 || command_id > static_cast<int>(menu_spaces_.size())) return;
   // The page opens in the space picked, as the Mac's menu promotes it there.
@@ -285,8 +335,10 @@ bool LittleWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEve
     CefRefPtr<CefBrowser> browser = Browser();
     if (url.empty() || !browser) return true;
     LITTLE_TRACE("goes to " << url);
+    opened_url_ = url;
     browser->GetMainFrame()->LoadURL(url);
     page_->RequestFocus();
+    FloatBar();
     return true;
   }
   if (event.windows_key_code == kKeyEscape) {
@@ -318,6 +370,10 @@ bool LittleWindow::TakeKey(const CefKeyEvent& event) {
     // The Mac's Show Little Window "Open In" Menu, ⇧⌘O.
     // After the key is done with: a menu opened while the key is still being handled closes again at once.
     if (open_in_menu_ && !moved_) {
+      if (bar_overlay_) {
+        reveal_.BringOut();
+        ShowBar(true);
+      }
       CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<LittleWindow> self) {
         if (self->open_in_menu_ && !self->moved_) self->open_in_menu_->TriggerMenu();
       }, CefRefPtr<LittleWindow>(this)), 150);
@@ -334,6 +390,10 @@ bool LittleWindow::TakeKey(const CefKeyEvent& event) {
       return true;
     case 'L':  // the address, the Mac's ⌘L
       if (address_) {
+        if (bar_overlay_) {
+          reveal_.BringOut();
+          ShowBar(true);
+        }
         address_->RequestFocus();
         address_->SelectAll(false);
       }
@@ -362,10 +422,82 @@ void LittleWindow::ShowAddress() {
   address_->SetText(!host.empty() ? host : url_ == "about:blank" ? std::string() : url_);
 }
 
+void LittleWindow::ChangeProfile(const core::ProfileInfo& profile) {
+  CefRefPtr<CefBrowser> old = Browser();
+  if (!window_ || closing_ || moved_ || !old || !layout_) return;
+  // A page can't move between profiles: its address loads anew in the other one.
+  const std::string url = core::LittleReload(opened_url_, url_, old->CanGoBack());
+  const bool kept = core::RememberLittleProfile(url, profile.id);
+  profile_ = profile.folder;
+  // "Open in" names a space on it, if there is one, so the page stays signed in there.
+  const std::vector<core::SpaceInfo> spaces = core::LoadSpaces();
+  if (ProfileOf(space_) != profile_) {
+    const auto on = std::find_if(spaces.begin(), spaces.end(), [this](const core::SpaceInfo& space) { return space.profile == profile_; });
+    if (on != spaces.end()) space_ = on->id;
+  }
+  open_in_->SetText(core::OpenInLabel(SpaceName(space_)));
+  open_in_->SetAccessibleName(open_in_->GetText());
+  open_in_->SetTooltipText(open_in_->GetText().ToString() + " (Ctrl+O)");
+  profile_button_->SetText(profile.name);
+  profile_button_->SetAccessibleName("Profile: " + profile.name);
+  bar_->Layout();
+  CefRefPtr<CefBrowserView> left = page_;
+  retiring_.push_back(left);
+  left->SetVisible(false);
+  CefBrowserSettings settings;
+  page_ = CefBrowserView::CreateBrowserView(this, url, settings, nullptr, ProfileContext(profile_), this);
+  window_->AddChildView(page_);
+  layout_->SetFlexForView(page_, 1);
+  window_->Layout();
+  page_->RequestFocus();
+  old->GetHost()->CloseBrowser(true);
+  LITTLE_TRACE("profile " << profile.name << (kept ? ", kept" : "") << ": " << url.substr(0, 80));
+}
+
+void LittleWindow::FloatBar() {
+  if (bar_overlay_ || !window_ || !bar_ || !core::SettingOn("autoHideLittleWindowToolbar")) return;
+  window_->RemoveChildView(bar_);
+  bar_overlay_ = window_->AddOverlayView(bar_, CEF_DOCKING_MODE_CUSTOM, true);
+  if (!bar_overlay_) return;
+  window_->Layout();
+  ShowBar(false);
+  WatchBar();
+}
+
+void LittleWindow::ShowBar(bool shown) {
+  if (!bar_overlay_ || !window_) return;
+  if (shown) bar_overlay_->SetBounds(CefRect(0, 0, window_->GetClientAreaBoundsInScreen().width, core::kLittleBarHeight));
+  bar_overlay_->SetVisible(shown);
+  LITTLE_TRACE("toolbar " << (shown ? "shown" : "hidden"));
+}
+
+void LittleWindow::WatchBar() {
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<LittleWindow> self) {
+    if (!self->window_ || !self->bar_overlay_ || self->closing_) return;
+    self->WatchBar();
+    CefRefPtr<CefBrowser> browser = self->Browser();
+    if (!browser || browser->GetHost()->IsFullscreen()) return;
+    // The title bar above counts as the top, for a pointer thrown there.
+    const CefRect page = self->window_->GetClientAreaBoundsInScreen();
+    const CefRect whole = self->window_->GetBoundsInScreen();
+    const std::optional<CefPoint> at = PointerAt();
+    // A pointer over a window in front of this one isn't here, unless the toolbar's own menu is open.
+    const bool here = at && (PointerIn(self->window_->GetWindowHandle()) || self->menu_open_);
+    const bool was = self->reveal_.shown();
+    const bool held = self->menu_open_ || (was && self->address_ && self->address_->HasFocus());
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool shown = self->reveal_.Look(here, at ? at->x - page.x : 0, at ? at->y - page.y : 0, page.width,
+                                          (std::max)(0, page.y - whole.y), core::kLittleBarHeight, held, now);
+    if (shown != was || (shown && self->bar_overlay_->GetBounds().width != page.width)) self->ShowBar(shown);
+  }, CefRefPtr<LittleWindow>(this)), core::BarReveal::kEvery);
+}
+
 CefRefPtr<CefBrowser> LittleWindow::Browser() const { return page_ ? page_->GetBrowser() : nullptr; }
 
 void LittleWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) {
-  if (!frame->IsMain()) return;
+  // One of a profile left, closing, says nothing here.
+  if (!frame->IsMain() || (Browser() && !Browser()->IsSame(browser))) return;
   url_ = url.ToString();
   if (!address_ || !address_->HasFocus()) ShowAddress();
 }
@@ -405,7 +537,12 @@ bool LittleWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr
 void LittleWindow::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) {
   if (!window_ || !bar_ || !Browser() || !Browser()->IsSame(browser)) return;
   LITTLE_TRACE("full screen " << (fullscreen ? "on" : "off"));
-  bar_->SetVisible(!fullscreen);
+  if (bar_overlay_) {
+    reveal_ = core::BarReveal();
+    ShowBar(false);
+  } else {
+    bar_->SetVisible(!fullscreen);
+  }
   window_->SetFullscreen(fullscreen);
   window_->Layout();
   if (fullscreen) {
@@ -446,6 +583,17 @@ bool LittleWindow::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
 }
 
 bool LittleWindow::DoClose(CefRefPtr<CefBrowser> browser) {
+  if (!closing_) {
+    for (const CefRefPtr<CefBrowserView>& view : retiring_) {
+      if (!view->GetBrowser() || !view->GetBrowser()->IsSame(browser)) continue;
+      // A page of the profile left goes alone: its view leaves the window outside the engine's call.
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<LittleWindow> self, CefRefPtr<CefBrowserView> gone) {
+        if (self->window_ && !self->closing_) self->window_->RemoveChildView(gone);
+        std::erase_if(self->retiring_, [&gone](const CefRefPtr<CefBrowserView>& each) { return each->IsSame(gone); });
+      }, CefRefPtr<LittleWindow>(this), view));
+      return true;
+    }
+  }
   // The page closing on its own (window.close()) takes the window with it.
   return false;
 }

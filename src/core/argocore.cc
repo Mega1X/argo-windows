@@ -216,6 +216,9 @@ struct Api {
   char* (*pinned_listed)(const char*, const char*, const char*) = nullptr;
   char* (*split_references)(const char*) = nullptr;
   char* (*windows_little_size)(const char*) = nullptr;
+  char* (*little_space)(const char*, const char*, const char*, const char*) = nullptr;
+  char* (*little_remember)(const char*, const char*, const char*) = nullptr;
+  char* (*little_reload)(const char*, const char*, int32_t) = nullptr;
   char* (*windows_set_little_size)(const char*, int, int) = nullptr;
   char* (*link_destination)(const char*, const char*) = nullptr;
   char* (*typed_space)(const char*, const char*, const char*) = nullptr;
@@ -345,7 +348,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 110;
+constexpr int kAbi = 111;
 
 struct State {
   std::once_flag once;
@@ -675,6 +678,9 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_pinned_listed", &api.pinned_listed) &&
                      Bind(library, "argo_core_split_references", &api.split_references) &&
                      Bind(library, "argo_core_windows_little_size", &api.windows_little_size) &&
+                     Bind(library, "argo_core_little_space", &api.little_space) &&
+                     Bind(library, "argo_core_little_remember", &api.little_remember) &&
+                     Bind(library, "argo_core_little_reload", &api.little_reload) &&
                      Bind(library, "argo_core_windows_set_little_size", &api.windows_set_little_size) &&
                      Bind(library, "argo_core_link_destination", &api.link_destination) &&
                      Bind(library, "argo_core_typed_space", &api.typed_space) &&
@@ -2108,6 +2114,31 @@ bool SaveLittleSize(int width, int height) {
   return !written.empty() && WriteAtomically(path, written, &note);
 }
 
+std::string LittleSpaceFor(const std::string& url, const std::string& last_used) {
+  const State& state = Shared();
+  if (!state.loaded) return last_used;
+  const std::optional<std::string> sidebar = ReadFile(state.data_dir / "sidebar.json");
+  const std::optional<std::string> windows = ReadFile(state.data_dir / "windows.json");
+  if (!sidebar || !windows) return last_used;
+  const std::string space = Take(state.api, state.api.little_space(sidebar->c_str(), windows->c_str(), url.c_str(), last_used.c_str()));
+  return space.empty() ? last_used : space;
+}
+
+bool RememberLittleProfile(const std::string& url, const std::string& profile) {
+  const State& state = Shared();
+  if (!state.loaded) return false;
+  const std::filesystem::path path = state.data_dir / "windows.json";
+  const std::optional<std::string> windows = ReadFile(path);
+  const std::string written = Take(state.api, state.api.little_remember(windows ? windows->c_str() : nullptr, url.c_str(), profile.c_str()));
+  std::string note;
+  return !written.empty() && WriteAtomically(path, written, &note);
+}
+
+std::string LittleReload(const std::string& opened, const std::string& shown, bool went_on) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.little_reload(opened.c_str(), shown.c_str(), went_on ? 1 : 0)) : shown;
+}
+
 std::vector<std::string> PinnedListed(const std::string& open, const std::string& peek,
                                       const std::vector<std::string>& rows) {
   const State& state = Shared();
@@ -2859,6 +2890,82 @@ std::filesystem::path FirefoxSession(const std::filesystem::path& profile) {
   return {};
 }
 
+namespace {
+
+// The icons the other browser holds for the sites in `spaces`, copied for those Argo has none of, so the tabs that came
+// over have theirs before they load. A site's own pages give its icon, "www." or not; never a sibling's.
+void CopySiteIcons(const State& state, const ImportSource& source, const std::filesystem::path& folder,
+                   const std::vector<std::string>& spaces) {
+  std::error_code error;
+  const std::filesystem::path icons = state.data_dir / "Favicons";
+  std::map<std::string, std::string> wanted;  // by host: the file its icon is kept in
+  for (const std::string& space : spaces) {
+    for (const SavedTab& tab : SpaceTabs(space)) {
+      const std::string file = SiteIconFile(tab.url);
+      const size_t start = tab.url.find("://");
+      if (file.empty() || start == std::string::npos || tab.url.rfind("http", 0) != 0) continue;
+      std::string host = tab.url.substr(start + 3);
+      host = host.substr(0, host.find_first_of("/:?#"));
+      std::transform(host.begin(), host.end(), host.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      // Only what a host's name is made of goes in the question below.
+      const bool plain = !host.empty() && std::all_of(host.begin(), host.end(), [](unsigned char c) {
+        return std::isalnum(c) || c == '.' || c == '-' || c == '_';
+      });
+      if (plain && !std::filesystem::exists(icons / PathFromUtf8(file), error)) wanted[host] = file;
+    }
+  }
+  if (wanted.empty()) return;
+  const bool firefox = source.kind == ImportSource::Kind::kFirefox || source.kind == ImportSource::Kind::kZen;
+  std::vector<std::filesystem::path> stores;
+  if (firefox) {
+    stores.push_back(folder / "favicons.sqlite");
+  } else if (source.kind == ImportSource::Kind::kArc) {
+    for (const auto& entry : std::filesystem::directory_iterator(folder / "User Data", error)) stores.push_back(entry.path() / "Favicons");
+    std::sort(stores.begin(), stores.end());
+  } else {
+    stores.push_back(folder / "Favicons");
+  }
+  for (const std::filesystem::path& store : stores) {
+    if (wanted.empty() || !std::filesystem::is_regular_file(store, error)) continue;
+    // Every address of a host lies between "https://host/" and "https://host0", which the browser's index serves.
+    std::string hosts;
+    for (const auto& [host, file] : wanted) {
+      const std::string other = host.rfind("www.", 0) == 0 ? host.substr(4) : "www." + host;
+      for (const std::string& name : {host, other}) {
+        for (const char* scheme : {"https://", "http://"}) {
+          for (const auto& [end, next] : {std::pair<char, char>{'/', '0'}, {':', ';'}}) {
+            hosts += (hosts.empty() ? "('" : ",('") + host + "','" + scheme + name + end + "','" + scheme + name + next + "')";
+          }
+        }
+      }
+    }
+    // The smallest that is sharp at twice sixteen points, else the largest under it.
+    const std::string best = "min(CASE WHEN i.width >= 32 THEN i.width ELSE 1000 - i.width END)";
+    const std::string sql =
+        "WITH h(host, a, b) AS (VALUES " + hosts + ") SELECT h.host, hex(" +
+        (firefox ? "i.data), " + best +
+                       " FROM h JOIN moz_pages_w_icons p ON p.page_url >= h.a AND p.page_url < h.b JOIN moz_icons_to_pages m "
+                       "ON m.page_id = p.id JOIN moz_icons i ON i.id = m.icon_id WHERE hex(substr(i.data, 1, 4)) = '89504E47'"
+                 : "i.image_data), " + best +
+                       " FROM h JOIN icon_mapping p ON p.page_url >= h.a AND p.page_url < h.b JOIN favicon_bitmaps i "
+                       "ON i.icon_id = p.icon_id WHERE hex(substr(i.image_data, 1, 4)) = '89504E47'") +
+        " AND i.width BETWEEN 16 AND 256 GROUP BY h.host";
+    for (const std::string& row : Split(QueryCopy(store, sql.c_str()), '\x1E')) {
+      const std::vector<std::string> parts = Split(row, '\x1F');
+      const auto found = parts.size() == 3 ? wanted.find(parts[0]) : wanted.end();
+      if (found == wanted.end() || parts[1].size() < 48 || parts[1].size() > 1024 * 1024) continue;
+      std::string png;
+      const auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'A' + 10; };
+      for (size_t i = 0; i + 1 < parts[1].size(); i += 2) png += static_cast<char>(digit(parts[1][i]) * 16 + digit(parts[1][i + 1]));
+      std::filesystem::create_directories(icons, error);
+      std::string note;
+      if (WriteAtomically(icons / PathFromUtf8(found->second), png, &note)) wanted.erase(found);
+    }
+  }
+}
+
+}  // namespace
+
 int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces, int* open_tabs) {
   State& state = Shared();
   if (open_tabs) *open_tabs = 0;
@@ -2932,10 +3039,13 @@ int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces
     if (open_tabs) *open_tabs += tabs;
     const std::vector<SpaceInfo> after = LoadSpaces();
     std::string made;
+    std::vector<std::string> new_spaces;
     for (size_t i = before.size(); i < after.size(); ++i) {
       made += after[i].id + '\n';
       if (spaces) spaces->push_back(after[i].id);
+      new_spaces.push_back(after[i].id);
     }
+    CopySiteIcons(state, source, profile.folder, new_spaces);
     if (const std::optional<std::string> old = arc ? ReadFile(profile.folder / "StorableArchiveItems.json") : std::nullopt;
         old && state.api.archive_import_arc(old->c_str(), arc->c_str(), made.c_str()) > 0) {
       SaveArchive(state);

@@ -126,6 +126,8 @@
 #   split-pane - example.com, a split with example.org, then Switch to Next Split View: pane 1
 #   capture   - example.com, then Capture Full Page (and capture-portrait: Capture in Portrait
 #               Mode) from the bar: the page is copied as a picture, the portrait one 1170x2532
+#   menu, menu-about - the menu button opens Argo's menu, and About Argo in it the About window (about-close: Escape)
+#   menu-updates - Check for updates in the menu (Alt+F): the About window finds one ready, and its button restarts
 #   back      - example.com, example.org typed over it, then Go Back from the bar
 #   split-copy - example.com, a split with example.org, then Copy Split as Markdown: both as links
 #   collapse  - Argo again on pinned's data with example.org, then Collapse / Expand Pinned Tabs
@@ -346,6 +348,16 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: address field is at (\d+) (\d+)" | Select-Object -Last 1
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where the address field is" }
+      }
+      elseif ($part.StartsWith("shot:")) {
+        # A picture now: the one at the end comes once Argo's windows have gone.
+        Save-Screen $part.Substring(5)
+      }
+      elseif ($part -eq "menubutton:") {
+        # The pointer over the menu button, where Argo's log says it is.
+        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: menu button is at (\d+) (\d+)" | Select-Object -Last 1
+        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        else { Write-Host "$name`: the log doesn't say where the menu button is" }
       }
       elseif ($part -match "^icon:(\d+)$") {
         # The pointer over one of the space editor's icons, where Argo's log says it is; "icon:25" is Save, after the 24.
@@ -688,9 +700,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
   # Off, Space on Check spelling while typing turns it off.
-  # Secure DNS is the twenty-ninth control: a row added above it counts here, and above Ask About This Page for "max".
-  $toSecureDNS = "{TAB}" * 29
-  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 22)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
+  # Secure DNS is the thirtieth control: a row added above it counts here, and above Ask About This Page for "max".
+  $toSecureDNS = "{TAB}" * 30
+  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 23)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
   # Block lists' Advanced…: the page's first control, Argo's own list, has the keys, and Space turns it off.
   $checks += Test-Argo "block-lists" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 5)||{ }||until:check: block lists open||||{ }" $null $null "loaded 200 https://example.com/" "check: block lists: off saved" '{"searchSuggestions": false}' $null 30
   $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
@@ -963,6 +975,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "peek-expand" $lookoutPage "mouse:-80||shiftclick:||chord:11+4F" $null $null "loaded 200 $lookoutPage" "check: peek is a tab now: $($lookoutPage)next" $local $null 20
   # Ctrl held on Open as Tab with Settings, Links' switch on: the page goes in the tab it was opened from.
   $checks += Test-Argo "peek-in-tab" $lookoutPage "mouse:-80||shiftclick:||until:check: peek expand is at||peekexpand:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: peek went in its tab: $($lookoutPage)next" '{"searchSuggestions": false, "httpsOnly": false, "lookout": false, "peekExpandInSourceTab": true}' $null 25
+  # Its toolbar hidden until the pointer is at the card's top.
+  $checks += Test-Argo "peek-hidden-bar" $lookoutPage "mouse:-80||shiftclick:||until:check: peek expand is at||peekexpand:||move:0,-13" $null $null "loaded 200 $lookoutPage" "check: peek toolbar shown" '{"searchSuggestions": false, "httpsOnly": false, "lookout": false, "autoHidePeekToolbar": true}' $null 25
   $checks += Test-Argo "peek-pinned" "http://127.0.0.1:$port/preview" "{F6}||pin tab{ENTER}||mouse:-200||mouse:-80||click:" $null $null "loaded 200 http://127.0.0.1:$port/preview" "check: peek opens: https://example.com/" $local $null 25
   # A page that never answers again, and one whose process ends: Argo asks, and Reload (Tab, Space) loads it again.
   $hangPage = "http://127.0.0.1:$port/hang"
@@ -1185,7 +1199,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Settings ▸ Max: turning Ask About This Page on (the eighteenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.
-  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 23)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 24)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
   & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
@@ -1210,6 +1224,17 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-ready\Updates\ArgoSetup-99.0.0.exe"))) {
     $checks += "update-ready: no ArgoSetup-99.0.0.exe in the data folder"
   }
+  # Argo's menu on Alt+F, up past Quit and About to Check for updates: the About window checks and says one is ready, and
+  # its button then restarts Argo.
+  $checks += Test-Argo "menu-updates" "https://example.com/" "chord:12+46||chord:26||chord:26||chord:26||chord:0D||until:is ready. It installs when you quit||shot:about-ready||chord:20" $null $null "loaded 200 https://example.com/" "check: update: restart installs" '{"searchSuggestions": false}' $null 25
+  $menuLog = Join-Path $out "menu-updates.log"
+  if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "Argo 99.0.0 is ready. It installs when you quit: Restart to update" -Quiet)) {
+    $checks += "menu-updates: the About window didn't say the update is ready"
+  }
+  if ((Test-Path $menuLog) -and -not (Select-String -Path $menuLog -SimpleMatch "check: about shows all of itself" -Quiet)) {
+    $checks += "menu-updates: the About window's last row is cut off"
+  }
+  $checks += Test-Log "menu-updates" "check: about (is in its|has wrong) colors" "is in its colors"
   $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-bad.json"
   $checks += Test-Argo "update-mismatch" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: mismatch 99.0.0" '{"searchSuggestions": false}' $null 20
   if (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-mismatch\Updates\ArgoSetup-99.0.0.exe")) {
@@ -1391,6 +1416,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $shortcutsFile = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-shortcuts\shortcuts.json"
   Set-Content -Path $shortcutsFile -Value '{"newFolder": {"keys": ["Ctrl+Shift+1"], "websites": true}}' -Encoding ascii
   $checks += Test-Argo "shortcuts-websites" "https://example.com/" "mouse:0||click:||chord:11+10+31" "shortcuts" $null "loaded 200 https://example.com/" "check: page key for newFolder, left by the page" '{"searchSuggestions": false}' $null 20
+  # Argo's menu from its button: the picture shows it open, and About from it (up past Quit).
+  $checks += Test-Argo "menu" "https://example.com/" "menubutton:||click:||shot:menu-open" $null $null "loaded 200 https://example.com/" "check: argo menu, " '{"searchSuggestions": false}' $null 15
+  $checks += Test-Argo "menu-about" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D||shot:about-open" $null $null "loaded 200 https://example.com/" "check: about: Version dev: This copy of Argo was built from source" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "about-close" "https://example.com/" "{F6}||about this browser{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: about closed" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
   $checks += Test-Log "essentials" "check: essential shortcuts (shows|is cut)" "shows all of itself"
@@ -1440,6 +1469,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-little\argo.log") -Pattern "check: little window loaded 200 https://example.org/, pill 'example.org'" -SimpleMatch -Quiet)) {
     $checks += "little: the Little Window didn't load example.org"
   }
+  # Its toolbar hidden until the pointer is at the top, or Ctrl+L.
+  $checks += Test-Argo "little-hidden-bar" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||until:check: little window toolbar hidden||chord:11+4C" $null $null "loaded 200 https://example.com/" "check: little window toolbar shown" '{"searchSuggestions": false, "autoHideLittleWindowToolbar": true}' $null 25
+  # On the data Arc's import left: a link to a site whose profile was picked opens for the space on it, as if from another app.
+  $arcData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-imported-arc"
+  $arcProfile = @((Get-Content (Join-Path $arcData "sidebar.json") -Raw | ConvertFrom-Json).profiles)[0]
+  [System.IO.File]::WriteAllText((Join-Path $arcData "windows.json"), "{`"siteProfiles`": {`"example.org`": `"$($arcProfile.id)`"}}")
+  $checks += Test-Argo "little-profile" "https://example.com/" "launch:https://example.org/" "imported-arc" $null "loaded *" "check: little window opens in profile $($arcProfile.name) for 'Work'" $null $null 25
   # A Little Window opens at the size the last one was left at (windows.json's littleWindowSize, the Mac's form).
   $littleKept = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-little-kept"
   Remove-Item $littleKept -Recurse -Force -ErrorAction SilentlyContinue

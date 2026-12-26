@@ -21,8 +21,10 @@
 #include "core/space_icon.h"
 #include "core/start_page.h"
 #include "core/about.h"
+#include "core/app_menu.h"
 #include "core/essentials.h"
 #include "core/little.h"
+#include "core/bar_reveal.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
 
@@ -762,6 +764,67 @@ void About() {
   CHECK(WindowsLabel(6, 3, 9600) == "Windows 6.3.9600");
   CHECK(BrowserInfo("Argo dev", "Windows 11 (10.0.26100)") == "Argo dev\nWindows 11 (10.0.26100)");
   CHECK(BrowserInfoNotice() == "Copied Argo info");
+  CHECK(AboutVersion("0.2.0", "12") == "Version 0.2.0 (12)" && AboutVersion("dev", "") == "Version dev");
+  CHECK(AboutUpdates("", "") == "Argo checks for updates once a day");
+  CHECK(AboutUpdates("", "Argo is up to date") == "Argo is up to date");
+  // An update that waits matters more than what a later check said.
+  CHECK(AboutUpdates("0.3.0", "Couldn't check") == "Argo 0.3.0 is ready. It installs when you quit");
+  CHECK(ReleasesPage("https://github.com/a/b/releases/latest/download/argo-update.json") == "https://github.com/a/b/releases");
+  CHECK(ReleasesPage("http://127.0.0.1:8080/update.json").empty() && ReleasesPage("").empty());
+}
+
+void Menu() {
+  const auto find = [](const std::vector<AppMenuRow>& rows, const std::string& id) {
+    return std::find_if(rows.begin(), rows.end(), [&](const AppMenuRow& row) { return row.id == id; });
+  };
+  AppMenuState state;
+  state.page = true;
+  state.zoom = "110%";
+  const std::vector<AppMenuRow> rows = AppMenu(state);
+  CHECK(rows.front().id == "newTab" && rows.back().id == "quit");
+  // The three the button was asked for, at the end where the hand goes.
+  CHECK(rows[rows.size() - 4].id == "aboutUpdates" && rows[rows.size() - 3].id == "about");
+  CHECK(std::any_of(rows.begin(), rows.end(), [](const AppMenuRow& row) { return row.title == "Zoom (110%)"; }));
+  CHECK(find(rows, "viewArchive")->keys == "viewHistory");  // History shows View History's keys
+  CHECK(find(rows, "captureFullPage")->enabled && find(rows, "newSpace") != rows.end());
+
+  // On one of Argo's own pages, what needs a website is there but off.
+  const std::vector<AppMenuRow> start = AppMenu(AppMenuState());
+  CHECK(!find(start, "captureFullPage")->enabled && !find(start, "share")->enabled && find(start, "print")->enabled);
+
+  // An update that waits takes the check's place.
+  state.update = "0.3.0";
+  const std::vector<AppMenuRow> ready = AppMenu(state);
+  CHECK(find(ready, "restartToUpdate")->title == "Restart to update to 0.3.0" && find(ready, "aboutUpdates") == ready.end());
+
+  // An incognito window offers nothing it won't run, and nothing of the person's spaces.
+  state.incognito = state.own_space = true;
+  const std::vector<AppMenuRow> incognito = AppMenu(state);
+  for (const AppMenuRow& row : incognito) CHECK(IncognitoAllowsFor(row.id));
+  CHECK(find(incognito, "manageSpaces") == incognito.end() && find(incognito, "importBookmarks") == incognito.end());
+
+  // Submenus open and close in turn, and no line starts or ends a menu or follows another.
+  for (const std::vector<AppMenuRow>& menu : {rows, start, ready, incognito}) {
+    bool inside = false;
+    std::string before = "-";
+    for (const AppMenuRow& row : menu) {
+      if (row.id == ">") CHECK(!inside);
+      if (row.id == "<") CHECK(inside);
+      if (row.id == "-" || row.id == "<") CHECK(before != "-" && before != ">");
+      if (row.id == ">" || row.id == "<") inside = row.id == ">";
+      before = row.id;
+      CHECK(row.title.find('!') == std::string::npos);
+    }
+    CHECK(!inside);
+    // The menu itself fits a small laptop's screen, 720 points high with the taskbar: 28 to a row, 13 to a line.
+    int height = 16, depth = 0;
+    for (const AppMenuRow& row : menu) {
+      if (row.id == "<") --depth;
+      else if (depth == 0) height += row.id == "-" ? 13 : 28;
+      if (row.id == ">") ++depth;
+    }
+    CHECK(height <= 720 - 48);
+  }
 }
 
 void Essentials() {
@@ -817,6 +880,20 @@ void LittleWindows() {
   CHECK(!LoadsInLittleWindow("https://example.com/", false, false));
   CHECK(OpenInLabel("Work") == "Open in Work" && OpenInLabel("") == "Open in Space");
   // 1400 by 900, centred; made to fit a small screen, never under 480 by 360.
+  {
+    // A toolbar that hides: the pointer rests at the top, moves on the bar, and leaves.
+    BarReveal bar;
+    const auto look = [&bar](int x, int y, int64_t now, bool held = false) { return bar.Look(true, x, y, 800, 30, 46, held, now); };
+    CHECK(!look(400, 3, 0) && !look(400, 60, 50) && !look(400, 3, 60) && !look(400, 3, 100));  // a pointer passing by brings no toolbar
+    CHECK(look(400, -20, 160));  // one that rests at the top does, over the title bar too
+    CHECK(look(400, 60, 1000) && look(400, 80, 1100) && look(400, 40, 1300) && look(400, 80, 1400));  // on it or just off it, it stays
+    CHECK(!look(400, 80, 1750));  // away, it goes
+    CHECK(!look(900, 3, 2000) && !look(900, 3, 2500) && !look(400, -40, 3000) && !look(400, -40, 3500));  // beside or above the window is away
+    CHECK(look(400, 400, 4000, true) && look(400, 400, 5000, true));  // typing in it keeps it out
+    CHECK(look(400, 400, 5100) && !look(400, 400, 5500));  // until that ends
+    bar.BringOut();
+    CHECK(bar.shown() && !(bar.Look(false, 0, 0, 800, 30, 46, false, 6000) && bar.Look(false, 0, 0, 800, 30, 46, false, 6400)));  // no pointer, no toolbar
+  }
   const LittleFrame wide = LittleFrameIn(0, 0, 1920, 1040);
   CHECK(wide.width == 1400 && wide.height == 900 && wide.x == 260 && wide.y == 70);
   const LittleFrame small = LittleFrameIn(10, 0, 1280, 680);
@@ -855,6 +932,7 @@ int main() {
       {"recent tabs", RecentTabs},
       {"split panes", SplitPanes},
       {"about", About},
+      {"argo menu", Menu},
       {"little windows", LittleWindows},
       {"essential shortcuts", Essentials},
       {"history page", HistoryPage},

@@ -88,6 +88,9 @@ public enum SettingsPage {
             Row(section: "Links", key: "peekExpandInSourceTab", kind: .toggle, value: bit(s.peekExpandInSourceTab),
                 label: "Ctrl-click Open as Tab to stay in the tab",
                 detail: "The page you’re peeking at opens in the tab you peeked from. Back takes that tab to where it was."),
+            Row(section: "Links", key: "autoHidePeekToolbar", kind: .toggle, value: bit(s.autoHidePeekToolbar),
+                label: "Hide the Peek toolbar until you need it",
+                detail: "Move the pointer to the top of a Peek to bring it back."),
             Row(section: "Links", key: "backgroundTabsBelowCurrent", kind: .toggle, value: bit(s.backgroundTabsBelowCurrent),
                 label: "Open background tabs below the current tab",
                 detail: "A link you Ctrl-click or middle-click opens right below the tab you’re reading, in the order you open "
@@ -180,6 +183,9 @@ public enum SettingsPage {
             Row(section: "Little Window", key: "littleWindowArchiveAfter", kind: .choice, value: s.littleWindowArchiveAfter.rawValue,
                 label: "Close Little Windows after", detail: "One you haven’t used for this long closes.",
                 options: LittleWindowArchive.allCases.map { ($0.rawValue, $0.label) }),
+            Row(section: "Little Window", key: "autoHideLittleWindowToolbar", kind: .toggle, value: bit(s.autoHideLittleWindowToolbar),
+                label: "Hide the Little Window toolbar until you need it",
+                detail: "Move the pointer to the top of the window to bring it back, or press Ctrl+L to edit the address."),
             // The Mac's Settings ▸ General ▸ Show Previews.
             Row(section: "Previews", key: "folderPreviews", kind: .toggle, value: bit(s.folderPreviews),
                 label: "Show what’s in a folder",
@@ -304,6 +310,8 @@ public enum SettingsPage {
             guard let v = on() else { return nil }
             if v && !s.liveCalendar { (s.liveCalendar, s.calendarHoverPreview) = (true, false) }
             s.calendarTimeToNextMeeting = v
+        case "autoHidePeekToolbar": guard let v = on() else { return nil }; s.autoHidePeekToolbar = v
+        case "autoHideLittleWindowToolbar": guard let v = on() else { return nil }; s.autoHideLittleWindowToolbar = v
         case "outlookMailPreviews": guard let v = on() else { return nil }; s.outlookMailPreviews = v
         case "outlookCalendarPreviews": guard let v = on() else { return nil }; s.outlookCalendarPreviews = v
         case "commandBarCurrentSpaceOnly": guard let v = on() else { return nil }; s.commandBarCurrentSpaceOnly = v

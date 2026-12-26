@@ -88,7 +88,7 @@ builds behave the same.
   space's Today; Argo shows the first new space when it's done. Firefox brings its default profile: the bookmarks
   toolbar pinned, and its menu and other bookmarks as folders. Arc brings every space, with its name, icon, colours,
   favorites, pinned tabs, folders and open tabs; a space on its own profile gets one here of the same name,
-  signed out. Arc's Air Traffic Control and archive join Argo's; its other settings stay behind. Zen brings its spaces the same way, its Essentials as each one's favorites.
+  signed out. The icons those browsers hold for the sites come too, without asking the sites. Arc's Air Traffic Control and archive join Argo's; its other settings stay behind. Zen brings its spaces the same way, its Essentials as each one's favorites.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, loading pages before you click, sharing favorites across
@@ -148,6 +148,11 @@ builds behave the same.
 - **App icon**: the Mac's fluid A on a cream plate, on argo.exe, the installer, the Start menu, every
   window's title bar and the taskbar. argo.exe is CEF's bootstrap.exe copied, so the build writes the
   icon into it afterwards (`tools/set_exe_icon.cc`).
+- **Argo's menu**: the ⋯ button at the sidebar's top, or Alt+F, has what the Mac keeps in its menu bar: new tabs and
+  windows, zoom, history, downloads, the Library, spaces, printing, tools, Settings and Help, each with its keys as they
+  are now. What needs a website is off on Argo's own pages. **About Argo** in it shows the version and the engine and
+  where updates stand; **Check for updates** opens the same window and checks, and its button restarts Argo once an
+  update is ready.
 - **Check for Updates** in the bar reads the newest release's `argo-update.json`, downloads its
   ArgoSetup.exe from the same host with no cookies, and keeps it only when its SHA-256 matches. It
   installs quietly when you quit, or now with **Restart to Update**, which opens Argo again after.
@@ -278,6 +283,8 @@ builds behave the same.
   address above it. **Open in** *space* (Ctrl+O) moves the page into that space as a tab, and
   Its chevron, or Ctrl+Shift+O, lists every space to open the page in instead.
   **Close Little Windows** in the bar closes them all. The next one opens at the size the last was left at.
+  With more than one profile, its toolbar names the page's: pick another and the page loads again there, and later links
+  to that site from other apps open in it. Settings can hide its toolbar, and a Peek's, until the pointer is at the top.
 - **Show App in File Explorer** in the bar opens Argo's folder with argo.exe selected.
 - **Essential Keyboard Shortcuts** in the bar ("shortcuts") opens a small window at the top right with
   the five shortcuts that matter most and their keys.

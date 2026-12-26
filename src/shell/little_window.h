@@ -8,12 +8,16 @@
 #include <string>
 #include <vector>
 
+#include "core/argocore.h"
+#include "core/bar_reveal.h"
 #include "include/cef_client.h"
 #include "include/views/cef_browser_view.h"
 #include "include/cef_menu_model.h"
 #include "include/views/cef_label_button.h"
+#include "include/views/cef_box_layout.h"
 #include "include/views/cef_menu_button.h"
 #include "include/views/cef_menu_button_delegate.h"
+#include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
@@ -39,6 +43,8 @@ class LittleWindow : public CefWindowDelegate,
   // whose "Open in" names `space`, the space of the browser window used last.
   // `checking`: the website check's steps go to the log from it too.
   static void Open(const std::string& url, const std::string& space, bool checking);
+  // The same for a link from another app: in the profile picked for its site in a Little Window before, if any.
+  static void OpenLink(const std::string& url, const std::string& last_used, bool checking);
   // Close Little Windows, and Quit.
   static void CloseAll();
   // How many are open: Argo goes on while one is.
@@ -56,11 +62,11 @@ class LittleWindow : public CefWindowDelegate,
   // CefBrowserViewDelegate
   cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
 
-  // CefMenuButtonDelegate: the "Open in" menu, by the button's chevron.
+  // CefMenuButtonDelegate: the "Open in" menu, by the button's chevron, and the profiles'.
   void OnMenuButtonPressed(CefRefPtr<CefMenuButton> menu_button, const CefPoint& screen_point,
                            CefRefPtr<CefMenuButtonPressedLock> button_pressed_lock) override;
 
-  // CefMenuModelDelegate: a space picked in it.
+  // CefMenuModelDelegate: a space or a profile picked in one.
   void ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) override;
   void MenuClosed(CefRefPtr<CefMenuModel> menu_model) override;
 
@@ -117,6 +123,12 @@ class LittleWindow : public CefWindowDelegate,
   // "Open in <space>": the page goes to that space's Today, and this window closes.
   void OpenInSpace();
   void ShowAddress();
+  // The page loads again in that profile, which is remembered for its site.
+  void ChangeProfile(const core::ProfileInfo& profile);
+  // Settings > Little Window: the toolbar floats over the page, out of sight until the pointer is at the top.
+  void FloatBar();
+  void WatchBar();
+  void ShowBar(bool shown);
   // Settings > Little Window: it closes once unused for as long as that says.
   void WatchIdle();
   CefRefPtr<CefBrowser> Browser() const;
@@ -135,6 +147,15 @@ class LittleWindow : public CefWindowDelegate,
   CefRefPtr<CefLabelButton> open_in_;
   CefRefPtr<CefMenuButton> open_in_menu_;  // the chevron: every space to open the page in
   std::vector<std::string> menu_spaces_;     // the shown menu's spaces, by command id
+  CefRefPtr<CefMenuButton> profile_button_;  // the page's profile, once there is more than one
+  std::vector<core::ProfileInfo> menu_profiles_;
+  std::string profile_;                      // the page's, by its Chromium folder; empty for Default
+  std::string opened_url_;                   // the link it opened, or the address typed in it
+  bool menu_open_ = false;
+  CefRefPtr<CefBoxLayout> layout_;
+  CefRefPtr<CefOverlayController> bar_overlay_;  // while the toolbar floats
+  core::BarReveal reveal_;
+  std::vector<CefRefPtr<CefBrowserView>> retiring_;  // pages of a profile left, until they have closed
   CefRefPtr<CefBrowserView> page_;
   CefRefPtr<RequestFilter> request_filter_;
   CefRefPtr<PageAsks> asks_;  // what its page asks for

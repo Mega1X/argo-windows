@@ -28,7 +28,9 @@
 #include "include/views/cef_scroll_view.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
+#include "core/app_menu.h"
 #include "core/argocore.h"
+#include "core/bar_reveal.h"
 #include "core/zoom.h"
 #include "shell/full_screen_hint.h"
 #include "shell/page_asks.h"
@@ -409,6 +411,8 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefLabelButton> heading, expand, split, close;
     CefRefPtr<CefLabelButton> veil;  // over the page behind: a press closes the Peek
     CefRefPtr<CefOverlayController> veil_overlay, overlay;
+    CefRefPtr<CefOverlayController> bar_overlay;  // its toolbar, while that floats over its page
+    core::BarReveal reveal;
   };
   std::vector<Peek> peeks_;  // at most one a tab
   std::string hovered_link_;  // the link under the pointer, on the page in front
@@ -423,6 +427,7 @@ class BrowserWindow : public CefWindowDelegate,
   void SplitPeek(int tab);
   void LoadPeekInTab(int tab);
   void PlacePeeks();
+  void WatchPeekBar(int tab);
   void RefreshPeek(const Peek& peek);
   bool PeekPressed(CefRefPtr<CefButton> button);
   // Sleeping tabs: once a minute, every window's hidden pages that have been out of
@@ -635,6 +640,10 @@ class BrowserWindow : public CefWindowDelegate,
   // Pop-ups) opens one or all as tabs, or always allows the site (Chromium's own pop-up setting for it).
   void RefreshPopupsButton();
   void ShowPopupsMenu();
+  // Argo's menu (app_menu.cc), under its button; with the sidebar hidden, at the window's corner.
+  void ShowAppMenu();
+  bool AppMenuPicked(int command);
+  std::vector<core::AppMenuRow> app_menu_;  // as it was shown, a command to a row
   // The pages behind Back or Forward, as the Mac's menu: a right click or a press held on the button.
   void ShowHistoryMenu(bool forward);
   void GoToHistory(const core::PageBehind& row);
@@ -1249,6 +1258,7 @@ class BrowserWindow : public CefWindowDelegate,
   int content_length_ = 0;  // what LayoutContent shared out last, to share again after a resize
   CefRefPtr<CefTextfield> address_;
   CefRefPtr<CefLabelButton> back_;
+  CefRefPtr<CefLabelButton> menu_;  // opens Argo's menu
   CefRefPtr<CefLabelButton> forward_;
   CefRefPtr<CefLabelButton> reload_;
   CefRefPtr<CefLabelButton> popups_;  // shown while the shown page has held back pop-ups; opens their menu

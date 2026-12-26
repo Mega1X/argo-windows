@@ -267,7 +267,8 @@ bool ArgoApp::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line
   }
   switch (destination.kind) {
     case core::LinkDestination::kLittleWindow:
-      LittleWindow::Open(url, destination.space.empty() ? BrowserWindow::LastUsedSpace() : destination.space, checking);
+      if (destination.space.empty()) LittleWindow::OpenLink(url, BrowserWindow::LastUsedSpace(), checking);
+      else LittleWindow::Open(url, destination.space, checking);
       break;
     case core::LinkDestination::kSpace:
       BrowserWindow::OpenInSpace(url, destination.space, checking);

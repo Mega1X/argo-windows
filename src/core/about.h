@@ -25,4 +25,14 @@ std::string BrowserInfo(const std::string& version_line, const std::string& syst
 // Its notice, as the Mac's: "Copied Argo info".
 std::string BrowserInfoNotice(const std::string& product = "Argo");
 
+// The About window's version: "Version 0.2.0 (12)".
+std::string AboutVersion(const std::string& version, const std::string& build);
+
+// Its line about updates: the update that waits (`ready`, its version), else what the last check said, else that Argo
+// checks by itself.
+std::string AboutUpdates(const std::string& ready, const std::string& said);
+
+// The page with every release's notes, on the site the feed comes from; empty for a feed that isn't GitHub's.
+std::string ReleasesPage(const std::string& feed);
+
 }  // namespace argo::core
