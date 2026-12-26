@@ -21,6 +21,18 @@ struct PageMenuTests {
         #expect(ids { $0.page = "data:text/html,x" } == ["back", "forward", "reload", "", "savePageAs", "print", "", "inspect"])
     }
 
+    @Test func theTabOnScreenIsKeptFromItsPage() {
+        let base = ["back", "forward", "reload", "", "savePageAs", "print", "viewSource", ""]
+        let more = [">", "share", "copyURLMarkdown", "captureFullPage", "capturePortrait", "pictureInPicture", "pageLens"]
+        #expect(ids { $0.shownTab = true; $0.pins = true }
+            == base + ["pinTab", "favoriteTab"] + more + ["", "argoAskPage", "argoSummarizePage", "newBoost", "<", "", "inspect"])
+        #expect(ids { $0.shownTab = true; $0.isPrivate = true } == base + more + ["<", "", "inspect"])
+        #expect(!ids { $0.shownTab = true; $0.pins = true; $0.link = "https://a.example/" }.contains("pinTab"))
+        let lines = take(argo_core_page_menu("google", "https://example.com/", "", "", 0, "", 16 | 32 | 64)).components(separatedBy: "\n")
+        #expect(lines.contains("pinTab\t1\tUnpin Tab") && lines.contains("favoriteTab\t1\tAdd to Favorites"))
+        #expect(take(argo_core_page_menu("google", "https://example.com/", "", "", 0, "", 16 | 32 | 128)).contains("Remove from Favorites"))
+    }
+
     @Test func aLink() {
         #expect(ids { $0.link = "https://a.example/" }
             == ["linkTab", "linkSplit", "linkLittle", "linkIncognito", "", "linkSave", "linkCopy", "", "inspect"])

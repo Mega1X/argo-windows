@@ -2736,7 +2736,8 @@ std::vector<PageMenuRow> PageMenuRows(const PageMenuPlace& place) {
   std::vector<PageMenuRow> rows;
   if (!state.loaded) return rows;
   const int flags = (place.field ? 1 : 0) | (place.can_go_back ? 2 : 0) | (place.can_go_forward ? 4 : 0) |
-                    (place.is_private ? 8 : 0);
+                    (place.is_private ? 8 : 0) | (place.shown_tab ? 16 : 0) | (place.pins ? 32 : 0) |
+                    (place.pinned ? 64 : 0) | (place.favorite ? 128 : 0);
   const std::string engine = EngineName(state);
   for (const std::string& line :
        Split(Take(state.api, state.api.page_menu(engine.c_str(), place.page.c_str(), place.link.c_str(),

@@ -15,7 +15,10 @@ namespace {
 constexpr const char* kItems[] = {"linkTab",   "linkSplit",  "linkLittle", "linkIncognito", "linkSave", "linkCopy",
                                   "sourceTab", "sourceSave", "imageCopy",  "sourceCopy",    "copy",     "search",
                                   "back",      "forward",    "reload",     "savePageAs",    "print",    "viewSource",
-                                  "inspect"};
+                                  "inspect",   "pinTab",     "favoriteTab", "share",       "copyURLMarkdown",
+                                  "captureFullPage", "capturePortrait", "pictureInPicture", "pageLens", "argoAskPage",
+                                  "argoSummarizePage", "newBoost"};
+constexpr int kSubmenu = MENU_ID_USER_FIRST + static_cast<int>(std::size(kItems));
 
 int CommandFor(const std::string& item) {
   for (size_t i = 0; i < std::size(kItems); ++i) {
@@ -70,9 +73,8 @@ void CopyPageImage(CefRefPtr<CefBrowser> browser, const std::string& url, std::f
 }
 
 void FillPageMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model,
-                  bool is_private, bool trace, bool goes_back) {
+                  bool is_private, bool trace, bool goes_back, core::PageMenuPlace place) {
   const bool field = params->IsEditable();
-  core::PageMenuPlace place;
   place.page = params->GetPageUrl().ToString();
   place.link = params->GetLinkUrl().ToString();
   place.source = params->GetSourceUrl().ToString();
@@ -90,14 +92,23 @@ void FillPageMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams>
     model->Clear();
   }
   std::string listed;
+  CefRefPtr<CefMenuModel> into = model;
   for (const core::PageMenuRow& row : rows) {
-    const int command = CommandFor(row.id);
-    if (!command) {
-      model->AddSeparator();
+    if (row.id == ">") {
+      into = model->AddSubMenu(kSubmenu, MenuTitle(row.title));
       continue;
     }
-    model->AddItem(command, MenuTitle(row.title));
-    model->SetEnabled(command, row.enabled);
+    if (row.id == "<") {
+      into = model;
+      continue;
+    }
+    const int command = CommandFor(row.id);
+    if (!command) {
+      into->AddSeparator();
+      continue;
+    }
+    into->AddItem(command, MenuTitle(row.title));
+    into->SetEnabled(command, row.enabled);
     listed += (listed.empty() ? "" : ", ") + row.id;
   }
   if (trace) LOG(WARNING) << "check: page menu: " << listed;

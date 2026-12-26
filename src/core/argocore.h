@@ -1283,7 +1283,7 @@ std::string ProofCommandScript(const std::string& command);
 // The notice for a command's answer (null: the page's world was gone), or empty for none.
 std::string ProofNotice(const std::string& command, const std::string* answer);
 // The menu of a right click on a page (ArgoCoreC PageMenu.swift): what the click was on, and the items by id, one with
-// no id between groups. Empty without ArgoCore. `media`: 1 a picture, 2 a video, 3 sound.
+// no id between groups, ">" and "<" around a submenu's. Empty without ArgoCore. `media`: 1 a picture, 2 a video, 3 sound.
 struct PageMenuPlace {
   std::string page, link, source, selection;
   int media = 0;
@@ -1291,6 +1291,10 @@ struct PageMenuPlace {
   bool can_go_back = false;
   bool can_go_forward = false;
   bool is_private = false;
+  bool shown_tab = false;  // the tab on screen, which the window's commands act on
+  bool pins = false;       // it can be pinned
+  bool pinned = false;
+  bool favorite = false;
 };
 struct PageMenuRow {
   std::string id;

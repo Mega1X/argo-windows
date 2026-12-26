@@ -176,6 +176,8 @@
 #   tab-sleep - a tab out of sight sleeps and loads again when it's shown (tab-sleep-typed: not with text typed in it)
 #   page-hung - a page that stops answering after a click: Argo asks after fifteen seconds, and Reload loads it again
 #   page-stopped - every page process ended from outside: Argo asks, and Reload loads the page again
+#   menu-pin, menu-favorite - a tab pinned, and added to the favorites, from its menu in the sidebar
+#   page-pin - the tab pinned from the menu of a right click on its page
 #   history-menu - a link followed, then a right click on Back: Down and Return go to the page before
 #               (history-hold: the same with the button held down; history-tab: a click with Ctrl opens it in a new tab)
 #   site-search - "youtu", Tab and words: YouTube's own search opens
@@ -1567,7 +1569,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # A Today tab dragged onto the folder goes in it.
   $checks += Test-Argo "row-filed" "https://example.org/" "row:2||dragto:1,0" "foldered" $null "loaded * https://example.org/" "check: dragged a tab to pinned, in a folder" $null $null 20
   # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.
-  $checks += Test-Argo "pinned-url" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||row:1||rclick:||chord:28||chord:28||chord:28||chord:28||chord:0D||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: pinned page now https://example.org" '{"searchSuggestions": false}' $null 40
+  # Down past Pin Tab, now Unpin Tab, Add to Favorites and Move to Folder (Reset Pinned Tab is dimmed there).
+  $checks += Test-Argo "pinned-url" $null "example.com{ENTER}||row:1||rclick:||chord:28||chord:28||chord:0D||row:1||rclick:||shot:pinned-menu||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: pinned page now https://example.org" '{"searchSuggestions": false}' $null 40
+  # Pinning needs nothing typed: Pin Tab in a tab's menu, and in the menu of a right click on its page.
+  $checks += Test-Argo "menu-pin" "https://example.com/" "row:1||rclick:||shot:tab-menu||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "menu-favorite" "https://example.com/" "row:1||rclick:||chord:28||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to favorite" '{"searchSuggestions": false}' $null 20
+  # Its last rows, from the end: Inspect, More, Add to Favorites, Pin Tab.
+  $checks += Test-Argo "page-pin" "https://example.com/" "mouse:300||rclick:||shot:page-menu-open||chord:26||chord:26||chord:26||chord:26||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 25
   # The sidebar's edge dragged 60 to the right; the next launch opens it as wide.
   $checks += Test-Argo "edge-drag" "https://example.com/" "edge:||drag:60" $null $null "loaded 200 https://example.com/" "check: sidebar width 308" $null $null 20
   $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 308 wide"

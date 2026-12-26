@@ -609,7 +609,8 @@ class BrowserWindow : public CefWindowDelegate,
   void ShowRecentTabAllSpaces(int step);
   // Reset Pinned Tab (the Mac's): the shown pinned tab or favorite goes back to the
   // page it was pinned on.
-  void ResetPinnedTab();
+  void ResetPinnedTab(int id);
+  bool CanPin(const Tab& tab);  // Pin Tab and Add to Favorites can take it
   // Capture Full Page and Capture in Portrait Mode (the Mac's File menu): the shown
   // page as a PNG on the clipboard, the whole page, or laid out for a phone at 3x.
   void CapturePage(bool portrait);

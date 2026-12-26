@@ -182,6 +182,8 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     place->SetBool("web", each([](const Tab& t) { return t.url.rfind("http", 0) == 0; }) > 0);
     place->SetBool("muted", each([](const Tab& t) { return !t.muted; }) == 0);
     place->SetBool("inSplit", each([](const Tab& t) { return t.split != 0; }) > 0);
+    place->SetBool("pins", each([this](const Tab& t) { return CanPin(t); }) > 0);
+    place->SetBool("pinned", each([this](const Tab& t) { return CanPin(t) && t.section != "pinned"; }) == 0);
   } else if (tab && what == 'p') {
     kind = "previewed";
     place->SetBool("web", tab->url.rfind("http", 0) == 0);
@@ -192,6 +194,8 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     place->SetBool("muted", tab->muted);
     place->SetBool("named", !tab->name.empty());
     place->SetBool("customIcon", !tab->own_icon.empty());
+    place->SetBool("pins", CanPin(*tab));
+    place->SetString("folder", tab->parent);
     const Folder* folder = FindFolder(tab->parent);
     if (tab->section != "today" && !own_space_ && !(folder && folder->live)) {
       const std::optional<core::PinnedHomePage> home = core::PinnedHome(tab->saved_id);
@@ -217,8 +221,14 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     if (!split) return;
     kind = "split";
     place->SetBool("vertical", split->vertical);
+    place->SetBool("open", ShownTab() && ShownTab()->split == split->id);
   } else if (what == ' ') {
     place->SetBool("others", std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; }));
+    place->SetBool("pinned", std::any_of(order_.begin(), order_.end(), [this](const std::string& entry) { return EntrySection(entry) == "pinned"; }));
+    place->SetBool("collapsed", CollapsedPinned().count(space_) > 0);
+    for (const core::SpaceInfo& space : spaces_) {
+      if (space.id == space_) place->SetString("engine", space.engine);
+    }
   } else {
     return;  // its tab went meanwhile
   }
@@ -233,6 +243,16 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     spaces->SetList(i, space);
   }
   place->SetList("spaces", spaces);
+  CefRefPtr<CefListValue> folders = CefListValue::Create();
+  for (const std::string& entry : order_) {
+    const Folder* folder = entry[0] == 'f' ? FindFolder(entry.substr(1)) : nullptr;
+    if (!folder || folder->live || folder->section != "pinned") continue;
+    CefRefPtr<CefListValue> listed = CefListValue::Create();
+    listed->SetString(0, folder->id);
+    listed->SetString(1, folder->name);
+    folders->SetList(folders->GetSize(), listed);
+  }
+  place->SetList("folders", folders);
   CefRefPtr<CefValue> value = CefValue::Create();
   value->SetDictionary(place);
   sidebar_menu_ = core::SidebarMenuRows(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
@@ -337,6 +357,8 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
       RefreshSplitRow(*split);
       LayoutContent();
       SaveTabs();
+    } else if (item == "copySplit") {
+      RunCommand("copySplitReferences");
     } else if (item == "archive") {
       ArchiveTabs(panes);
     }
@@ -352,6 +374,21 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
     CopyToClipboard(core::CleanUrl(tab->url));
   } else if (item == "copyMarkdown") {
     CopyToClipboard(core::MarkdownLink(tab->name, tab->title, tab->url));
+  } else if (item == "pin") {
+    MoveToSection(id, tab->section == "pinned" ? "today" : "pinned");
+  } else if (item == "favorite") {
+    MoveToSection(id, tab->section == "favorite" ? "today" : "favorite");
+  } else if (item == "reset") {
+    ResetPinnedTab(id);
+  } else if (item.rfind("toFolder:", 0) == 0) {
+    if (const Folder* folder = FindFolder(item.substr(9))) MoveToSection(id, folder->section, folder->id);
+  } else if (item == "toNewFolder") {
+    const std::string folder = AddFolder(std::string(), "New Folder", "pinned", std::string());
+    MoveToSection(id, "pinned", folder);
+    CHECK_TRACE("new folder with the tab");
+    OpenFolderEditor(folder);
+  } else if (item == "expandPane") {
+    RunCommand("expandSplitPane");
   } else if (item == "changeIcon") {
     OpenTabIconEditor(id);
   } else if (item == "siteIcon") {
@@ -543,6 +580,20 @@ void BrowserWindow::RunPicked(const std::string& item) {
     ClearPicks();
     ShowBesides(ids);
     MoveToNewSpace(ids);
+  } else if (item == "pin") {
+    // Any left to pin are pinned; with all of them pinned, they go back to Today.
+    std::vector<int> kept;
+    for (const int id : ids) {
+      if (CanPin(*FindTab(id))) kept.push_back(id);
+    }
+    const bool pinning = std::any_of(kept.begin(), kept.end(), [this](int id) { return FindTab(id)->section != "pinned"; });
+    ClearPicks();
+    // Today takes each first, so from the last they keep their order.
+    if (!pinning) std::reverse(kept.begin(), kept.end());
+    for (const int id : kept) {
+      if (!pinning || FindTab(id)->section != "pinned") MoveToSection(id, pinning ? "pinned" : "today");
+    }
+    CHECK_TRACE((pinning ? "pinned " : "unpinned ") << kept.size() << " picked tabs");
   } else if (item == "newFolder") {
     if (own_space_) return;
     ClearPicks();

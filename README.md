@@ -29,6 +29,9 @@ builds behave the same.
   panes, a group, a folder or the space for its menu. Drag a tab or folder to another place, into a folder, or between
   Today and the pinned tabs; a line shows where it lands, and Esc calls it off. Drag the sidebar's edge to make it wider or
   narrower, far in to hide it; a double click puts it at 228. The next launch keeps the width (`windows.json`).
+- **Everything from a right click**: a tab's menu pins it, adds it to the favorites, moves it to a folder and resets it to
+  its pinned page; the space's menu folds its pinned tabs and folders and picks its search engine; a page's menu pins its
+  tab too, with Share, captures and Ask About This Page under More. The bar's commands do the same for who types.
 - **Several tabs at once**, as on the Mac: Ctrl-click picks tabs in the sidebar beside the open one, and Shift-click all
   the ones between. Right-click one of them to copy their links, mute them, open them side by side, duplicate them, move
   them to another space, put them in a new folder or archive them. Dragging one takes the others along, Ctrl+W closes them

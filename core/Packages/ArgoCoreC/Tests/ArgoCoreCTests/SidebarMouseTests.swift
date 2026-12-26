@@ -34,6 +34,41 @@ struct SidebarMouseTests {
         #expect(SidebarMenu.lines(#"{"kind":"favorite","home":true}"#).contains("replacePinnedURL\tReplace Pinned URL with Current\td"))
     }
 
+    /// Pinning had to be typed in the bar.
+    @Test func aTabIsPinnedFromItsMenu() {
+        let folders = #""folders":[["F","Recipes"],["G",""]]"#
+        #expect(ids(#"{"kind":"tab","web":true,"pins":true}"#).prefix(8)
+            == ["copyLink", "-", "pin", "favorite", ">", "toNewFolder", "<", "-"])
+        let today = SidebarMenu.lines(#"{"kind":"tab","web":true,"pins":true,\#(folders)}"#).split(separator: "\n")
+        #expect(today.contains("pin\tPin Tab\t") && today.contains("favorite\tAdd to Favorites\t"))
+        #expect(today.contains("toFolder:F\tRecipes\t") && today.contains("toFolder:G\tUntitled\t"))
+        let pinned = SidebarMenu.lines(#"{"kind":"pinned","web":true,"pins":true,"home":true,"away":true,"folder":"F",\#(folders)}"#)
+            .split(separator: "\n")
+        #expect(pinned.contains("pin\tUnpin Tab\t") && pinned.contains("reset\tReset Pinned Tab\t"))
+        #expect(pinned.contains("toFolder:F\tRecipes\tc") && pinned.last == "archive\tArchive Tab\t")
+        #expect(SidebarMenu.lines(#"{"kind":"pinned","pins":true,"home":true}"#).contains("reset\tReset Pinned Tab\td"))
+        let favorite = SidebarMenu.lines(#"{"kind":"favorite","pins":true}"#)
+        #expect(favorite.contains("pin\tPin Tab\t") && favorite.contains("favorite\tRemove from Favorites\t"))
+        // Never in a private window; a pane can be pinned out of its split.
+        #expect(!ids(#"{"kind":"tab","pins":true,"isPrivate":true}"#).contains("pin"))
+        #expect(ids(#"{"kind":"pane","pins":true,"open":true}"#).prefix(5) == ["separate", "expandPane", "-", "pin", "favorite"])
+        #expect(SidebarMenu.lines(#"{"kind":"picked","count":2,"pins":true}"#).contains("pin\tPin Tabs\t"))
+        #expect(SidebarMenu.lines(#"{"kind":"picked","count":2,"pins":true,"pinned":true}"#).contains("pin\tUnpin Tabs\t"))
+        #expect(ids(#"{"kind":"split","open":true}"#).contains("copySplit") && !ids(#"{"kind":"split"}"#).contains("copySplit"))
+    }
+
+    @Test func theSpacesMenuHasItsCommands() {
+        let plain = ids(#"{"kind":"space","spaces":[["A","One"]]}"#)
+        #expect(plain == ["editSpace", "editTheme", ">", "spaceEngine:", "spaceEngine:google", "spaceEngine:duckduckgo", "spaceEngine:bing",
+                          "spaceEngine:kagi", "<", "-", "newTab", "newFolder", "newLiveFolder", "-", "clearToday", "-", "newSpace",
+                          "manageSpaces", "deleteSpace"])
+        let full = SidebarMenu.lines(#"{"kind":"space","pinned":true,"collapsed":true,"engine":"bing","folders":[["F","R"]],"spaces":[["A",""],["B",""]]}"#)
+            .split(separator: "\n")
+        #expect(full.contains("collapsePinned\tExpand Pinned Tabs\t") && full.contains("resetSpaceTabs\tReset All Pinned Tabs\t"))
+        #expect(full.contains("collapseAllFolders\tCollapse All Folders\t") && full.contains("spaceEngine:bing\tBing\tc"))
+        #expect(full.contains("deleteSpace\tDelete Space…\t") && !plain.contains("collapsePinned"))
+    }
+
     @Test func severalPickedTabsHaveOneMenu() {
         let json = #"{"kind":"picked","count":3,"web":true,"panes":4,"space":"A","spaces":[["A","One"]]}"#
         #expect(ids(json) == ["copyLinks", "-", "mute", "-", "openInSplitView", "duplicate", ">", "moveTo:A", "-", "moveToNew", "<",
