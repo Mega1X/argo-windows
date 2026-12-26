@@ -665,9 +665,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
   # Off, Space on Check spelling while typing turns it off.
-  # Secure DNS is the twenty-ninth control: a row added above it counts here, and above Ask About This Page for "max".
-  $toSecureDNS = "{TAB}" * 29
-  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 22)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
+  # Secure DNS is the thirtieth control: a row added above it counts here, and above Ask About This Page for "max".
+  $toSecureDNS = "{TAB}" * 30
+  $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 23)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
   # Block lists' Advanced…: the page's first control, Argo's own list, has the keys, and Space turns it off.
   $checks += Test-Argo "block-lists" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 5)||{ }||until:check: block lists open||||{ }" $null $null "loaded 200 https://example.com/" "check: block lists: off saved" '{"searchSuggestions": false}' $null 30
   $checks += Test-Argo "secure-dns" "https://example.com/" "{F6}||settings{ENTER}||$toSecureDNS||{DOWN}" $null $null "loaded 200 https://example.com/" "check: secure dns set: off" '{"searchSuggestions": false}' $null 25
@@ -940,6 +940,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "peek-expand" $lookoutPage "mouse:-80||shiftclick:||chord:11+4F" $null $null "loaded 200 $lookoutPage" "check: peek is a tab now: $($lookoutPage)next" $local $null 20
   # Ctrl held on Open as Tab with Settings, Links' switch on: the page goes in the tab it was opened from.
   $checks += Test-Argo "peek-in-tab" $lookoutPage "mouse:-80||shiftclick:||until:check: peek expand is at||peekexpand:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: peek went in its tab: $($lookoutPage)next" '{"searchSuggestions": false, "httpsOnly": false, "lookout": false, "peekExpandInSourceTab": true}' $null 25
+  # Its toolbar hidden until the pointer is at the card's top.
+  $checks += Test-Argo "peek-hidden-bar" $lookoutPage "mouse:-80||shiftclick:||until:check: peek expand is at||peekexpand:||move:0,-13" $null $null "loaded 200 $lookoutPage" "check: peek toolbar shown" '{"searchSuggestions": false, "httpsOnly": false, "lookout": false, "autoHidePeekToolbar": true}' $null 25
   $checks += Test-Argo "peek-pinned" "http://127.0.0.1:$port/preview" "{F6}||pin tab{ENTER}||mouse:-200||mouse:-80||click:" $null $null "loaded 200 http://127.0.0.1:$port/preview" "check: peek opens: https://example.com/" $local $null 25
   # A page that never answers again, and one whose process ends: Argo asks, and Reload (Tab, Space) loads it again.
   $hangPage = "http://127.0.0.1:$port/hang"
@@ -1162,7 +1164,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Settings ▸ Max: turning Ask About This Page on (the eighteenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.
-  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 23)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 24)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
   & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
@@ -1409,6 +1411,13 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Select-String -Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-little\argo.log") -Pattern "check: little window loaded 200 https://example.org/, pill 'example.org'" -SimpleMatch -Quiet)) {
     $checks += "little: the Little Window didn't load example.org"
   }
+  # Its toolbar hidden until the pointer is at the top, or Ctrl+L.
+  $checks += Test-Argo "little-hidden-bar" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||until:check: little window toolbar hidden||chord:11+4C" $null $null "loaded 200 https://example.com/" "check: little window toolbar shown" '{"searchSuggestions": false, "autoHideLittleWindowToolbar": true}' $null 25
+  # On the data Arc's import left: a link to a site whose profile was picked opens for the space on it, as if from another app.
+  $arcData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-imported-arc"
+  $arcProfile = @((Get-Content (Join-Path $arcData "sidebar.json") -Raw | ConvertFrom-Json).profiles)[0]
+  [System.IO.File]::WriteAllText((Join-Path $arcData "windows.json"), "{`"siteProfiles`": {`"example.org`": `"$($arcProfile.id)`"}}")
+  $checks += Test-Argo "little-profile" "https://example.com/" "launch:https://example.org/" "imported-arc" $null "loaded *" "check: little window opens in profile $($arcProfile.name) for 'Work'" $null $null 25
   # A Little Window opens at the size the last one was left at (windows.json's littleWindowSize, the Mac's form).
   $littleKept = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-little-kept"
   Remove-Item $littleKept -Recurse -Force -ErrorAction SilentlyContinue

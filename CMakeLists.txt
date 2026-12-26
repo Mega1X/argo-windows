@@ -39,6 +39,7 @@ add_library(argo_core STATIC
   src/core/downloads.cc
   src/core/argocore.cc
   src/core/sqlite_copy.cc
+  src/core/bar_reveal.cc
   src/core/profile.cc
   src/core/space_icon.cc
   src/core/start_page.cc

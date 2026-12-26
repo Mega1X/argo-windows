@@ -5371,6 +5371,7 @@ void BrowserWindow::ImportChosenBookmarks() {
   std::vector<std::string> added;
   int open_tabs = 0;
   const int count = core::ImportBookmarks(source, &added, &open_tabs);
+  LookAgainForSiteIcons();
   CHECK_TRACE("imported " << count << " bookmarks and " << open_tabs << " open tabs from " << source.name << " into "
                           << added.size() << " spaces");
   CloseSpacePanel();

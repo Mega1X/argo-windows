@@ -29,6 +29,7 @@
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
 #include "core/argocore.h"
+#include "core/bar_reveal.h"
 #include "core/zoom.h"
 #include "shell/full_screen_hint.h"
 #include "shell/page_asks.h"
@@ -408,6 +409,8 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefLabelButton> heading, expand, split, close;
     CefRefPtr<CefLabelButton> veil;  // over the page behind: a press closes the Peek
     CefRefPtr<CefOverlayController> veil_overlay, overlay;
+    CefRefPtr<CefOverlayController> bar_overlay;  // its toolbar, while that floats over its page
+    core::BarReveal reveal;
   };
   std::vector<Peek> peeks_;  // at most one a tab
   std::string hovered_link_;  // the link under the pointer, on the page in front
@@ -422,6 +425,7 @@ class BrowserWindow : public CefWindowDelegate,
   void SplitPeek(int tab);
   void LoadPeekInTab(int tab);
   void PlacePeeks();
+  void WatchPeekBar(int tab);
   void RefreshPeek(const Peek& peek);
   bool PeekPressed(CefRefPtr<CefButton> button);
   // Sleeping tabs: once a minute, every window's hidden pages that have been out of
