@@ -1256,12 +1256,14 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_CALENDAR = "http://127.0.0.1:$port/calendar"
   foreach ($card in @(@("mail-card", "https://mail.google.com/mail/u/0/", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2"),
                       @("outlook-card", "https://outlook.live.com/mail/0/", "3", "move:200,-12", "https://outlook.live.com/owa/?ItemID=two&exvsurl=1&viewmodel=ReadMessageItem"),
-                      @("calendar-card", "https://calendar.google.com/calendar/u/0/r", "1", "move:200,-12", "http://127.0.0.1:$port/meet"))) {
+                      @("calendar-card", "https://calendar.google.com/calendar/u/0/r", "1", "move:200,-12", "http://127.0.0.1:$port/meet"),
+                      # The same on a tab in Today, from the one the check of Peek left.
+                      @("mail-card-today", "https://mail.google.com/mail/u/0/", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2", "peek"))) {
     $cardData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$($card[0])"
     Remove-Item $cardData -Recurse -Force -ErrorAction SilentlyContinue
-    Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-peek-pinned") $cardData -Recurse
+    Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($card.Count -gt 5) { $card[5] } else { "peek-pinned" })") $cardData -Recurse
     $cardSidebar = Join-Path $cardData "sidebar.json"
-    [System.IO.File]::WriteAllText($cardSidebar, ([System.IO.File]::ReadAllText($cardSidebar) -replace "http:(\\?/){2}127\.0\.0\.1:$port\\?/preview", $card[1]))
+    [System.IO.File]::WriteAllText($cardSidebar, ([System.IO.File]::ReadAllText($cardSidebar) -replace "http:(\\?/){2}127\.0\.0\.1:$port\\?/(preview)?(?=`")", $card[1]))
     $checks += Test-Argo $card[0] "https://example.org/" "row:2||row:1||until:check: recent pages: $($card[2]) pages||$($card[3])||click:" $card[0] $null "loaded *" "check: recent page picked $($card[4])" $local $null 25
   }
   # Its row counted down to that call, without the pointer.

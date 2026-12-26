@@ -1,7 +1,8 @@
 import ArgoCore
 import Foundation
 
-/// The cards beside a Gmail, Outlook, Google Calendar or Notion Calendar favorite or pinned tab (the Mac's FavoritePreviewCard):
+/// The cards beside a Gmail, Outlook, Google Calendar or Notion Calendar tab (the Mac's FavoritePreviewCard, there only for
+/// favorites and pinned tabs):
 /// the inbox's unread mail, and what is left of today. The shell reads the source with the space's own sign-in when the pointer
 /// rests on the tab, and a Google Calendar's every five minutes for its countdown; nothing is kept on disk. The card is
 /// RecentPages' page.

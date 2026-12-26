@@ -334,7 +334,7 @@ builds behave the same.
   history on this PC; Settings, Previews turns it off.
 - **New documents**: pick Google Docs, Notion, Word or Confluence in Settings, Command bar and the bar gets a command that
   makes one, such as New Google Doc. Each profile has its own choice.
-- **Mail and calendar cards**: rest the pointer on a Gmail or Outlook favorite or pinned tab and a card lists your unread mail; on
+- **Mail and calendar cards**: rest the pointer on a Gmail or Outlook tab and a card lists your unread mail; on
   Google Calendar, Outlook Calendar or Notion Calendar, what's left of today, where a click on a call that is on or about to
   start joins it. Argo asks the site only then, with the space's own sign-in, and keeps nothing. Settings, Previews turns
   each off.
