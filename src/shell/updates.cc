@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@
 #include <shellapi.h>
 #endif
 
+#include "core/about.h"
 #include "core/argocore.h"
 #include "core/profile.h"
 #include "include/base/cef_callback.h"
@@ -50,6 +52,8 @@ struct State {
   std::filesystem::path ready_setup;
   bool relaunch = false;   // Restart to Update: Argo opens again after the installer
   CefRefPtr<CefURLRequest> request;
+  std::string said;                // what the last step said, for the About window
+  std::function<void()> changed;   // the About window, while it is open
 };
 
 State& Shared() {
@@ -175,7 +179,13 @@ void Start(const std::string& address, size_t limit, Fetch::Done done) {
 }
 
 void Say(bool asked, const std::string& notice) {
-  if (asked && !notice.empty()) BrowserWindow::NoticeInFront(notice);
+  if (notice.empty()) return;
+  Shared().said = notice;
+  if (Shared().changed) {
+    Shared().changed();
+  } else if (asked) {
+    BrowserWindow::NoticeInFront(notice);
+  }
 }
 
 void Finish() {
@@ -191,7 +201,7 @@ void Kept(bool asked, std::string version, std::filesystem::path setup, core::Up
   if (download.step == "ready") {
     Shared().ready_version = version;
     Shared().ready_setup = setup;
-    BrowserWindow::NoticeInFront(download.notice);  // news even when Argo checked on its own
+    Say(true, download.notice);  // news even when Argo checked on its own
   } else {
     Say(asked, download.notice);
   }
@@ -266,7 +276,8 @@ void CheckForUpdates(bool asked) {
   State& state = Shared();
   if (state.busy) {
     UPDATE_TRACE("already checking");
-    Say(asked, "Checking for updates");
+    // The About window shows the step under way already.
+    if (!state.changed) Say(asked, "Checking for updates");
     return;
   }
   const std::string address = FeedAddress();
@@ -278,6 +289,7 @@ void CheckForUpdates(bool asked) {
     return;
   }
   state.busy = true;
+  if (state.changed) Say(asked, "Checking for updates");
   UPDATE_TRACE("reading " << address);
   Start(address, kMaxFeedBytes, base::BindOnce(&FeedRead, asked, address));
 }
@@ -298,6 +310,21 @@ bool RestartToUpdate() {
   BrowserWindow::Quit();
   return true;
 }
+
+UpdateState CurrentUpdate() {
+  CEF_REQUIRE_UI_THREAD();
+  const State& state = Shared();
+  if (!state.ready_version.empty() || !state.said.empty()) return {state.ready_version, state.said};
+  const core::UpdateCheck local = core::CheckUpdateFeed(std::string(), FeedAddress(), Version());
+  return {std::string(), local.step == "source" ? local.notice : std::string()};
+}
+
+void WatchUpdates(std::function<void()> changed) {
+  CEF_REQUIRE_UI_THREAD();
+  Shared().changed = std::move(changed);
+}
+
+std::string UpdateReleasesPage() { return core::ReleasesPage(ARGO_UPDATE_FEED); }
 
 void InstallKeptUpdate() {
   State& state = Shared();

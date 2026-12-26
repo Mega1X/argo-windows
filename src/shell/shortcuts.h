@@ -57,6 +57,7 @@ enum Command {
   kCommandProofRewrite,
   kCommandFullScreen,
   kCommandPrint,
+  kCommandMenu,
   kCommandTab1 = 100,    // Go to Tab 1 to 8, and 9 the last tab: kCommandTab1 + 0 to 8
   kCommandSpace1 = 120,  // Go to Space 1 to 9
   kCommandMoveTabToSpace1 = 140,  // Move Tab to Space 1 to 9
