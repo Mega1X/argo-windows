@@ -56,6 +56,7 @@
 #include "shell/pc_state.h"
 #include "shell/files.h"
 #include "shell/little_window.h"
+#include "shell/overlay_paint.h"
 #include "shell/page_menu.h"
 #include "shell/site_icons.h"
 #include "shell/privacy_snapshot.h"
@@ -1456,6 +1457,7 @@ void BrowserWindow::Recolor() {
   for (const SplitView& split : splits_) RefreshSplitRow(split);
   for (const TodayGroup& group : groups_) RefreshGroupRow(group);
   if (tidy_row_) tidy_row_->SetBackgroundColor(SidebarColor());
+  for (const Peek& peek : peeks_) PaintPeek(peek);
   CHECK_TRACE("sidebar colours set again, " << (dark_look_ ? "dark" : "light"));
 }
 
@@ -8402,7 +8404,6 @@ void BrowserWindow::ShowSwitcherPanel() {
   row.inside_border_insets = {12, 12, 12, 12};
   row.between_child_spacing = 4;
   panel->SetToBoxLayout(row);
-  panel->SetBackgroundColor(kSwitcherPlate);
   std::string titles;
   for (size_t i = 0; i < switcher_->ids.size(); ++i) {
     const Tab* tab = FindTab(switcher_->ids[i]);
@@ -8415,7 +8416,6 @@ void BrowserWindow::ShowSwitcherPanel() {
     card->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
     card->SetMinimumSize(CefSize(168, 64));
     card->SetMaximumSize(CefSize(168, 64));
-    card->SetBackgroundColor(picked ? kSwitcherPicked : kSwitcherCard);
     card->SetEnabledTextColors(picked ? kSwitcherPickedInk : kSwitcherInk);
     card->SetFocusable(false);
     card->SetAccessibleName(title);
@@ -8424,12 +8424,18 @@ void BrowserWindow::ShowSwitcherPanel() {
   }
   switcher_->panel = panel;
   switcher_->overlay = window_->AddOverlayView(panel, CEF_DOCKING_MODE_CUSTOM, false);
+  panel->SetBackgroundColor(kSwitcherPlate);
+  for (size_t i = 0; i < panel->GetChildViewCount(); ++i) {
+    panel->GetChildViewAt(static_cast<int>(i))
+        ->SetBackgroundColor(static_cast<int>(i) == switcher_->picked ? kSwitcherPicked : kSwitcherCard);
+  }
   const CefSize size = panel->GetPreferredSize();
   const CefRect area = window_->GetBounds();
   switcher_->overlay->SetBounds(CefRect((std::max)(0, (area.width - size.width) / 2),
                                         (std::max)(0, (area.height - size.height) / 2), size.width, size.height));
   switcher_->overlay->SetVisible(true);
   switcher_->shown = true;
+  WatchOverlayPaint("tab switcher", panel, kSwitcherPlate);
   CHECK_TRACE("tab switcher shown: " << switcher_->ids.size() << " cards, on " << switcher_->picked + 1 << ": " << titles);
 }
 

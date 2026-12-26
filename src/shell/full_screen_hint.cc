@@ -8,6 +8,7 @@
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_panel.h"
 #include "include/wrapper/cef_closure_task.h"
+#include "shell/overlay_paint.h"
 
 namespace argo {
 namespace {
@@ -37,7 +38,6 @@ void FullScreenHint::Show(CefRefPtr<CefWindow> window, const std::string& text, 
   if (!window) return;
   CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(nullptr);
   panel->SetToFillLayout();
-  panel->SetBackgroundColor(kBack);
   CefRefPtr<CefLabelButton> words = CefLabelButton::CreateLabelButton(new Words(std::move(pressed)), text);
   words->SetEnabledTextColors(kWords);
   words->SetFontList("Segoe UI, 15px");
@@ -49,8 +49,10 @@ void FullScreenHint::Show(CefRefPtr<CefWindow> window, const std::string& text, 
   const int width = wanted.width + 32, height = wanted.height + 16;
   overlay_ = window->AddOverlayView(panel, CEF_DOCKING_MODE_CUSTOM, false);
   if (!overlay_) return;
+  PaintOverlay(panel, kBack);
   overlay_->SetBounds(CefRect((window->GetClientAreaBoundsInScreen().width - width) / 2, kBelowTop, width, height));
   overlay_->SetVisible(true);
+  WatchOverlayPaint("full screen hint", panel, kBack);
   CefRefPtr<CefOverlayController> overlay = overlay_;
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefOverlayController> shown) {
     if (shown->IsValid()) shown->SetVisible(false);

@@ -181,6 +181,7 @@ set(ARGO_SHELL_SRCS
   src/shell/site_shield.cc
   src/shell/helper_app.cc
   src/shell/helper_app.h
+  src/shell/overlay_paint.cc
   src/shell/app_menu.cc
   src/shell/peek.cc
   src/shell/sidebar_mouse.cc
