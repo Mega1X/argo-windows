@@ -13,6 +13,7 @@
 #include "shell/agents.h"
 #include "shell/browser_window.h"
 #include "shell/clipboard.h"
+#include "shell/overlay_paint.h"
 #include "shell/pointer_press.h"
 #include "shell/shortcuts.h"
 
@@ -101,16 +102,14 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   peek.veil = MakeButton(std::string(), "Close Peek", false);
   peek.veil->SetInkDropEnabled(false);
   peek.veil->SetFocusable(false);
-  peek.veil->SetBackgroundColor(VeilOf(SidebarColor()));
 
   peek.card = CefPanel::CreatePanel(nullptr);
-  peek.card->SetBackgroundColor(SidebarColor());
   CefBoxLayoutSettings column;
   column.horizontal = false;
   column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
   CefRefPtr<CefBoxLayout> layout = peek.card->SetToBoxLayout(column);
   CefRefPtr<CefPanel> bar = CefPanel::CreatePanel(nullptr);
-  bar->SetBackgroundColor(SidebarColor());
+  peek.bar = bar;
   CefBoxLayoutSettings row;
   row.horizontal = true;
   row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
@@ -143,6 +142,7 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
     peek.bar_overlay = window_->AddOverlayView(bar, CEF_DOCKING_MODE_CUSTOM, false);
     if (peek.bar_overlay) peek.bar_overlay->SetVisible(false);
   }
+  PaintPeek(peek);
   if (Peek* kept = PeekOver(tab_id)) {
     kept->bar_overlay = peek.bar_overlay;
     kept->veil_overlay = peek.veil_overlay;
@@ -153,6 +153,14 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   CHECK_TRACE("peek opens: " << url.substr(0, 80));
   PlacePeeks();
   if (floats) WatchPeekBar(tab_id);
+  if (!floats) WatchOverlayPaint("peek toolbar", bar, SidebarColor());
+  // The website check's page behind is white.
+  const auto over_white = [veil = VeilOf(SidebarColor())](cef_color_t part) {
+    return (part * CefColorGetA(veil) + 255 * (255 - CefColorGetA(veil))) / 255;
+  };
+  WatchOverlayPaint("peek veil", peek.veil, CefColorSetARGB(255, over_white(CefColorGetR(SidebarColor())),
+                                                            over_white(CefColorGetG(SidebarColor())),
+                                                            over_white(CefColorGetB(SidebarColor()))));
   if (!checking_) return;
   // Where its button is, for the website check, once the card is laid out.
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int id) {
@@ -186,6 +194,15 @@ void BrowserWindow::PlacePeeks() {
   }
 }
 
+void BrowserWindow::PaintPeek(const Peek& peek) {
+  PaintOverlay(peek.veil, VeilOf(SidebarColor()));
+  PaintOverlay(peek.card, SidebarColor());
+  PaintOverlay(peek.bar, SidebarColor());
+  for (const CefRefPtr<CefLabelButton>& button : {peek.heading, peek.expand, peek.split, peek.close}) {
+    if (button) button->SetEnabledTextColors(Ink());
+  }
+}
+
 void BrowserWindow::WatchPeekBar(int tab_id) {
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int id) {
     Peek* peek = self->PeekOver(id);
@@ -203,6 +220,7 @@ void BrowserWindow::WatchPeekBar(int tab_id) {
                                          at ? at->y - window.y - card.y : 0, card.width, card.y, kBarHeight, false, now);
     if (shown == was) return;
     peek->bar_overlay->SetVisible(shown);
+    if (shown) WatchOverlayPaint("peek toolbar", peek->bar, self->SidebarColor());
     if (self->checking_) LOG(WARNING) << "check: peek toolbar " << (shown ? "shown" : "hidden");
   }, CefRefPtr<BrowserWindow>(this), tab_id), core::BarReveal::kEvery);
 }

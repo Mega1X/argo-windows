@@ -18,6 +18,7 @@
 #include "shell/app_icon.h"
 #include "shell/browser_window.h"
 #include "shell/devtools.h"
+#include "shell/overlay_paint.h"
 #include "shell/page_menu.h"
 #include "shell/pointer_press.h"
 
@@ -453,6 +454,7 @@ void LittleWindow::FloatBar() {
   window_->RemoveChildView(bar_);
   bar_overlay_ = window_->AddOverlayView(bar_, CEF_DOCKING_MODE_CUSTOM, true);
   if (!bar_overlay_) return;
+  PaintOverlay(bar_, kBar);
   window_->Layout();
   ShowBar(false);
   WatchBar();
@@ -461,7 +463,9 @@ void LittleWindow::FloatBar() {
 void LittleWindow::ShowBar(bool shown) {
   if (!bar_overlay_ || !window_) return;
   if (shown) bar_overlay_->SetBounds(CefRect(0, 0, window_->GetClientAreaBoundsInScreen().width, core::kLittleBarHeight));
+  if (shown) PaintOverlay(bar_, kBar);
   bar_overlay_->SetVisible(shown);
+  if (shown) WatchOverlayPaint("little window toolbar", bar_, kBar);
   LITTLE_TRACE("toolbar " << (shown ? "shown" : "hidden"));
 }
 

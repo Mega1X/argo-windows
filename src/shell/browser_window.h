@@ -405,7 +405,7 @@ class BrowserWindow : public CefWindowDelegate,
     int tab = 0;
     std::string url, title;
     CefRefPtr<CefBrowserView> view;
-    CefRefPtr<CefPanel> card;
+    CefRefPtr<CefPanel> card, bar;
     CefRefPtr<CefLabelButton> heading, expand, split, close;
     CefRefPtr<CefLabelButton> veil;  // over the page behind: a press closes the Peek
     CefRefPtr<CefOverlayController> veil_overlay, overlay;
@@ -425,6 +425,7 @@ class BrowserWindow : public CefWindowDelegate,
   void SplitPeek(int tab);
   void LoadPeekInTab(int tab);
   void PlacePeeks();
+  void PaintPeek(const Peek& peek);
   void WatchPeekBar(int tab);
   void RefreshPeek(const Peek& peek);
   bool PeekPressed(CefRefPtr<CefButton> button);

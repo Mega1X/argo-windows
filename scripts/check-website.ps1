@@ -1413,6 +1413,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Its toolbar hidden until the pointer is at the top, or Ctrl+L.
   $checks += Test-Argo "little-hidden-bar" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||until:check: little window toolbar hidden||chord:11+4C" $null $null "loaded 200 https://example.com/" "check: little window toolbar shown" '{"searchSuggestions": false, "autoHideLittleWindowToolbar": true}' $null 25
+  # What floats over a page has its own ground on the screen, so the page's words don't show between its own.
+  foreach ($painted in @(@("switcher", "tab switcher"), @("full-screen", "full screen hint"), @("agents", "agent pill"),
+                         @("peek", "peek toolbar"), @("peek", "peek veil"), @("peek-hidden-bar", "peek toolbar"),
+                         @("little-hidden-bar", "little window toolbar"))) {
+    $paintLog = Join-Path $out "$($painted[0]).log"
+    if ((Test-Path $paintLog) -and -not (Select-String -Path $paintLog -SimpleMatch "check: $($painted[1]) is painted" -Quiet)) {
+      $checks += "$($painted[0]): the $($painted[1]) shows the page through it"
+    }
+  }
   # On the data Arc's import left: a link to a site whose profile was picked opens for the space on it, as if from another app.
   $arcData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-imported-arc"
   $arcProfile = @((Get-Content (Join-Path $arcData "sidebar.json") -Raw | ConvertFrom-Json).profiles)[0]

@@ -8,6 +8,7 @@
 #include "include/views/cef_panel.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "shell/agents.h"
+#include "shell/overlay_paint.h"
 #include "shell/shortcuts.h"
 
 namespace argo {
@@ -57,6 +58,8 @@ void Position(Pill& pill) {
   const CefRect area = pill.window->GetClientAreaBoundsInScreen();
   const CefSize wanted = pill.panel->GetPreferredSize();
   const int width = wanted.width < area.width - 32 ? wanted.width : area.width - 32;
+  // Each time: the space may have brought its own theme since.
+  PaintOverlay(pill.panel, kBack);
   pill.overlay->SetBounds(CefRect((area.width - width) / 2, area.height - wanted.height - kAboveBottom, width, wanted.height));
 }
 
@@ -81,7 +84,6 @@ void AgentPill::Show(CefRefPtr<CefWindow> window, const std::string& text) {
   line.between_child_spacing = 6;
   line.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
   CefRefPtr<CefBoxLayout> layout = pill.panel->SetToBoxLayout(line);
-  pill.panel->SetBackgroundColor(kBack);
   pill.words = Label(text, kWords, "Segoe UI, 13px", false);
   pill.panel->AddChildView(pill.words);
   CefRefPtr<CefLabelButton> take_over = Label("Take over", kButton, "Segoe UI, Semi-Bold 13px", true);
@@ -96,6 +98,7 @@ void AgentPill::Show(CefRefPtr<CefWindow> window, const std::string& text) {
   }
   Position(pill);
   pill.overlay->SetVisible(true);
+  WatchOverlayPaint("agent pill", pill.panel, kBack);
 }
 
 // static

@@ -18,6 +18,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/browser_window.h"
 #include "shell/clipboard.h"
+#include "shell/overlay_paint.h"
 #include "shell/pointer_press.h"
 
 #define CHECK_TRACE(msg)                             \
@@ -638,9 +639,9 @@ void BrowserWindow::ShowDropLine(const std::optional<core::SidebarLanding>& land
   if (!drop_line_ || !drop_line_->IsValid()) {
     CefRefPtr<CefPanel> line = CefPanel::CreatePanel(nullptr);
     line->SetToFillLayout();
-    line->SetBackgroundColor(kAegean);
     drop_line_ = window_->AddOverlayView(line, CEF_DOCKING_MODE_CUSTOM, false);
     if (!drop_line_) return;
+    PaintOverlay(line, kAegean);
   }
   const CefRect window = window_->GetClientAreaBoundsInScreen();
   const int inset = 8 + 16 * landing->depth;
