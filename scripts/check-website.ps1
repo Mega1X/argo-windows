@@ -115,6 +115,9 @@
 #               goes back to example.com
 #   tab-closed - example.com, then example.org in a new tab and Ctrl+W: the tab goes from the
 #               sidebar and example.com is shown again (a page's close had waited forever)
+#   last-tab  - example.com as the only tab and Ctrl+W: a new tab takes its place and Argo stays open
+#   icons     - the space editor with three icons pressed in turn; icon-saved, icon-let-go and icon-typed save
+#               one over a typed one, take it out by pressing it again, and type one beside another
 #   reset     - example.com pinned, example.org typed in its tab, then Reset Pinned Tab from the
 #               bar: it goes back to example.com
 #   reset-all - the same, with Reset all tabs in this Space from the bar
@@ -336,6 +339,14 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: back is at (\d+) (\d+)" | Select-Object -Last 1
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where Back is" }
+      }
+      elseif ($part -match "^icon:(\d+)$") {
+        # The pointer over one of the space editor's icons, where Argo's log says it is; "icon:25" is Save, after the 24.
+        $number = [int]$Matches[1]
+        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: icons \d+ of \d+ in sight, at (.*)$" | Select-Object -Last 1
+        $places = if ($at) { @($at.Matches[0].Groups[1].Value.Trim() -split " ") } else { @() }
+        if ($places.Count -ge $number) { $xy = $places[$number - 1] -split ","; $null = [Argo.Keys]::SetCursorPos([int]$xy[0], [int]$xy[1]) }
+        else { Write-Host "$name`: the log doesn't say where icon $number is" }
       }
       elseif ($part -eq "peekexpand:") {
         # The pointer over a Peek's Open as Tab, where Argo's log says it is.
@@ -749,6 +760,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "switcher-arrow" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||hold:11+09+25" $null $null "loaded 200 https://example.com/" "check: tab switcher picked 1/2" '{"searchSuggestions": false}' $null 30
   # Close Tab (Ctrl+W, as the sidebar's x does): example.org's tab goes, and example.com is shown again.
   $checks += Test-Argo "tab-closed" "https://example.com/" "chord:11+54||example.org{ENTER}||{F6}||chord:11+57" $null $null "loaded 200 https://example.com/" "check: closed tab, 1 left, showing https://example.com/" '{"searchSuggestions": false}' $null 25
+  # Close Tab on the only tab leaves a new tab, and closing that one leaves it: Argo stays open.
+  $checks += Test-Argo "last-tab" "https://example.com/" "{F6}||chord:11+57||chord:11+57" $null $null "loaded 200 https://example.com/" "check: the only new tab stays" '{"searchSuggestions": false}' $null 25
+  $checks += Test-StaysOpen "last-tab"
+  if (-not (Select-String -Path (Join-Path $out "last-tab.log") -Pattern "check: the last page closed: a new tab, 1 listed" -SimpleMatch -Quiet)) {
+    $checks += "last-tab: no new tab took its place"
+  }
   # Lookout: a page from a small server on this PC whose link fills it; the pointer rests on it and
   # nothing is pressed. The server must be asked for the linked page ahead (Sec-Purpose: prefetch),
   # and Argo must log the speculation.
@@ -1466,6 +1483,16 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 308 wide"
   # Edit Space… with an icon typed beside the name: the sidebar shows it, in the space's colours.
   $checks += Test-Argo "styled" $null "edit space{ENTER}||+{TAB}W{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'W' #"
+  # The editor's icons: every one is in sight, and the screenshot shows only the last one pressed as chosen.
+  $checks += Test-Argo "icons" "https://example.com/" "{F6}||edit space{ENTER}||icon:1||click:||icon:12||click:||icon:24||click:||icon:15" $null $null "loaded 200 https://example.com/" "check: icons 24 of 24 in sight" '{"searchSuggestions": false}' $null 30
+  if (-not (Select-String -Path (Join-Path $out "icons.log") -Pattern "check: icon picked: creditcard.fill, the box has '\S+'" -Quiet)) {
+    $checks += "icons: the last icon pressed wasn't picked"
+  }
+  # An icon picked over a typed one and saved; then, in the same space, pressed again: it has none.
+  $checks += Test-Argo "icon-saved" "https://example.com/" "{F6}||edit space{ENTER}||+{TAB}W||icon:3||click:||icon:25||click:" $null $null "loaded 200 https://example.com/" "check: space symbol 'flag.fill'" '{"searchSuggestions": false}' $null 30
+  $checks += Test-Argo "icon-let-go" "https://example.com/" "{F6}||edit space{ENTER}||icon:3||click:||icon:25||click:" "icon-saved" $null "loaded 200 https://example.com/" "check: space symbol ''" $null $null 30
+  # A second icon typed beside the first takes its place.
+  $checks += Test-Argo "icon-typed" $null "edit space{ENTER}||+{TAB}W||V{ENTER}||example.com{ENTER}" $null $null "loaded 200 https://example.com/" "check: space look 'V' #"
   # Search This Space With DuckDuckGo from the bar: words typed in the space search there, and still do at the next launch.
   $checks += Test-Argo "engined" $null "search this space with duckduckgo{ENTER}||{F6}||argo ship{ENTER}" $null $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo" '{"searchSuggestions": false}'
   $checks += Test-Argo "searched" $null "{F6}||argo ship{ENTER}" "engined" $null "loaded * https://duckduckgo.com/*" "check: search engine duckduckgo"

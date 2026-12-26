@@ -27,6 +27,13 @@ size_t Utf8Prefix(std::string_view s, size_t max_chars, bool* cut) {
 
 }  // namespace
 
+AfterPage AfterPageGone(bool pages_left, bool window_closing) {
+  if (pages_left) return AfterPage::kNothing;
+  return window_closing ? AfterPage::kCloseWindow : AfterPage::kNewTab;
+}
+
+bool CloseKeepsTab(bool start_page, bool others_open) { return start_page && !others_open; }
+
 std::string TabLabel(std::string_view title, std::string_view url) {
   std::string label = Trim(title);
   if (label.empty() || label == url || IsStartPage(label)) {
