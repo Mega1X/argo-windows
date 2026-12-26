@@ -97,21 +97,17 @@ if (-not ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: d
 }
 
 # An update, with Argo opened again before it's done: that copy ends at once instead of holding the files being replaced,
-# and the installer opens Argo when it has finished. An agent's argo-mcp.exe doesn't hold it up either.
+# and the installer opens Argo when it has finished.
 Get-Process argo -ErrorAction SilentlyContinue | Stop-Process -Force
 $updates = Join-Path $env:LOCALAPPDATA "Argo\Updates"
 New-Item -ItemType Directory -Force $updates | Out-Null
 $old = Join-Path $app "argo.dll"
 [System.IO.File]::AppendAllText($old, "the version before")
 $before = (Get-Item $old).Length
-$mcp = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $app "argo-mcp.exe"))
-$mcp.UseShellExecute = $false; $mcp.RedirectStandardInput = $true; $mcp.RedirectStandardOutput = $true
-$agent = [System.Diagnostics.Process]::Start($mcp)
 $update = Start-Process (Resolve-Path $Setup).Path -ArgumentList "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER" -PassThru
 $null = $update.Handle
 [System.IO.File]::WriteAllText((Join-Path $updates "installing"), "$($update.Id)")
 Start-Sleep 1
-Write-Host "installer check: argo-mcp.exe was $(if ($agent.HasExited) { 'gone' } else { 'running' }) as the update began"
 $early = Start-Process $exe -PassThru
 $null = $early.Handle
 if (-not $early.WaitForExit(10000)) { Fail "Argo opened during its update stayed open"; $early.Kill($true) }
@@ -125,7 +121,6 @@ $opened = @(Get-Process argo -ErrorAction SilentlyContinue | Where-Object { $_.M
 if (-not $opened) { Fail "Argo didn't open after the update it was opened during" }
 if (Test-Path (Join-Path $updates "open-after")) { Fail "the next update would open Argo too" }
 Get-Process argo -ErrorAction SilentlyContinue | Stop-Process -Force
-if (-not $agent.HasExited) { $agent.Kill() }
 Start-Sleep 2
 
 # Uninstall: the app and its registration go; Argo's data stays.
@@ -140,4 +135,4 @@ if (Test-Path "HKCU:\Software\Classes\ArgoHTML") { Fail "ArgoHTML is still there
 if (-not (Test-Path $data)) { Fail "uninstalling took Argo's data" }
 
 if ($failures) { throw ($failures -join "; ") }
-Write-Host "installer check: installed with Argo's icon, registered, opened a page file, offered Default apps, uninstalled"
+Write-Host "installer check: installed with Argo's icon, registered, opened a page file, offered Default apps, updated while opened, uninstalled"

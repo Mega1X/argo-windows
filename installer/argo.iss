@@ -40,7 +40,7 @@ SetupIconFile=..\resources\win\argo.ico
 UninstallDisplayIcon={app}\argo.exe
 UninstallDisplayName={#AppName}
 ChangesAssociations=yes
-CloseApplications=force
+CloseApplications=yes
 
 [Files]
 ; The build without what only its tests, debugging and the build itself use.

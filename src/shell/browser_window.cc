@@ -1076,7 +1076,8 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   for (const auto& [space, parked] : parked_) {
     for (const Tab& tab : parked.tabs) try_close(tab);
   }
-  window_going_ = all_closed;
+  // A page may close at once and bring its own call here, inside this one: that call's yes stands.
+  if (all_closed) window_going_ = true;
   return all_closed;
 }
 
