@@ -84,6 +84,12 @@ namespace argo {
 namespace {
 
 constexpr int kPadding = 12;
+constexpr int kWindowWidth = 1440, kWindowHeight = 900;  // a new window's; a smaller screen's work area limits it
+// The sidebar's words, for reading at arm's length: the engine's own 12 pixels are a caption's size.
+constexpr char kTextFont[] = "Segoe UI, 14px";
+constexpr char kHeadingFont[] = "Segoe UI, Segoe UI Emoji, Bold 14px";
+constexpr char kSmallFont[] = "Segoe UI, 12px";
+constexpr size_t kNoticeLines = 4;
 
 // Argo's palette (CLAUDE.md, "Design"). GUESS: the Mac's glass sidebar becomes a
 // plain light surface here until the window gets Mica or acrylic.
@@ -848,7 +854,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->SetTitle("Argo");
     sidebar_->SetVisible(true);
     NewTab(std::string());
-    window->CenterWindow(CefSize(1280, 820));
+    window->CenterWindow(CefSize(kWindowWidth, kWindowHeight));
     window->Show();
     activated_ = ++g_activations;
     address_->RequestFocus();
@@ -862,7 +868,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->SetTitle(look.title);
     sidebar_->SetVisible(true);
     NewTab(first_);
-    window->CenterWindow(CefSize(1280, 820));
+    window->CenterWindow(CefSize(kWindowWidth, kWindowHeight));
     window->Show();
     activated_ = ++g_activations;
     address_->RequestFocus();
@@ -905,7 +911,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   } else {
     NewTab(first_);
   }
-  window->CenterWindow(CefSize(1280, 820));
+  window->CenterWindow(CefSize(kWindowWidth, kWindowHeight));
   // A window reopened at launch goes where it was, while enough of it is on a screen.
   bool placed = false;
   if (restored_ && restored_->frame) {
@@ -1002,6 +1008,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
   space_panel_ = nullptr;
   notice_ = nullptr;
+  notice_lines_.clear();
   find_panel_ = nullptr;
   find_overlay_ = nullptr;
   preview_overlay_ = nullptr;
@@ -1346,7 +1353,7 @@ CefRefPtr<CefLabelButton> BrowserWindow::MakeButton(const std::string& text,
   button->SetTooltipText(name);
   button->SetEnabledTextColors(Ink());
   button->SetTextColor(CEF_BUTTON_STATE_DISABLED, Secondary());
-  if (icon) button->SetFontList("Segoe UI, Segoe UI Symbol, 14px");
+  button->SetFontList(icon ? "Segoe UI, Segoe UI Symbol, 16px" : kTextFont);
   return button;
 }
 
@@ -1414,7 +1421,7 @@ void BrowserWindow::InkControls() {
     button->SetTextColor(CEF_BUTTON_STATE_DISABLED, Secondary());
   }
   for (const CefRefPtr<CefLabelButton>& quiet :
-       {space_cancel_, new_tab_, tidy_, instant_label_, downloads_close_, notice_, find_previous_, find_next_, find_close_}) {
+       {space_cancel_, new_tab_, tidy_, instant_label_, downloads_close_, find_previous_, find_next_, find_close_}) {
     if (quiet) quiet->SetEnabledTextColors(Secondary());
   }
   for (const CefRefPtr<CefLabelButton>& heading : {space_heading_, downloads_title_}) {
@@ -1499,6 +1506,7 @@ void BrowserWindow::BuildSidebar() {
   address_ = CefTextfield::CreateTextfield(this);
   address_->SetPlaceholderText("Search or enter an address");
   address_->SetAccessibleName("Address");
+  address_->SetFontList(kTextFont);
   sidebar_->AddChildView(address_);
 
   // The command bar's rows, under the field while typing in it.
@@ -1514,7 +1522,7 @@ void BrowserWindow::BuildSidebar() {
   space_panel_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings panel_column;
   panel_column.horizontal = false;
-  panel_column.between_child_spacing = 4;
+  panel_column.between_child_spacing = 8;
   space_panel_->SetToBoxLayout(panel_column);
   auto text_line = [this](const std::string& name) {
     CefRefPtr<CefLabelButton> line = MakeButton(std::string(), name, false);
@@ -1525,6 +1533,7 @@ void BrowserWindow::BuildSidebar() {
   };
   space_heading_ = text_line("Space");
   space_heading_->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
+  space_heading_->SetFontList(kHeadingFont);
   space_panel_->AddChildView(space_heading_);
   // The space editor's icon (an emoji) beside its name, and its colours below.
   CefRefPtr<CefPanel> naming = CefPanel::CreatePanel(nullptr);
@@ -1535,9 +1544,11 @@ void BrowserWindow::BuildSidebar() {
   space_icon_ = CefTextfield::CreateTextfield(this);
   space_icon_->SetPlaceholderText("Icon");
   space_icon_->SetAccessibleName("Space icon");
+  space_icon_->SetFontList("Segoe UI, Segoe UI Emoji, 14px");
   space_name_ = CefTextfield::CreateTextfield(this);
   space_name_->SetPlaceholderText("Name");
   space_name_->SetAccessibleName("Space name");
+  space_name_->SetFontList(kTextFont);
   naming->AddChildView(space_icon_);
   naming->AddChildView(space_name_);
   naming_layout->SetFlexForView(space_icon_, 1);
@@ -1597,6 +1608,7 @@ void BrowserWindow::BuildSidebar() {
   space_profile_name_ = CefTextfield::CreateTextfield(this);
   space_profile_name_->SetPlaceholderText("Profile name");
   space_profile_name_->SetAccessibleName("Profile name");
+  space_profile_name_->SetFontList(kTextFont);
   space_panel_->AddChildView(space_profile_name_);
   space_note_ = text_line("Message");
   space_note_more_ = text_line("Message");
@@ -1618,7 +1630,7 @@ void BrowserWindow::BuildSidebar() {
 
   space_label_ = MakeButton("Space", "Edit space", false);
   space_label_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  space_label_->SetFontList("Segoe UI, Bold 12px");
+  space_label_->SetFontList(kHeadingFont);
   sidebar_->AddChildView(space_label_);
 
   new_tab_ = MakeButton("New tab", "New tab", false);
@@ -1636,7 +1648,7 @@ void BrowserWindow::BuildSidebar() {
   // Tidy Tabs' offer under the divider, at its right end, as the Mac's divider has it.
   tidy_row_ = CefPanel::CreatePanel(nullptr);
   tidy_ = MakeButton("Tidy", "Tidy Today's tabs into groups", false);
-  tidy_->SetFontList("Segoe UI, 11px");
+  tidy_->SetFontList(kSmallFont);
   tidy_->SetEnabledTextColors(Secondary());
   tidy_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_RIGHT);
   tidy_row_->AddChildView(tidy_);
@@ -1667,7 +1679,7 @@ void BrowserWindow::BuildSidebar() {
   CefRefPtr<CefBoxLayout> head_layout = downloads_head->SetToBoxLayout(head_row);
   downloads_title_ = MakeButton("Downloads", "Downloads", false);
   downloads_title_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  downloads_title_->SetFontList("Segoe UI, Bold 12px");
+  downloads_title_->SetFontList(kHeadingFont);
   downloads_title_->SetInkDropEnabled(false);
   downloads_title_->SetEnabled(false);
   downloads_title_->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
@@ -1685,10 +1697,20 @@ void BrowserWindow::BuildSidebar() {
   downloads_panel_->SetVisible(false);
   sidebar_->AddChildView(downloads_panel_);
 
-  // "Auto archived 3 tabs", once someone is at the window; a press hides it.
-  notice_ = MakeButton(std::string(), "Archived tabs", false);
-  notice_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  notice_->SetEnabledTextColors(Secondary());
+  // "Auto archived 3 tabs", once someone is at the window; a press hides it. A label is one line, so a sentence has one
+  // for each of its lines.
+  notice_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings notice_column;
+  notice_column.horizontal = false;
+  notice_->SetToBoxLayout(notice_column);
+  for (size_t i = 0; i < kNoticeLines; ++i) {
+    CefRefPtr<CefLabelButton> line = MakeButton(std::string(), "Notice", false);
+    line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    line->SetInkDropEnabled(false);
+    line->SetInsets(CefInsets(2, 8, 2, 8));
+    notice_lines_.push_back(line);
+    notice_->AddChildView(line);
+  }
   notice_->SetVisible(false);
   sidebar_->AddChildView(notice_);
 }
@@ -1754,10 +1776,25 @@ void BrowserWindow::ShowArchiveNotice() {
 void BrowserWindow::ShowNotice(const std::string& text) {
   if (!notice_) return;
   tidy_rename_.reset();
-  notice_->SetText(text);
+  // The whole of it, over as many lines as the sidebar's width asks for: the first label measures.
+  const int room = SidebarWide() - 2 * kPadding;
+  const std::vector<std::string> lines = core::WrapWords(text, [&](const std::string& line) {
+    notice_lines_.front()->SetText(line);
+    return notice_lines_.front()->GetPreferredSize().width <= room;
+  }, kNoticeLines);
+  bool whole = true;
+  for (size_t i = 0; i < notice_lines_.size(); ++i) {
+    const bool used = i < lines.size();
+    notice_lines_[i]->SetText(used ? lines[i] : std::string());
+    notice_lines_[i]->SetAccessibleName(used ? lines[i] : std::string("Notice"));
+    notice_lines_[i]->SetTooltipText(used ? text : std::string());
+    notice_lines_[i]->SetVisible(used);
+    whole &= !used || notice_lines_[i]->GetPreferredSize().width <= room;
+  }
   notice_->SetVisible(true);
   Relayout();
   CHECK_TRACE("notice: " << text);
+  CHECK_TRACE("notice " << (whole ? "shows all of itself" : "is cut off") << ", lines " << lines.size());
   const int shown = ++notice_shown_;
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int shown) {
     if (self->notice_ && self->notice_shown_ == shown) {
@@ -1771,6 +1808,12 @@ void BrowserWindow::ShowNotice(const std::string& text) {
 void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
   CHECK_TRACE("focus " << view->GetTypeString().ToString());
   if (address_ && view->IsSame(address_)) {
+    // The page's whole address to read, copy and change, in place of its short form.
+    if (const Tab* tab = ShownTab()) {
+      const std::string full = ShownAddress(tab->url);
+      const std::string says = address_->GetText().ToString();
+      if (says != full && says == core::ShortAddress(full)) SetAddressText(full);
+    }
     // From its end back, which leaves a long address showing its start.
     address_->SelectAll(true);
     SelectAddressAfterPress();
@@ -1896,7 +1939,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     HideFindBar();
   } else if (downloads_close_ && button->IsSame(downloads_close_)) {
     ShowDownloads(false);
-  } else if (notice_ && button->IsSame(notice_)) {
+  } else if (std::any_of(notice_lines_.begin(), notice_lines_.end(),
+                         [&](const CefRefPtr<CefLabelButton>& line) { return button->IsSame(line); })) {
     notice_->SetVisible(false);
     Relayout();
     if (tidy_rename_) RevertTidyDownload();
@@ -2085,7 +2129,8 @@ bool BrowserWindow::OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEv
       textfield->SetText(bar_typed_);
       return true;
     }
-    // Put back the shown page's address and hand focus back to the page.
+    // Put back the shown page's address and hand focus back to the page. Nothing typed is left to keep.
+    bar_typed_.clear();
     const Tab* tab = ShownTab();
     ShowAddress(tab ? tab->url : std::string());
     if (tab && tab->view) tab->view->RequestFocus();
@@ -2567,7 +2612,7 @@ void BrowserWindow::RefreshDownloads() {
       row.subtitle->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
       row.subtitle->SetInkDropEnabled(false);
       row.subtitle->SetEnabled(false);
-      row.subtitle->SetFontList("Segoe UI, 11px");
+      row.subtitle->SetFontList(kSmallFont);
       words->AddChildView(row.name);
       words->AddChildView(row.subtitle);
       line->AddChildView(words);
@@ -2810,7 +2855,9 @@ void BrowserWindow::SetAddressText(const std::string& text) {
 
 void BrowserWindow::ShowAddress(const std::string& url) {
   if (!address_) return;
-  const std::string text = ShownAddress(url);
+  // Its short form while nobody is in the field; OnFocus puts the whole address there.
+  const std::string full = ShownAddress(url);
+  const std::string text = address_->HasFocus() ? full : core::ShortAddress(full);
   bar_text_ = text;
   if (address_->GetText().ToString() != text) SetAddressText(text);
   // From its start: the end of a long address says nothing of whose page it is.
@@ -4964,7 +5011,7 @@ void BrowserWindow::RefreshSpaceLabel() {
     CHECK_TRACE("pinned tabs collapsed in this space");
   }
   space_label_->SetText(mark.empty() ? title : mark + "  " + title);
-  space_label_->SetFontList("Segoe UI, Segoe UI Emoji, Bold 12px");
+  space_label_->SetFontList(kHeadingFont);
   CefRefPtr<CefImage> picture;
   if (shown && shown->picture) {
     const std::string base64 = core::SpacePicture(shown->id);
@@ -5642,7 +5689,7 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.close = MakeButton(CloseIcon(), "Close tab", true);
   // Developer Mode's host and port (the Mac's subtitle), beside the title in the row.
   tab.developer = MakeButton("", "Developer Mode", false);
-  tab.developer->SetFontList("Segoe UI, 11px");
+  tab.developer->SetFontList(kSmallFont);
   tab.developer->SetEnabledTextColors(Secondary());
   tab.developer->SetVisible(false);
   tab.developer->SetFocusable(false);
@@ -6039,7 +6086,7 @@ void BrowserWindow::TidyTitle(int id, bool compact) {
       return;
     }
     const int width = now->label ? now->label->GetBounds().width : 0;
-    const int room = width > 0 ? width / 7 : 24;  // about 7 pixels a character in the sidebar's font
+    const int room = width > 0 ? width / 8 : 24;  // about 8 pixels a character in the sidebar's font
     const std::string name = core::TidyTitleName(text, shown, room);
     if (name.empty()) {
       CHECK_TRACE_OF(self, "tidy title: kept the title");
