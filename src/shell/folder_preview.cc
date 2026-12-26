@@ -2,8 +2,9 @@
 // every tab in it, the last used first, under a field to search them. Leaving the card and its folder closes it, unless the
 // person has typed, used the arrows or opened a tab's menu in it: then Escape, a pick or a press elsewhere does. What it
 // lists is ArgoCore's (FolderPreviews.swift); Settings > Previews turns it off. A favorite or pinned tab on Linear, Notion,
-// Figma or Confluence has a card too, of the pages visited there (RecentPages.swift), and one on Gmail or a calendar
-// the unread mail or the rest of today (SiteCards.swift), read with the space's sign-in while the pointer rests there.
+// Figma or Confluence has a card too, of the pages visited there (RecentPages.swift), and one on Gmail, Outlook
+// or a calendar the unread mail or the rest of today (SiteCards.swift), read with the space's sign-in while the pointer rests
+// there. A Google Calendar tab's row counts down to the next meeting, read every five minutes.
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -55,6 +56,8 @@ constexpr int kBeside = 4, kInside = 18;       // from the sidebar, and from the
 
 constexpr std::chrono::seconds kCardFresh{60}, kCardAnswer{30};  // how long a site's answer serves, and may take
 constexpr int kCalendarAnswer = 25000;
+constexpr std::chrono::seconds kCountdownFresh{300};
+constexpr int64_t kCountdownFirst = 2000, kCountdownEvery = 30000;
 
 const std::string kTabMark = "tab:";  // before a tab's id, where a folder's own id would be
 
@@ -159,38 +162,97 @@ std::string BrowserWindow::RecentPagesOf(const std::string& previewed, int* coun
 }
 
 bool BrowserWindow::SiteCardReady(const std::string& previewed, const Tab& tab, const core::SiteCardSource& source) {
+  if (ReadSiteCard(source, kCardFresh)) return true;
+  site_cards_[space_ + "\n" + source.url].rested = previewed + "\n" + tab.url;
+  return false;
+}
+
+bool BrowserWindow::ReadSiteCard(const core::SiteCardSource& source, std::chrono::seconds fresh) {
   const std::string key = space_ + "\n" + source.url;
   const auto now = std::chrono::steady_clock::now();
   SiteCard& card = site_cards_[key];
-  if (card.status >= 0 && now - card.came < kCardFresh) return true;
+  if (card.status >= 0 && now - card.came < fresh) return true;
   if (card.reading && now - card.asked < kCardAnswer) return false;
   card.reading = true;
   card.asked = now;
-  auto got = [self = CefRefPtr<BrowserWindow>(this), key, previewed, asked = now, url = tab.url](int status, const std::string& body) {
+  auto got = [self = CefRefPtr<BrowserWindow>(this), key, asked = now](int status, const std::string& body) {
     const auto found = self->site_cards_.find(key);
     if (found == self->site_cards_.end() || found->second.asked != asked) return;
     found->second.reading = false;
     found->second.status = status;
     found->second.body = body;
     found->second.came = std::chrono::steady_clock::now();
+    const std::string rested = std::exchange(found->second.rested, std::string());
     if (!self->window_ || self->window_closing_) return;
     CHECK_TRACE_OF(self, "site card read: " << status << ", " << body.size() << " bytes");
-    // The pointer is still on the tab, and the tab where it was.
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::RefreshCountdowns, self));
+    // The pointer is still on the tab whose card waited, and the tab where it was.
+    if (rested.empty()) return;
+    const std::string previewed = rested.substr(0, rested.find('\n')), url = rested.substr(rested.find('\n') + 1);
     const std::optional<CefPoint> at = PointerAt();
     if (!at || !InFront(self->window_->GetWindowHandle()) || self->PreviewedAt(*at) != previewed) return;
-    const Tab* rested = self->FindTab(std::atoi(previewed.c_str() + kTabMark.size()));
-    if (rested && rested->url == url && self->folder_preview_.folder != previewed) self->OpenFolderPreview(previewed);
+    const Tab* tab = self->FindTab(std::atoi(previewed.c_str() + kTabMark.size()));
+    if (tab && tab->url == url && self->folder_preview_.folder != previewed) self->OpenFolderPreview(previewed);
   };
-  // The website check's own server stands in for Google.
-  const char* test = checking_ ? std::getenv(source.script.empty() ? "ARGO_TEST_MAIL_FEED" : "ARGO_TEST_CALENDAR") : nullptr;
+  // The website check's own server stands in for the sites.
+  const char* test = checking_ ? std::getenv(source.outlook           ? "ARGO_TEST_OUTLOOK"
+                                             : source.script.empty() ? "ARGO_TEST_MAIL_FEED"
+                                                                     : "ARGO_TEST_CALENDAR")
+                               : nullptr;
   const std::string address = test && *test ? test : source.url;
-  if (source.script.empty()) {
+  const auto answered = [got](const std::string& answer) { got(answer.empty() ? 0 : 200, answer); };
+  if (source.outlook) {
+    SearchPage::Watching watching;
+    watching.stop = &core::OutlookSignedOut;
+    watching.stopped = R"({"status":401})";
+    watching.watch = [stand_in = test && *test ? address.substr(0, address.find('/', 8)) : std::string()](const std::string& params) {
+      if (params.find("/owa/") == std::string::npos) return std::string();
+      if (stand_in.empty()) return core::OutlookScript(params);
+      // The check's server under Outlook's name, and back.
+      const auto swap = [](std::string text, const std::string& from, const std::string& to) {
+        for (size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size()) text.replace(at, from.size(), to);
+        return text;
+      };
+      return swap(core::OutlookScript(swap(params, stand_in, "https://outlook.live.com")), R"(https:\/\/outlook.live.com)", stand_in);
+    };
+    SearchPage::Watch(content_, address, std::move(watching), SpaceContext(), kCalendarAnswer, answered);
+  } else if (source.script.empty()) {
     FetchSignedIn(address, SpaceContext(), std::move(got));
   } else {
-    SearchPage::Read(content_, address, source.script, SpaceContext(), kCalendarAnswer,
-                     [got](const std::string& answer) { got(answer.empty() ? 0 : 200, answer); });
+    SearchPage::Read(content_, address, source.script, SpaceContext(), kCalendarAnswer, answered);
   }
   return false;
+}
+
+void BrowserWindow::WatchCountdowns() {
+  if (incognito_ || blank_) return;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) { self->TickCountdowns(); },
+                                            CefRefPtr<BrowserWindow>(this)), kCountdownFirst);
+}
+
+void BrowserWindow::TickCountdowns() {
+  if (!window_ || window_closing_) return;
+  RefreshCountdowns();
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) { self->TickCountdowns(); },
+                                            CefRefPtr<BrowserWindow>(this)), kCountdownEvery);
+}
+
+void BrowserWindow::RefreshCountdowns() {
+  if (!window_ || window_closing_ || incognito_ || blank_) return;
+  for (Tab& tab : tabs_) {
+    std::string left;
+    if (tab.section != "today") {
+      if (const std::optional<core::SiteCardSource> source = core::WatchedCalendar(tab.url)) {
+        ReadSiteCard(*source, kCountdownFresh);
+        const SiteCard& card = site_cards_[space_ + "\n" + source->url];
+        if (card.status == 200) left = core::CalendarCountdown(card.body);
+      }
+    }
+    if (left == tab.countdown) continue;
+    tab.countdown = left;
+    CHECK_TRACE("next meeting: " << (left.empty() ? "none near" : left));
+    RefreshTabRow(tab);
+  }
 }
 
 void BrowserWindow::FolderHover(const CefPoint& at) {

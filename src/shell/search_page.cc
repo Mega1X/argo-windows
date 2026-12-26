@@ -40,7 +40,19 @@ SearchPage::SearchPage(std::string script, Done done)
 
 void SearchPage::Read(CefRefPtr<CefPanel> host, const std::string& url, const std::string& script,
                       CefRefPtr<CefRequestContext> context, int timeout_ms, Done done) {
-  CefRefPtr<SearchPage> page(new SearchPage(script, std::move(done)));
+  Open(new SearchPage(script, std::move(done)), host, url, context, timeout_ms);
+}
+
+void SearchPage::Watch(CefRefPtr<CefPanel> host, const std::string& url, Watching watching,
+                       CefRefPtr<CefRequestContext> context, int timeout_ms, Done done) {
+  CefRefPtr<SearchPage> page(new SearchPage(std::string(), std::move(done)));
+  page->watching_ = std::move(watching);
+  page->watched_url_ = url;
+  Open(page, host, "about:blank", context, timeout_ms);
+}
+
+void SearchPage::Open(CefRefPtr<SearchPage> page, CefRefPtr<CefPanel> host, const std::string& url,
+                      CefRefPtr<CefRequestContext> context, int timeout_ms) {
   if (!host) {
     page->Finish(std::string());
     return;
@@ -51,19 +63,57 @@ void SearchPage::Read(CefRefPtr<CefPanel> host, const std::string& url, const st
   page->view_->SetVisible(false);
   host->AddChildView(page->view_);
   if (CefRefPtr<CefBrowser> browser = page->view_->GetBrowser()) page->browser_ = browser;
-  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<SearchPage> page) { page->Finish(std::string()); }, page),
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<SearchPage> late) { late->Finish(std::string()); }, page),
                      timeout_ms);
 }
 
 void SearchPage::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   browser_ = browser;
   browser->GetHost()->SetAudioMuted(true);
-  if (finished_) browser->GetHost()->CloseBrowser(true);
+  if (finished_) {
+    browser->GetHost()->CloseBrowser(true);
+    return;
+  }
+  if (watched_url_.empty()) return;
+  watched_ = browser->GetHost()->AddDevToolsMessageObserver(this);
+  browser->GetHost()->ExecuteDevToolsMethod(0, "Network.enable", nullptr);
+}
+
+void SearchPage::OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success, const void* result,
+                                        size_t result_size) {
+  // The one method asked: the page can load. Outside the engine's call.
+  const std::string url = std::exchange(watched_url_, std::string());
+  if (url.empty() || finished_) return;
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<SearchPage> page, std::string address) {
+    if (page->browser_ && !page->finished_) page->browser_->GetMainFrame()->LoadURL(address);
+  }, CefRefPtr<SearchPage>(this), url));
+}
+
+void SearchPage::OnDevToolsEvent(CefRefPtr<CefBrowser> browser, const CefString& method, const void* params,
+                                 size_t params_size) {
+  if (ran_ || finished_ || !watching_.watch || method.ToString() != "Network.requestWillBeSent") return;
+  script_ = watching_.watch(std::string(static_cast<const char*>(params), params_size));
+  if (script_.empty()) return;
+  ran_ = true;
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<SearchPage> page) {
+    page->watched_ = nullptr;
+    if (page->browser_ && !page->finished_) page->Run(page->browser_->GetMainFrame());
+  }, CefRefPtr<SearchPage>(this)));
+}
+
+void SearchPage::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) {
+  if (!frame->IsMain() || ran_ || !watching_.stop || !watching_.stop(url.ToString())) return;
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<SearchPage> page) { page->Finish(page->watching_.stopped); },
+                                     CefRefPtr<SearchPage>(this)));
 }
 
 void SearchPage::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int httpStatusCode) {
-  if (!frame->IsMain() || ran_ || finished_) return;
+  if (!frame->IsMain() || ran_ || finished_ || watching_.watch) return;
   ran_ = true;
+  Run(frame);
+}
+
+void SearchPage::Run(CefRefPtr<CefFrame> frame) {
   frame->ExecuteJavaScript("Promise.resolve(" + script_ + ").then((answer) => console.log(" + Quoted(mark_) +
                                " + String(answer)), () => console.log(" + Quoted(mark_) + "));",
                            frame->GetURL(), 0);
@@ -85,6 +135,7 @@ bool SearchPage::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severit
 void SearchPage::Finish(const std::string& answer) {
   if (finished_) return;
   finished_ = true;
+  watched_ = nullptr;
   Done done = std::move(done_);
   done_ = nullptr;
   if (browser_) browser_->GetHost()->CloseBrowser(true);

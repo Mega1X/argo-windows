@@ -827,6 +827,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   PlaceSidebar();
 
   SetShortcuts();
+  WatchCountdowns();
 
   if (blank_) {
     // Its own sidebar ("This Window"), kept nowhere, with the person's own profile: the start page. The other
@@ -4674,6 +4675,8 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
                              });
       }, CefRefPtr<BrowserWindow>(this), value), 1500);
     }
+  } else if (key == "calendarTimeToNextMeeting") {
+    for (BrowserWindow* window : OpenWindows()) window->RefreshCountdowns();
   } else if (key == "sidebarOnRight") {
     for (BrowserWindow* window : OpenWindows()) window->PlaceSidebar();
   } else if (key == "sharedFavorites") {
@@ -4849,6 +4852,7 @@ void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   } else {
     NewTab(std::string());
   }
+  RefreshCountdowns();
   Relayout();
 }
 
@@ -9892,10 +9896,13 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
     tab.row->Layout();
   }
   if (tab.developer) {
-    const std::string subtitle = core::DeveloperSubtitle(tab.url);
+    std::string subtitle = core::DeveloperSubtitle(tab.url);
+    const bool counting = subtitle.empty();
+    if (counting) subtitle = tab.countdown;
     if (tab.developer->GetText().ToString() != subtitle || tab.developer->IsVisible() == subtitle.empty()) {
       tab.developer->SetText(subtitle);
-      tab.developer->SetAccessibleName("Developer Mode: " + subtitle);
+      tab.developer->SetTooltipText(counting ? "Next meeting" : "Developer Mode");
+      tab.developer->SetAccessibleName((counting ? "Next meeting: " : "Developer Mode: ") + subtitle);
       tab.developer->SetVisible(!subtitle.empty());
       tab.row->Layout();
     }

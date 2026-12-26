@@ -130,7 +130,8 @@ struct Api {
   int32_t (*archive_import_arc)(const char*, const char*, const char*) = nullptr;
   char* (*import_zen)(const char*, const unsigned char*, int, const unsigned char*, int, const char*, const char*, int*,
                       int*) = nullptr;
-  char* (*import_arc)(const char*, const char*, int*, int*) = nullptr;
+  char* (*import_arc)(const char*, const char*, const char*, int*, int*) = nullptr;
+  char* (*settings_import_arc)(const char*, const char*, const char*, const char*) = nullptr;
   char* (*welcome_sites)(const char*) = nullptr;
   char* (*shortcuts_state)(const char*, const char*, const char*) = nullptr;
   char* (*shortcuts_change)(const char*, const char*, const char*, const char*) = nullptr;
@@ -198,6 +199,10 @@ struct Api {
   void (*ranking_shown)(const char*) = nullptr;
   char* (*recent_pages)(const char*, const char*) = nullptr;
   char* (*site_card_source)(const char*, const char*) = nullptr;
+  char* (*outlook_script)(const char*) = nullptr;
+  int32_t (*outlook_signed_out)(const char*) = nullptr;
+  char* (*calendar_watched)(const char*, const char*) = nullptr;
+  char* (*calendar_countdown)(const char*) = nullptr;
   char* (*site_card)(const char*, const char*) = nullptr;
   int32_t (*history_delete)(const char*) = nullptr;
   char* (*sidebar_folder_icons)(const char*) = nullptr;
@@ -340,7 +345,7 @@ struct Api {
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
 };
 
-constexpr int kAbi = 109;
+constexpr int kAbi = 110;
 
 struct State {
   std::once_flag once;
@@ -585,6 +590,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_archive_import_arc", &api.archive_import_arc) &&
                      Bind(library, "argo_core_import_zen", &api.import_zen) &&
                      Bind(library, "argo_core_import_arc", &api.import_arc) &&
+                     Bind(library, "argo_core_settings_import_arc", &api.settings_import_arc) &&
                      Bind(library, "argo_core_welcome_sites", &api.welcome_sites) &&
                      Bind(library, "argo_core_shortcuts_state", &api.shortcuts_state) &&
                      Bind(library, "argo_core_shortcuts_change", &api.shortcuts_change) &&
@@ -652,6 +658,10 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_ranking_record", &api.ranking_record) &&
                      Bind(library, "argo_core_ranking_shown", &api.ranking_shown) &&
                      Bind(library, "argo_core_recent_pages", &api.recent_pages) &&
+                     Bind(library, "argo_core_outlook_script", &api.outlook_script) &&
+                     Bind(library, "argo_core_outlook_signed_out", &api.outlook_signed_out) &&
+                     Bind(library, "argo_core_calendar_watched", &api.calendar_watched) &&
+                     Bind(library, "argo_core_calendar_countdown", &api.calendar_countdown) &&
                      Bind(library, "argo_core_site_card_source", &api.site_card_source) &&
                      Bind(library, "argo_core_site_card", &api.site_card) &&
                      Bind(library, "argo_core_history_delete", &api.history_delete) &&
@@ -2283,18 +2293,46 @@ std::string RecentPagesState(const std::string& asked) {
   return Take(state.api, state.api.recent_pages(state.settings_text ? state.settings_text->c_str() : nullptr, asked.c_str()));
 }
 
-std::optional<SiteCardSource> SiteCardSourceFor(const std::string& url) {
-  const State& state = Shared();
-  if (!state.loaded) return std::nullopt;
-  const std::string found =
-      Take(state.api, state.api.site_card_source(state.settings_text ? state.settings_text->c_str() : nullptr, url.c_str()));
+namespace {
+std::optional<SiteCardSource> ReadSource(const std::string& found) {
   const size_t kind = found.find('\t');
   if (kind == std::string::npos) return std::nullopt;
   const size_t address = found.find('\t', kind + 1);
   SiteCardSource source;
+  source.outlook = found.compare(0, kind, "outlook") == 0;
   source.url = found.substr(kind + 1, address == std::string::npos ? address : address - kind - 1);
   if (address != std::string::npos) source.script = found.substr(address + 1);
   return source;
+}
+}  // namespace
+
+std::optional<SiteCardSource> SiteCardSourceFor(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  return ReadSource(
+      Take(state.api, state.api.site_card_source(state.settings_text ? state.settings_text->c_str() : nullptr, url.c_str())));
+}
+
+std::optional<SiteCardSource> WatchedCalendar(const std::string& url) {
+  const State& state = Shared();
+  if (!state.loaded) return std::nullopt;
+  return ReadSource(
+      Take(state.api, state.api.calendar_watched(state.settings_text ? state.settings_text->c_str() : nullptr, url.c_str())));
+}
+
+std::string CalendarCountdown(const std::string& answer) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.calendar_countdown(answer.c_str())) : std::string();
+}
+
+std::string OutlookScript(const std::string& params) {
+  const State& state = Shared();
+  return state.loaded ? Take(state.api, state.api.outlook_script(params.c_str())) : std::string();
+}
+
+bool OutlookSignedOut(const std::string& url) {
+  const State& state = Shared();
+  return state.loaded && state.api.outlook_signed_out(url.c_str()) == 1;
 }
 
 std::string SiteCardState(const std::string& asked) {
@@ -2849,10 +2887,12 @@ int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces
     std::optional<std::string> arc;
     std::string written;
     switch (source.kind) {
-      case Kind::kArc:
+      case Kind::kArc: {
         arc = ReadFile(profile.folder / "StorableSidebar.json");
-        written = Take(state.api, state.api.import_arc(text(json), text(arc), &count, &tabs));
+        const std::optional<std::string> names = ReadFile(profile.folder / "User Data" / "Local State");
+        written = Take(state.api, state.api.import_arc(text(json), text(arc), text(names), &count, &tabs));
         break;
+      }
       case Kind::kFirefox: {
         const Bytes open = read(FirefoxSession(profile.folder));
         written = Take(state.api, state.api.import_firefox(text(json), profile.space.c_str(), bookmarks.c_str(), open.data(),
@@ -2899,6 +2939,13 @@ int ImportBookmarks(const ImportSource& source, std::vector<std::string>* spaces
     if (const std::optional<std::string> old = arc ? ReadFile(profile.folder / "StorableArchiveItems.json") : std::nullopt;
         old && state.api.archive_import_arc(old->c_str(), arc->c_str(), made.c_str()) > 0) {
       SaveArchive(state);
+    }
+    if (const std::optional<std::string> routing = arc ? ReadFile(profile.folder / "StorableLinkRouting.json") : std::nullopt) {
+      const std::filesystem::path file = state.data_dir / "settings.json";
+      const std::optional<std::string> settings = ReadFile(file);
+      const std::string changed =
+          Take(state.api, state.api.settings_import_arc(text(settings), routing->c_str(), arc->c_str(), made.c_str()));
+      if (!changed.empty() && WriteAtomically(file, changed, &note)) ReadSettings(state);
     }
   }
   // With shared favorites on, the new spaces show their profile's list (SidebarStore.addSpace).
