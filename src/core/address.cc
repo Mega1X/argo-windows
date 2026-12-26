@@ -1,7 +1,9 @@
 #include "core/address.h"
 
+#include <algorithm>
 #include <cctype>
 #include <regex>
+#include <utility>
 
 namespace argo::core {
 namespace {
@@ -182,6 +184,94 @@ std::string OriginOf(std::string_view url) {
   if (host.empty()) return {};
   if (port == ":") port = {};
   return std::string(secure ? "https://" : "http://") + std::string(host) + std::string(port);
+}
+
+namespace {
+
+// A query value as its words. Empty when it holds what could pass for something else beside the host: control
+// characters, marks that turn or hide text, or bytes that aren't UTF-8.
+std::string QueryWords(std::string_view value) {
+  const auto hex = [](char c) {
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+  };
+  std::string out;
+  for (size_t i = 0; i < value.size(); ++i) {
+    if (value[i] == '%' && i + 2 < value.size() && hex(value[i + 1]) >= 0 && hex(value[i + 2]) >= 0) {
+      out += static_cast<char>(hex(value[i + 1]) * 16 + hex(value[i + 2]));
+      i += 2;
+    } else {
+      out += value[i] == '+' ? ' ' : value[i];
+    }
+  }
+  for (size_t i = 0; i < out.size();) {
+    const auto first = static_cast<unsigned char>(out[i]);
+    const size_t length = first < 0x80 ? 1 : first >= 0xC2 && first < 0xE0 ? 2 : first >= 0xE0 && first < 0xF0 ? 3
+                          : first >= 0xF0 && first < 0xF5 ? 4 : 0;
+    if (!length || i + length > out.size() || first < 0x20 || first == 0x7F) return std::string();
+    unsigned code = length == 1 ? first : first & (0x7F >> length);
+    for (size_t k = 1; k < length; ++k) {
+      const auto next = static_cast<unsigned char>(out[i + k]);
+      if ((next & 0xC0) != 0x80) return std::string();
+      code = code << 6 | (next & 0x3F);
+    }
+    if ((code >= 0x80 && code < 0xA0) || code == 0x61C || (code >= 0x200B && code <= 0x200F) ||
+        (code >= 0x2028 && code <= 0x202E) || (code >= 0x2060 && code <= 0x206F) || code == 0xFEFF) {
+      return std::string();
+    }
+    i += length;
+  }
+  return Trim(out);
+}
+
+}  // namespace
+
+std::string ShortAddress(std::string_view url) {
+  const std::string origin = OriginOf(url);
+  if (origin.rfind("https://", 0) != 0) return std::string(url);
+  std::string site = origin.substr(8);
+  if (site.rfind("www.", 0) == 0 && site.find('.', 4) != std::string::npos) site.erase(0, 4);
+  const size_t after = url.find_first_of("/?#", 8);
+  const std::string_view rest = after == std::string_view::npos ? std::string_view() : url.substr(after);
+  const std::string_view page = rest.substr(0, rest.find('#'));
+  const size_t mark = page.find('?');
+  const std::string path(page.substr(0, mark));
+  const bool results = path == "/search" ? site == "google.com" || site == "bing.com" || site == "kagi.com"
+                                         : (path == "/" || path.empty()) && site == "duckduckgo.com";
+  if (results && mark != std::string_view::npos) {
+    std::string_view query = page.substr(mark + 1);
+    while (!query.empty()) {
+      const size_t end = query.find('&');
+      const std::string_view pair = query.substr(0, end);
+      if (pair.substr(0, 2) == "q=") {
+        const std::string words = QueryWords(pair.substr(2));
+        if (!words.empty()) return site + " \xC2\xB7 " + words;
+        break;
+      }
+      query = end == std::string_view::npos ? std::string_view() : query.substr(end + 1);
+    }
+  }
+  return path == "/" ? site : site + path;
+}
+
+std::vector<std::string> WrapWords(std::string_view text, const std::function<bool(const std::string&)>& fits,
+                                   size_t most) {
+  std::vector<std::string> lines;
+  std::string line;
+  for (size_t at = 0; at < text.size();) {
+    const size_t end = (std::min)(text.find(' ', at), text.size());
+    if (end > at) {
+      const std::string word(text.substr(at, end - at));
+      const std::string longer = line.empty() ? word : line + " " + word;
+      if (line.empty() || lines.size() + 1 >= most || fits(longer)) {
+        line = longer;
+      } else {
+        lines.push_back(std::exchange(line, word));
+      }
+    }
+    at = end + 1;
+  }
+  if (!line.empty()) lines.push_back(line);
+  return lines;
 }
 
 std::string PasteLine(std::string_view clipboard) {
