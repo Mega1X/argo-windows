@@ -223,6 +223,7 @@ set(ARGO_SHELL_SRCS
   src/shell/devtools.h
   src/shell/spaces_window.cc
   src/shell/spaces_window.h
+  src/shell/sheet_color.h
   src/shell/window_fit.h
   src/shell/app_icon.cc
   src/shell/app_icon.h

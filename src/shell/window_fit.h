@@ -7,6 +7,7 @@
 
 #include "include/base/cef_logging.h"
 #include "include/views/cef_window.h"
+#include "shell/sheet_color.h"
 
 namespace argo {
 
@@ -21,7 +22,7 @@ inline CefSize SizeAroundContents(CefRefPtr<CefWindow> window, int width, int le
 }
 
 // For a window that's already up: the size again, now that Windows has given it its frame. In a check, says whether
-// everything in it shows.
+// everything in it shows, in its colours.
 inline void FitWindow(CefRefPtr<CefWindow> window, int width, int least, const std::string& name, bool checking) {
   const CefSize size = SizeAroundContents(window, width, least);
   const CefRect now = window->GetBounds();
@@ -30,6 +31,8 @@ inline void FitWindow(CefRefPtr<CefWindow> window, int width, int least, const s
   const int wanted = window->GetPreferredSize().height;
   const int given = window->GetClientAreaBoundsInScreen().height;
   LOG(WARNING) << "check: " << name << (given >= wanted ? " shows all of itself, " : " is cut off, ") << given << " of " << wanted;
+  const int wrong = WrongColors(window);
+  LOG(WARNING) << "check: " << name << (wrong == 0 ? " is in its colors" : " has wrong colors: " + std::to_string(wrong));
 }
 
 }  // namespace argo

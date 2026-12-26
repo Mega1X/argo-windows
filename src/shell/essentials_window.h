@@ -17,6 +17,7 @@ class EssentialsWindow : public CefWindowDelegate, public CefButtonDelegate {
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  void OnThemeChanged(CefRefPtr<CefView> view) override;
   bool CanResize(CefRefPtr<CefWindow> window) override { return false; }
   bool CanMaximize(CefRefPtr<CefWindow> window) override { return false; }
   bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;

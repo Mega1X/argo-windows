@@ -1363,15 +1363,18 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
   $checks += Test-Log "essentials" "check: essential shortcuts (shows|is cut)" "shows all of itself"
+  $checks += Test-Log "essentials" "check: essential shortcuts (is in its|has wrong) colors" "is in its colors"
   $checks += Test-Argo "essentials-close" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts closed" '{"searchSuggestions": false}' $null 20
   # Privacy Snapshot in the bar: the shown page's rows, as the Mac's sheet has them; Escape closes it.
   $checks += Test-Argo "privacy" "https://example.com/" "{F6}||privacy snapshot{ENTER}" $null $null "loaded 200 https://example.com/" "check: privacy snapshot example.com: Address scheme HTTPS; Page engine Chromium; Browsing mode Standard; Filter lists " '{"searchSuggestions": false}' $null 20
   $checks += Test-Log "privacy" "check: privacy snapshot (shows|is cut)" "shows all of itself"
+  $checks += Test-Log "privacy" "check: privacy snapshot (is in its|has wrong) colors" "is in its colors"
   $checks += Test-Argo "privacy-close" "https://example.com/" "{F6}||privacy snapshot{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: privacy snapshot closed" '{"searchSuggestions": false}' $null 20
   # Site Controls (the Mac's ⌘E): Ctrl+E opens the sheet for example.com with the Mac's actions and rows; from the bar,
   # Tab from the first switch to Ad Blocking and Enter turns it off for the site, which the sheet shows; Escape closes it.
   $checks += Test-Argo "site-controls" "https://example.com/" "chord:11+45" $null $null "loaded 200 https://example.com/" "check: site controls example.com: share newBoost captureFullPage capturePortrait; developerSite=off filtersSite=on" '{"searchSuggestions": false}' $null 15
   $checks += Test-Log "site-controls" "check: site controls (shows|is cut)" "shows all of itself"
+  $checks += Test-Log "site-controls" "check: site controls (is in its|has wrong) colors" "is in its colors"
   $checks += Test-Argo "site-controls-block" "https://example.com/" "{F6}||site controls{ENTER}||{TAB}||{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: ad blocking off for example.com" '{"searchSuggestions": false}' $null 25
   $siteLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-site-controls-block\argo.log"
   if (-not (Select-String -Path $siteLog -Pattern "developerSite=off filtersSite=off" -SimpleMatch -Quiet)) {

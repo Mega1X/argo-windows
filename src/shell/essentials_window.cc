@@ -43,14 +43,13 @@ CefRefPtr<CefLabelButton> Words(CefRefPtr<CefButtonDelegate> delegate, const std
 }
 
 CefRefPtr<CefPanel> Plain(cef_color_t color, bool horizontal, const cef_insets_t& insets, int spacing) {
-  CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> panel = ColoredPanel(color);
   CefBoxLayoutSettings settings;
   settings.horizontal = horizontal;
   settings.inside_border_insets = insets;
   settings.between_child_spacing = spacing;
   settings.cross_axis_alignment = horizontal ? CEF_AXIS_ALIGNMENT_CENTER : CEF_AXIS_ALIGNMENT_STRETCH;
   panel->SetToBoxLayout(settings);
-  panel->SetBackgroundColor(color);
   return panel;
 }
 
@@ -116,6 +115,10 @@ void EssentialsWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->Show();
   FitWindow(window, kWidth, 460, "essential shortcuts", checking_);
   if (checking_) LOG(WARNING) << logged;
+}
+
+void EssentialsWindow::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void EssentialsWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

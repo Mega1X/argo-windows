@@ -47,6 +47,7 @@ class LittleWindow : public CefWindowDelegate,
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  void OnThemeChanged(CefRefPtr<CefView> view) override;
   void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
   CefSize GetMinimumSize(CefRefPtr<CefView> view) override;

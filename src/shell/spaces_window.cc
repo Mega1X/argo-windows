@@ -61,13 +61,12 @@ void SpacesWindow::Fill(const std::string& focus, Act act) {
   for (size_t i = 0; i < spaces.size(); ++i) {
     const core::SpaceInfo& space = spaces[i];
     const int index = static_cast<int>(i);
-    CefRefPtr<CefPanel> row = CefPanel::CreatePanel(nullptr);
+    CefRefPtr<CefPanel> row = ColoredPanel(kRows);
     CefBoxLayoutSettings line;
     line.horizontal = true;
     line.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
     line.between_child_spacing = 4;
     CefRefPtr<CefBoxLayout> layout = row->SetToBoxLayout(line);
-    row->SetBackgroundColor(kRows);
     // The icon as the sidebar shows it: an emoji, else the symbol's (an emoji too).
     const std::string icon = space.emoji.empty() ? space.glyph : space.emoji;
     CefRefPtr<CefLabelButton> mark = CefLabelButton::CreateLabelButton(this, icon.empty() ? std::string(" ") : icon);
@@ -138,23 +137,21 @@ void SpacesWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   heading->SetInkDropEnabled(false);
   window->AddChildView(heading);
 
-  rows_ = CefPanel::CreatePanel(nullptr);
+  rows_ = ColoredPanel(kRows);
   CefBoxLayoutSettings list;
   list.horizontal = false;
   list.inside_border_insets = {4, 8, 4, 8};
   list.between_child_spacing = 2;
   list.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
   rows_->SetToBoxLayout(list);
-  rows_->SetBackgroundColor(kRows);
   window->AddChildView(rows_);
 
-  CefRefPtr<CefPanel> buttons = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> buttons = ColoredPanel(kSheet);
   CefBoxLayoutSettings line;
   line.horizontal = true;
   line.main_axis_alignment = CEF_AXIS_ALIGNMENT_END;
   line.between_child_spacing = 12;
   buttons->SetToBoxLayout(line);
-  buttons->SetBackgroundColor(kSheet);
   add_ = CefLabelButton::CreateLabelButton(this, "New Space");
   add_->SetFontList("Segoe UI, Semi-Bold 13px");
   add_->SetEnabledTextColors(kSecondary);
@@ -170,6 +167,10 @@ void SpacesWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->Show();
   Fill(actions_.shown ? actions_.shown() : std::string(), Act::kOpen);
   window->CenterWindow(window->GetSize());
+}
+
+void SpacesWindow::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void SpacesWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

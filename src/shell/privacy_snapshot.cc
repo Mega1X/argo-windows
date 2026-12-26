@@ -46,19 +46,17 @@ PrivacySnapshot::PrivacySnapshot(CefRefPtr<CefWindow> parent, const core::Privac
     : parent_(parent), rows_(rows), checking_(checking) {}
 
 CefRefPtr<CefPanel> PrivacySnapshot::Rows(const std::vector<std::pair<std::string, std::string>>& rows) {
-  CefRefPtr<CefPanel> plate = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> plate = ColoredPanel(kRows);
   CefBoxLayoutSettings column;
   column.horizontal = false;
   column.inside_border_insets = {4, 4, 4, 4};
   plate->SetToBoxLayout(column);
-  plate->SetBackgroundColor(kRows);
   for (const auto& [label, value] : rows) {
-    CefRefPtr<CefPanel> row = CefPanel::CreatePanel(nullptr);
+    CefRefPtr<CefPanel> row = ColoredPanel(kRows);
     CefBoxLayoutSettings line;
     line.horizontal = true;
     line.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
     CefRefPtr<CefBoxLayout> layout = row->SetToBoxLayout(line);
-    row->SetBackgroundColor(kRows);
     CefRefPtr<CefLabelButton> name = Words(this, label, kSecondary, "Segoe UI, 13px");
     row->AddChildView(name);
     layout->SetFlexForView(name, 1);
@@ -89,12 +87,11 @@ void PrivacySnapshot::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->AddChildView(Words(this, "Privacy preferences", kInk, "Segoe UI, Semi-Bold 15px"));
     window->AddChildView(Rows(rows_.preferences));
   }
-  CefRefPtr<CefPanel> buttons = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> buttons = ColoredPanel(kSheet);
   CefBoxLayoutSettings line;
   line.horizontal = true;
   line.main_axis_alignment = CEF_AXIS_ALIGNMENT_END;
   buttons->SetToBoxLayout(line);
-  buttons->SetBackgroundColor(kSheet);
   done_ = CefLabelButton::CreateLabelButton(this, "Done");
   done_->SetEnabledTextColors(kAegean);
   done_->SetFontList("Segoe UI, Semi-Bold 13px");
@@ -115,6 +112,10 @@ void PrivacySnapshot::OnWindowCreated(CefRefPtr<CefWindow> window) {
     for (const auto& [label, value] : rows_.preferences) line_text += " " + label + " " + value + ";";
     LOG(WARNING) << line_text;
   }
+}
+
+void PrivacySnapshot::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void PrivacySnapshot::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

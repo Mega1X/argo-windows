@@ -75,13 +75,12 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->AddChildView(detail);
   }
 
-  CefRefPtr<CefPanel> buttons = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> buttons = ColoredPanel(kSheet);
   CefBoxLayoutSettings line;
   line.horizontal = true;
   line.main_axis_alignment = CEF_AXIS_ALIGNMENT_END;
   line.between_child_spacing = 12;
   buttons->SetToBoxLayout(line);
-  buttons->SetBackgroundColor(kSheet);
   if (!stay_text_.empty()) {
     stay_ = CefLabelButton::CreateLabelButton(this, stay_text_);
     stay_->SetEnabledTextColors(kSecondary);
@@ -105,6 +104,10 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
     LOG(WARNING) << "check: sign-in guard: " << title_ << " / " << go_text_
                  << (stay_text_.empty() ? std::string() : " / " + stay_text_);
   }
+}
+
+void SignInWarning::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void SignInWarning::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

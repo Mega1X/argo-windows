@@ -73,13 +73,12 @@ void AskSheet::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->AddChildView(password_);
   }
 
-  CefRefPtr<CefPanel> buttons = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> buttons = ColoredPanel(kSheet);
   CefBoxLayoutSettings line;
   line.horizontal = true;
   line.main_axis_alignment = CEF_AXIS_ALIGNMENT_END;
   line.between_child_spacing = 12;
   buttons->SetToBoxLayout(line);
-  buttons->SetBackgroundColor(kSheet);
   no_ = CefLabelButton::CreateLabelButton(this, question_.no);
   no_->SetEnabledTextColors(kSecondary);
   no_->SetFontList("Segoe UI, Semi-Bold 13px");
@@ -112,6 +111,10 @@ void AskSheet::OnWindowCreated(CefRefPtr<CefWindow> window) {
     LOG(WARNING) << "check: asks: " << question_.title << " / " << question_.yes << " / " << question_.no
                  << (question_.detail.empty() ? std::string() : " (" + question_.detail + ")");
   }
+}
+
+void AskSheet::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void AskSheet::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
