@@ -1257,8 +1257,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   foreach ($card in @(@("mail-card", "https://mail.google.com/mail/u/0/", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2"),
                       @("outlook-card", "https://outlook.live.com/mail/0/", "3", "move:200,-12", "https://outlook.live.com/owa/?ItemID=two&exvsurl=1&viewmodel=ReadMessageItem"),
                       @("calendar-card", "https://calendar.google.com/calendar/u/0/r", "1", "move:200,-12", "http://127.0.0.1:$port/meet"),
-                      # The same on a tab in Today, from the one the check of Peek left.
-                      @("mail-card-today", "https://mail.google.com/mail/u/0/", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2", "peek"))) {
+                      # The same on a tab in Today, from the one the check of Peek left. That loads at launch, where Gmail
+                      # would go to its sign-in, so it is a file of Gmail's that stays.
+                      @("mail-card-today", "https://mail.google.com/robots.txt", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2", "peek"))) {
     $cardData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$($card[0])"
     Remove-Item $cardData -Recurse -Force -ErrorAction SilentlyContinue
     Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($card.Count -gt 5) { $card[5] } else { "peek-pinned" })") $cardData -Recurse
