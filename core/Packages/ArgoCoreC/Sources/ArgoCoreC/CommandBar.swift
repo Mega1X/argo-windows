@@ -409,9 +409,22 @@ public enum CommandBar {
         // The row that completes the text first, then what was typed, then the rest.
         let typed = typedRow(query, engine: engine)
         var result = Result()
-        let completion = typedCompletion(q, items: &items, pages: pages, typedPages: typedPages, typedEntries: typedEntries)
-            ?? inlineCompletion(q, candidates: items)
-        if let completion, let idx = items.firstIndex(where: { $0.id == completion.candidateID }) {
+        // A command named exactly in more than one word ("check for updates") comes first, whatever was visited or
+        // searched with the same words: a past search for them would otherwise sit above it and Enter would search
+        // again. One word ("google", "photos") may as well be a site, so it ranks as before.
+        // The best-ranked command then leads, which is the one named unless another's name fits better.
+        let namesOne = q.contains(" ") && items.contains { row in
+            row.kind == .command && commands.contains { $0.id == row.url && names(q, exactly: $0) }
+        }
+        let exact = namesOne ? items.firstIndex { $0.kind == .command } : nil
+        let completion = exact != nil ? nil
+            : typedCompletion(q, items: &items, pages: pages, typedPages: typedPages, typedEntries: typedEntries)
+                ?? inlineCompletion(q, candidates: items)
+        if let exact {
+            let c = items.remove(at: exact)
+            items.insert(c, at: 0)
+            items.insert(typed, at: 1)
+        } else if let completion, let idx = items.firstIndex(where: { $0.id == completion.candidateID }) {
             let c = items.remove(at: idx)
             items.insert(c, at: 0)
             items.insert(typed, at: 1)
@@ -435,6 +448,12 @@ public enum CommandBar {
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
             : SiteSearch.match(q, completion: completion?.text, keywords: keywords).map(Scope.site)
         return result
+    }
+
+    /// Whether lowercased `q` is the command's whole name (without its "…") or one of its triggers.
+    static func names(_ q: String, exactly command: Command) -> Bool {
+        let name = command.name.lowercased().replacingOccurrences(of: "\u{2026}", with: "")
+        return q == name || command.triggers.contains(q)
     }
 
     static func typedRow(_ query: String, engine: SearchEngine) -> Row {
