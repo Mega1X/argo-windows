@@ -33,6 +33,17 @@ std::optional<Id> CloseSuccessor(const Id& closing, const std::optional<Id>& pre
   return std::nullopt;
 }
 
+// Closing a window's last page. The window stays, as on the Mac, where one without tabs stays open; Windows shows
+// a new tab then. Only the window closing (its own button, Close Window, Quit) lets it go.
+enum class AfterPage {
+  kNothing,      // other pages are open
+  kNewTab,       // it was the last one
+  kCloseWindow,  // the window waited for it to close
+};
+AfterPage AfterPageGone(bool pages_left, bool window_closing);
+// Whether closing a tab leaves it as it is: a new tab with no other page open would only make way for another.
+bool CloseKeepsTab(bool start_page, bool others_open);
+
 // The Mac's numbered and stepping shortcuts (ArgoCore's NumberedSidebarTab and
 // WheelSpaceSwitch.menuTarget), for the window's own lists:
 // The place among `count` tabs, in the sidebar's order, that Go to Tab `number`

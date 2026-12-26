@@ -239,7 +239,8 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefPanel> row;              // the tab's row in the sidebar
     CefRefPtr<CefLabelButton> label;      // shows the tab when pressed
     CefRefPtr<CefLabelButton> mute;       // shown while muted; unmutes it
-    CefRefPtr<CefLabelButton> developer;  // Developer Mode's host and port, shown for a site in it
+    CefRefPtr<CefLabelButton> developer;  // Developer Mode's host and port, shown for a site in it, or the countdown
+    std::string countdown;                // the time to the next meeting, on a calendar
     CefRefPtr<CefLabelButton> close;      // closes it
     // Its site's icon, the file that names it, and what its row shows now.
     mutable CefRefPtr<CefImage> icon;
@@ -559,6 +560,13 @@ class BrowserWindow : public CefWindowDelegate,
   void OpenSpaceEditor();
   void RefreshProfileChoice();
   void RefreshSymbols();
+  // The icon box's text ("" empties it), without it counting as typed.
+  void SetIconText(const std::string& text);
+  // What was typed in the icon box, and a press on one of the icons under it.
+  void IconBoxTyped();
+  void PickSymbol(size_t index);
+  // The background of the editor's icon or colour `button`: the chosen one's, the one under the pointer's, or none.
+  void PaintChoice(CefRefPtr<CefLabelButton> button, bool chosen);
   void ChoosePicture();
   // The engine context for pages of the shown space: its profile's (nullptr: Default's).
   CefRefPtr<CefRequestContext> SpaceContext() const;
@@ -787,17 +795,24 @@ class BrowserWindow : public CefWindowDelegate,
   std::string PreviewedAt(const CefPoint& at);
   CefRefPtr<CefPanel> PreviewedRow(const std::string& previewed);
   std::string RecentPagesOf(const std::string& previewed, int* count, std::vector<std::string>* urls);
-  // What a Gmail or Google Calendar tab's card was made of, by space and address: read again after a minute, in memory only.
+  // What a Gmail, Outlook or Google Calendar tab's card was made of, by space and address: read again after a minute, in memory only.
   struct SiteCard {
     std::chrono::steady_clock::time_point asked;
     std::chrono::steady_clock::time_point came;
     bool reading = false;
+    std::string rested;  // the tab whose card waits for the answer, if any
     int status = -1;  // the site's answer, once it came
     std::string body;
   };
   std::map<std::string, SiteCard> site_cards_;
   // Whether that tab's card can open now; otherwise its site is asked, and the card opens when it answers.
   bool SiteCardReady(const std::string& previewed, const Tab& tab, const core::SiteCardSource& source);
+  // Whether what was read is at most `fresh` old; otherwise it is asked again.
+  bool ReadSiteCard(const core::SiteCardSource& source, std::chrono::seconds fresh);
+  // The time to the next meeting on this space's Google Calendar favorites and pinned tabs, looked at every half minute.
+  void WatchCountdowns();
+  void TickCountdowns();
+  void RefreshCountdowns();
   void FolderHover(const CefPoint& at);
   std::string FolderPreviewState(const std::string& id, int* count);
   void OpenFolderPreview(const std::string& id);
@@ -1250,10 +1265,12 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefTextfield> space_name_;
   CefRefPtr<CefTextfield> space_icon_;        // the editor's emoji
   CefRefPtr<CefPanel> space_swatches_;        // the editor's colours
-  CefRefPtr<CefPanel> space_symbols_;         // the editor's symbols, three rows
+  CefRefPtr<CefPanel> space_symbols_;         // the editor's symbols, in rows under a line of words
   std::vector<CefRefPtr<CefLabelButton>> symbol_buttons_;
   std::vector<std::pair<std::string, std::string>> symbols_;  // SF Symbol name, Windows' glyph
-  std::string chosen_symbol_;                 // as the editor shows it; empty for none
+  std::string chosen_symbol_;                 // the symbol the icon box shows; empty for a typed emoji or none
+  std::string icon_text_;                     // the icon box's text, as last seen
+  bool icon_cleared_ = false;                 // the icon was taken out in the editor: Save removes it
   CefRefPtr<CefLabelButton> space_picture_;   // Choose picture…
   std::string chosen_picture_;                // base64 PNG picked in the editor, until Save
   CefRefPtr<CefLabelButton> space_profile_;   // the editor's profile: pressing goes to the next one

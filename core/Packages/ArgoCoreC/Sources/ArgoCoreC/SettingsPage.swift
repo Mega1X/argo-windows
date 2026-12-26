@@ -196,6 +196,14 @@ public enum SettingsPage {
             Row(section: "Previews", key: "notionCalendarPreviews", kind: .toggle, value: bit(s.notionCalendarPreviews),
                 label: "Show today from Notion Calendar",
                 detail: "The same on a Notion Calendar tab, whose events come from your Google Calendar."),
+            Row(section: "Previews", key: "calendarTimeToNextMeeting", kind: .toggle, value: bit(s.liveCalendar && s.calendarTimeToNextMeeting),
+                label: "Show the time to your next meeting",
+                detail: "On a Google Calendar favorite or pinned tab. Argo asks Google every five minutes, with your sign-in there."),
+            Row(section: "Previews", key: "outlookMailPreviews", kind: .toggle, value: bit(s.outlookMailPreviews),
+                label: "Show new mail from Outlook",
+                detail: "Rest the pointer on an Outlook favorite or pinned tab. Argo asks Outlook then, with your sign-in there."),
+            Row(section: "Previews", key: "outlookCalendarPreviews", kind: .toggle, value: bit(s.outlookCalendarPreviews),
+                label: "Show today from Outlook Calendar", detail: "The same on an Outlook Calendar tab."),
             Row(section: "Command bar", key: "newDocument", kind: .choice, value: s.newDocumentApp(profileID: profileID)?.rawValue ?? "none",
                 label: "New documents",
                 detail: "The command bar gets a command that makes one, in the profile of the space you’re in.",
@@ -289,8 +297,15 @@ public enum SettingsPage {
         case "favoritePreviews": guard let v = on() else { return nil }; s.favoritePreviews = v
         case "calendarHoverPreview":
             guard let v = on() else { return nil }
+            // Live Calendar, off on a Mac, is both of them: turning one on leaves the other off.
+            if v && !s.liveCalendar { (s.liveCalendar, s.calendarTimeToNextMeeting) = (true, false) }
             s.calendarHoverPreview = v
-            if v { s.liveCalendar = true }
+        case "calendarTimeToNextMeeting":
+            guard let v = on() else { return nil }
+            if v && !s.liveCalendar { (s.liveCalendar, s.calendarHoverPreview) = (true, false) }
+            s.calendarTimeToNextMeeting = v
+        case "outlookMailPreviews": guard let v = on() else { return nil }; s.outlookMailPreviews = v
+        case "outlookCalendarPreviews": guard let v = on() else { return nil }; s.outlookCalendarPreviews = v
         case "commandBarCurrentSpaceOnly": guard let v = on() else { return nil }; s.commandBarCurrentSpaceOnly = v
         case "restoreWindows": guard let v = on() else { return nil }; s.restoreWindows = v
         case "openLinksInForeground": guard let v = on() else { return nil }; s.openLinksInForeground = v

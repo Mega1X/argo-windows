@@ -779,6 +779,20 @@ void BrowserWindow::TraceSidebar() {
     for (const core::SidebarRowPlace& row : self->SidebarRows()) {
       if (row.kind != 'd') text += " " + std::to_string(side.x + side.width / 2) + "," + std::to_string(row.top + row.height / 2);
     }
+    // The space editor's icons, how many of them are wholly inside it, and Save after them.
+    if (self->space_symbols_ && self->space_panel_->IsVisible() && self->space_symbols_->IsVisible()) {
+      const CefRect panel = self->space_panel_->GetBoundsInScreen();
+      size_t inside = 0;
+      std::string places;
+      for (const CefRefPtr<CefLabelButton>& icon : self->symbol_buttons_) {
+        const CefRect at = icon->GetBoundsInScreen();
+        if (at.width > 0 && at.x >= panel.x && at.x + at.width <= panel.x + panel.width) ++inside;
+        places += " " + std::to_string(at.x + at.width / 2) + "," + std::to_string(at.y + at.height / 2);
+      }
+      const CefRect save = self->space_confirm_->GetBoundsInScreen();
+      places += " " + std::to_string(save.x + save.width / 2) + "," + std::to_string(save.y + save.height / 2);
+      LOG(WARNING) << "check: icons " << inside << " of " << self->symbol_buttons_.size() << " in sight, at" << places;
+    }
     if (std::exchange(self->sidebar_traced_, text) != text) LOG(WARNING) << "check: sidebar " << text;
     // What its views paint: the space's colour, and the shown tab's row its own from end to end.
     const Tab* shown = self->ShownTab();

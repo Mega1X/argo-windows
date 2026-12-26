@@ -46,6 +46,36 @@ struct ArcImportTests {
         #expect(ArcImport.adding(arc, to: added.document)?.document.spaces.suffix(2).map(\.title) == ["Home 2", "Work 2"])
     }
 
+    @Test func aSpaceKeepsItsProfileByName() throws {
+        let names = #"{"profile": {"info_cache": {"Default": {"name": "Me"}, "Profile 2": {"name": "Office"}}}}"#
+        let added = try #require(ArcImport.adding(arc, localState: names, to: .fresh())).document
+        let office = try #require(added.profiles?.first)
+        #expect(added.profiles?.map(\.name) == ["Office"])
+        #expect(added.spaces.suffix(2).map(\.profileID) == [nil, office.id])
+        // Again: the same profile, not another of its name.
+        #expect(ArcImport.adding(arc, localState: names, to: added)?.document.profiles == [office])
+        #expect(ArcImport.adding(arc, to: .fresh())?.document.profiles?.map(\.name) == ["Profile 2"])
+    }
+
+    @Test func itsRoutesComeAfterArgos() throws {
+        func rule(_ match: String, _ text: String, _ to: String) -> String {
+            #"{"sourceComponents": [{"componentType": {"urlMatch": {"_0": {"\#(match)": {}}, "_1": "\#(text)"}}}], "destination": \#(to)}"#
+        }
+        let json = #"{"defaultDestination": {"space": {"_0": {"space": {"_0": "a"}}}}, "rules": ["# + [
+            rule("contains", "meet.google.com", #"{"space": {"_0": {"mostRecent": {}}}}"#),
+            rule("contains", "work.example", #"{"littleArc": {"_0": {"space": {"_0": "b"}}}}"#),
+            rule("matches", "example.com/up", #"{"space": {"_0": {"space": {"_0": "gone"}}}}"#), rule("contains", "", #"{"space": {}}"#),
+            #"{"destination": {"space": {}}}"#].joined(separator: ", ") + "]}"
+        let made = [UUID(), UUID()]
+        let settings = try #require(ArcImport.routing(json, sidebar: arc, made: made, in: AppSettings()))
+        #expect(settings.defaultLinkDestination == .space(made[0]))
+        #expect(settings.linkRoutes.map(\.text) == ["meet.google.com", "work.example", "example.com/up"])
+        #expect(settings.linkRoutes.dropFirst().map(\.destination) == [.littleWindow(space: made[1]), .mostRecentSpace])
+        #expect(settings.linkRoutes.last?.match == .equals)
+        #expect(ArcImport.routing(json, sidebar: arc, made: made, in: settings)?.linkRoutes == settings.linkRoutes)
+        #expect(ArcImport.routing("{}", sidebar: arc, made: made, in: AppSettings()) == nil)
+    }
+
     @Test func aFileWithoutTabsAddsNothing() {
         #expect(ArcImport.adding("", to: .fresh()) == nil && ArcImport.adding(#"{"sidebar": {"containers": [{"spaces": []}]}}"#, to: .fresh()) == nil)
         #expect(Welcome.imported(bookmarks: 2, tabs: 1, from: "Arc") == "Brought over 2 pinned tabs and 1 open tab from Arc.")
