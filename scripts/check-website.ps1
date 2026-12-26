@@ -465,6 +465,10 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       -not ((Test-Path $log) -and (Select-String -Path $log -Pattern "argocore: ArgoCore " -Quiet))) {
     return "$name`: ArgoCoreC.dll is there but Argo didn't load it"
   }
+  # A row that grows pushes New tab and the tabs out of sight.
+  if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: a sidebar row is too tall" -Quiet)) {
+    return "$name`: a sidebar row is too tall"
+  }
   $sidebar = Join-Path $data "sidebar.json"
   if (Test-Path $sidebar) { Write-Host "$name`: sidebar.json has $((Get-Item $sidebar).Length) bytes" }
   if (-not (Test-Path $result)) { return "$name`: never finished loading" }

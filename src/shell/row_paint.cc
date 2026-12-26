@@ -15,6 +15,7 @@
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_button_delegate.h"
 #include "include/views/cef_label_button.h"
+#include "include/views/cef_panel_delegate.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "shell/overlay_paint.h"
 
@@ -66,6 +67,16 @@ class NoPresses : public CefButtonDelegate {
   IMPLEMENT_REFCOUNTING(NoPresses);
 };
 
+// A panel with nothing in it asks for the size it last had (CEF's view_view.h), so a row whose corners came and went
+// grew by their height each time. One point instead: the layout stretches it.
+class AsksForLittle : public CefPanelDelegate {
+ public:
+  CefSize GetPreferredSize(CefRefPtr<CefView> view) override { return CefSize(1, 1); }
+
+ private:
+  IMPLEMENT_REFCOUNTING(AsksForLittle);
+};
+
 CefRefPtr<CefPanel> MakeEnd(bool right) {
   CefRefPtr<CefPanel> end = CefPanel::CreatePanel(nullptr);
   end->SetID(kEndId);
@@ -79,7 +90,7 @@ CefRefPtr<CefPanel> MakeEnd(bool right) {
     corner->SetMaximumSize(CefSize(core::kRowEdge, core::kRowCorner));
     corner->SetVisible(false);
     end->AddChildView(corner);
-    if (!bottom) end->AddChildView(CefPanel::CreatePanel(nullptr));  // holds the corners apart
+    if (!bottom) end->AddChildView(CefPanel::CreatePanel(new AsksForLittle()));  // holds the corners apart
   }
   return end;
 }
