@@ -47,6 +47,14 @@ public func argo_core_download_location(_ json: UnsafePointer<CChar>?, _ profile
     return returned("\(location.askWhereToSave ? "1" : "0")\t\(DownloadLocations.shown(location) ?? "")")
 }
 
+/// The profile's "New documents" app (ABI 109), "<id>\t<command's name>\t<address>", or "" for none.
+@_cdecl("argo_core_new_document")
+public func argo_core_new_document(_ json: UnsafePointer<CChar>?, _ profile: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    let s = settingsLoaded(json.map { String(cString: $0) }).settings
+    guard let app = s.newDocumentApp(profileID: DownloadLocations.profileID(string(profile))) else { return returned("") }
+    return returned("\(app.rawValue)\t\(app.commandName)\t\(app.url)")
+}
+
 /// The question before Argo quits (the Mac's QuitPrompt), "title<TAB>detail<TAB>yes<TAB>no", or "" to quit at once.
 @_cdecl("argo_core_quit_question")
 public func argo_core_quit_question(_ json: UnsafePointer<CChar>?, _ downloadsRunning: Int32) -> UnsafeMutablePointer<CChar> {

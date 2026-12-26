@@ -1,3 +1,4 @@
+import ArgoCore
 import Foundation
 import Testing
 
@@ -77,5 +78,24 @@ struct UpdatesTests {
     @Test func theBarOffersBoth() {
         #expect(CommandBar.rows(for: "check for updates", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "checkForUpdates")
         #expect(CommandBar.rows(for: "restart to update", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "restartToUpdate")
+    }
+
+    /// Typing "check for updates" after it was once searched by mistake still runs the command: the past search, in
+    /// history or open in a tab, used to sit above it, so Enter searched again.
+    @Test func theCommandStaysAboveAPastSearchForIt() {
+        let now = Date()
+        let search = SearchEngine.google.searchURL("check for updates")
+        var visited = HistoryEntry(url: search, title: "check for updates - Google Search", lastVisit: now.addingTimeInterval(-60), visitCount: 3)
+        visited.typedCount = 3
+        let fromHistory = CommandBar.rows(for: "check for updates", tabs: [], shown: nil, history: [visited], engine: .google, now: now)
+        #expect(fromHistory.rows.first?.url == "checkForUpdates")
+        #expect(fromHistory.rows.dropFirst().first?.kind == .search)
+        #expect(fromHistory.completion == nil)
+        let open = CommandBar.Tab(title: "check for updates - Google Search", url: search, age: 30)
+        let fromTab = CommandBar.rows(for: "Check for Updates ", tabs: [open], shown: nil, history: [], engine: .google, now: now)
+        #expect(fromTab.rows.first?.url == "checkForUpdates")
+        // One word may be a site: "google" still opens Google rather than changing the search engine.
+        let word = CommandBar.rows(for: "google", tabs: [], shown: nil, history: [], engine: .google, now: now)
+        #expect(word.rows.first?.kind != .command)
     }
 }

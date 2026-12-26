@@ -420,6 +420,7 @@ class BrowserWindow : public CefWindowDelegate,
   void ClosePeek(int tab);
   void ExpandPeek(int tab);  // its page goes on as a Today tab
   void SplitPeek(int tab);
+  void LoadPeekInTab(int tab);
   void PlacePeeks();
   void RefreshPeek(const Peek& peek);
   bool PeekPressed(CefRefPtr<CefButton> button);

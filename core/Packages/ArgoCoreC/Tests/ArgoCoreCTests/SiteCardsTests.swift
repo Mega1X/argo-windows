@@ -23,6 +23,16 @@ struct SiteCardsTests {
         #expect(SiteCards.source("https://linear.app/argo", settings: AppSettings()) == nil)
     }
 
+    @Test func notionCalendarShowsTheGoogleOne() throws {
+        let notion = "https://calendar.notion.so/"
+        guard case .page(let embed, _) = SiteCards.source(notion, settings: AppSettings()) else { Issue.record("no page"); return }
+        #expect(embed == "https://calendar.google.com/calendar/u/0/embed")
+        let card = try #require(SiteCards.state(asked(notion, #"{"items": []}"#), settings: AppSettings()))
+        #expect(card.newURL == "https://calendar.notion.so/event/create" && card.empty == "Nothing more today")
+        let off = SettingsPage.setting("notionCalendarPreviews", to: "0", in: nil)
+        #expect(SiteCards.source(notion, settings: settingsLoaded(off).settings) == nil)
+    }
+
     @Test func aSettingOffAsksNothing() {
         let noMail = SettingsPage.setting("favoritePreviews", to: "0", in: nil)
         let noCalendar = SettingsPage.setting("calendarHoverPreview", to: "0", in: nil)

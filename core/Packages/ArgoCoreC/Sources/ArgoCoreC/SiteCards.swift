@@ -1,7 +1,7 @@
 import ArgoCore
 import Foundation
 
-/// The cards beside a Gmail or Google Calendar favorite or pinned tab (the Mac's FavoritePreviewCard): the inbox's unread
+/// The cards beside a Gmail, Google Calendar or Notion Calendar favorite or pinned tab (the Mac's FavoritePreviewCard): the inbox's unread
 /// mail, and what is left of today. The shell reads the source with the space's own sign-in, and only when the pointer rests
 /// on the tab; nothing else is asked and nothing is kept on disk. The card is RecentPages' page.
 enum SiteCards {
@@ -27,12 +27,17 @@ enum SiteCards {
     static func source(_ url: String, settings: AppSettings, now: Date = Date(), calendar: Calendar = .current) -> Source? {
         switch SidebarTabPreview.kind(for: url, settings: settings) {
         case .gmail: return GmailPreview.feedURL(for: url).map(Source.feed)
-        case .calendar:
+        case .calendar, .notionCalendar:
             let from = calendar.startOfDay(for: now)
             let to = calendar.date(byAdding: .day, value: 1, to: from) ?? now.addingTimeInterval(86_400)
-            return CalendarPreview.embedURL(for: url).map { .page($0, script: CalendarPreview.fetchScript(from: from, to: to)) }
+            return CalendarPreview.embedURL(for: googleCalendar(url)).map { .page($0, script: CalendarPreview.fetchScript(from: from, to: to)) }
         default: return nil
         }
+    }
+
+    /// The calendar read for a tab: Notion Calendar shows the profile's Google one.
+    private static func googleCalendar(_ url: String) -> String {
+        NotionCalendarPreview.isNotionCalendar(url) ? NotionCalendarPreview.googleCalendar : url
     }
 
     static func state(_ asked: Asked, settings: AppSettings, locale: Locale = .current) -> RecentPages.State? {
@@ -55,8 +60,9 @@ enum SiteCards {
                 return (mail.subject.isEmpty ? "(No subject)" : mail.subject, mailLink(mail.link) ?? asked.url,
                         [mail.from, age ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
             }, empty: "No unread mail", new: "New Mail", new)
-        case .calendar:
-            let new = CalendarPreview.newEventURL(for: asked.url)
+        case .calendar, .notionCalendar:
+            let new = NotionCalendarPreview.isNotionCalendar(asked.url) ? NotionCalendarPreview.newEventURL
+                : CalendarPreview.newEventURL(for: asked.url)
             switch CalendarPreview.parse(asked.body) {
             case .failed: return card([], empty: "Couldn’t read Google Calendar", new: "New Event", new)
             case .signedOut: return card([], empty: "Sign in to Google Calendar to see today here", new: "New Event", new)
