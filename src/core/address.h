@@ -3,6 +3,7 @@
 // builds agree on what "3.14" or "localhost:3000" opens.
 #pragma once
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,6 +42,16 @@ std::string HostOf(std::string_view url);
 // The origin of an http(s) address, "scheme://host[:port]", or empty: what Clear
 // Cookies and Refresh clears, as the Mac builds it (SiteData.swift).
 std::string OriginOf(std::string_view url);
+
+// What the address field says while nobody types in it: the site first, short enough for the sidebar. An https page's
+// host without "www." and its path; the words after the host on a search engine's results ("google.com · argo ship").
+// Any other address, http included, keeps its scheme.
+std::string ShortAddress(std::string_view url);
+
+// Text over as many lines as it needs, `most` at the most, broken between words. `fits` says whether a line does. What
+// the last line has no room for stays on it, for the label to cut.
+std::vector<std::string> WrapWords(std::string_view text, const std::function<bool(const std::string&)>& fits,
+                                   size_t most);
 
 // Copy URL as Markdown's link without ArgoCore: the tab's name, else its title,
 // else the address's host, else the address, as the Mac's SidebarItem.displayTitle
