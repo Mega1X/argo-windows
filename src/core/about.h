@@ -32,6 +32,9 @@ std::string AboutVersion(const std::string& version, const std::string& build);
 // checks by itself.
 std::string AboutUpdates(const std::string& ready, const std::string& said);
 
+// What a check that couldn't read the feed says: `notice`, but for an answer of 404, a release whose files aren't up yet.
+std::string FeedNotice(int status, const std::string& notice);
+
 // The page with every release's notes, on the site the feed comes from; empty for a feed that isn't GitHub's.
 std::string ReleasesPage(const std::string& feed);
 

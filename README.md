@@ -158,7 +158,8 @@ builds behave the same.
   installs quietly when you quit, or now with **Restart to Update**, which opens Argo again after.
   Argo also checks on its own once a day. A build from source (version "dev") never updates.
 - **Releases**: pushing a tag like `v0.1.0` builds that version, checks it, and publishes a GitHub
-  release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). Check for
+  release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). A release published on
+  GitHub gets the same files in about half an hour, and the version before stays the latest until then. Check for
   Updates reads `releases/latest/download/argo-update.json`, so it needs releases anyone can
   download: a public repository, or `-DARGO_UPDATE_FEED=` pointing somewhere public.
 - **New Blank Window** in the bar opens a window of your own profile whose sidebar is its own

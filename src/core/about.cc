@@ -37,6 +37,10 @@ std::string AboutUpdates(const std::string& ready, const std::string& said) {
   return said.empty() ? "Argo checks for updates once a day" : said;
 }
 
+std::string FeedNotice(int status, const std::string& notice) {
+  return status == 404 ? "The newest version isn\xE2\x80\x99t ready to download yet" : notice;
+}
+
 std::string ReleasesPage(const std::string& feed) {
   constexpr std::string_view kSite = "https://github.com/";
   const size_t end = feed.find("/releases/latest/");

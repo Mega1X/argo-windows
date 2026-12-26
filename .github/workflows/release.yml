@@ -10,7 +10,7 @@ on:
   release:
     types: [published]
 
-# Publishing a release with a new tag fires both events; the second run only replaces the same files.
+# Publishing a release with a new tag fires both events; the second run finds the files there and does nothing.
 concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
@@ -19,7 +19,37 @@ permissions:
   contents: write
 
 jobs:
+  # A release published on GitHub is the latest at once, half an hour before it has its files, and every Argo that
+  # checks then finds no feed. The one before it stays the latest until this one can be downloaded.
+  hold:
+    name: Keep the last version up until this one is built
+    runs-on: ubuntu-latest
+    outputs:
+      complete: ${{ steps.hold.outputs.complete }}
+    steps:
+      - id: hold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          releases="$(gh api "repos/$GH_REPO/releases?per_page=50")"
+          with_feed='[.[] | select(any(.assets[]; .name == "argo-update.json" and .state == "uploaded"))]'
+          if jq -e --arg tag "$TAG" "$with_feed | any(.[]; .tag_name == \$tag)" <<< "$releases" > /dev/null; then
+            echo "$TAG has its files already"
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name || true)"
+          last="$(jq -r "$with_feed | map(select((.draft or .prerelease) | not)) | .[0].tag_name // empty" <<< "$releases")"
+          if [ "$latest" = "$TAG" ] && [ -n "$last" ]; then
+            gh release edit "$last" --latest
+            echo "$last stays the latest until $TAG is built"
+          fi
+
   release:
+    needs: hold
+    if: needs.hold.outputs.complete != 'true'
     name: Release Argo for Windows (x64)
     runs-on: windows-latest
     steps:
@@ -64,7 +94,17 @@ jobs:
           $files = "build/installer/ArgoSetup.exe", "build/installer/argo-update.json"
           gh release view "${{ github.ref_name }}" *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload "${{ github.ref_name }}" @files --clobber
+            # The feed last: whoever reads it finds the installer it names.
+            foreach ($file in $files) {
+              gh release upload "${{ github.ref_name }}" $file --clobber
+              if ($LASTEXITCODE -ne 0) { throw "uploading $file failed" }
+            }
+            # The latest again, unless it was published as a pre-release or a newer version is up.
+            $prerelease = gh release view "${{ github.ref_name }}" --json isPrerelease --jq .isPrerelease
+            $latest = gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name
+            if ($prerelease -eq "false" -and [version]"${{ steps.version.outputs.version }}" -ge [version]$latest.TrimStart("v")) {
+              gh release edit "${{ github.ref_name }}" --latest
+            }
           } else {
             gh release create "${{ github.ref_name }}" @files --title "Argo ${{ steps.version.outputs.version }}" --generate-notes
           }
