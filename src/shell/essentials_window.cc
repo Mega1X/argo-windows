@@ -8,6 +8,7 @@
 #include "include/views/cef_display.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 #include "shell/shortcuts.h"
 
 namespace argo {
@@ -42,14 +43,13 @@ CefRefPtr<CefLabelButton> Words(CefRefPtr<CefButtonDelegate> delegate, const std
 }
 
 CefRefPtr<CefPanel> Plain(cef_color_t color, bool horizontal, const cef_insets_t& insets, int spacing) {
-  CefRefPtr<CefPanel> panel = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> panel = ColoredPanel(color);
   CefBoxLayoutSettings settings;
   settings.horizontal = horizontal;
   settings.inside_border_insets = insets;
   settings.between_child_spacing = spacing;
   settings.cross_axis_alignment = horizontal ? CEF_AXIS_ALIGNMENT_CENTER : CEF_AXIS_ALIGNMENT_STRETCH;
   panel->SetToBoxLayout(settings);
-  panel->SetBackgroundColor(color);
   return panel;
 }
 
@@ -108,12 +108,17 @@ void EssentialsWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
   window->SetAlwaysOnTop(true);
-  const int height = window->GetPreferredSize().height;
+  const CefSize size = SizeAroundContents(window, kWidth, 460);
   CefRefPtr<CefDisplay> display = CefDisplay::GetPrimaryDisplay();
   const CefRect area = display ? display->GetWorkArea() : CefRect(0, 0, 1920, 1080);
-  window->SetBounds(CefRect(area.x + area.width - kWidth - kEdge, area.y + kEdge, kWidth, height > 0 ? height : 460));
+  window->SetBounds(CefRect(area.x + area.width - size.width - kEdge, area.y + kEdge, size.width, size.height));
   window->Show();
+  FitWindow(window, kWidth, 460, "essential shortcuts", checking_);
   if (checking_) LOG(WARNING) << logged;
+}
+
+void EssentialsWindow::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void EssentialsWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

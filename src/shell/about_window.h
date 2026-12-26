@@ -24,6 +24,7 @@ class AboutWindow : public CefWindowDelegate, public CefButtonDelegate {
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  void OnThemeChanged(CefRefPtr<CefView> view) override;
   bool CanResize(CefRefPtr<CefWindow> window) override { return false; }
   bool CanMaximize(CefRefPtr<CefWindow> window) override { return false; }
   bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
@@ -34,8 +35,6 @@ class AboutWindow : public CefWindowDelegate, public CefButtonDelegate {
  private:
   AboutWindow(bool checking, bool check) : checking_(checking), check_(check) {}
 
-  // As big as what's in it.
-  CefSize Size();
   // The line about updates, and what the button does about it.
   void Refresh();
 

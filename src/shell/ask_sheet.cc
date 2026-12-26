@@ -8,6 +8,7 @@
 #include "include/views/cef_panel.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 
 namespace argo {
 namespace {
@@ -72,13 +73,12 @@ void AskSheet::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->AddChildView(password_);
   }
 
-  CefRefPtr<CefPanel> buttons = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> buttons = ColoredPanel(kSheet);
   CefBoxLayoutSettings line;
   line.horizontal = true;
   line.main_axis_alignment = CEF_AXIS_ALIGNMENT_END;
   line.between_child_spacing = 12;
   buttons->SetToBoxLayout(line);
-  buttons->SetBackgroundColor(kSheet);
   no_ = CefLabelButton::CreateLabelButton(this, question_.no);
   no_->SetEnabledTextColors(kSecondary);
   no_->SetFontList("Segoe UI, Semi-Bold 13px");
@@ -90,8 +90,7 @@ void AskSheet::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(buttons);
 
   window->SetAccelerator(kDismiss, kKeyEscape, false, false, false, false);
-  const CefSize wanted = window->GetPreferredSize();
-  window->CenterWindow(CefSize((std::max)(kWidth, wanted.width), wanted.height > 0 ? wanted.height : 150));
+  window->CenterWindow(SizeAroundContents(window, kWidth, 150));
   if (parent_) {
     // Near the top of Argo's window, over the page that asks.
     const CefRect over = parent_->GetBounds();
@@ -102,6 +101,7 @@ void AskSheet::OnWindowCreated(CefRefPtr<CefWindow> window) {
   }
   shown_at_ = std::chrono::steady_clock::now();
   window->Show();
+  FitWindow(window, kWidth, 150, "question", checking_);
   if (user_) {
     user_->RequestFocus();
   } else {
@@ -111,6 +111,10 @@ void AskSheet::OnWindowCreated(CefRefPtr<CefWindow> window) {
     LOG(WARNING) << "check: asks: " << question_.title << " / " << question_.yes << " / " << question_.no
                  << (question_.detail.empty() ? std::string() : " (" + question_.detail + ")");
   }
+}
+
+void AskSheet::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void AskSheet::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

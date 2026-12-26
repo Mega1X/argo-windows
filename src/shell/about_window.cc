@@ -1,7 +1,5 @@
 #include "shell/about_window.h"
 
-#include <algorithm>
-
 #include "core/about.h"
 #include "include/base/cef_logging.h"
 #include "include/cef_version.h"
@@ -13,6 +11,7 @@
 #include "shell/clipboard.h"
 #include "shell/pc_state.h"
 #include "shell/updates.h"
+#include "shell/window_fit.h"
 
 // Argo's version, from the build (CMakeLists.txt): "dev" without one.
 #ifndef ARGO_VERSION
@@ -107,14 +106,13 @@ void AboutWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   words(Engine(), kSecondary, "Segoe UI, 12px");
   updates_ = words(std::string(), kSecondary, "Segoe UI, 13px");
 
-  CefRefPtr<CefPanel> buttons = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> buttons = ColoredPanel(kSheet);
   CefBoxLayoutSettings line;
   line.horizontal = true;
   line.main_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
   line.inside_border_insets = {12, 0, 0, 0};
   line.between_child_spacing = 12;
   buttons->SetToBoxLayout(line);
-  buttons->SetBackgroundColor(kSheet);
   auto button = [&](const std::string& text, cef_color_t color) {
     CefRefPtr<CefLabelButton> made = CefLabelButton::CreateLabelButton(this, text);
     made->SetEnabledTextColors(color);
@@ -133,26 +131,10 @@ void AboutWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   Refresh();
 
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
-  window->CenterWindow(Size());
+  window->CenterWindow(SizeAroundContents(window, kWidth, 280));
   window->Show();
-  // Again now that Windows has given it its frame.
-  window->CenterWindow(Size());
-  if (checking_) {
-    const int wanted = window->GetPreferredSize().height;
-    const int given = window->GetClientAreaBoundsInScreen().height;
-    LOG(WARNING) << "check: about " << (given >= wanted ? "shows all of itself, " : "is cut off, ") << given << " of " << wanted;
-  }
+  FitWindow(window, kWidth, 280, "about", checking_);
   act_->RequestFocus();
-}
-
-CefSize AboutWindow::Size() {
-  // A window's size counts its title bar and edges; its preferred size is only what's in it.
-  const CefSize wanted = window_->GetPreferredSize();
-  const CefRect whole = window_->GetBounds();
-  const CefRect inside = window_->GetClientAreaBoundsInScreen();
-  const int across = std::clamp(whole.width - inside.width, 0, 60);
-  const int down = std::clamp(whole.height - inside.height, 0, 100);
-  return CefSize((std::max)(kWidth, wanted.width + across), (wanted.height > 0 ? wanted.height : 280) + down);
 }
 
 void AboutWindow::Refresh() {
@@ -169,6 +151,10 @@ void AboutWindow::Refresh() {
     LOG(WARNING) << "check: about: " << core::AboutVersion(ARGO_VERSION, ARGO_BUILD) << ": " << line << ": " << act;
   }
   shown_ = line;
+}
+
+void AboutWindow::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void AboutWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

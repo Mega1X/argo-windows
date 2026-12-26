@@ -26,6 +26,7 @@ class SignInWarning : public CefWindowDelegate, public CefButtonDelegate {
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  void OnThemeChanged(CefRefPtr<CefView> view) override;
   CefRefPtr<CefWindow> GetParentWindow(CefRefPtr<CefWindow> window, bool* is_menu, bool* can_activate_menu) override {
     return parent_;
   }

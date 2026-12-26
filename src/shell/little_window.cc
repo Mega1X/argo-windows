@@ -21,6 +21,7 @@
 #include "shell/overlay_paint.h"
 #include "shell/page_menu.h"
 #include "shell/pointer_press.h"
+#include "shell/sheet_color.h"
 
 namespace argo {
 namespace {
@@ -147,6 +148,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // The bar: its page's address, and "Open in <space>".
   bar_ = CefPanel::CreatePanel(this);
+  bar_->SetBackgroundColor(kBar);
   CefBoxLayoutSettings row;
   row.horizontal = true;
   row.inside_border_insets = {8, 12, 8, 8};
@@ -183,7 +185,6 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   open_in_menu_->SetInkDropEnabled(true);
   open_in_menu_->SetEnabledTextColors(kAegean);
   bar_->AddChildView(open_in_menu_);
-  bar_->SetBackgroundColor(kBar);
   window->AddChildView(bar_);
 
   const std::string first = url_.empty() ? std::string("about:blank") : url_;
@@ -212,6 +213,11 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   if (!url_.empty()) FloatBar();
   LITTLE_TRACE("opened " << frame.width << "x" << frame.height << " for " << (url_.empty() ? "a blank page" : url_)
                          << ", open in '" << SpaceName(space_) << "'");
+}
+
+void LittleWindow::OnThemeChanged(CefRefPtr<CefView> view) {
+  // The window itself is its page's.
+  if (view->AsButton() || (bar_ && view->IsSame(bar_))) KeepSheetColor(view, kBar);
 }
 
 void LittleWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {

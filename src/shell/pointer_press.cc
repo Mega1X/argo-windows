@@ -179,6 +179,14 @@ double MiddleClickAge() {
 
 void MiddleClickTaken() { MiddleClick().reset(); }
 
+bool LeftButtonHeld() {
+#if defined(_WIN32)
+  return GetKeyState(VK_LBUTTON) < 0;
+#else
+  return false;
+#endif
+}
+
 bool AltHeld() {
 #if defined(_WIN32)
   return GetKeyState(VK_MENU) < 0;
