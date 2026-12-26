@@ -1573,9 +1573,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.
   # Down past Pin Tab, now Unpin Tab, Add to Favorites and Move to Folder (Reset Pinned Tab is dimmed there).
   $checks += Test-Argo "pinned-url" $null "example.com{ENTER}||row:1||rclick:||chord:28||chord:28||chord:0D||row:1||rclick:||shot:pinned-menu||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: pinned page now https://example.org" '{"searchSuggestions": false}' $null 40
+  # The time counts from the page's load, about ten seconds before the first key.
   # Pinning needs nothing typed: Pin Tab in a tab's menu, and in the menu of a right click on its page.
-  $checks += Test-Argo "menu-pin" "https://example.com/" "row:1||rclick:||shot:tab-menu||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 20
-  $checks += Test-Argo "menu-favorite" "https://example.com/" "row:1||rclick:||chord:28||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to favorite" '{"searchSuggestions": false}' $null 20
+  $checks += Test-Argo "menu-pin" "https://example.com/" "row:1||rclick:||shot:tab-menu||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 35
+  $checks += Test-Argo "menu-favorite" "https://example.com/" "row:1||rclick:||chord:28||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to favorite" '{"searchSuggestions": false}' $null 35
   # Its last rows, from the end: Inspect, More, Add to Favorites, Pin Tab.
   $checks += Test-Argo "page-pin" "https://example.com/" "mouse:300||rclick:||shot:page-menu-open||chord:26||chord:26||chord:26||chord:26||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 25
   # The sidebar's edge dragged 60 to the right; the next launch opens it as wide.
