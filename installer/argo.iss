@@ -40,7 +40,7 @@ SetupIconFile=..\resources\win\argo.ico
 UninstallDisplayIcon={app}\argo.exe
 UninstallDisplayName={#AppName}
 ChangesAssociations=yes
-CloseApplications=yes
+CloseApplications=force
 
 [Files]
 ; The build without what only its tests, debugging and the build itself use.
@@ -80,8 +80,8 @@ Root: HKA; Subkey: "Software\Classes\.html\OpenWithProgids"; ValueType: string; 
 Filename: "{app}\argo.exe"; Description: "Open Argo"; Flags: nowait postinstall skipifsilent
 
 [Run]
-; An update Restart to Update started opens Argo again once it has installed.
-Filename: "{app}\argo.exe"; Flags: nowait; Check: Relaunch
+; An update Restart to Update started opens Argo again once it has installed, and so does one Argo was opened during.
+Filename: "{app}\argo.exe"; Parameters: "--after-update"; Flags: nowait; Check: Relaunch
 
 [UninstallRun]
 ; Max's package identity and this PC's key for it, if Max was ever turned on.
@@ -90,5 +90,11 @@ Filename: "{app}\argo-model.exe"; Parameters: "--remove"; Flags: runhidden waitu
 [Code]
 function Relaunch: Boolean;
 begin
-  Result := ExpandConstant('{param:relaunch|0}') = '1';
+  Result := (ExpandConstant('{param:relaunch|0}') = '1') or
+            (WizardSilent and FileExists(ExpandConstant('{localappdata}\Argo\Updates\open-after')));
+end;
+
+procedure DeinitializeSetup;
+begin
+  DeleteFile(ExpandConstant('{localappdata}\Argo\Updates\open-after'));
 end;
