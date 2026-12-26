@@ -914,6 +914,41 @@ void LittleWindows() {
   CHECK(LittleFrameIn(0, 0, 1024, 728, 1600, 1000).width == 1024);
 }
 
+void ShortAddresses() {
+  // At rest the field says whose page it is, and what was searched, not the end or the escapes of a long address.
+  CHECK_EQ(ShortAddress("https://www.google.com/search?q=check%20for%20updates"),
+           std::string("google.com \xC2\xB7 check for updates"));
+  CHECK_EQ(ShortAddress("https://www.google.com/search?sca_esv=1&q=argo+ship&sei=2#top"),
+           std::string("google.com \xC2\xB7 argo ship"));
+  CHECK_EQ(ShortAddress("https://duckduckgo.com/?q=caf%C3%A9"), std::string("duckduckgo.com \xC2\xB7 caf\xC3\xA9"));
+  CHECK_EQ(ShortAddress("https://example.com/"), std::string("example.com"));
+  CHECK_EQ(ShortAddress("https://example.com"), std::string("example.com"));
+  CHECK_EQ(ShortAddress("https://www.example.com/a%20b/c?d=e#f"), std::string("example.com/a%20b/c"));
+  CHECK_EQ(ShortAddress("https://example.com:8443/?q=words"), std::string("example.com:8443"));
+  // The host is the real one, and only a search engine's words are read.
+  CHECK_EQ(ShortAddress("https://google.com@evil.example/search?q=x"), std::string("evil.example/search"));
+  CHECK_EQ(ShortAddress("https://www.com/"), std::string("www.com"));
+  // Marks that turn text around, control characters and broken UTF-8 aren't shown as words.
+  CHECK_EQ(ShortAddress("https://www.google.com/search?q=a%E2%80%AEb"), std::string("google.com/search"));
+  CHECK_EQ(ShortAddress("https://www.google.com/search?q=a%0Ab"), std::string("google.com/search"));
+  CHECK_EQ(ShortAddress("https://www.google.com/search?q=%FF"), std::string("google.com/search"));
+  // Without https the scheme stays in sight.
+  CHECK_EQ(ShortAddress("http://example.com/"), std::string("http://example.com/"));
+  CHECK_EQ(ShortAddress("file:///C:/a.html"), std::string("file:///C:/a.html"));
+  CHECK_EQ(ShortAddress(""), std::string());
+}
+
+void WrappedWords() {
+  const auto fits = [](const std::string& line) { return line.size() <= 24; };
+  const std::vector<std::string> ready = WrapWords("Argo 0.3.0 is ready. It installs when you quit", fits, 4);
+  CHECK(ready.size() == 2 && ready[0] == "Argo 0.3.0 is ready. It" && ready[1] == "installs when you quit");
+  CHECK(WrapWords("Page Saved", fits, 4) == std::vector<std::string>{"Page Saved"});
+  CHECK(WrapWords("", fits, 4).empty());
+  // A word wider than a line has one of its own, and nothing is lost when the lines run out.
+  const std::vector<std::string> tight = WrapWords("a-very-long-name-of-a-download.txt is here now and it stays", fits, 2);
+  CHECK(tight.size() == 2 && tight[0] == "a-very-long-name-of-a-download.txt" && tight[1] == "is here now and it stays");
+}
+
 int main() {
   const std::vector<std::pair<const char*, std::function<void()>>> tests = {
       {"typed addresses", TypedAddresses},
@@ -922,6 +957,8 @@ int main() {
       {"page arguments", PageArguments},
       {"hosts", Hosts},
       {"paste lines", PasteLines},
+      {"short addresses", ShortAddresses},
+      {"wrapped words", WrappedWords},
       {"markdown links", MarkdownLinks},
       {"quote links", QuoteLinks},
       {"duplicate places", DuplicatePlaces},
