@@ -203,6 +203,8 @@ public enum CommandBar {
         Command(id: "setDefaultBrowser", name: "Set as Default Browser", triggers: ["default browser"]),
         // The Mac's App ▸ Check for Updates…, and its update banner's Restart.
         Command(id: "checkForUpdates", name: "Check for Updates", triggers: ["update", "check for updates", "new version"]),
+        // The Mac's Argo ▸ About Argo, named without "Argo" as Quit is.
+        Command(id: "about", name: "About This Browser", triggers: ["about", "about argo"]),
         Command(id: "restartToUpdate", name: "Restart to Update", triggers: ["restart to update", "install update"]),
         // The Mac's Help ▸ Essential Keyboard Shortcuts, with its triggers.
         Command(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts",

@@ -1,5 +1,7 @@
 #include "core/about.h"
 
+#include <string_view>
+
 namespace argo::core {
 
 std::string EngineLabel(const std::string& chromium, const std::string& cef) {
@@ -25,5 +27,21 @@ std::string BrowserInfo(const std::string& version_line, const std::string& syst
 }
 
 std::string BrowserInfoNotice(const std::string& product) { return "Copied " + product + " info"; }
+
+std::string AboutVersion(const std::string& version, const std::string& build) {
+  return "Version " + version + (build.empty() ? "" : " (" + build + ")");
+}
+
+std::string AboutUpdates(const std::string& ready, const std::string& said) {
+  if (!ready.empty()) return "Argo " + ready + " is ready. It installs when you quit";
+  return said.empty() ? "Argo checks for updates once a day" : said;
+}
+
+std::string ReleasesPage(const std::string& feed) {
+  constexpr std::string_view kSite = "https://github.com/";
+  const size_t end = feed.find("/releases/latest/");
+  if (feed.rfind(kSite, 0) != 0 || end == std::string::npos) return std::string();
+  return feed.substr(0, end) + "/releases";
+}
 
 }  // namespace argo::core

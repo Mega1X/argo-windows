@@ -5,6 +5,9 @@
 // Argo checks on its own once a day; a build from source (version "dev") never updates.
 #pragma once
 
+#include <functional>
+#include <string>
+
 namespace argo {
 
 // The feed is read now. `asked`: Check for Updates, whose window says every outcome; otherwise Argo's own check,
@@ -16,6 +19,18 @@ void StartUpdateChecks(bool checking);
 
 // Restart to Update: with an update kept, Argo quits, its installer runs and Argo opens again. False when none is.
 bool RestartToUpdate();
+
+// What the About window shows: the version that waits for a restart (empty when none does), and what the last check
+// said, empty before one.
+struct UpdateState {
+  std::string ready;
+  std::string said;
+};
+UpdateState CurrentUpdate();
+// While set, `changed` hears of every step in place of the browser window's notice; nullptr ends it. UI thread.
+void WatchUpdates(std::function<void()> changed);
+// Where every release's notes are.
+std::string UpdateReleasesPage();
 
 // After CEF has shut down: a kept update's installer starts, quietly. Never in the website check.
 void InstallKeptUpdate();
