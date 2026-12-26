@@ -2,8 +2,11 @@
 // several buttons lit up in pieces, and stayed lit after the row had moved from under the pointer.
 #pragma once
 
+#include <string>
+
 #include "core/row_look.h"
 #include "include/cef_image.h"
+#include "include/views/cef_button.h"
 #include "include/views/cef_panel.h"
 #include "include/views/cef_window.h"
 
@@ -26,6 +29,14 @@ void RestRow(CefRefPtr<CefPanel> row);
 
 // For the website check: every view of the row has the row's colour.
 bool PaintedWhole(CefRefPtr<CefPanel> row);
+
+// The engine's highlight, for a button that stands alone. On its own it stays on a button that was pressed after the
+// pointer has gone, as if the button were still chosen: the window's OnButtonStateChanged calls LetHighlightGo.
+void TurnHighlightOn(CefRefPtr<CefButton> button);
+void TurnHighlightOff(CefRefPtr<CefButton> button);
+// Takes it away once the pointer has left the button, or the button is off. In the website check, with a `name`, looks
+// at the screen for `ground` where it was.
+void LetHighlightGo(CefRefPtr<CefButton> button, const std::string& name, cef_color_t ground);
 
 CefRefPtr<CefImage> RowIcon(core::RowGlyph glyph, cef_color_t color);
 

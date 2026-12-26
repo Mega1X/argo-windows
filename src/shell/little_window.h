@@ -72,6 +72,7 @@ class LittleWindow : public CefWindowDelegate,
 
   // CefButtonDelegate
   void OnButtonPressed(CefRefPtr<CefButton> button) override;
+  void OnButtonStateChanged(CefRefPtr<CefButton> button) override;
 
   // CefTextfieldDelegate
   bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override;

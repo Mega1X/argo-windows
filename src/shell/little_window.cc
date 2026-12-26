@@ -21,6 +21,7 @@
 #include "shell/overlay_paint.h"
 #include "shell/page_menu.h"
 #include "shell/pointer_press.h"
+#include "shell/row_paint.h"
 #include "shell/sheet_color.h"
 
 namespace argo {
@@ -168,7 +169,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     profile_button_ = CefMenuButton::CreateMenuButton(this, name);
     profile_button_->SetAccessibleName("Profile: " + name);
     profile_button_->SetTooltipText("Open this page in another profile");
-    profile_button_->SetInkDropEnabled(true);
+    TurnHighlightOn(profile_button_);
     profile_button_->SetEnabledTextColors(kInk);
     bar_->AddChildView(profile_button_);
     LITTLE_TRACE("opens in profile " << name << " for '" << SpaceName(space_) << "'");
@@ -176,13 +177,13 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   open_in_ = CefLabelButton::CreateLabelButton(this, core::OpenInLabel(SpaceName(space_)));
   open_in_->SetAccessibleName(open_in_->GetText());
   open_in_->SetTooltipText(open_in_->GetText().ToString() + " (Ctrl+O)");
-  open_in_->SetInkDropEnabled(true);
+  TurnHighlightOn(open_in_);
   open_in_->SetEnabledTextColors(kAegean);
   bar_->AddChildView(open_in_);
   open_in_menu_ = CefMenuButton::CreateMenuButton(this, "\xE2\x8C\x84");  // ⌄
   open_in_menu_->SetAccessibleName("Open in another space");
   open_in_menu_->SetTooltipText("Open in another space (Ctrl+Shift+O)");
-  open_in_menu_->SetInkDropEnabled(true);
+  TurnHighlightOn(open_in_menu_);
   open_in_menu_->SetEnabledTextColors(kAegean);
   bar_->AddChildView(open_in_menu_);
   window->AddChildView(bar_);
@@ -272,6 +273,8 @@ CefSize LittleWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if (view->AsBrowserView()) return CefSize(1, 1);
   return CefSize();
 }
+
+void LittleWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) { LetHighlightGo(button, "", 0); }
 
 void LittleWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
   if (open_in_ && button->IsSame(open_in_)) OpenInSpace();

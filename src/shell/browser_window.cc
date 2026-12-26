@@ -1341,7 +1341,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
 CefRefPtr<CefLabelButton> BrowserWindow::MakeButton(const std::string& text,
                                                     const std::string& name, bool icon) {
   CefRefPtr<CefLabelButton> button = CefLabelButton::CreateLabelButton(this, text);
-  button->SetInkDropEnabled(true);
+  TurnHighlightOn(button);
   button->SetAccessibleName(name);
   button->SetTooltipText(name);
   button->SetEnabledTextColors(Ink());
@@ -1523,7 +1523,7 @@ void BrowserWindow::BuildSidebar() {
   auto text_line = [this](const std::string& name) {
     CefRefPtr<CefLabelButton> line = MakeButton(std::string(), name, false);
     line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    line->SetInkDropEnabled(false);
+    TurnHighlightOff(line);
     line->SetEnabled(false);
     return line;
   };
@@ -1559,7 +1559,7 @@ void BrowserWindow::BuildSidebar() {
   swatch_colors_ = core::SpaceSwatches();
   for (size_t i = 0; i < swatch_colors_.size(); ++i) {
     CefRefPtr<CefLabelButton> swatch = MakeButton(std::string(), "Color " + std::to_string(i + 1), true);
-    swatch->SetInkDropEnabled(false);  // the engine's highlight stays after a press: PaintChoice shows the chosen one
+    TurnHighlightOff(swatch);  // the engine's highlight stays after a press: PaintChoice shows the chosen one
     swatch->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
     swatch->SetInsets(CefInsets(6, 0, 6, 0));
     swatch_buttons_.push_back(swatch);
@@ -1587,7 +1587,7 @@ void BrowserWindow::BuildSidebar() {
     }
     CefRefPtr<CefLabelButton> symbol = MakeButton(symbols_[i].second, "Symbol " + std::to_string(i + 1), false);
     symbol->SetFontList(kSymbolFonts);
-    symbol->SetInkDropEnabled(false);
+    TurnHighlightOff(symbol);
     symbol->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
     symbol->SetInsets(CefInsets(6, 0, 6, 0));
     symbol_buttons_.push_back(symbol);
@@ -1628,7 +1628,7 @@ void BrowserWindow::BuildSidebar() {
   space_label_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   space_label_->SetFontList(kHeadingFont);
   // In rows of their own, so their words begin where the tabs' do and a pointer lights them as it does a tab.
-  space_label_->SetInkDropEnabled(false);
+  TurnHighlightOff(space_label_);
   space_row_ = CefPanel::CreatePanel(nullptr);
   space_row_->AddChildView(space_label_);
   LayoutRow(space_row_, space_label_, 0);
@@ -1637,7 +1637,7 @@ void BrowserWindow::BuildSidebar() {
   new_tab_ = MakeButton("New tab", "New tab", false);
   new_tab_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   new_tab_->SetEnabledTextColors(Secondary());
-  new_tab_->SetInkDropEnabled(false);
+  TurnHighlightOff(new_tab_);
   new_tab_row_ = CefPanel::CreatePanel(nullptr);
   new_tab_row_->AddChildView(new_tab_);
   LayoutRow(new_tab_row_, new_tab_, 0);
@@ -1685,7 +1685,7 @@ void BrowserWindow::BuildSidebar() {
   downloads_title_ = MakeButton("Downloads", "Downloads", false);
   downloads_title_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   downloads_title_->SetFontList(kHeadingFont);
-  downloads_title_->SetInkDropEnabled(false);
+  TurnHighlightOff(downloads_title_);
   downloads_title_->SetEnabled(false);
   downloads_title_->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
   downloads_head->AddChildView(downloads_title_);
@@ -1711,7 +1711,7 @@ void BrowserWindow::BuildSidebar() {
   for (size_t i = 0; i < kNoticeLines; ++i) {
     CefRefPtr<CefLabelButton> line = MakeButton(std::string(), "Notice", false);
     line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    line->SetInkDropEnabled(false);
+    TurnHighlightOff(line);
     line->SetInsets(CefInsets(2, 8, 2, 8));
     notice_lines_.push_back(line);
     notice_->AddChildView(line);
@@ -2208,7 +2208,7 @@ void BrowserWindow::BuildFindBar() {
   find_panel_->AddChildView(find_field_);
   layout->SetFlexForView(find_field_, 1);
   find_count_ = MakeButton(std::string(), "Matches", false);
-  find_count_->SetInkDropEnabled(false);
+  TurnHighlightOff(find_count_);
   find_count_->SetEnabled(false);
   find_panel_->AddChildView(find_count_);
   auto action = [this](const std::string& glyph_text, const std::string& name) {
@@ -2619,7 +2619,7 @@ void BrowserWindow::RefreshDownloads() {
       row.name->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
       row.subtitle = MakeButton(std::string(), "Download", false);
       row.subtitle->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-      row.subtitle->SetInkDropEnabled(false);
+      TurnHighlightOff(row.subtitle);
       row.subtitle->SetEnabled(false);
       row.subtitle->SetFontList(kSmallFont);
       words->AddChildView(row.name);
@@ -2664,7 +2664,7 @@ void BrowserWindow::RefreshDownloads() {
   if (download_rows_.empty() && download_list_->GetChildViewCount() == 0) {
     CefRefPtr<CefLabelButton> none = MakeButton("No downloads", "No downloads", false);
     none->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    none->SetInkDropEnabled(false);
+    TurnHighlightOff(none);
     none->SetEnabled(false);
     download_list_->AddChildView(none);
   }
@@ -5692,7 +5692,7 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.row = CefPanel::CreatePanel(nullptr);
   tab.label = MakeButton("New tab", "Show tab", false);
   tab.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  tab.label->SetInkDropEnabled(false);
+  TurnHighlightOff(tab.label);
   tab.mute = MakeButton(MutedGlyph(), "Unmute tab", true);
   tab.mute->SetFontList(kSymbolFonts);
   tab.mute->SetEnabledTextColors(Secondary());
@@ -5704,7 +5704,7 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.developer->SetEnabledTextColors(Secondary());
   tab.developer->SetVisible(false);
   tab.developer->SetFocusable(false);
-  for (const CefRefPtr<CefLabelButton>& button : {tab.mute, tab.close, tab.developer}) button->SetInkDropEnabled(false);
+  for (const CefRefPtr<CefLabelButton>& button : {tab.mute, tab.close, tab.developer}) TurnHighlightOff(button);
   tab.row->AddChildView(tab.label);
   tab.row->AddChildView(tab.developer);
   tab.row->AddChildView(tab.mute);
@@ -6486,7 +6486,7 @@ void BrowserWindow::OpenInstantLinks(const std::vector<std::string>& urls, const
     split.row = CefPanel::CreatePanel(nullptr);
     split.label = MakeButton("Split View", "Show split view", false);
     split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    split.label->SetInkDropEnabled(false);
+    TurnHighlightOff(split.label);
     split.row->AddChildView(split.label);
     split.focus = first;
     const size_t panes = (std::min)(ids.size(), static_cast<size_t>((std::max)(2, core::SplitPaneLimit())));
@@ -6522,7 +6522,7 @@ int BrowserWindow::AddTodayGroup(const std::string& saved_id, const std::string&
   group.row = CefPanel::CreatePanel(nullptr);
   group.label = MakeButton(name, "Open or close the group", false);
   group.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  group.label->SetInkDropEnabled(false);
+  TurnHighlightOff(group.label);
   group.row->AddChildView(group.label);
   const int id = group.id;
   groups_.push_back(std::move(group));
@@ -6726,10 +6726,10 @@ std::string BrowserWindow::AddFolder(const std::string& id, const std::string& n
   folder.row = CefPanel::CreatePanel(nullptr);
   folder.label = MakeButton(name, "Open or close folder", false);
   folder.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  folder.label->SetInkDropEnabled(false);
+  TurnHighlightOff(folder.label);
   folder.row->AddChildView(folder.label);
   folder.more = MakeButton("\xE2\x8B\xAF", "Live folder", false);  // ⋯
-  folder.more->SetInkDropEnabled(false);
+  TurnHighlightOff(folder.more);
   folder.more->SetVisible(false);
   folder.row->AddChildView(folder.more);
   folders_.push_back(folder);
@@ -7511,7 +7511,7 @@ std::optional<int> BrowserWindow::RestoreTabs(std::map<std::string, Tab>* kept) 
       split.row = CefPanel::CreatePanel(nullptr);
       split.label = MakeButton("Split View", "Show split view", false);
       split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-      split.label->SetInkDropEnabled(false);
+      TurnHighlightOff(split.label);
       split.row->AddChildView(split.label);
       splits.emplace(saved.id, std::make_pair(split.id, saved.focus));
       split_widths[split.id] = saved.widths;
@@ -8091,7 +8091,7 @@ int BrowserWindow::StartSplit(int id) {
   split.row = CefPanel::CreatePanel(nullptr);
   split.label = MakeButton("Split View", "Show split view", false);
   split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  split.label->SetInkDropEnabled(false);
+  TurnHighlightOff(split.label);
   split.row->AddChildView(split.label);
   FindTab(anchor)->split = split.id;
   splits_.push_back(std::move(split));
@@ -9695,6 +9695,8 @@ void BrowserWindow::OpenHistoryPage(bool forward) {
 
 void BrowserWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) {
   if (RepaintRowOf(button)) return;
+  const bool toolbar = (back_ && button->IsSame(back_)) || (menu_ && button->IsSame(menu_));
+  LetHighlightGo(button, toolbar ? menu_ && button->IsSame(menu_) ? "menu button" : "back button" : "", SidebarColor());
   if (space_panel_ && space_panel_->IsVisible()) {
     for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
       if (button->IsSame(symbol_buttons_[i])) return PaintChoice(symbol_buttons_[i], symbols_[i].second == icon_text_);

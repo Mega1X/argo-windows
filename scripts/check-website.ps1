@@ -995,6 +995,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "history-menu" $lookoutPage "mouse:-80||click:||back:||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-hold" $lookoutPage "mouse:-80||click:||back:||press:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-tab" $lookoutPage "mouse:-80||click:||back:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: history page in a new tab: $lookoutPage" $local $null 25
+  # Back and the menu button, pressed: once the pointer has gone nothing says they are still chosen.
+  $checks += Test-Argo "back-let-go" $lookoutPage "mouse:-80||click:||back:||click:||mouse:200||shot:back-let-go" $null $null "loaded 200 $lookoutPage" "check: back button is painted" $local $null 25
+  $checks += Test-Log "back-let-go" "check: back button (is|isn't) painted" "is painted"
+  $checks += Test-Argo "menu-let-go" $lookoutPage "menubutton:||click:||{ESC}||mouse:200||shot:menu-let-go" $null $null "loaded 200 $lookoutPage*" "check: menu button is painted" $local $null 20
+  $checks += Test-Log "menu-let-go" "check: menu button (is|isn't) painted" "is painted"
   # Before the checks with a second tab, whose page could finish loading first.
   # Its Appearance is between the pad and the presets.
   $checks += Test-Argo "theme" "https://example.com/" "{F6}||edit theme{ENTER}||||$("{TAB}" * 8)||{ }" $null $null "loaded 200 https://example.com/" "check: theme: preset=0x5 saved" '{"searchSuggestions": false}' $null 25

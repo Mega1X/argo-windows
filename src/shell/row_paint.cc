@@ -10,9 +10,13 @@
 #include <utility>
 #include <vector>
 
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_button_delegate.h"
 #include "include/views/cef_label_button.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "shell/overlay_paint.h"
 
 namespace argo {
 namespace {
@@ -20,6 +24,7 @@ namespace {
 // The views' ids: a row's ends, and the corners in them (kCornerId, +1 at the right, +2 at the bottom).
 constexpr int kEndId = 7100;
 constexpr int kCornerId = 7110;
+constexpr int kHighlightId = 7120;  // a button with the engine's highlight on
 constexpr size_t kMostImages = 96;  // colours being tried in the theme editor would pile up
 
 bool IsCorner(int id) { return id >= kCornerId && id < kCornerId + 4; }
@@ -154,6 +159,28 @@ bool PaintedWhole(CefRefPtr<CefPanel> row) {
   bool whole = true;
   EachButton(row, [&](CefRefPtr<CefButton> button) { whole &= button->GetBackgroundColor() == row->GetBackgroundColor(); });
   return whole;
+}
+
+void TurnHighlightOn(CefRefPtr<CefButton> button) {
+  button->SetID(kHighlightId);
+  button->SetInkDropEnabled(true);
+}
+
+void TurnHighlightOff(CefRefPtr<CefButton> button) {
+  button->SetID(0);
+  button->SetInkDropEnabled(false);
+}
+
+void LetHighlightGo(CefRefPtr<CefButton> button, const std::string& name, cef_color_t ground) {
+  if (button->GetID() != kHighlightId || Pointed(button)) return;
+  // After the engine is done with the change it is telling of.
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<CefButton> left, std::string called, cef_color_t under) {
+                if (!left->IsValid() || left->GetID() != kHighlightId || Pointed(left)) return;
+                // Turned off, the engine drops what it draws; on again, it starts with nothing lit.
+                left->SetInkDropEnabled(false);
+                left->SetInkDropEnabled(true);
+                if (!called.empty()) WatchOverlayPaint(called, left, under);
+              }, button, name, ground));
 }
 
 CefRefPtr<CefImage> RowIcon(core::RowGlyph glyph, cef_color_t color) {
