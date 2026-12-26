@@ -49,6 +49,9 @@ struct SpaceIconsTests {
         #expect(fields[8] == "house.fill" && fields[9] == "\u{1F3E0}" && fields[10] == "0")
         // A symbol Windows has no glyph for isn't offered, so it isn't taken.
         #expect(SpaceIcons.settingSymbol(id, to: "theatermasks.fill", in: d) == d)
+        // Letting go of the chosen one leaves no icon.
+        let none = try #require(SpaceIcons.settingSymbol(id, to: "", in: d).spaces.first { $0.id == id })
+        #expect(none.symbol == nil && none.emoji.isEmpty && none.iconImage == nil)
         d = SpaceIcons.settingPicture(id, to: Self.png, in: d)
         space = try #require(d.spaces.first { $0.id == id })
         #expect(space.iconImage == Self.png && space.symbol == nil)

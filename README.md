@@ -19,7 +19,7 @@ builds behave the same.
   Spaces), switching space when the tab is in another; Ctrl+Page Down
   and Ctrl+Page Up (or Ctrl+Alt+Down and Up, the Mac's ⌥⌘↓ and ⌥⌘↑) go to the next and previous
   tab in the sidebar. Closing the shown tab goes back to the tab shown before it, else its
-  neighbour. Closing the last tab closes Argo.
+  neighbour. Closing the last tab leaves a new one: Argo stays open.
 - **The first launch** opens a welcome over the window, as the Mac's does: opening links with Argo, ads, cookie banners
   and secure connections, bringing bookmarks and open tabs from another browser on this PC, favorites, and the space's
   colour and the sidebar's side. Skip or close it any time; it shows once. Nothing of another browser is read until
