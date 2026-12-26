@@ -183,6 +183,7 @@ set(ARGO_SHELL_SRCS
   src/shell/helper_app.h
   src/shell/overlay_paint.cc
   src/shell/app_menu.cc
+  src/shell/changing_card.h
   src/shell/peek.cc
   src/shell/sidebar_mouse.cc
   src/shell/folder_preview.cc
