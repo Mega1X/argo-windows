@@ -47,9 +47,10 @@ bool InFront(cef_window_handle_t window);
 double MiddleClickAge();
 void MiddleClickTaken();
 
-// Whether Ctrl, or Shift, is down now. Always false off Windows.
+// Whether Ctrl, Shift, Alt or the left button is down now. Always false off Windows.
 bool ControlHeld();
 bool ShiftHeld();
 bool AltHeld();
+bool LeftButtonHeld();
 
 }  // namespace argo

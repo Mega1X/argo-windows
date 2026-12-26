@@ -19,6 +19,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # CEF links the C runtime statically (/MT); everything else here must match.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The sources and the words in them are UTF-8. Without this "\u2019" in a string is one Windows-1252 byte, which a
+# page shows as a black diamond, or as "?" when Windows-1252 has no such character.
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 option(ARGO_CORE_ONLY "Build only src/core and its tests, without CEF" OFF)
 option(ARGO_SWIFT_CORE "Build ArgoCore with Swift and ship it beside Argo" OFF)
 
@@ -223,6 +229,8 @@ set(ARGO_SHELL_SRCS
   src/shell/devtools.h
   src/shell/spaces_window.cc
   src/shell/spaces_window.h
+  src/shell/sheet_color.h
+  src/shell/window_fit.h
   src/shell/app_icon.cc
   src/shell/app_icon.h
   src/shell/updates.cc

@@ -35,6 +35,7 @@
 #include "shell/full_screen_hint.h"
 #include "shell/page_asks.h"
 #include "shell/page_lens.h"
+#include "include/cef_task_manager.h"
 #include "shell/pointer_press.h"
 #include "shell/proof_engine.h"
 #include "shell/speak.h"
@@ -529,6 +530,9 @@ class BrowserWindow : public CefWindowDelegate,
   // Puts text in the address field with the cursor after it; CEF's SetText ignores
   // an empty one.
   void SetAddressText(const std::string& text);
+  // The field with a page's address as it's shown (nothing for Argo's own pages), from its start.
+  void ShowAddress(const std::string& url);
+  void SelectAddressAfterPress();
   void ShowBarRows();
   // Asks the search engine about what was typed, when ArgoCore says to.
   void AskForSuggestions();
@@ -914,6 +918,8 @@ class BrowserWindow : public CefWindowDelegate,
   void TickTaskManager();
   std::string tasks_token_ = NewSettingsToken();
   bool tasks_ticking_ = false;
+  bool tasks_measured_ = false;
+  CefRefPtr<CefTaskManager> tasks_manager_;
   bool tasks_traced_ = false;
   // What the library page's items stand for, by index: the media's paths, the downloads' ids and paths, the spaces' ids.
   std::vector<std::string> library_media_;
@@ -1233,6 +1239,7 @@ class BrowserWindow : public CefWindowDelegate,
   Tab* ShownTab() { return FindTab(shown_); }
   CefRefPtr<CefBrowser> ShownBrowser();
 
+  void PaintTabRow(const Tab& tab);
   void RefreshTabRow(const Tab& tab);
   void RefreshToolbar();
   void RefreshWindowTitle();
@@ -1461,6 +1468,7 @@ class BrowserWindow : public CefWindowDelegate,
   std::vector<core::SidebarMenuRow> sidebar_menu_;  // the open menu's rows, by command
   std::string sidebar_menu_key_;
   std::string sidebar_traced_;
+  std::string colors_traced_;
   static int sidebar_width_;  // every window's, 0 until it is read
   bool window_closing_ = false;
   bool sidebar_shown_ = true;  // Hide Sidebar's switch, as windows.json keeps it

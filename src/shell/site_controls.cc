@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "shell/app_icon.h"
+#include "shell/window_fit.h"
 #include "include/base/cef_callback.h"
 #include "include/base/cef_logging.h"
 #include "include/cef_task.h"
@@ -72,14 +73,13 @@ CefRefPtr<CefLabelButton> SiteControls::Button(const std::string& text, const st
 
 CefRefPtr<CefPanel> SiteControls::Section(const std::string& title) {
   body_->AddChildView(Words(this, title, kInk, "Segoe UI, Bold 14px"));
-  CefRefPtr<CefPanel> plate = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> plate = ColoredPanel(kRows);
   CefBoxLayoutSettings column;
   column.horizontal = false;
   column.inside_border_insets = {4, 6, 4, 6};
   column.between_child_spacing = 2;
   column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
   plate->SetToBoxLayout(column);
-  plate->SetBackgroundColor(kRows);
   body_->AddChildView(plate);
   return plate;
 }
@@ -94,18 +94,28 @@ void SiteControls::Fill(const std::string& focus) {
 
   body_->AddChildView(Words(this, shown_.title, kInk, "Segoe UI, Bold 18px"));
 
-  // The four actions, in a row.
-  CefRefPtr<CefPanel> actions = CefPanel::CreatePanel(nullptr);
-  CefBoxLayoutSettings line;
-  line.horizontal = true;
-  line.between_child_spacing = 4;
-  CefRefPtr<CefBoxLayout> actions_layout = actions->SetToBoxLayout(line);
-  actions->SetBackgroundColor(kSheet);
+  // The four actions, two to a row: their names don't fit side by side.
+  CefRefPtr<CefPanel> actions = ColoredPanel(kSheet);
+  CefBoxLayoutSettings lines;
+  lines.horizontal = false;
+  lines.between_child_spacing = 2;
+  lines.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
+  actions->SetToBoxLayout(lines);
+  CefRefPtr<CefPanel> pair;
+  CefRefPtr<CefBoxLayout> pair_layout;
   for (const auto& [id, label] : shown_.actions) {
+    if (!pair || pair->GetChildViewCount() == 2) {
+      pair = ColoredPanel(kSheet);
+      CefBoxLayoutSettings line;
+      line.horizontal = true;
+      line.between_child_spacing = 4;
+      pair_layout = pair->SetToBoxLayout(line);
+      actions->AddChildView(pair);
+    }
     CefRefPtr<CefLabelButton> button = Button(label, label, "Segoe UI, Semi-Bold 12px", kAegean, Act::kRun, id);
-    button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
-    actions->AddChildView(button);
-    actions_layout->SetFlexForView(button, 1);
+    button->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    pair->AddChildView(button);
+    pair_layout->SetFlexForView(button, 1);
     if (id == focus) focused = button;
     log += " " + id;
   }
@@ -115,12 +125,11 @@ void SiteControls::Fill(const std::string& focus) {
     CefRefPtr<CefPanel> plate = Section("Boosts");
     log += ";";
     for (const core::BoostRow& boost : shown_.boosts) {
-      CefRefPtr<CefPanel> row = CefPanel::CreatePanel(nullptr);
+      CefRefPtr<CefPanel> row = ColoredPanel(kRows);
       CefBoxLayoutSettings across;
       across.horizontal = true;
       across.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
       CefRefPtr<CefBoxLayout> layout = row->SetToBoxLayout(across);
-      row->SetBackgroundColor(kRows);
       CefRefPtr<CefLabelButton> name = Button(boost.name, boost.name + (boost.enabled ? ", enabled" : ", disabled"),
                                               "Segoe UI, Semi-Bold 13px", kInk, Act::kBoost, boost.id);
       row->AddChildView(name);
@@ -138,12 +147,11 @@ void SiteControls::Fill(const std::string& focus) {
     CefRefPtr<CefPanel> plate = Section("Settings");
     log += ";";
     for (const core::SiteSwitch& setting : shown_.rows) {
-      CefRefPtr<CefPanel> row = CefPanel::CreatePanel(nullptr);
+      CefRefPtr<CefPanel> row = ColoredPanel(kRows);
       CefBoxLayoutSettings across;
       across.horizontal = true;
       across.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
       CefRefPtr<CefBoxLayout> layout = row->SetToBoxLayout(across);
-      row->SetBackgroundColor(kRows);
       CefRefPtr<CefLabelButton> title = Button(setting.title, setting.title + ", " + setting.subtitle,
                                                "Segoe UI, Semi-Bold 13px", kInk, Act::kSwitch, setting.key);
       row->AddChildView(title);
@@ -156,12 +164,11 @@ void SiteControls::Fill(const std::string& focus) {
   }
 
   // The connection, and More.
-  CefRefPtr<CefPanel> footer = CefPanel::CreatePanel(nullptr);
+  CefRefPtr<CefPanel> footer = ColoredPanel(kSheet);
   CefBoxLayoutSettings bottom;
   bottom.horizontal = true;
   bottom.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
   CefRefPtr<CefBoxLayout> footer_layout = footer->SetToBoxLayout(bottom);
-  footer->SetBackgroundColor(kSheet);
   CefRefPtr<CefLabelButton> connection = Words(this, shown_.secure ? "Connection is secure" : "Connection isn\xE2\x80\x99t secure",
                                                shown_.secure ? kDeepSea : kOxblood, "Segoe UI, 12px");
   footer->AddChildView(connection);
@@ -188,8 +195,7 @@ void SiteControls::Fill(const std::string& focus) {
   if (!focused && !buttons_.empty()) focused = buttons_.front();
   if (window_) {
     window_->Layout();
-    const CefSize preferred = window_->GetPreferredSize();
-    window_->SetSize(CefSize((std::max)(kWidth, preferred.width), preferred.height));
+    FitWindow(window_, kWidth, 300, "site controls", checking_);
   }
   if (focused) focused->RequestFocus();
   if (checking_) LOG(WARNING) << "check: site controls " << log;
@@ -206,13 +212,12 @@ void SiteControls::OnWindowCreated(CefRefPtr<CefWindow> window) {
   column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
   window->SetToBoxLayout(column);
   window->SetBackgroundColor(kSheet);
-  body_ = CefPanel::CreatePanel(nullptr);
+  body_ = ColoredPanel(kSheet);
   CefBoxLayoutSettings stack;
   stack.horizontal = false;
   stack.between_child_spacing = 10;
   stack.cross_axis_alignment = CEF_AXIS_ALIGNMENT_STRETCH;
   body_->SetToBoxLayout(stack);
-  body_->SetBackgroundColor(kSheet);
   window->AddChildView(body_);
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
 
@@ -221,6 +226,10 @@ void SiteControls::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->SetBounds(CefRect(parent.x + kEdge, parent.y + kEdge * 4, kWidth, 300));
   window->Show();
   Fill(std::string());
+}
+
+void SiteControls::OnThemeChanged(CefRefPtr<CefView> view) {
+  KeepSheetColor(view, kSheet);
 }
 
 void SiteControls::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
