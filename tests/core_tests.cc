@@ -801,6 +801,8 @@ void About() {
   CHECK(AboutVersion("0.2.0", "12") == "Version 0.2.0 (12)" && AboutVersion("dev", "") == "Version dev");
   CHECK(AboutUpdates("", "") == "Argo checks for updates once a day");
   CHECK(AboutUpdates("", "Argo is up to date") == "Argo is up to date");
+  CHECK(FeedNotice(404, "Couldn't check") == "The newest version isn\xE2\x80\x99t ready to download yet");
+  CHECK(FeedNotice(0, "Couldn't check") == "Couldn't check" && FeedNotice(503, "Couldn't check") == "Couldn't check");
   // An update that waits matters more than what a later check said.
   CHECK(AboutUpdates("0.3.0", "Couldn't check") == "Argo 0.3.0 is ready. It installs when you quit");
   CHECK(ReleasesPage("https://github.com/a/b/releases/latest/download/argo-update.json") == "https://github.com/a/b/releases");

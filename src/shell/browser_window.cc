@@ -9737,6 +9737,7 @@ void BrowserWindow::MenuWillShow(CefRefPtr<CefMenuModel> menu_model) {
 }
 
 void BrowserWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
+  CHECK_TRACE((menu_model->IsSubMenu() ? "submenu" : "menu") << " closed");
   // popup_menu_ stays: the engine can report the pick after the menu has closed.
 }
 
