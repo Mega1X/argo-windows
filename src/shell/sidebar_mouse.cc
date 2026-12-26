@@ -158,8 +158,8 @@ bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
   } else if (!(space_label_ && space_label_->IsVisible() && Holds(space_label_->GetBoundsInScreen(), at))) {
     return false;
   }
-  // Outside the hook, which a menu would hold up.
-  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ShowSidebarMenu, CefRefPtr<BrowserWindow>(this), key, at));
+  // As menus open in Windows, and outside the hook, which a menu would hold up.
+  AfterRightRelease([self = CefRefPtr<BrowserWindow>(this), key, at] { self->ShowSidebarMenu(key, at); });
   return true;
 }
 
