@@ -13,6 +13,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "shell/boost_window.h"
 #include "shell/browser_window.h"
+#include "shell/site_icons.h"
 #include "shell/default_browser.h"
 
 #define CHECK_TRACE(msg)                             \
@@ -73,6 +74,7 @@ void BrowserWindow::WelcomeImport(size_t index) {
   std::vector<std::string> added;
   int open_tabs = 0;
   const int count = core::ImportBookmarks(source, &added, &open_tabs);
+  LookAgainForSiteIcons();
   const bool imported = count >= 0 && !added.empty();
   if (imported) {
     // A fresh install's one empty space only gets in the way of the real ones.

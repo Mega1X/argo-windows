@@ -409,6 +409,12 @@ bool SaveCollapsedPinned(const std::set<std::string>& spaces);
 // form): nothing for none, the Mac's old default, or without ArgoCore.
 std::optional<std::pair<int, int>> LoadLittleSize();
 bool SaveLittleSize(int width, int height);
+// The space a Little Window on a link from another app opens for: one on the profile picked for the link's site in a Little
+// Window before, else `last_used`. The profile (its id, empty for Default) picked for a page's site is kept in
+// windows.json. LittleReload: the address a Little Window loads again once its profile changed.
+std::string LittleSpaceFor(const std::string& url, const std::string& last_used);
+bool RememberLittleProfile(const std::string& url, const std::string& profile);
+std::string LittleReload(const std::string& opened, const std::string& shown, bool went_on);
 
 // Where a link from another app opens (a second launch with a page; the Mac's
 // Settings ▸ Links, Air Traffic Control first): a Little Window (on `space`, empty

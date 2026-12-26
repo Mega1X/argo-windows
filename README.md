@@ -88,7 +88,7 @@ builds behave the same.
   space's Today; Argo shows the first new space when it's done. Firefox brings its default profile: the bookmarks
   toolbar pinned, and its menu and other bookmarks as folders. Arc brings every space, with its name, icon, colours,
   favorites, pinned tabs, folders and open tabs; a space on its own profile gets one here of the same name,
-  signed out. Arc's Air Traffic Control and archive join Argo's; its other settings stay behind. Zen brings its spaces the same way, its Essentials as each one's favorites.
+  signed out. The icons those browsers hold for the sites come too, without asking the sites. Arc's Air Traffic Control and archive join Argo's; its other settings stay behind. Zen brings its spaces the same way, its Essentials as each one's favorites.
 - **Settings…**: Ctrl+, (the Mac's ⌘,) or the bar's Settings… opens Argo's settings page in a
   tab: the search engine, search suggestions, blocking ads and trackers, blocking cookie banners,
   always using secure connections, loading pages before you click, sharing favorites across
@@ -278,6 +278,8 @@ builds behave the same.
   address above it. **Open in** *space* (Ctrl+O) moves the page into that space as a tab, and
   Its chevron, or Ctrl+Shift+O, lists every space to open the page in instead.
   **Close Little Windows** in the bar closes them all. The next one opens at the size the last was left at.
+  With more than one profile, its toolbar names the page's: pick another and the page loads again there, and later links
+  to that site from other apps open in it. Settings can hide its toolbar, and a Peek's, until the pointer is at the top.
 - **Show App in File Explorer** in the bar opens Argo's folder with argo.exe selected.
 - **Essential Keyboard Shortcuts** in the bar ("shortcuts") opens a small window at the top right with
   the five shortcuts that matter most and their keys.

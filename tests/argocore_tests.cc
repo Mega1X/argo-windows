@@ -1106,7 +1106,9 @@ int main(int argc, char* argv[]) {
                                arc / "StorableArchiveItems.json");
     std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "StorableLinkRouting.json",
                                arc / "StorableLinkRouting.json");
-    std::filesystem::create_directories(arc / "User Data");
+    std::filesystem::create_directories(arc / "User Data" / "Profile 2");
+    std::filesystem::copy_file(std::filesystem::path(ARGO_SOURCE_DIR) / "tests" / "fixtures" / "arc" / "Favicons",
+                               arc / "User Data" / "Profile 2" / "Favicons");
     std::ofstream(arc / "User Data" / "Local State") << R"({"profile":{"info_cache":{"Profile 2":{"name":"Office"}}}})";
     const std::vector<ImportSource> sources = BookmarkSources(local, local);
     if (require) {
@@ -1131,6 +1133,11 @@ int main(int argc, char* argv[]) {
       const std::vector<ProfileInfo> profiles = LoadProfiles();
       Check(std::count_if(profiles.begin(), profiles.end(), [](const ProfileInfo& profile) { return profile.name == "Office"; }) == 1,
             "a space on a profile of its own gets one of its name");
+      const std::filesystem::path icon = data / "Favicons" / SiteIconFile("https://example.com/mail");
+      std::ifstream in(icon, std::ios::binary);
+      const std::string png((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      Check(png.size() > 24 && png.compare(1, 3, "PNG") == 0 && png[19] == 32, "its sites' icons come over, the one sharp in the sidebar");
+      in.close();
       const LinkDestination work = LinkDestinationFor("https://work.example.com/x"), standup = LinkDestinationFor("https://example.com/standup");
       Check(added.size() == 2 && work.kind == LinkDestination::kLittleWindow && work.space == added[1] &&
                 standup.kind == LinkDestination::kSpace && standup.space == added[0], "and its routes point at the new spaces");
@@ -1601,6 +1608,10 @@ int main(int argc, char* argv[]) {
     Check(today && today->url == "https://calendar.google.com/calendar/u/0/embed" &&
               today->script.find("primary/events") != std::string::npos, "Calendar's card reads its embed");
     Check(!SiteCardSourceFor("https://a.example/"), "another site isn't asked");
+    Check(LittleSpaceFor("https://little.example/", "none") == "none", "a site without a picked profile opens for the space used last");
+    Check(RememberLittleProfile("https://little.example/", "") && !RememberLittleProfile("https://little.example/a", ""), "a picked profile is kept once");
+    Check(LittleReload("https://a.example/", "https://login.example/", false) == "https://a.example/" &&
+              LittleReload("https://a.example/", "https://a.example/b", true) == "https://a.example/b", "the page it opened loads again, or the one shown");
     const auto outlook = SiteCardSourceFor("https://outlook.live.com/calendar/0/");
     Check(outlook && outlook->outlook && outlook->url == "https://outlook.live.com/mail/0/" && !today->outlook, "Outlook's card reads its page");
     Check(OutlookScript(R"({"request":{"url":"https://outlook.live.com/owa/0/service.svc","headers":{"authorization":"Bearer x"}}})")

@@ -97,6 +97,11 @@ void FetchSiteIcon(CefRefPtr<CefBrowser> browser, const std::vector<CefString>& 
   browser->GetHost()->DownloadImage(chosen, true, 32, false, new IconFetched(file, keep, std::move(done)));
 }
 
+void LookAgainForSiteIcons() {
+  CEF_REQUIRE_UI_THREAD();
+  std::erase_if(Icons(), [](const auto& kept) { return !kept.second; });
+}
+
 CefRefPtr<CefImage> BlankSiteIcon() {
   static const CefRefPtr<CefImage> blank = [] {
     constexpr int kSide = kPoints * 2;

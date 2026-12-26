@@ -23,6 +23,7 @@
 #include "core/about.h"
 #include "core/essentials.h"
 #include "core/little.h"
+#include "core/bar_reveal.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
 
@@ -812,6 +813,20 @@ void LittleWindows() {
   CHECK(!LoadsInLittleWindow("https://example.com/", false, false));
   CHECK(OpenInLabel("Work") == "Open in Work" && OpenInLabel("") == "Open in Space");
   // 1400 by 900, centred; made to fit a small screen, never under 480 by 360.
+  {
+    // A toolbar that hides: the pointer rests at the top, moves on the bar, and leaves.
+    BarReveal bar;
+    const auto look = [&bar](int x, int y, int64_t now, bool held = false) { return bar.Look(true, x, y, 800, 30, 46, held, now); };
+    CHECK(!look(400, 3, 0) && !look(400, 60, 50) && !look(400, 3, 60) && !look(400, 3, 100));  // a pointer passing by brings no toolbar
+    CHECK(look(400, -20, 160));  // one that rests at the top does, over the title bar too
+    CHECK(look(400, 60, 1000) && look(400, 80, 1100) && look(400, 40, 1300) && look(400, 80, 1400));  // on it or just off it, it stays
+    CHECK(!look(400, 80, 1750));  // away, it goes
+    CHECK(!look(900, 3, 2000) && !look(900, 3, 2500) && !look(400, -40, 3000) && !look(400, -40, 3500));  // beside or above the window is away
+    CHECK(look(400, 400, 4000, true) && look(400, 400, 5000, true));  // typing in it keeps it out
+    CHECK(look(400, 400, 5100) && !look(400, 400, 5500));  // until that ends
+    bar.BringOut();
+    CHECK(bar.shown() && !(bar.Look(false, 0, 0, 800, 30, 46, false, 6000) && bar.Look(false, 0, 0, 800, 30, 46, false, 6400)));  // no pointer, no toolbar
+  }
   const LittleFrame wide = LittleFrameIn(0, 0, 1920, 1040);
   CHECK(wide.width == 1400 && wide.height == 900 && wide.x == 260 && wide.y == 70);
   const LittleFrame small = LittleFrameIn(10, 0, 1280, 680);

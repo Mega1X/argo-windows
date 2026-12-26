@@ -20,6 +20,9 @@ CefRefPtr<CefImage> KeptSiteIcon(const std::string& file);
 void FetchSiteIcon(CefRefPtr<CefBrowser> browser, const std::vector<CefString>& urls, const std::string& file, bool keep,
                    std::function<void(CefRefPtr<CefImage>)> done);
 
+// Icons came into the folder (an import): the sites found without one are asked for again.
+void LookAgainForSiteIcons();
+
 // A quiet ring, for a page without an icon.
 CefRefPtr<CefImage> BlankSiteIcon();
 

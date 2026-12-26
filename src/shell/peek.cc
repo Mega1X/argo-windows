@@ -1,6 +1,8 @@
 // Peek in the window (the Mac's Settings ▸ Links): a link's page on a card over the tab it was clicked in. When one
 // opens, and where its card goes, is ArgoCore's (Peek.swift, with the Mac's PeekTrigger and PeekLayout).
 #include <algorithm>
+#include <chrono>
+#include <optional>
 #include <utility>
 
 #include "include/base/cef_callback.h"
@@ -11,6 +13,7 @@
 #include "shell/agents.h"
 #include "shell/browser_window.h"
 #include "shell/clipboard.h"
+#include "shell/pointer_press.h"
 #include "shell/shortcuts.h"
 
 #define CHECK_TRACE(msg)                               \
@@ -24,6 +27,7 @@ namespace {
 
 constexpr int kKeyEscape = 0x1B;
 constexpr int kKeyControl = 0x11;
+constexpr int kBarHeight = 36;  // a toolbar that floats
 
 // The page behind shows at 28 % (PeekLayout.pageAlpha) through the window's colour.
 cef_color_t VeilOf(cef_color_t color) {
@@ -126,14 +130,21 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   bar->AddChildView(peek.split);
   bar->AddChildView(peek.close);
   bar_layout->SetFlexForView(peek.heading, 1);
-  peek.card->AddChildView(bar);
+  // Settings > Links: the bar floats over the page instead, out of sight until the pointer is at the top.
+  const bool floats = core::SettingOn("autoHidePeekToolbar");
+  if (!floats) peek.card->AddChildView(bar);
 
   CefBrowserSettings settings;
   peek.view = CefBrowserView::CreateBrowserView(this, FirstLoad(url), settings, nullptr, SpaceContext(), this);
   peeks_.push_back(peek);  // before its browser is made, which asks whose it is
   peek.veil_overlay = window_->AddOverlayView(peek.veil, CEF_DOCKING_MODE_CUSTOM, false);
   peek.overlay = window_->AddOverlayView(peek.card, CEF_DOCKING_MODE_CUSTOM, true);
+  if (floats) {
+    peek.bar_overlay = window_->AddOverlayView(bar, CEF_DOCKING_MODE_CUSTOM, false);
+    if (peek.bar_overlay) peek.bar_overlay->SetVisible(false);
+  }
   if (Peek* kept = PeekOver(tab_id)) {
+    kept->bar_overlay = peek.bar_overlay;
     kept->veil_overlay = peek.veil_overlay;
     kept->overlay = peek.overlay;
   }
@@ -141,6 +152,7 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   layout->SetFlexForView(peek.view, 1);
   CHECK_TRACE("peek opens: " << url.substr(0, 80));
   PlacePeeks();
+  if (floats) WatchPeekBar(tab_id);
   if (!checking_) return;
   // Where its button is, for the website check, once the card is laid out.
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int id) {
@@ -164,12 +176,35 @@ void BrowserWindow::PlacePeeks() {
       peek.veil_overlay->SetBounds(CefRect(origin.x, origin.y, area.width, area.height));
       peek.overlay->SetBounds(CefRect(origin.x + card.x, origin.y + card.y, card.width, card.height));
       peek.card->Layout();
+      if (peek.bar_overlay) peek.bar_overlay->SetBounds(CefRect(origin.x + card.x, origin.y + card.y, card.width, kBarHeight));
     }
+    if (peek.bar_overlay) peek.bar_overlay->SetVisible(shown && peek.reveal.shown());
     const bool was = peek.overlay->IsVisible();
     peek.veil_overlay->SetVisible(shown);
     peek.overlay->SetVisible(shown);
     if (shown && !was && peek.view) peek.view->RequestFocus();
   }
+}
+
+void BrowserWindow::WatchPeekBar(int tab_id) {
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int id) {
+    Peek* peek = self->PeekOver(id);
+    if (!self->window_ || self->window_closing_ || !peek || !peek->bar_overlay || !peek->overlay) return;
+    self->WatchPeekBar(id);
+    if (id != self->shown_) return;
+    const CefRect card = peek->overlay->GetBounds();
+    const CefRect window = self->window_->GetClientAreaBoundsInScreen();
+    const std::optional<CefPoint> at = PointerAt();
+    const bool was = peek->reveal.shown();
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    // The gap above the card counts as its top.
+    const bool shown = peek->reveal.Look(at && PointerIn(self->window_->GetWindowHandle()), at ? at->x - window.x - card.x : 0,
+                                         at ? at->y - window.y - card.y : 0, card.width, card.y, kBarHeight, false, now);
+    if (shown == was) return;
+    peek->bar_overlay->SetVisible(shown);
+    if (self->checking_) LOG(WARNING) << "check: peek toolbar " << (shown ? "shown" : "hidden");
+  }, CefRefPtr<BrowserWindow>(this), tab_id), core::BarReveal::kEvery);
 }
 
 void BrowserWindow::RefreshPeek(const Peek& peek) {
@@ -203,6 +238,7 @@ void BrowserWindow::ClosePeek(int tab_id) {
   CefRefPtr<CefBrowser> page = peek.view ? peek.view->GetBrowser() : nullptr;
   if (peek.view) peek.card->RemoveChildView(peek.view);
   if (peek.veil_overlay) peek.veil_overlay->Destroy();
+  if (peek.bar_overlay) peek.bar_overlay->Destroy();
   if (peek.overlay) peek.overlay->Destroy();
   if (page) {
     // As a page of a space left: held until it has closed (LetClosedPageGo).
@@ -221,6 +257,7 @@ void BrowserWindow::ExpandPeek(int tab_id) {
   // The page itself moves from the card to the window, with what was typed and how far it was read.
   peek.card->RemoveChildView(peek.view);
   if (peek.veil_overlay) peek.veil_overlay->Destroy();
+  if (peek.bar_overlay) peek.bar_overlay->Destroy();
   if (peek.overlay) peek.overlay->Destroy();
   const int id = AddTab(peek.view);
   Tab* tab = FindTab(id);

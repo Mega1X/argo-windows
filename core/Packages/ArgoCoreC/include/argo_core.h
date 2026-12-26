@@ -611,6 +611,12 @@ char *argo_core_outlook_script(const char *params);
 int32_t argo_core_outlook_signed_out(const char *url);
 char *argo_core_calendar_watched(const char *settings, const char *url);
 char *argo_core_calendar_countdown(const char *answer);
+/* ABI 111. A Little Window's profile, kept per site in windows.json. little_space: the space a link from another app opens
+   one for, "" for `last_used`. little_remember: windows.json's text with the profile's id ("" Default) picked for `url`'s
+   site, "" when nothing changes. little_reload: the address to load again in another profile. */
+char *argo_core_little_space(const char *sidebar, const char *windows, const char *url, const char *last_used);
+char *argo_core_little_remember(const char *windows, const char *url, const char *profile);
+char *argo_core_little_reload(const char *opened, const char *shown, int32_t went_on);
 
 #ifdef __cplusplus
 }
