@@ -1241,6 +1241,9 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefBrowser> ShownBrowser();
 
   void PaintTabRow(const Tab& tab);
+  void PaintPlainRow(CefRefPtr<CefPanel> row);          // any other row of the sidebar
+  bool RepaintRowOf(CefRefPtr<CefView> button);         // false for a button in none of the sidebar's rows
+  cef_color_t PointedColor() const;                     // a row's under the pointer
   void RefreshTabRow(const Tab& tab);
   void RefreshToolbar();
   void RefreshWindowTitle();
@@ -1270,6 +1273,7 @@ class BrowserWindow : public CefWindowDelegate,
   bool nav_held_ = false;                       // this one opened the menu: letting go isn't a click
   std::vector<int> popup_menu_;       // the menu's pop-up ids by command (1 on), as it was shown
   CefRefPtr<CefLabelButton> new_tab_;
+  CefRefPtr<CefPanel> space_row_, new_tab_row_;  // the rows these two are in
   CefRefPtr<CefLabelButton> space_label_;     // the shown space's name; opens the editor
   CefRefPtr<CefPanel> space_panel_;           // the editor or Delete Space's question
   CefRefPtr<CefLabelButton> space_heading_;

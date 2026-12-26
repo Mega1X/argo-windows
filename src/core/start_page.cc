@@ -493,7 +493,7 @@ constexpr std::string_view kTaskManagerStart =
     "overflow:hidden;font-variant-numeric:tabular-nums}"
     "th{font-size:12px;font-weight:600;color:#4B5563;text-align:left;padding:8px 12px;border-bottom:1px solid #EEEAE1}"
     "td{padding:6px 12px;border-top:1px solid #EEEAE1;white-space:nowrap}"
-    "td.title{max-width:360px;overflow:hidden;text-overflow:ellipsis}"
+    "td.title{max-width:0;width:100%;overflow:hidden;text-overflow:ellipsis}"
     "th.n,td.n{text-align:right}td.kind{color:#4B5563}"
     "button{font:12px 'Segoe UI',system-ui,sans-serif;color:#7A2E2E;background:none;border:0;border-radius:6px;"
     "padding:4px 8px;cursor:pointer}"

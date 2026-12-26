@@ -20,6 +20,7 @@
 #include "shell/clipboard.h"
 #include "shell/overlay_paint.h"
 #include "shell/pointer_press.h"
+#include "shell/row_paint.h"
 
 #define CHECK_TRACE(msg)                             \
   do {                                               \
@@ -806,12 +807,15 @@ void BrowserWindow::TraceSidebar() {
     const auto paints = [&wrong](const char* name, CefRefPtr<CefView> view, cef_color_t color) {
       if (view && view->GetBackgroundColor() != color) wrong += std::string(" ") + name;
     };
-    paints("new-tab", self->new_tab_, self->SidebarColor());
-    paints("space", self->space_label_, self->SidebarColor());
+    const auto plain = [self](CefRefPtr<CefPanel> row) { return RowPointed(row) ? self->PointedColor() : self->SidebarColor(); };
+    paints("new-tab", self->new_tab_, plain(self->new_tab_row_));
+    paints("space", self->space_label_, plain(self->space_row_));
     paints("list", self->tab_list_, self->SidebarColor());
     paints("row", shown->row, self->ShownColor());
     paints("title", shown->label, self->ShownColor());
     paints("close", shown->close, self->ShownColor());
+    // Under a list that ends early is the theme's colour, which can be another space's.
+    if (self->tab_scroll_->IsDrawn() && self->tab_list_->GetBounds().height < self->tab_scroll_->GetBounds().height) wrong += " below-the-list";
     const std::string colors = wrong.empty() ? "sidebar in its colors" : "sidebar colors wrong:" + wrong;
     if (std::exchange(self->colors_traced_, colors) != colors) LOG(WARNING) << "check: " << colors;
   }, CefRefPtr<BrowserWindow>(this)), kSettled);

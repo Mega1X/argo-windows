@@ -764,7 +764,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Select-String -Path $strongholdLog -Pattern "stronghold|shield" | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line }
   # New Blank Window from the bar: its own sidebar ("This Window", in its tint), example.org typed in it, then the
   # bar's "Switch to Personal" (the row under the search for the text) moves its tab to that space and closes it.
-  $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||shot:blank-window-open||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Log "blank-window" "check: sidebar (in its colors|colors wrong)" "in its colors"
   $blankData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-blank-window"
   if (-not (Select-String -Path (Join-Path $blankData "argo.log") -Pattern "check: blank window opened, This Window, look #" -SimpleMatch -Quiet)) {
     $checks += "blank-window: it didn't open as This Window in its own tint"
@@ -1043,6 +1044,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_TABS = "$($lookoutPage)next|$($lookoutPage)typed"
   Remove-Item Env:ARGO_TEST_TAB_SLEEP
   $checks += Test-Argo "row-drag" $lookoutPage "row:1||dragto:3,10" $null $null "loaded 200 $lookoutPage*" "check: dragged a tab to today, row 3" $local $null 20
+  # A row under the pointer lights up as one shape, its x with it: once each button had a box of its own.
+  $checks += Test-Argo "row-hover" $lookoutPage "row:2||shot:row-hover||move:60||shot:row-hover-end" $null $null "loaded 200 $lookoutPage*" "check: pointer on a row, lit whole" $local $null 20
+  $hoverLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-row-hover\argo.log"
+  if ((Test-Path $hoverLog) -and (Select-String -Path $hoverLog -SimpleMatch "check: pointer on a row, lit in parts" -Quiet)) {
+    $checks += "row-hover: a row lights up in parts"
+  }
   $checks += Test-Argo "row-menu" $lookoutPage "row:1||rclick:||chord:26||chord:0D" $null $null "loaded 200 $lookoutPage*" "check: archived 2 tabs" $local $null 20
   # Several tabs at once. The first and third picked with Shift take the one between: Copy Links leaves them picked, and
   # Ctrl+W archives all three.
