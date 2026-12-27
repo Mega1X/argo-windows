@@ -1453,6 +1453,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Stay on top, in Window: each found by its first letter.
   $checks += Test-Argo "menu-window" "https://example.com/" "menubutton:||click:||chord:57||chord:0D||shot:menu-window-open||chord:53||chord:0D" $null $null "loaded 200 https://example.com/" "check: stay on top on" '{"searchSuggestions": false}' $null 60
   $checks += Test-Argo "menu-about" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D||shot:about-open" $null $null "loaded 200 https://example.com/" "check: about: Version dev: This copy of Argo was built from source" '{"searchSuggestions": false}' $null 20
+  # Alt+F with the pointer resting where the menu opens: the keys still count from its end, to Check for updates.
+  $checks += Test-Argo "menu-rest" "https://example.com/" "menubutton:||move:60,240||chord:12+46||chord:26||chord:26||chord:26||shot:menu-rest-open||chord:0D" $null $null "loaded 200 https://example.com/" "check: command aboutUpdates" '{"searchSuggestions": false}' $null 45
   $checks += Test-Argo "about-close" "https://example.com/" "{F6}||about this browser{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: about closed" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
