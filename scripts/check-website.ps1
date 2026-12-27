@@ -158,7 +158,8 @@
 #   popups-allow - the same page, then Allow Pop-ups on This Site from the bar and Refresh the Page: it opens
 #   toolbar-show, toolbar-kept, toolbar-hide - a right click beside the menu button puts the toolbar above the page, the next
 #               launch has it there, with the sidebar hidden too, and its own menu puts it back
-#   toolbar-floats, toolbar-split - Automatically Hide Toolbar: Ctrl+L brings it out over the page, and a split keeps it
+#   toolbar-floats, toolbar-pointer, toolbar-split - Automatically Hide Toolbar: Ctrl+L or the pointer at the page's top brings it
+#               out over the page, and a split keeps it
 #   sidebar-right - Settings from the bar, then Space on Sidebar on the right (the eighteenth control): it moves over
 #   secure-dns - Settings from the bar, then Down on Secure DNS (the twenty-fifth control): the engine's Local State
 #               turns it off
@@ -1545,6 +1546,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "toolbar-hide" "https://example.com/" "menubutton:||rclick:||shot:toolbar-own-menu||chord:26||chord:0D" "toolbar-show" $null "loaded 200 https://example.com/" "check: toolbar in the sidebar" $null $null 25
   $floating = '{"searchSuggestions": false, "showToolbar": true, "toolbarDefaultMigrated": true, "autoHideToolbar": true}'
   $checks += Test-Argo "toolbar-floats" "https://example.com/" "mouse:200||shot:toolbar-away||chord:11+4C||until:check: toolbar shown||shot:toolbar-floating||{ESC}||mouse:200||shot:toolbar-gone" $null $null "loaded 200 https://example.com/" "check: toolbar hidden" $floating $null 35
+  $checks += Test-Argo "toolbar-pointer" "https://example.com/" "mouse:200||move:0,-360||until:check: toolbar shown||shot:toolbar-pointed||mouse:200" $null $null "loaded 200 https://example.com/" "check: toolbar hidden" $floating $null 30
   $checks += Test-Argo "toolbar-split" "https://example.com/" "chord:12+10+BB||example.org{ENTER}||shot:toolbar-over-split" $null $null "loaded 200 https://example.com/" "check: toolbar above the page" $floating $null 30
   # What floats over a page has its own ground on the screen, so the page's words don't show between its own.
   foreach ($painted in @(@("switcher", "tab switcher"), @("full-screen", "full screen hint"), @("agents", "agent pill"),

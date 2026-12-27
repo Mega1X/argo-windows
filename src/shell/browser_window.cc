@@ -10449,6 +10449,11 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
     CHECK_TRACE("address field is at " << at.x + at.width / 2 << " " << at.y + at.height / 2);
     CHECK_TRACE("address field says '" << address_->GetText().ToString().substr(0, 80) << "', cursor at "
                                        << address_->GetCursorPosition());
+    // The sidebar's own line says it too, but not while the sidebar is hidden and the button is in the toolbar.
+    if (ToolbarOverPage()) {
+      const CefRect menu = menu_->GetBoundsInScreen();
+      CHECK_TRACE("menu button is at " << menu.x + menu.width / 2 << " " << menu.y + menu.height / 2);
+    }
   }
 }
 
