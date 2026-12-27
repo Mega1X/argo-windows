@@ -149,6 +149,7 @@ bool BrowserWindow::OverSidebar(const CefPoint& at) {
 
 bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
   PressBesideFolderPreview(at);
+  PressBesideAppMenu(at);
   if (!OverSidebar(at)) return false;
   std::string key;
   if (Holds(tab_scroll_->GetBoundsInScreen(), at)) {
@@ -158,8 +159,8 @@ bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
   } else if (!(space_label_ && space_label_->IsVisible() && Holds(space_label_->GetBoundsInScreen(), at))) {
     return false;
   }
-  // Outside the hook, which a menu would hold up.
-  CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::ShowSidebarMenu, CefRefPtr<BrowserWindow>(this), key, at));
+  // As menus open in Windows, and outside the hook, which a menu would hold up.
+  AfterRightRelease([self = CefRefPtr<BrowserWindow>(this), key, at] { self->ShowSidebarMenu(key, at); });
   return true;
 }
 
@@ -726,6 +727,7 @@ void BrowserWindow::ResizeSidebar(int width) {
 
 PointerDrag::Press BrowserWindow::SidebarPress(const CefPoint& at) {
   PressBesideFolderPreview(at);
+  PressBesideAppMenu(at);
   hover_serial_++;  // a press on a folder waiting to be previewed is a press
   const auto now = std::chrono::steady_clock::now();
   drag_ = SidebarDrag();

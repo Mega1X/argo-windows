@@ -3,8 +3,8 @@
 // person has typed, used the arrows or opened a tab's menu in it: then Escape, a pick or a press elsewhere does. What it
 // lists is ArgoCore's (FolderPreviews.swift); Settings > Previews turns it off. A favorite or pinned tab on Linear, Notion,
 // Figma or Confluence has a card too, of the pages visited there (RecentPages.swift), and one on Gmail, Outlook
-// or a calendar the unread mail or the rest of today (SiteCards.swift), read with the space's sign-in while the pointer rests
-// there. A Google Calendar tab's row counts down to the next meeting, read every five minutes.
+// or a calendar, in Today too, the unread mail or the rest of the day (SiteCards.swift), read with the space's sign-in while
+// the pointer rests there. A Google Calendar tab's row counts down to the next meeting, read every five minutes.
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -17,14 +17,12 @@
 #include "core/argocore.h"
 #include "core/start_page.h"
 #include "include/base/cef_callback.h"
-#include "include/cef_display_handler.h"
-#include "include/cef_load_handler.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "shell/browser_window.h"
+#include "shell/changing_card.h"
 #include "shell/clipboard.h"
-#include "shell/link_preview.h"
 #include "shell/live_folders.h"
 #include "shell/pointer_press.h"
 #include "shell/search_page.h"
@@ -65,45 +63,6 @@ bool Holds(const CefRect& rect, const CefPoint& at) {
   return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
 }
 
-// The card's page: its changes come as its own fragment.
-class FolderCard : public CardPage, public CefDisplayHandler, public CefLoadHandler {
- public:
-  using Changed = std::function<void(const std::string& key, const std::string& value)>;
-  // `loaded` runs once the page is there: only then can it keep the keys.
-  FolderCard(std::string token, Changed changed, std::function<void()> loaded)
-      : token_(std::move(token)), changed_(std::move(changed)), loaded_(std::move(loaded)) {}
-
-  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
-  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
-  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) override {
-    if (frame->IsMain()) CefPostTask(TID_UI, base::BindOnce([](std::function<void()> loaded) { loaded(); }, loaded_));
-  }
-  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override {
-    if (!frame->IsMain()) return;
-    const auto change = core::BoostEditorChange(url.ToString(), token_);
-    // Outside the engine's call: a change may close the card.
-    if (change) CefPostTask(TID_UI, base::BindOnce([](Changed changed, std::string key, std::string value) { changed(key, value); },
-                                                   changed_, change->first, change->second));
-  }
-
- private:
-  std::string token_;
-  Changed changed_;
-  std::function<void()> loaded_;
-  IMPLEMENT_REFCOUNTING(FolderCard);
-};
-
-// A sidebar icon as a picture for the page, empty where there is none.
-std::string IconData(CefRefPtr<CefImage> icon) {
-  if (!icon || icon->IsEmpty()) return std::string();
-  int width = 0, height = 0;
-  CefRefPtr<CefBinaryValue> png = icon->GetAsPNG(2.0f, true, width, height);
-  if (!png || !png->GetSize()) return std::string();
-  std::vector<unsigned char> bytes(png->GetSize());
-  png->GetData(bytes.data(), bytes.size(), 0);
-  return "data:image/png;base64," + CefBase64Encode(bytes.data(), bytes.size()).ToString();
-}
-
 }  // namespace
 
 std::string BrowserWindow::PreviewedAt(const CefPoint& at) {
@@ -112,7 +71,7 @@ std::string BrowserWindow::PreviewedAt(const CefPoint& at) {
     if (!folder.open && folder.row && folder.row->IsDrawn() && Holds(folder.row->GetBoundsInScreen(), at)) return folder.id;
   }
   for (const Tab& tab : tabs_) {
-    if (tab.section != "today" && tab.row && tab.row->IsDrawn() && Holds(tab.row->GetBoundsInScreen(), at)) {
+    if (tab.row && tab.row->IsDrawn() && Holds(tab.row->GetBoundsInScreen(), at)) {
       return kTabMark + std::to_string(tab.id);
     }
   }
@@ -131,6 +90,9 @@ CefRefPtr<CefPanel> BrowserWindow::PreviewedRow(const std::string& previewed) {
 std::string BrowserWindow::RecentPagesOf(const std::string& previewed, int* count, std::vector<std::string>* urls) {
   const Tab* tab = FindTab(std::atoi(previewed.c_str() + kTabMark.size()));
   if (!tab) return std::string();
+  const std::optional<core::SiteCardSource> source = incognito_ ? std::nullopt : core::SiteCardSourceFor(tab->url);
+  // Mail and a calendar have their card on any tab; the pages visited on a site, only where it is kept.
+  if (!source && tab->section == "today") return std::string();
   CefRefPtr<CefImage> icon = KeptTabIcon(tab->own_icon);
   if (!icon) icon = tab->icon ? tab->icon : KeptSiteIcon(core::SiteIconFile(tab->url));
   CefRefPtr<CefDictionaryValue> asked = CefDictionaryValue::Create();
@@ -141,7 +103,6 @@ std::string BrowserWindow::RecentPagesOf(const std::string& previewed, int* coun
   asked->SetString("icon", IconData(icon));
   CefRefPtr<CefValue> value = CefValue::Create();
   value->SetDictionary(asked);
-  const std::optional<core::SiteCardSource> source = incognito_ ? std::nullopt : core::SiteCardSourceFor(tab->url);
   if (source) {
     if (!SiteCardReady(previewed, *tab, *source)) return std::string();
     const SiteCard& card = site_cards_[space_ + "\n" + source->url];
@@ -310,7 +271,7 @@ void BrowserWindow::OpenFolderPreview(const std::string& id) {
   folder_preview_.urls = std::move(urls);
   const std::string token = NewSettingsToken();
   const int serial = ++folder_preview_.serial;
-  CefRefPtr<FolderCard> client(new FolderCard(token, [self = CefRefPtr<BrowserWindow>(this), serial](const std::string& key,
+  CefRefPtr<ChangingCard> client(new ChangingCard(token, [self = CefRefPtr<BrowserWindow>(this), serial](const std::string& key,
                                                                                                     const std::string& value) {
     if (self->folder_preview_.serial == serial && self->folder_preview_.view) self->FolderPreviewChanged(key, value);
   }, [self = CefRefPtr<BrowserWindow>(this), serial, pages] {
@@ -430,7 +391,7 @@ void BrowserWindow::FolderPreviewChanged(const std::string& key, const std::stri
   } else if (key == "pick") {
     const int id = std::atoi(value.c_str());
     if (folder_preview_.folder.rfind(kTabMark, 0) == 0) {
-      // A page goes in the favorite or pinned tab, as on the Mac.
+      // A page goes in the tab itself, as on the Mac.
       const int previewed = std::atoi(folder_preview_.folder.c_str() + kTabMark.size());
       if (id < 0 || static_cast<size_t>(id) >= folder_preview_.urls.size()) return;
       const std::string url = folder_preview_.urls[static_cast<size_t>(id)];

@@ -127,6 +127,8 @@
 #   capture   - example.com, then Capture Full Page (and capture-portrait: Capture in Portrait
 #               Mode) from the bar: the page is copied as a picture, the portrait one 1170x2532
 #   menu, menu-about - the menu button opens Argo's menu, and About Argo in it the About window (about-close: Escape)
+#   menu-zoom, menu-bookmarks, menu-saved, menu-mouse, menu-beside, menu-again - zoom from its row, the page added to the favorites and
+#               opened from Bookmarks, a row pressed, and the menu closed by a press on the page or on its button
 #   menu-updates - Check for updates in the menu (Alt+F): the About window finds one ready, and its button restarts
 #   back      - example.com, example.org typed over it, then Go Back from the bar
 #   split-copy - example.com, a split with example.org, then Copy Split as Markdown: both as links
@@ -419,6 +421,11 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       elseif ($part -eq "rclick:") {
         # A right press and release where the pointer is.
         [Argo.Keys]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
+      }
+      elseif ($part -eq "rhold:") {
+        # A right press held for a second.
+        [Argo.Keys]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
         [Argo.Keys]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
       }
       elseif ($part -eq "ctrlclick:") {
@@ -851,6 +858,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $body = if ($request -like "GET /gitlab *") { $status = "200 OK`r`nSet-Cookie: gitlab=in; Path=/; SameSite=Strict"; '<!doctype html><title>Signed in</title><p>Signed in</p>' } elseif ($request -like "GET /api/v4/*" -and $cookie -notlike "*gitlab=in*") { $status = "401 Unauthorized"; '{}' } elseif ($request -like "GET /api/v4/user *") { '{"id": 7}' } elseif ($request -like "GET /api/v4/merge_requests*reviewer_id=7*") { "[$(& $merge 2)]" } elseif ($request -like "GET /api/v4/merge_requests*") { "[$(& $merge 1)]" } elseif ($request -like "GET /embed *") { '<!doctype html><title>Embed</title><p>A page with a video</p><iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>' } elseif ($request -like "GET /camera *") { '<!doctype html><title>Camera</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(s=>{document.title=`Camera on ${s.getTracks().length}`},e=>{document.title=`Camera ${e.name}`})">Call</button>' } elseif ($request -like "GET /location *") { '<!doctype html><title>Location</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="navigator.geolocation.getCurrentPosition(()=>{document.title=`Location given`},e=>{document.title=`Location refused ${e.code}`})">Find</button>' } elseif ($request -like "GET /screen *") { '<!doctype html><title>Screen</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="document.documentElement.requestFullscreen()">Fill</button><script>document.onfullscreenchange=()=>{document.title=document.fullscreenElement?`Screen full`:`Screen left`}</script>' } elseif ($request -like "GET /hang *") { '<!doctype html><title>Hang</title><button style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%" onclick="for(;;){}">Hang</button>' } elseif ($request -like "GET /film *") { '<!doctype html><title>Film</title><video id="v" playsinline style="position:fixed;inset:0;width:100%;height:100%"></video><script>const c=document.createElement("canvas"),x=c.getContext("2d"),v=document.getElementById("v");c.width=320;c.height=240;let n=0;setInterval(()=>{x.fillStyle="hsl("+(n++*7%360)+",60%,50%)";x.fillRect(0,0,320,240)},50);v.srcObject=c.captureStream(20);v.onclick=()=>{v.play().then(()=>{document.title="Film playing"},e=>{document.title="Film "+e.name})}</script>' } elseif ($request -like "GET /ad *") { '<!doctype html><title>Ad</title><div class="ad" style="position:fixed;left:0;top:0;width:400px;height:70%;background:#eee">Ad</div>' } elseif ($request -like "GET /app-link *") { '<!doctype html><title>App link</title><a href="argo-check:hello" style="position:fixed;inset:0;display:block;font-size:40px;width:100%;height:100%">Open the app</a>' } elseif ($request -like "GET /members *") { if ($authorization -eq "Authorization: Basic YXJnbzpib2F0") { '<!doctype html><title>Members in</title><p>Signed in</p>' } else { $status = "401 Unauthorized`r`nWWW-Authenticate: Basic realm=`"Members`""; '<!doctype html><title>Members out</title><p>Not signed in</p>' } } elseif ($request -like "GET /typed *") { '<!doctype html><title>Typed</title><textarea id="d"></textarea><script>document.getElementById("d").value="A line not sent yet"</script>' } elseif ($request -like "GET /icon *") { '<!doctype html><title>Icon</title><link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR42mOQ96ukKWIYtWDUglELRi0YtWDUglELRi0YtWDUglELhooFAGrnmC7RuLL6AAAAAElFTkSuQmCC"><p>A page with an icon</p>' } elseif ($request -like "GET /marsh *") { '<!doctype html><title>Silver Marsh</title><main><h1>Silver Marsh</h1><p>Silver Marsh is recovering after a decade of drainage.</p><p>The team restored the flow of water and planted native rushes along the old channels.</p><p>Bird counts doubled across Silver Marsh during the first spring.</p></main>' } elseif ($request -like "GET /preview *") { '<!doctype html><title>Preview</title><a href="https://example.com/" style="position:fixed;inset:0;display:block;font-size:40px">Example</a>' } elseif ($request -like "GET /results*") { "<!doctype html><title>Results</title><div id=`"main`"><a href=`"http://127.0.0.1:$port/result-1`"><h3>One</h3></a><a href=`"http://127.0.0.1:$port/result-2`"><h3>Two</h3></a><a href=`"http://127.0.0.1:$port/result-3`"><h3>Three</h3></a></div>" } elseif ($request -like "GET /popup *") { '<!doctype html><title>Pop-up</title><p>A page that opens a pop-up</p><script>window.open("/popped")</script>' } elseif ($request -like "GET /calendar *") { '<!doctype html><title>Calendar</title><script>const at=(m)=>new Date(Date.now()+m*60000).toISOString().replace(/\.\d+Z$/,"Z");window.gapi={client:{request:()=>Promise.resolve({result:{items:[{summary:"Standup",start:{dateTime:at(-1)},end:{dateTime:at(30)},hangoutLink:"http://127.0.0.1:' + $port + '/meet"}]}})}};</script>' } elseif ($request -like "GET /draft-select *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">In order to start, utilize the tool.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(0,d.value.length)</script>' } elseif ($request -like "GET /draft *") { '<!doctype html><title>Draft</title><textarea id="d" cols="60" rows="4">This is an test. We should of checked our draft.</textarea><script>const d=document.getElementById("d");d.focus();d.setSelectionRange(d.value.length,d.value.length)</script>' } elseif ($request -like "GET /agent *") { '<!doctype html><title>Agent</title><textarea aria-label="Notes" style="width:600px;height:90px;font-size:18px" oninput="document.getElementById(`said`).textContent=this.value"></textarea><p id="said"></p>' } elseif ($request -like "GET /speak *") { '<!doctype html><title>Speak</title><textarea autofocus aria-label="Notes" style="width:600px;height:90px;font-size:18px"></textarea>' } elseif ($request -like "GET /speak-secret *") { '<!doctype html><title>Secret</title><input type="password" autofocus aria-label="Password">' } elseif ($request -like "GET /signin *") { '<!doctype html><title>Sign in</title><form><input type="password" name="p"></form>' } elseif ($request -like "GET / *") { '<!doctype html><title>Lookout</title><a href="/next" style="position:fixed;inset:0;display:block;font-size:40px">Next page</a>' } else { '<!doctype html><title>Next</title><p>Next page</p>' }
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
+        if ($path -eq "/update-missing.json") { $status = "404 Not Found" }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
         $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
         $stream.Write($head, 0, $head.Length)
@@ -1246,6 +1254,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-current.json"
   $checks += Test-Argo "update-current" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: current 0.0.1" '{"searchSuggestions": false}' $null 20
+  # A release published before its files are up answers 404.
+  $env:ARGO_UPDATE_FEED = "http://127.0.0.1:$port/update-missing.json"
+  $checks += Test-Argo "update-missing" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: says The newest version isn" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_UPDATE_VERSION -ErrorAction SilentlyContinue
   $checks += Test-Argo "update-source" "https://example.com/" "{F6}||check for updates{ENTER}" $null $null "loaded 200 https://example.com/" "check: update: source" '{"searchSuggestions": false}' $null 20
   Remove-Item Env:ARGO_UPDATE_FEED -ErrorAction SilentlyContinue
@@ -1256,12 +1267,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_CALENDAR = "http://127.0.0.1:$port/calendar"
   foreach ($card in @(@("mail-card", "https://mail.google.com/mail/u/0/", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2"),
                       @("outlook-card", "https://outlook.live.com/mail/0/", "3", "move:200,-12", "https://outlook.live.com/owa/?ItemID=two&exvsurl=1&viewmodel=ReadMessageItem"),
-                      @("calendar-card", "https://calendar.google.com/calendar/u/0/r", "1", "move:200,-12", "http://127.0.0.1:$port/meet"))) {
+                      @("calendar-card", "https://calendar.google.com/calendar/u/0/r", "1", "move:200,-12", "http://127.0.0.1:$port/meet"),
+                      # The same on a tab in Today, from the one the check of Peek left. That loads at launch, where Gmail
+                      # would go to its sign-in, so it is a file of Gmail's that stays.
+                      @("mail-card-today", "https://mail.google.com/robots.txt", "3", "move:200,-12", "https://mail.google.com/mail/u/0?message_id=2", "peek"))) {
     $cardData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$($card[0])"
     Remove-Item $cardData -Recurse -Force -ErrorAction SilentlyContinue
-    Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-peek-pinned") $cardData -Recurse
+    Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($card.Count -gt 5) { $card[5] } else { "peek-pinned" })") $cardData -Recurse
     $cardSidebar = Join-Path $cardData "sidebar.json"
-    [System.IO.File]::WriteAllText($cardSidebar, ([System.IO.File]::ReadAllText($cardSidebar) -replace "http:(\\?/){2}127\.0\.0\.1:$port\\?/preview", $card[1]))
+    [System.IO.File]::WriteAllText($cardSidebar, ([System.IO.File]::ReadAllText($cardSidebar) -replace "http:(\\?/){2}127\.0\.0\.1:$port\\?/(preview)?(?=`")", $card[1]))
     $checks += Test-Argo $card[0] "https://example.org/" "row:2||row:1||until:check: recent pages: $($card[2]) pages||$($card[3])||click:" $card[0] $null "loaded *" "check: recent page picked $($card[4])" $local $null 25
   }
   # Its row counted down to that call, without the pointer.
@@ -1422,6 +1436,22 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "shortcuts-websites" "https://example.com/" "mouse:0||click:||chord:11+10+31" "shortcuts" $null "loaded 200 https://example.com/" "check: page key for newFolder, left by the page" '{"searchSuggestions": false}' $null 20
   # Argo's menu from its button: the picture shows it open, and About from it (up past Quit).
   $checks += Test-Argo "menu" "https://example.com/" "menubutton:||click:||shot:menu-open" $null $null "loaded 200 https://example.com/" "check: argo menu, " '{"searchSuggestions": false}' $null 15
+  $checks += Test-Log "menu" "check: argo menu (has|lacks) the keys" "has the keys"
+  # Down to Zoom, whose Right zooms in and leaves the menu open for the next step.
+  $checks += Test-Argo "menu-zoom" "https://example.com/" "menubutton:||click:||chord:28||chord:28||chord:28||chord:28||chord:28||chord:27||chord:27||shot:menu-zoom-open" $null $null "loaded 200 https://example.com/" "check: zoom set to 120%" '{"searchSuggestions": false}' $null 45
+  # Bookmarks, the row after it: Return opens it and Return again adds the page to the favorites; the next launch lists it there.
+  $checks += Test-Argo "menu-bookmarks" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||chord:0D" $null $null "loaded 200 https://example.com/" "check: command favoriteTab" '{"searchSuggestions": false}' $null 45
+  $checks += Test-Argo "menu-saved" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||shot:menu-saved-open||chord:28||chord:28||chord:0D" "menu-bookmarks" $null "loaded 200 https://example.com/" "check: argo menu shows a saved tab" '{"searchSuggestions": false}' $null 55
+  # The mouse: a press on History in it runs that row, one on the page closes it, and so does a second on its button.
+  $checks += Test-Argo "menu-mouse" "https://example.com/" "menubutton:||click:||move:60,240||click:" $null $null "loaded 200 https://example.com/" "check: view history" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "menu-beside" "https://example.com/" "menubutton:||click:||mouse:300||click:" $null $null "loaded 200 https://example.com/" "check: argo menu closed" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "menu-again" "https://example.com/" "menubutton:||click:||click:||shot:menu-shut" $null $null "loaded 200 https://example.com/" "check: argo menu closed" '{"searchSuggestions": false}' $null 25
+  $againLog = Join-Path $out "menu-again.log"
+  if ((Test-Path $againLog) -and @(Select-String -Path $againLog -Pattern "check: argo menu, ").Count -ne 1) {
+    $checks += "menu-again: the button's second press opened the menu again"
+  }
+  # Stay on top, in Window: each found by its first letter.
+  $checks += Test-Argo "menu-window" "https://example.com/" "menubutton:||click:||chord:57||chord:0D||shot:menu-window-open||chord:53||chord:0D" $null $null "loaded 200 https://example.com/" "check: stay on top on" '{"searchSuggestions": false}' $null 60
   $checks += Test-Argo "menu-about" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D||shot:about-open" $null $null "loaded 200 https://example.com/" "check: about: Version dev: This copy of Argo was built from source" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "about-close" "https://example.com/" "{F6}||about this browser{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: about closed" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
@@ -1576,7 +1606,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # The time counts from the page's load, about ten seconds before the first key.
   # Pinning needs nothing typed: Pin Tab in a tab's menu, and in the menu of a right click on its page.
   $checks += Test-Argo "menu-pin" "https://example.com/" "row:1||rclick:||shot:tab-menu||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 35
-  $checks += Test-Argo "menu-favorite" "https://example.com/" "row:1||rclick:||chord:28||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to favorite" '{"searchSuggestions": false}' $null 35
+  # The button held a while: letting it go picks nothing, so the keys still find the menu open.
+  $checks += Test-Argo "menu-favorite" "https://example.com/" "row:1||rhold:||chord:28||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to favorite" '{"searchSuggestions": false}' $null 35
   # Its last rows, from the end: Inspect, More, Add to Favorites, Pin Tab.
   $checks += Test-Argo "page-pin" "https://example.com/" "mouse:300||rclick:||shot:page-menu-open||chord:26||chord:26||chord:26||chord:26||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 25
   # The sidebar's edge dragged 60 to the right; the next launch opens it as wide.

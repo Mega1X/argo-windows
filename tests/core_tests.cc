@@ -398,6 +398,10 @@ void ThemeEditorPage() {
     const auto menu = BoostEditorChange(folder + "#argo:tok:1:menu=4x120x88", "tok");
     CHECK(menu && menu->first == "menu" && menu->second == "4x120x88");
     CHECK(!BoostEditorChange(folder + "#argo:other:1:pick=4", "tok"));
+    const std::string argo = AppMenuPageUrl(R"({"rows":[{"title":"@STATE@</script>"}]})", "tok");
+    CHECK(IsAppMenuPage(argo) && !IsFolderPreviewPage(argo) && !IsBuiltInPage(argo));
+    CHECK(BoostEditorChange(argo + "#argo:tok:1:zoom=in", "tok") == Change({"zoom", "in"}));
+    CHECK(!BoostEditorChange(argo + "#argo:other:1:run=4", "tok"));
     CHECK(IsLiveFolderPage(live) && !IsLinkRoutesPage(live) && !IsBuiltInPage(live));
     CHECK(BoostEditorChange(live + "#argo:l1ve:2:add=6162x", "l1ve") == Change({"add", "6162x"}));
     CHECK(PercentDecode(live).find("@STATE@") == std::string::npos && PercentDecode(live).find("@TOKEN@") == std::string::npos);
@@ -767,6 +771,8 @@ void About() {
   CHECK(AboutVersion("0.2.0", "12") == "Version 0.2.0 (12)" && AboutVersion("dev", "") == "Version dev");
   CHECK(AboutUpdates("", "") == "Argo checks for updates once a day");
   CHECK(AboutUpdates("", "Argo is up to date") == "Argo is up to date");
+  CHECK(FeedNotice(404, "Couldn't check") == "The newest version isn\xE2\x80\x99t ready to download yet");
+  CHECK(FeedNotice(0, "Couldn't check") == "Couldn't check" && FeedNotice(503, "Couldn't check") == "Couldn't check");
   // An update that waits matters more than what a later check said.
   CHECK(AboutUpdates("0.3.0", "Couldn't check") == "Argo 0.3.0 is ready. It installs when you quit");
   CHECK(ReleasesPage("https://github.com/a/b/releases/latest/download/argo-update.json") == "https://github.com/a/b/releases");
@@ -779,18 +785,33 @@ void Menu() {
   };
   AppMenuState state;
   state.page = true;
-  state.zoom = "110%";
+  state.section = "pinned";
+  state.saved = {{7, "Mail", true}, {9, "Notes", false}, {12, "Plans", false}};
   const std::vector<AppMenuRow> rows = AppMenu(state);
   CHECK(rows.front().id == "newTab" && rows.back().id == "quit");
   // The three the button was asked for, at the end where the hand goes.
   CHECK(rows[rows.size() - 4].id == "aboutUpdates" && rows[rows.size() - 3].id == "about");
-  CHECK(std::any_of(rows.begin(), rows.end(), [](const AppMenuRow& row) { return row.title == "Zoom (110%)"; }));
+  // Zoom's buttons and Bookmarks are in the menu itself.
+  CHECK(find(rows, "zoom")->enabled);
+  const auto bookmarks = std::find_if(rows.begin(), rows.end(), [](const AppMenuRow& row) { return row.title == "Bookmarks"; });
+  CHECK(bookmarks != rows.end() && bookmarks->id == ">");
+  CHECK(find(rows, "favoriteTab")->title == "Add page to favorites" && find(rows, "pinTab")->title == "Unpin page");
+  CHECK(find(rows, "show:7")->title == "Mail" && (find(rows, "show:7") - 1)->title == "Favorites");
+  CHECK((find(rows, "show:9") - 1)->title == "Pinned" && (find(rows, "show:9") + 1)->id == "show:12");
+  CHECK(find(rows, "importBookmarks") != rows.end() && find(rows, "exportSpaces") != rows.end());
   CHECK(find(rows, "viewArchive")->keys == "viewHistory");  // History shows View History's keys
   CHECK(find(rows, "captureFullPage")->enabled && find(rows, "newSpace") != rows.end());
+  // Nothing of the whole app has to be typed in the bar.
+  for (const char* id : {"newBlankWindow", "newLittleWindow", "closeLittleWindows", "toggleSidebar", "toggleFullScreen", "stayOnTop",
+                         "showArchive", "clearArchive", "joinNextMeeting", "pauseAllMedia", "proofDesk", "languageSettings",
+                         "setDefaultBrowser"}) {
+    CHECK(find(rows, id) != rows.end());
+  }
 
   // On one of Argo's own pages, what needs a website is there but off.
   const std::vector<AppMenuRow> start = AppMenu(AppMenuState());
   CHECK(!find(start, "captureFullPage")->enabled && !find(start, "share")->enabled && find(start, "print")->enabled);
+  CHECK(!find(start, "zoom")->enabled && !find(start, "favoriteTab")->enabled && find(start, "pinTab")->title == "Pin page");
 
   // An update that waits takes the check's place.
   state.update = "0.3.0";
@@ -802,6 +823,7 @@ void Menu() {
   const std::vector<AppMenuRow> incognito = AppMenu(state);
   for (const AppMenuRow& row : incognito) CHECK(IncognitoAllowsFor(row.id));
   CHECK(find(incognito, "manageSpaces") == incognito.end() && find(incognito, "importBookmarks") == incognito.end());
+  CHECK(find(incognito, "favoriteTab") == incognito.end() && find(incognito, "show:7") == incognito.end());
 
   // Submenus open and close in turn, and no line starts or ends a menu or follows another.
   for (const std::vector<AppMenuRow>& menu : {rows, start, ready, incognito}) {
@@ -816,14 +838,8 @@ void Menu() {
       CHECK(row.title.find('!') == std::string::npos);
     }
     CHECK(!inside);
-    // The menu itself fits a small laptop's screen, 720 points high with the taskbar: 28 to a row, 13 to a line.
-    int height = 16, depth = 0;
-    for (const AppMenuRow& row : menu) {
-      if (row.id == "<") --depth;
-      else if (depth == 0) height += row.id == "-" ? 13 : 28;
-      if (row.id == ">") ++depth;
-    }
-    CHECK(height <= 720 - 48);
+    // The whole menu shows in the window Argo opens (820 points high), under its button; a lower one scrolls.
+    CHECK(AppMenuHeight(menu) <= 820 - 32 - 60);
   }
 }
 

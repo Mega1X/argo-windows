@@ -133,6 +133,11 @@ bool IsWelcomePage(std::string_view url);
 // changes: "pick" a tab, "menu" "<tab>x<x>x<y>" for a right click, "held" once the person typed or used the arrows, "close".
 std::string FolderPreviewPageUrl(std::string_view state, std::string_view token);
 bool IsFolderPreviewPage(std::string_view url);
+// Argo's menu (core::AppMenu's rows): {"dark", "zoom", "fullScreen", "rows": [{"id", "title", "enabled", "keys", "glyph",
+// "icon"}]}. Its changes: "run" a row by its place, "zoom" "in", "out", "reset" or "full", "close", and "keys", whether it
+// has them. `argoZoom("125%")` says a new size.
+std::string AppMenuPageUrl(std::string_view state, std::string_view token);
+bool IsAppMenuPage(std::string_view url);
 std::string ShortcutsPageUrl(std::string_view state, std::string_view token);
 bool IsShortcutsPage(std::string_view url);
 bool IsBoostEditorPage(std::string_view url);

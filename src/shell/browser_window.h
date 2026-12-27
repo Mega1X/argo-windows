@@ -642,10 +642,26 @@ class BrowserWindow : public CefWindowDelegate,
   // Pop-ups) opens one or all as tabs, or always allows the site (Chromium's own pop-up setting for it).
   void RefreshPopupsButton();
   void ShowPopupsMenu();
-  // Argo's menu (app_menu.cc), under its button; with the sidebar hidden, at the window's corner.
+  // Argo's menu (app_menu.cc), under its button; with the sidebar hidden, at the window's corner. Again closes it.
+  struct AppMenuCard {
+    std::vector<core::AppMenuRow> rows;  // as it was shown
+    int serial = 0;
+    int tries = 0;   // to give its page the keys
+    CefRect window;  // where the window's inside was as it opened
+    std::chrono::steady_clock::time_point button_pressed;  // the menu's button, while the menu was open
+    CefRefPtr<CefBrowserView> view;
+    CefRefPtr<CefOverlayController> overlay;
+  };
+  AppMenuCard app_menu_;
   void ShowAppMenu();
-  bool AppMenuPicked(int command);
-  std::vector<core::AppMenuRow> app_menu_;  // as it was shown, a command to a row
+  std::string AppMenuPageState();
+  void GiveAppMenuKeys(int serial, int tries);
+  void WatchAppMenu(int serial);
+  // `refocus`: the shown page has the keys again.
+  void CloseAppMenu(bool refocus);
+  void PressBesideAppMenu(const CefPoint& at);
+  void AppMenuChanged(const std::string& key, const std::string& value);
+  void ShowAppMenuZoom(const std::string& percent);
   // The pages behind Back or Forward, as the Mac's menu: a right click or a press held on the button.
   void ShowHistoryMenu(bool forward);
   void GoToHistory(const core::PageBehind& row);

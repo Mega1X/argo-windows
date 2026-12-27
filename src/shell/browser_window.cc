@@ -1013,6 +1013,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   find_overlay_ = nullptr;
   preview_overlay_ = nullptr;
   folder_preview_ = FolderPreview();
+  app_menu_ = AppMenuCard();
   switcher_.reset();
   preview_view_ = nullptr;
   find_field_ = nullptr;
@@ -1498,8 +1499,9 @@ void BrowserWindow::BuildSidebar() {
   CefRefPtr<CefPanel> gap = CefPanel::CreatePanel(nullptr);
   nav->AddChildView(gap);
   nav_layout->SetFlexForView(gap, 1);
-  menu_ = MakeButton("\xE2\x8B\xAF", "Menu", true);  // ⋯ U+22EF
-  menu_->SetTooltipText("Menu" + ShortcutHint("argoMenu"));
+  // In a word: three dots alone were passed over.
+  menu_ = MakeButton("\xE2\x98\xB0  Menu", "Menu", true);  // ☰ U+2630
+  menu_->SetTooltipText("Bookmarks, zoom, history, settings and more" + ShortcutHint("argoMenu"));
   nav->AddChildView(menu_);
   sidebar_->AddChildView(nav);
 
@@ -2888,6 +2890,7 @@ void BrowserWindow::SearchSuggestionsAnswered(const std::string& query, const st
 void BrowserWindow::ShowBarRows() {
   if (!bar_) return;
   CloseFolderPreview(false);
+  CloseAppMenu(false);
   bar_->RemoveAllChildViews();
   bar_buttons_.clear();
   bar_pill_ = nullptr;
@@ -4915,11 +4918,13 @@ void BrowserWindow::Zoom(core::ZoomStep step) {
   const double level = core::ZoomedLevel(host->GetZoomLevel(), step);
   host->SetZoomLevel(level);
   CHECK_TRACE("zoom set to " << core::ZoomPercent(level));
+  ShowAppMenuZoom(core::ZoomPercent(level));
 }
 
 void BrowserWindow::SwitchSpace(const std::string& space, int show) {
   if (space == space_ || !core::ArgoCoreLoaded() || own_space_) return;
   CloseFolderPreview(false);
+  CloseAppMenu(false);
   LeavePageFullScreen(true);
   // A space shows in one window at a time: the window showing it comes to the front.
   if (BrowserWindow* holder = HolderOf(space, true)) {
@@ -7934,6 +7939,7 @@ void BrowserWindow::ArchiveUnusedTabsLater() {
 void BrowserWindow::ShowTab(int id) {
   ClosePreview();
   CloseFolderPreview(false);
+  CloseAppMenu(false);
   if (lens_ && lens_->tab != id) ClosePageLens(false);
   if (id != shown_) LeavePageFullScreen(true);
   Tab* tab = FindTab(id);
@@ -9708,7 +9714,7 @@ void BrowserWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) {
 }
 
 void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int command_id, cef_event_flags_t event_flags) {
-  if (SidebarMenuPicked(command_id) || AppMenuPicked(command_id)) return;
+  if (SidebarMenuPicked(command_id)) return;
   if (command_id >= kHistoryCommand && command_id < kHistoryCommand + static_cast<int>(history_menu_.size())) {
     GoToHistory(history_menu_[command_id - kHistoryCommand]);
   } else if (command_id == 1000) {
@@ -9725,7 +9731,7 @@ void BrowserWindow::MenuWillShow(CefRefPtr<CefMenuModel> menu_model) {
 }
 
 void BrowserWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
-  CHECK_TRACE("menu closed");
+  CHECK_TRACE((menu_model->IsSubMenu() ? "submenu" : "menu") << " closed");
   // popup_menu_ stays: the engine can report the pick after the menu has closed.
 }
 
