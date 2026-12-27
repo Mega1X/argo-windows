@@ -124,12 +124,15 @@ void BrowserWindow::ShowAppMenu() {
     app_menu_.view = nullptr;
     return;
   }
-  // Under its button, inside the window and the screen. With the sidebar hidden the button is too: the window's corner on
+  // Under its button, inside the window and the screen. With the sidebar hidden a button in it is too: the window's corner on
   // the sidebar's side.
   const CefRect window = window_->GetClientAreaBoundsInScreen();
   const bool right = core::SidebarOnRight();
   CefRect at(right ? window.x + window.width - kInsideWindow : window.x + kInsideWindow, window.y, 0, kInsideWindow - kBelowButton);
-  if (menu_ && sidebar_ && sidebar_->IsVisible()) at = menu_->GetBoundsInScreen();
+  BringOutToolbar();
+  if (menu_ && (ToolbarOverPage() || (toolbar_place_ == core::ToolbarPlace::kSidebar && sidebar_ && sidebar_->IsVisible()))) {
+    at = menu_->GetBoundsInScreen();
+  }
   int bottom = window.y + window.height;
   if (CefRefPtr<CefDisplay> display = window_->GetDisplay()) {
     const CefRect screen = display->GetWorkArea();

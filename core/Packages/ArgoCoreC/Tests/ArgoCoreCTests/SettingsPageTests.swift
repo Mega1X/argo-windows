@@ -87,6 +87,23 @@ struct SettingsPageTests {
         #expect(SettingsPage.setting("sidebarOnRight", to: "right", in: nil) == nil)
     }
 
+    /// The Mac's Settings ▸ Tabs ▸ Address bar: off in a new file and in one from before the toolbar had a say.
+    @Test func theToolbarGoesAboveThePage() throws {
+        func value(_ json: String?, _ key: String) -> String { take(argo_core_setting_value(json, key)) }
+        #expect(value(nil, "showToolbar") == "0" && value(nil, "autoHideToolbar") == "0")
+        #expect(value(#"{"showToolbar": true}"#, "showToolbar") == "0")
+        // Shown in a file without the Mac's mark, it still shows the next time.
+        let shown = try #require(SettingsPage.setting("showToolbar", to: "1", in: #"{"searchSuggestions": false}"#))
+        #expect(value(shown, "showToolbar") == "1")
+        #expect(Set(object(shown).keys) == ["searchSuggestions", "showToolbar", "toolbarDefaultMigrated"])
+        let hides = try #require(SettingsPage.setting("autoHideToolbar", to: "1", in: shown))
+        #expect(settingsLoaded(hides).settings.hidesToolbar(above: "https://example.com/"))
+        let hidden = try #require(SettingsPage.setting("showToolbar", to: "0", in: hides))
+        #expect(value(hidden, "showToolbar") == "0" && value(hidden, "autoHideToolbar") == "1")
+        #expect(SettingsPage.setting("showToolbar", to: "above", in: nil) == nil)
+        #expect(CommandBar.rows(for: "show toolbar", tabs: [], shown: nil, history: [], engine: .google).rows.first?.url == "toggleToolbar")
+    }
+
     @Test func downloadsGoWhereTheProfileSays() throws {
         func place(_ json: String?, _ profile: String) -> String { take(argo_core_download_location(json, profile)) }
         let work = "Profile D0000000-0000-0000-0000-0000000000B1"

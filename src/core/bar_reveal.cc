@@ -26,4 +26,9 @@ void BarReveal::BringOut() {
   since_ = -1;
 }
 
+ToolbarPlace ToolbarPlaceFor(bool shown, bool hides, bool split) {
+  if (!shown) return ToolbarPlace::kSidebar;
+  return hides && !split ? ToolbarPlace::kFloats : ToolbarPlace::kAbove;
+}
+
 }  // namespace argo::core

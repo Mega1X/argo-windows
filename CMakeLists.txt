@@ -190,6 +190,7 @@ set(ARGO_SHELL_SRCS
   src/shell/changing_card.h
   src/shell/peek.cc
   src/shell/sidebar_mouse.cc
+  src/shell/toolbar.cc
   src/shell/folder_preview.cc
   src/shell/welcome.cc
   src/shell/pointer_press.cc

@@ -24,4 +24,12 @@ class BarReveal {
   int64_t since_ = -1;  // when the pointer came to the strip, or left the toolbar
 };
 
+// Where the window's toolbar is: in the sidebar's top rows, in a bar above the page, or in one that floats over it.
+enum class ToolbarPlace { kSidebar, kAbove, kFloats };
+inline constexpr int kToolbarHeight = 44;
+
+// `shown` and `hides` are the settings showToolbar and autoHideToolbar. A split's panes keep the toolbar in sight, as on
+// the Mac (ToolbarAutoHide.floats).
+ToolbarPlace ToolbarPlaceFor(bool shown, bool hides, bool split);
+
 }  // namespace argo::core

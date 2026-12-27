@@ -69,6 +69,14 @@ struct SidebarMouseTests {
         #expect(full.contains("deleteSpace\tDelete Space…\t") && !plain.contains("collapsePinned"))
     }
 
+    @Test func theToolbarHidesFromItsMenu() {
+        #expect(SidebarMenu.lines(#"{"kind":"toolbar"}"#) == "copyURL\tCopy URL\td\n-\t\t\ntoggleToolbar\tShow Toolbar Above the Page\t")
+        #expect(SidebarMenu.lines(#"{"kind":"toolbar","web":true,"open":true,"hides":true}"#)
+            == "copyURL\tCopy URL\t\n-\t\t\nautoHideToolbar\tAutomatically Hide Toolbar\tc\ntoggleToolbar\tHide Toolbar\t")
+        // A split's never hides by itself.
+        #expect(!ids(#"{"kind":"toolbar","open":true,"hides":true,"inSplit":true}"#).contains("autoHideToolbar"))
+    }
+
     @Test func severalPickedTabsHaveOneMenu() {
         let json = #"{"kind":"picked","count":3,"web":true,"panes":4,"space":"A","spaces":[["A","One"]]}"#
         #expect(ids(json) == ["copyLinks", "-", "mute", "-", "openInSplitView", "duplicate", ">", "moveTo:A", "-", "moveToNew", "<",

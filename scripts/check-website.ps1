@@ -156,6 +156,9 @@
 #   popups   - the local server's /popup, whose script opens /popped without a click: the pop-up is held back, and
 #               Open Blocked Pop-ups from the bar opens it as a tab
 #   popups-allow - the same page, then Allow Pop-ups on This Site from the bar and Refresh the Page: it opens
+#   toolbar-show, toolbar-kept, toolbar-hide - a right click beside the menu button puts the toolbar above the page, the next
+#               launch has it there, with the sidebar hidden too, and its own menu puts it back
+#   toolbar-floats, toolbar-split - Automatically Hide Toolbar: Ctrl+L brings it out over the page, and a split keeps it
 #   sidebar-right - Settings from the bar, then Space on Sidebar on the right (the eighteenth control): it moves over
 #   secure-dns - Settings from the bar, then Down on Secure DNS (the twenty-fifth control): the engine's Local State
 #               turns it off
@@ -721,8 +724,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Secure DNS and spell check on the settings page, which live in the engine: Down on Secure DNS (Automatic) picks
   # Off, Space on Check spelling while typing turns it off.
-  # Secure DNS is the thirtieth control: a row added above it counts here, and above Ask About This Page for "max".
-  $toSecureDNS = "{TAB}" * 30
+  # Secure DNS is the thirty-second control: a row added above it counts here, and above Ask About This Page for "max".
+  $toSecureDNS = "{TAB}" * 32
   $checks += Test-Argo "sidebar-right" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 23)||{ }" $null $null "loaded 200 https://example.com/" "check: sidebar on the right, after the page" '{"searchSuggestions": false}' $null 25
   # Block lists' Advanced…: the page's first control, Argo's own list, has the keys, and Space turns it off.
   $checks += Test-Argo "block-lists" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 5)||{ }||until:check: block lists open||||{ }" $null $null "loaded 200 https://example.com/" "check: block lists: off saved" '{"searchSuggestions": false}' $null 30
@@ -1233,7 +1236,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Settings ▸ Max: turning Ask About This Page on (the eighteenth control) sets up Windows' on-device model for Argo:
   # argo-model.exe gets its package identity (the runner is an administrator, so Windows asks nothing) and asks
   # Windows for the model, which a runner can't run.
-  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 24)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
+  $checks += Test-Argo "max" "https://example.com/" "{F6}||settings{ENTER}||$("{TAB}" * 26)||{ }" $null $null "loaded 200 https://example.com/" "check: model: setup done, identity yes" '{"searchSuggestions": false}' $null 55 240
   & (Join-Path $copy "argo-model.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
@@ -1534,10 +1537,19 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   }
   # Its toolbar hidden until the pointer is at the top, or Ctrl+L.
   $checks += Test-Argo "little-hidden-bar" "https://example.com/" "{F6}||new little window{ENTER}||example.org{ENTER}||until:check: little window toolbar hidden||chord:11+4C" $null $null "loaded 200 https://example.com/" "check: little window toolbar shown" '{"searchSuggestions": false, "autoHideLittleWindowToolbar": true}' $null 25
+  # The toolbar: above the page from its menu in the sidebar, an address typed in
+  # it, and hidden from its own menu; then floating, out with the pointer at the page's top and gone once it leaves.
+  $checks += Test-Argo "toolbar-show" "https://example.com/" "menubutton:||rclick:||shot:toolbar-menu||chord:26||chord:0D||until:check: toolbar above the page||shot:toolbar-above||{F6}||exam||shot:toolbar-typing||{ESC}" $null $null "loaded 200 https://example.com/" "check: toolbar above the page" '{"searchSuggestions": false}' $null 50
+  $checks += Test-Log "toolbar-show" "check: command bar (is|isn't) painted" "is painted"
+  $checks += Test-Argo "toolbar-kept" "https://example.com/" "chord:11+53||{F6}||example.org{ENTER}||shot:toolbar-alone" "toolbar-show" $null "loaded 200 https://example.com/" "check: address field says 'example.org" $null $null 30
+  $checks += Test-Argo "toolbar-hide" "https://example.com/" "menubutton:||rclick:||shot:toolbar-own-menu||chord:26||chord:0D" "toolbar-show" $null "loaded 200 https://example.com/" "check: toolbar in the sidebar" $null $null 25
+  $floating = '{"searchSuggestions": false, "showToolbar": true, "toolbarDefaultMigrated": true, "autoHideToolbar": true}'
+  $checks += Test-Argo "toolbar-floats" "https://example.com/" "mouse:200||shot:toolbar-away||chord:11+4C||until:check: toolbar shown||shot:toolbar-floating||{ESC}||mouse:200||shot:toolbar-gone" $null $null "loaded 200 https://example.com/" "check: toolbar hidden" $floating $null 35
+  $checks += Test-Argo "toolbar-split" "https://example.com/" "chord:12+10+BB||example.org{ENTER}||shot:toolbar-over-split" $null $null "loaded 200 https://example.com/" "check: toolbar above the page" $floating $null 30
   # What floats over a page has its own ground on the screen, so the page's words don't show between its own.
   foreach ($painted in @(@("switcher", "tab switcher"), @("full-screen", "full screen hint"), @("agents", "agent pill"),
                          @("peek", "peek toolbar"), @("peek", "peek veil"), @("peek-hidden-bar", "peek toolbar"),
-                         @("little-hidden-bar", "little window toolbar"))) {
+                         @("little-hidden-bar", "little window toolbar"), @("toolbar-floats", "toolbar"))) {
     $paintLog = Join-Path $out "$($painted[0]).log"
     if ((Test-Path $paintLog) -and -not (Select-String -Path $paintLog -SimpleMatch "check: $($painted[1]) is painted" -Quiet)) {
       $checks += "$($painted[0]): the $($painted[1]) shows the page through it"

@@ -739,7 +739,10 @@ void BrowserWindow::SpeakScript(const std::string& kind, const std::string& text
 void BrowserWindow::SpeakRefocus() {
   if (!speak_) return;
   if (speak_->native) {
-    if (address_ && !address_->HasFocus()) address_->RequestFocus();
+    if (address_ && !address_->HasFocus()) {
+      BringOutToolbar();
+      address_->RequestFocus();
+    }
     return;
   }
   if (Tab* tab = FindTab(speak_->browser); tab && tab->view) tab->view->RequestFocus();
