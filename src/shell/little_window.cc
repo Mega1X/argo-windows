@@ -23,6 +23,7 @@
 #include "shell/pointer_press.h"
 #include "shell/row_paint.h"
 #include "shell/sheet_color.h"
+#include "shell/window_fit.h"
 
 namespace argo {
 namespace {
@@ -194,9 +195,8 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(page_);
   layout_->SetFlexForView(page_, 1);
 
-  // The size it was left at (1400 by 900 the first time) where it fits, centred on the screen.
-  CefRefPtr<CefDisplay> display = CefDisplay::GetPrimaryDisplay();
-  const CefRect area = display ? display->GetWorkArea() : CefRect(0, 0, 1920, 1080);
+  // The size it was left at (1400 by 900 the first time) where it fits, centred on the screen Argo is on.
+  const CefRect area = ScreenInFront();
   const std::optional<std::pair<int, int>> kept = core::LoadLittleSize();
   const core::LittleFrame frame =
       kept ? core::LittleFrameIn(area.x, area.y, area.width, area.height, kept->first, kept->second)

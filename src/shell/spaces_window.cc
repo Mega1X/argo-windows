@@ -163,10 +163,10 @@ void SpacesWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(buttons);
 
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
-  window->CenterWindow(CefSize(kWidth, 200));
+  CenterInFront(window, CefSize(kWidth, 200));
   window->Show();
   Fill(actions_.shown ? actions_.shown() : std::string(), Act::kOpen);
-  window->CenterWindow(window->GetSize());
+  CenterInFront(window, window->GetSize());
 }
 
 void SpacesWindow::OnThemeChanged(CefRefPtr<CefView> view) {

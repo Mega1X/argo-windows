@@ -145,6 +145,13 @@ void Windows() {
   CHECK(wrapped.x == 0 && wrapped.y == 132);
   const WindowSpot other = CascadedSpot({1950, 30}, 1280, 820, {1920, 0}, 2560, 1400);
   CHECK(other.x == 1982 && other.y == 62);
+  // About and the like open in the middle of the screen Argo is on, a second one too.
+  const WindowSpot second = CenteredSpot(440, 300, {2560, 100}, 2560, 1400);
+  CHECK(second.x == 3620 && second.y == 650);
+  const WindowSpot left = CenteredSpot(440, 300, {-1920, 0}, 1920, 1040);
+  CHECK(left.x == -1180 && left.y == 370);
+  const WindowSpot big = CenteredSpot(1440, 900, {1920, 0}, 1024, 720);
+  CHECK(big.x == 1920 && big.y == 0);
 }
 
 void RestoredFrames() {

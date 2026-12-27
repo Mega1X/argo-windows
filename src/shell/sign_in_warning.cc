@@ -95,7 +95,7 @@ void SignInWarning::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(buttons);
 
   window->SetAccelerator(kStay, kKeyEscape, false, false, false, false);
-  window->CenterWindow(SizeAroundContents(window, kWidth, 180));
+  CenterInFront(window, SizeAroundContents(window, kWidth, 180));
   window->Show();
   FitWindow(window, kWidth, 180, "sign-in guard", checking_);
   // The way to the real site has the keys: Return takes it.

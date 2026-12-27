@@ -109,8 +109,7 @@ void EssentialsWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
   window->SetAlwaysOnTop(true);
   const CefSize size = SizeAroundContents(window, kWidth, 460);
-  CefRefPtr<CefDisplay> display = CefDisplay::GetPrimaryDisplay();
-  const CefRect area = display ? display->GetWorkArea() : CefRect(0, 0, 1920, 1080);
+  const CefRect area = ScreenInFront();
   window->SetBounds(CefRect(area.x + area.width - size.width - kEdge, area.y + kEdge, size.width, size.height));
   window->Show();
   FitWindow(window, kWidth, 460, "essential shortcuts", checking_);

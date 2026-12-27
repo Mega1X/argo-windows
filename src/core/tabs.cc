@@ -80,6 +80,10 @@ WindowSpot CascadedSpot(WindowSpot from, int width, int height, WindowSpot area_
   return spot;
 }
 
+WindowSpot CenteredSpot(int width, int height, WindowSpot area_origin, int area_width, int area_height) {
+  return {area_origin.x + std::max(0, (area_width - width) / 2), area_origin.y + std::max(0, (area_height - height) / 2)};
+}
+
 bool FrameShows(WindowSpot at, int width, int height, WindowSpot area_origin, int area_width, int area_height) {
   if (width <= 0 || height <= 0) return false;
   const int left = std::max(at.x, area_origin.x);
