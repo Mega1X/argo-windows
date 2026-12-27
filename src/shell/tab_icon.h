@@ -23,4 +23,7 @@ void RemoveTabIcon(const std::string& key);
 // What was drawn, for the checks: "in color, 512 of 1024 pixels".
 std::string DescribeTabIcon(const std::string& key);
 
+// A sidebar icon as a picture for a page of Argo's own (a data address), empty where there is none.
+std::string IconData(CefRefPtr<CefImage> icon);
+
 }  // namespace argo

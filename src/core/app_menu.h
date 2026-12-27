@@ -8,10 +8,20 @@
 namespace argo::core {
 
 struct AppMenuRow {
-  std::string id;     // the command it runs; "-" a line, ">" a submenu named `title`, "<" the submenu's end
+  // The command it runs; "-" a line, ">" a submenu named `title`, "<" the submenu's end, "#" words alone, "zoom" the row
+  // with the zoom's own buttons, "show:<tab>" a saved tab.
+  std::string id;
   std::string title;
   bool enabled = true;
   std::string keys;   // the action whose keys it shows, when that isn't `id`
+  std::string glyph;  // its icon, a character of Windows' own icon font
+};
+
+// A favorite or pinned tab of the space.
+struct AppMenuSaved {
+  int tab = 0;
+  std::string title;
+  bool favorite = false;
 };
 
 struct AppMenuState {
@@ -19,10 +29,16 @@ struct AppMenuState {
   bool incognito = false;
   bool own_space = false;  // incognito or blank: a window without the person's spaces
   bool full_screen = false;
-  std::string zoom;        // the shown page's, "110%"
   std::string update;      // the version of an update that waits for a restart
+  std::string section;     // where the shown tab is: "favorite", "pinned" or "today"
+  std::vector<AppMenuSaved> saved;
 };
 
 std::vector<AppMenuRow> AppMenu(const AppMenuState& state);
+
+// How the menu's card is measured, in points; its page (start_page.cc) draws to the same numbers.
+constexpr int kAppMenuWidth = 312, kAppMenuRow = 30, kAppMenuLine = 9, kAppMenuEdge = 7;
+// The height of the menu itself, its submenus closed. They open in its place.
+int AppMenuHeight(const std::vector<AppMenuRow>& rows);
 
 }  // namespace argo::core
