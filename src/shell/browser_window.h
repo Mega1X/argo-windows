@@ -1489,6 +1489,7 @@ class BrowserWindow : public CefWindowDelegate,
   std::string colors_traced_;
   static int sidebar_width_;  // every window's, 0 until it is read
   bool window_closing_ = false;
+  bool window_going_ = false;  // every page agreed to close: the window and its views are being taken down
   bool sidebar_shown_ = true;  // Hide Sidebar's switch, as windows.json keeps it
   bool incognito_ = false;     // New Incognito Window's: keeps nothing, shows no other space
   bool blank_ = false;         // New Blank Window's: its own sidebar, kept nowhere, in the person's own profile

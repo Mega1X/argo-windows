@@ -295,6 +295,7 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   } else {
     $argo = Start-Process $exe -PassThru
   }
+  $null = $argo.Handle  # kept, so its exit code can be read
   if ($typed) {
     # The start page puts the cursor in the address bar.
     Start-Sleep 10
@@ -456,7 +457,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   Start-Sleep 2
   Save-Screen $name
   # Seconds Argo gets to close by itself after that ($closes: longer for work that goes on after the keys).
-  if (-not $argo.WaitForExit(1000 * $(if ($closes) { $closes } else { 30 }))) { $argo.Kill(); Write-Host "$name`: Argo was still running" }
+  if (-not $argo.WaitForExit(1000 * $(if ($closes) { $closes } else { 30 }))) {
+    $argo.Kill(); Write-Host "$name`: Argo was still running"
+    # Its window went and Argo stayed: nothing after its end happens either.
+    if ((Test-Path (Join-Path $data "argo.log")) -and (Select-String -Path (Join-Path $data "argo.log") -SimpleMatch "check: window closes" -Quiet)) { $script:crashes += "$name`: Argo stayed after its window closed" }
+  }
+  # A crash on the way out loses what comes after it: a kept update's installer never starts.
+  elseif ($argo.ExitCode -ne 0) { $script:crashes += "$name`: Argo ended with 0x$('{0:X}' -f $argo.ExitCode)"; Write-Host $script:crashes[-1] }
   $log = Join-Path $data "argo.log"
   if (Test-Path $log) {
     Copy-Item $log (Join-Path $out "$name.log")
@@ -508,6 +515,7 @@ function Reset-Windows($name) {
   Remove-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$name\windows.json") -Force -ErrorAction SilentlyContinue
 }
 
+$crashes = @()
 $checks = @(
   (Test-Argo "typed" $null "example.com{ENTER}"),
   (Test-Argo "argument" "https://example.com/" $null)
@@ -1229,6 +1237,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-ready\Updates\ArgoSetup-99.0.0.exe"))) {
     $checks += "update-ready: no ArgoSetup-99.0.0.exe in the data folder"
   }
+  # Argo quit without it installing: the next check finds the installer still there, and downloads nothing.
+  $checks += Test-Argo "update-again" "https://example.com/" "{F6}||check for updates{ENTER}" "update-ready" $null "loaded 200 https://example.com/" "check: update: kept before 99.0.0" $null $null 20
   # Argo's menu on Alt+F, up past Quit and About to Check for updates: the About window checks and says one is ready, and
   # its button then restarts Argo.
   $checks += Test-Argo "menu-updates" "https://example.com/" "chord:12+46||chord:26||chord:26||chord:26||chord:0D||until:is ready. It installs when you quit||shot:about-ready||chord:20" $null $null "loaded 200 https://example.com/" "check: update: restart installs" '{"searchSuggestions": false}' $null 25
@@ -1656,7 +1666,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_TIDY_FAKE_MODEL
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
-$failures = $checks | Where-Object { $_ }
+$failures = @($checks) + @($crashes) | Where-Object { $_ }
 # All of icacls's lines first: a pipeline cut short stops it with an exit code the step would take as a failure
 # (Windows' package for argo-model.exe adds its own lines to the folder's access list).
 $access = icacls $copy

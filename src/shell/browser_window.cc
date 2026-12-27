@@ -1077,6 +1077,8 @@ bool BrowserWindow::CanClose(CefRefPtr<CefWindow> window) {
   for (const auto& [space, parked] : parked_) {
     for (const Tab& tab : parked.tabs) try_close(tab);
   }
+  // A page may close at once and bring its own call here, inside this one: that call's yes stands.
+  if (all_closed) window_going_ = true;
   return all_closed;
 }
 
@@ -9974,6 +9976,12 @@ std::optional<int> BrowserWindow::SuccessorOf(int id) {
 void BrowserWindow::RemoveTab(int id) {
   Tab* tab = FindTab(id);
   if (!tab) return;
+  if (window_going_) {
+    // Nothing is left to show the next tab in: showing it ended Argo before a kept update could install.
+    tabs_.erase(tabs_.begin() + (tab - tabs_.data()));
+    if (shown_ == id) shown_ = 0;
+    return;
+  }
 
   ClosePeek(id);
   std::optional<int> next;
@@ -10620,7 +10628,7 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   // A page of the profile its space left.
   for (auto it = retiring_.begin(); it != retiring_.end(); ++it) {
     if (it->first != browser->GetIdentifier()) continue;
-    if (content_ && it->second) content_->RemoveChildView(it->second);
+    if (content_ && it->second && !window_going_) content_->RemoveChildView(it->second);
     retiring_.erase(it);
     break;  // the window may be waiting for its last page
   }
@@ -10645,10 +10653,11 @@ void BrowserWindow::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     auto& tabs = parked.tabs;
     auto it = std::find_if(tabs.begin(), tabs.end(), [&](const Tab& t) { return t.browser_id == browser_id; });
     if (it == tabs.end()) continue;
-    if (content_ && it->view) content_->RemoveChildView(it->view);
+    if (content_ && it->view && !window_going_) content_->RemoveChildView(it->view);
     tabs.erase(it);
     break;
   }
+  if (window_going_) return;
   bool pages_left = std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.view != nullptr; });
   for (const auto& [space, parked] : parked_) {
     pages_left |= std::any_of(parked.tabs.begin(), parked.tabs.end(), [](const Tab& t) { return t.view != nullptr; });

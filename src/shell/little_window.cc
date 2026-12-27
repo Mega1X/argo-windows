@@ -255,10 +255,9 @@ bool LittleWindow::CanClose(CefRefPtr<CefWindow> window) {
   closing_ = true;
   CefRefPtr<CefBrowser> browser = Browser();
   if (!browser) return true;
-  if (moved_) {
-    browser->GetHost()->CloseBrowser(true);
-    return false;
-  }
+  // Once it has moved it goes unasked, and brings its own call here: that one must be let through, or the window
+  // stays, out of sight, and Argo never ends.
+  if (moved_ && !std::exchange(sent_off_, true)) browser->GetHost()->CloseBrowser(true);
   return browser->GetHost()->TryCloseBrowser();
 }
 

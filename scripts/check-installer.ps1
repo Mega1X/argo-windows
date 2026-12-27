@@ -96,6 +96,33 @@ if (-not ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: d
   Fail "Set as Default Browser didn't offer Windows' Default apps for the installed Argo"
 }
 
+# An update, with Argo opened again before it's done: that copy ends at once instead of holding the files being replaced,
+# and the installer opens Argo when it has finished.
+Get-Process argo -ErrorAction SilentlyContinue | Stop-Process -Force
+$updates = Join-Path $env:LOCALAPPDATA "Argo\Updates"
+New-Item -ItemType Directory -Force $updates | Out-Null
+$old = Join-Path $app "argo.dll"
+[System.IO.File]::AppendAllText($old, "the version before")
+$before = (Get-Item $old).Length
+$update = Start-Process (Resolve-Path $Setup).Path -ArgumentList "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER" -PassThru
+$null = $update.Handle
+[System.IO.File]::WriteAllText((Join-Path $updates "installing"), "$($update.Id)")
+Start-Sleep 1
+$early = Start-Process $exe -PassThru
+$null = $early.Handle
+if (-not $early.WaitForExit(10000)) { Fail "Argo opened during its update stayed open"; $early.Kill($true) }
+elseif ($early.ExitCode -ne 0) { Fail "Argo opened during its update ended with $($early.ExitCode)" }
+if ($update.HasExited) { Fail "the update was over before Argo was opened: this check saw nothing" }
+if (-not $update.WaitForExit(180000)) { Fail "the update didn't finish"; $update.Kill($true) }
+elseif ($update.ExitCode -ne 0) { Fail "the update ended with $($update.ExitCode)" }
+if ((Get-Item $old).Length -eq $before) { Fail "the update left the old argo.dll" }
+Start-Sleep 8
+$opened = @(Get-Process argo -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+if (-not $opened) { Fail "Argo didn't open after the update it was opened during" }
+if (Test-Path (Join-Path $updates "open-after")) { Fail "the next update would open Argo too" }
+Get-Process argo -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 2
+
 # Uninstall: the app and its registration go; Argo's data stays.
 $uninstaller = Join-Path $app "unins000.exe"
 $remove = Start-Process $uninstaller -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
@@ -108,4 +135,4 @@ if (Test-Path "HKCU:\Software\Classes\ArgoHTML") { Fail "ArgoHTML is still there
 if (-not (Test-Path $data)) { Fail "uninstalling took Argo's data" }
 
 if ($failures) { throw ($failures -join "; ") }
-Write-Host "installer check: installed with Argo's icon, registered, opened a page file, offered Default apps, uninstalled"
+Write-Host "installer check: installed with Argo's icon, registered, opened a page file, offered Default apps, updated while opened, uninstalled"
