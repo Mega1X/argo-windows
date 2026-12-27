@@ -26,6 +26,9 @@ std::optional<std::string> ClipboardText();
 bool AltGrDown();
 // Whether the key with Windows' virtual-key code `vk` is down now (false off Windows).
 bool KeyHeld(int vk);
+// Whether the key is held down, or was pressed and let go since this was last asked about it: a tap while
+// Argo's window was busy.
+bool KeyPressed(int vk);
 
 // The system's sound for a key that does nothing. Silent on other systems.
 void AlertSound();

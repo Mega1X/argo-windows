@@ -843,7 +843,7 @@ void Menu() {
   CHECK(find(rows, "viewArchive")->keys == "viewHistory");  // History shows View History's keys
   CHECK(find(rows, "captureFullPage")->enabled && find(rows, "newSpace") != rows.end());
   // Nothing of the whole app has to be typed in the bar.
-  for (const char* id : {"newBlankWindow", "newLittleWindow", "closeLittleWindows", "toggleSidebar", "toggleFullScreen", "stayOnTop",
+  for (const char* id : {"newBlankWindow", "newLittleWindow", "closeLittleWindows", "toggleSidebar", "toggleToolbar", "toggleFullScreen", "stayOnTop",
                          "showArchive", "clearArchive", "joinNextMeeting", "pauseAllMedia", "proofDesk", "languageSettings",
                          "setDefaultBrowser"}) {
     CHECK(find(rows, id) != rows.end());
@@ -950,6 +950,10 @@ void LittleWindows() {
     CHECK(look(400, 400, 5100) && !look(400, 400, 5500));  // until that ends
     bar.BringOut();
     CHECK(bar.shown() && !(bar.Look(false, 0, 0, 800, 30, 46, false, 6000) && bar.Look(false, 0, 0, 800, 30, 46, false, 6400)));  // no pointer, no toolbar
+    // The browser window's: in the sidebar unless it is asked above the page, and always in sight over a split.
+    CHECK(ToolbarPlaceFor(false, false, false) == ToolbarPlace::kSidebar && ToolbarPlaceFor(false, true, true) == ToolbarPlace::kSidebar);
+    CHECK(ToolbarPlaceFor(true, false, false) == ToolbarPlace::kAbove && ToolbarPlaceFor(true, true, false) == ToolbarPlace::kFloats);
+    CHECK(ToolbarPlaceFor(true, true, true) == ToolbarPlace::kAbove);
   }
   const LittleFrame wide = LittleFrameIn(0, 0, 1920, 1040);
   CHECK(wide.width == 1400 && wide.height == 900 && wide.x == 260 && wide.y == 70);

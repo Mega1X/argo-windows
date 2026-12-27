@@ -850,10 +850,21 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(sidebar_);
   PaintSidebar();
 
+  // The page's side: the toolbar, while it is above the page, and the page.
+  page_side_ = CefPanel::CreatePanel(this);
+  CefBoxLayoutSettings page_column;
+  page_column.horizontal = false;
+  CefRefPtr<CefBoxLayout> page_layout = page_side_->SetToBoxLayout(page_column);
+  toolbar_ = CefPanel::CreatePanel(this);
+  ToolbarRow(toolbar_);
+  toolbar_->SetVisible(false);
+  page_side_->AddChildView(toolbar_);
   content_ = CefPanel::CreatePanel(this);  // its size changes come to OnLayoutChanged
   LayoutContent();
-  window->AddChildView(content_);
-  layout->SetFlexForView(content_, 1);
+  page_side_->AddChildView(content_);
+  page_layout->SetFlexForView(content_, 1);
+  window->AddChildView(page_side_);
+  layout->SetFlexForView(page_side_, 1);
   BuildFindBar();
   // Before there are tabs, folders or bar rows, which colour themselves.
   CollectControls(tidy_row_);
@@ -861,6 +872,9 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   CollectControls(sidebar_);
   CollectControls(find_panel_);
   PlaceSidebar();
+  toolbar_on_ = core::SettingOn("showToolbar");
+  toolbar_hides_ = core::SettingOn("autoHideToolbar");
+  PlaceToolbar();
 
   SetShortcuts();
   WatchCountdowns();
@@ -877,6 +891,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     CenterInFront(window, CefSize(kWindowWidth, kWindowHeight));
     window->Show();
     activated_ = ++g_activations;
+    BringOutToolbar();
     address_->RequestFocus();
     CHECK_TRACE("blank window opened, " << core::BlankWindowLook().title << ", look " << core::BlankWindowLook().sidebar);
     return;
@@ -891,6 +906,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     CenterInFront(window, CefSize(kWindowWidth, kWindowHeight));
     window->Show();
     activated_ = ++g_activations;
+    BringOutToolbar();
     address_->RequestFocus();
     CHECK_TRACE((stronghold_ ? "stronghold" : "incognito") << " window opened, look " << look.sidebar << ", text "
                                                            << look.ink);
@@ -969,6 +985,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   ArchiveUnusedTabsLater();
   LiveFoldersLater();
   if (const Tab* tab = ShownTab(); tab && core::IsStartPage(tab->url)) {
+    BringOutToolbar();
     address_->RequestFocus();
   }
 }
@@ -1025,7 +1042,8 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   instant_row_ = nullptr;
   space_row_ = new_tab_row_ = nullptr;
   instant_label_ = nullptr;
-  content_ = nullptr;
+  content_ = page_side_ = toolbar_ = toolbar_float_ = nav_ = nav_gap_ = bar_edge_ = bar_ground_ = nullptr;
+  toolbar_overlay_ = bar_overlay_ = nullptr;
   address_ = nullptr;
   back_ = forward_ = reload_ = popups_ = menu_ = new_tab_ = nullptr;
   space_label_ = space_heading_ = space_note_ = space_note_more_ = space_confirm_ = space_cancel_ = nullptr;
@@ -1207,7 +1225,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
       if (!ClosePicked() && shown_) CloseTab(shown_);
       return true;
     case kCommandFocusAddress:
-      PeekSidebar();
+      BringOutAddress();
       address_->RequestFocus();
       address_->SelectAll(false);
       return true;
@@ -1475,6 +1493,7 @@ void BrowserWindow::PaintSidebar() {
   if (tab_list_) tab_list_->SetBackgroundColor(SidebarColor());
   if (new_tab_) new_tab_->SetImage(CEF_BUTTON_STATE_NORMAL, RowIcon(core::RowGlyph::kPlus, Secondary()));
   for (const CefRefPtr<CefPanel>& row : {space_row_, new_tab_row_, tidy_row_, instant_row_}) PaintPlainRow(row);
+  PaintToolbar();
   // The title bar goes on from the sidebar, as the Mac's window has no bar of its own.
   PaintTitleBar(window_, SidebarColor(), Ink(), dark_look_);
 }
@@ -1506,32 +1525,32 @@ void BrowserWindow::BuildSidebar() {
   column.between_child_spacing = 8;
   CefRefPtr<CefBoxLayout> layout = sidebar_->SetToBoxLayout(column);
 
-  CefRefPtr<CefPanel> nav = CefPanel::CreatePanel(nullptr);
+  nav_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings nav_row;
   nav_row.horizontal = true;
   nav_row.between_child_spacing = 4;
   nav_row.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
-  CefRefPtr<CefBoxLayout> nav_layout = nav->SetToBoxLayout(nav_row);
+  CefRefPtr<CefBoxLayout> nav_layout = nav_->SetToBoxLayout(nav_row);
   back_ = MakeButton(BackIcon(), "Back", true);
   forward_ = MakeButton(ForwardIcon(), "Forward", true);
   reload_ = MakeButton(ReloadIcon(), "Reload", true);
-  nav->AddChildView(back_);
-  nav->AddChildView(forward_);
-  nav->AddChildView(reload_);
+  nav_->AddChildView(back_);
+  nav_->AddChildView(forward_);
+  nav_->AddChildView(reload_);
   // The pop-up blocker's button (the Mac's rectangle.on.rectangle.slash in its toolbar), while the page holds some back.
   popups_ = MakeButton("\xEE\xA2\xA7", "Pop-up Blocked", true);  // U+E8A7, Segoe's open-in-new-window
   popups_->SetFontList(kSymbolFonts);
   popups_->SetVisible(false);
-  nav->AddChildView(popups_);
+  nav_->AddChildView(popups_);
   // Argo's menu, at the row's other end.
-  CefRefPtr<CefPanel> gap = CefPanel::CreatePanel(nullptr);
-  nav->AddChildView(gap);
-  nav_layout->SetFlexForView(gap, 1);
+  nav_gap_ = CefPanel::CreatePanel(nullptr);
+  nav_->AddChildView(nav_gap_);
+  nav_layout->SetFlexForView(nav_gap_, 1);
   // In a word: three dots alone were passed over.
   menu_ = MakeButton("\xE2\x98\xB0  Menu", "Menu", true);  // ☰ U+2630
   menu_->SetTooltipText("Bookmarks, zoom, history, settings and more" + ShortcutHint("argoMenu"));
-  nav->AddChildView(menu_);
-  sidebar_->AddChildView(nav);
+  nav_->AddChildView(menu_);
+  sidebar_->AddChildView(nav_);
 
   address_ = CefTextfield::CreateTextfield(this);
   address_->SetPlaceholderText("Search or enter an address");
@@ -1760,6 +1779,9 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if (sidebar_ && view->IsSame(sidebar_)) return CefSize(SidebarWide(), SidebarWide());
   // A hairline between favorites and pinned tabs, and Today.
   if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(SidebarWide() - 2 * kPadding, 1);
+  // The page's side takes the room the sidebar leaves, whatever its pages would ask for.
+  if (page_side_ && view->IsSame(page_side_)) return CefSize(1, 1);
+  if ((toolbar_ && view->IsSame(toolbar_)) || (toolbar_float_ && view->IsSame(toolbar_float_))) return CefSize(1, core::kToolbarHeight);
   if (find_panel_ && view->IsSame(find_panel_)) return CefSize(core::kFindBarWidth, core::kFindBarHeight);
   // A page takes what the content side has, shared equally between a split's panes.
   if (view->AsBrowserView()) return CefSize(1, 1);
@@ -1885,6 +1907,8 @@ void BrowserWindow::Relayout() {
   if (!window_) return;
   window_->Layout();
   PlaceFindBar();
+  if (toolbar_overlay_) ShowToolbarPlace();
+  PlaceBarRows();
   if (tab_scroll_) OnLayoutChanged(tab_scroll_, tab_scroll_->GetBounds());
   if (checking_) TraceSidebar();
 }
@@ -2595,7 +2619,7 @@ void BrowserWindow::PlaceSidebar() {
 void BrowserWindow::PlaceFindBar() {
   if (!find_overlay_) return;
   const int beside = core::SidebarOnRight() && sidebar_ && sidebar_->IsVisible() ? SidebarWide() : 0;
-  find_overlay_->SetInsets(CefInsets(core::kFindBarInset, 0, 0, core::kFindBarInset + beside));
+  find_overlay_->SetInsets(CefInsets(core::kFindBarInset + ToolbarOverPage(), 0, 0, core::kFindBarInset + beside));
 }
 
 void BrowserWindow::PeekSidebar() {
@@ -2610,7 +2634,8 @@ void BrowserWindow::SettleSidebar() {
   // A hidden sidebar shows only while it is in use: the address field, the
   // space editor or a question, the downloads list.
   if (!sidebar_ || sidebar_shown_ || !sidebar_->IsVisible()) return;
-  if ((address_ && address_->HasFocus()) || space_panel_mode_ != SpacePanel::kNone || downloads_open_) return;
+  const bool typing = toolbar_place_ == core::ToolbarPlace::kSidebar && address_ && address_->HasFocus();
+  if (typing || space_panel_mode_ != SpacePanel::kNone || downloads_open_) return;
   CHECK_TRACE("sidebar hides again");
   sidebar_->SetVisible(false);
   Relayout();
@@ -3393,6 +3418,10 @@ void BrowserWindow::RunCommand(const std::string& id) {
     AskClearHistory(true);
   } else if (id == "toggleSidebar") {
     ToggleSidebar();
+  } else if (id == "toggleToolbar") {
+    ToggleToolbarSetting("showToolbar");
+  } else if (id == "autoHideToolbar") {
+    ToggleToolbarSetting("autoHideToolbar");
   } else if (id == "copyURL") {
     if (Picked().size() > 1) RunPicked("copyLinks");
     else if (page) CopyToClipboard(core::CleanUrl(tab->url));
@@ -4855,6 +4884,8 @@ void BrowserWindow::ApplySetting(const std::string& key, const std::string& valu
     for (BrowserWindow* window : OpenWindows()) window->RefreshCountdowns();
   } else if (key == "sidebarOnRight") {
     for (BrowserWindow* window : OpenWindows()) window->PlaceSidebar();
+  } else if (key == "showToolbar" || key == "autoHideToolbar") {
+    ToolbarSettingChanged();
   } else if (key == "sharedFavorites") {
     FavoritesReshaped();
   } else if ((key == "askOnPage" || key == "tidyTabTitles" || key == "tidyDownloads" || key == "tidyTabs" ||
@@ -5545,6 +5576,7 @@ void BrowserWindow::CloseSpacePanel() {
       // Its address, selected, so what's typed next replaces anything the bar left.
       ShowAddress(tab->url);
       address_->SelectAll(false);
+      BringOutToolbar();
       address_->RequestFocus();
       SettleSidebar();
       CHECK_TRACE("field after the panel: '" << address_->GetText().ToString() << "'");
@@ -7439,7 +7471,7 @@ void BrowserWindow::OpenTab(const std::string& url) {
   ShowTab(id);
   SaveTabs();
   if (core::IsStartPage(url) && address_) {
-    PeekSidebar();
+    BringOutAddress();
     address_->RequestFocus();
   }
 }
@@ -7778,6 +7810,7 @@ void BrowserWindow::ShowSynced(bool settings) {
   ApplyHttpsOnlyEverywhere();
   ApplyWebsiteAppearanceEverywhere();
   for (BrowserWindow* window : OpenWindows()) window->PlaceSidebar();
+  ToolbarSettingChanged();
   BlockListsChanged();
 }
 
@@ -8200,7 +8233,7 @@ void BrowserWindow::AddSplitView(const std::string& link) {
   SaveTabs();
   CHECK_TRACE("split view: " << PanesOf(split).size() << " panes");
   if (address_ && link.empty()) {
-    PeekSidebar();
+    BringOutAddress();
     address_->RequestFocus();
   }
 }
@@ -8335,6 +8368,9 @@ void BrowserWindow::LayoutContent() {
   }
   content_->SetBackgroundColor(SidebarColor());
   content_->Layout();
+  // A split keeps the toolbar in sight, and a page that fills the screen has none.
+  ShowToolbarPlace();
+  if (WantedToolbarPlace() != toolbar_place_) PlaceToolbarSoon();
 }
 
 void BrowserWindow::OnGotFocus(CefRefPtr<CefBrowser> browser) {
@@ -8440,6 +8476,9 @@ void BrowserWindow::ShowRecentTab(int step) {
   ShowTab(tabs_[*target].id);
 }
 
+// The keys the open switcher watches.
+constexpr int kSwitcherKeys[] = {kKeyEscape, kKeyReturn, kKeyLeft, kKeyRight};
+
 bool BrowserWindow::SwitcherPress(int step) {
   if (switcher_) {
     MoveSwitcher(step);
@@ -8465,6 +8504,8 @@ bool BrowserWindow::SwitcherPress(int step) {
   opened.step = step;
   opened.serial = ++switcher_serial_;
   opened.opened = now;
+  // Presses from before the switcher opened aren't for it.
+  for (int key : kSwitcherKeys) KeyPressed(key);
   switcher_ = std::move(opened);
   CHECK_TRACE("tab switcher: " << count << " cards, on " << switcher_->picked + 1);
   const int serial = switcher_->serial;
@@ -8559,14 +8600,10 @@ void BrowserWindow::ShowSwitcherPanel() {
 
 void BrowserWindow::WatchSwitcher(int serial) {
   if (!switcher_ || switcher_->serial != serial) return;
-  if (!KeyHeld(kKeyControl)) {
-    CommitSwitcher();
-    return;
-  }
   const bool shift = KeyHeld(kKeyShift);
   std::vector<int> down;
-  for (int key : {kKeyEscape, kKeyReturn, kKeyLeft, kKeyRight}) {
-    if (KeyHeld(key)) down.push_back(key);
+  for (int key : kSwitcherKeys) {
+    if (KeyPressed(key)) down.push_back(key);
   }
   const std::vector<int> before = switcher_->held;
   switcher_->held = down;
@@ -8582,6 +8619,11 @@ void BrowserWindow::WatchSwitcher(int serial) {
       return;
     }
     MoveSwitcher(act);
+  }
+  // After the keys: a tap and letting go of Ctrl can both come while the window is busy.
+  if (!KeyHeld(kKeyControl)) {
+    CommitSwitcher();
+    return;
   }
   if (!switcher_->shown && std::chrono::steady_clock::now() - switcher_->opened >=
                                std::chrono::milliseconds(core::kSwitcherShowDelayMs)) {
@@ -9651,6 +9693,7 @@ void BrowserWindow::RefreshPopupsButton() {
   if (popups_->IsVisible() != show) {
     popups_->SetVisible(show);
     if (sidebar_) sidebar_->Layout();
+    if (nav_) nav_->Layout();
   }
 }
 
@@ -9683,6 +9726,7 @@ void BrowserWindow::ShowPopupsMenu() {
   CefRect bounds = popups_ && popups_->IsVisible() ? popups_->GetBoundsInScreen()
                    : address_                       ? address_->GetBoundsInScreen()
                                                     : CefRect();
+  BringOutToolbar();
   CHECK_TRACE("pop-ups menu: " << menu.rows.size() << " to open");
   window_->ShowMenu(model, CefPoint(bounds.x, bounds.y + bounds.height), CEF_MENU_ANCHOR_TOPLEFT);
 }
@@ -9789,10 +9833,12 @@ void BrowserWindow::ExecuteCommand(CefRefPtr<CefMenuModel> menu_model, int comma
 
 void BrowserWindow::MenuWillShow(CefRefPtr<CefMenuModel> menu_model) {
   CHECK_TRACE((menu_model->IsSubMenu() ? "submenu" : "menu") << " shows, " << menu_model->GetCount() << " rows");
+  if (!menu_model->IsSubMenu()) native_menu_open_ = true;
 }
 
 void BrowserWindow::MenuClosed(CefRefPtr<CefMenuModel> menu_model) {
   CHECK_TRACE((menu_model->IsSubMenu() ? "submenu" : "menu") << " closed");
+  if (!menu_model->IsSubMenu()) native_menu_open_ = false;
   // popup_menu_ stays: the engine can report the pick after the menu has closed.
 }
 
@@ -10006,7 +10052,7 @@ void BrowserWindow::CloseTab(int id, const char* archive) {
   if (!window_closing_ && core::CloseKeepsTab(core::IsStartPage(tab->url), others)) {
     CHECK_TRACE("the only new tab stays");
     if (address_) {
-      PeekSidebar();
+      BringOutAddress();
       address_->RequestFocus();
     }
     return;
@@ -10439,6 +10485,11 @@ void BrowserWindow::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is_
     CHECK_TRACE("address field is at " << at.x + at.width / 2 << " " << at.y + at.height / 2);
     CHECK_TRACE("address field says '" << address_->GetText().ToString().substr(0, 80) << "', cursor at "
                                        << address_->GetCursorPosition());
+    // The sidebar's own line says it too, but not while the sidebar is hidden and the button is in the toolbar.
+    if (ToolbarOverPage()) {
+      const CefRect menu = menu_->GetBoundsInScreen();
+      CHECK_TRACE("menu button is at " << menu.x + menu.width / 2 << " " << menu.y + menu.height / 2);
+    }
   }
 }
 

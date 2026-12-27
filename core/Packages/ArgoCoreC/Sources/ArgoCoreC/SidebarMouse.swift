@@ -8,7 +8,7 @@ import Foundation
 public enum SidebarMenu {
     /// What was clicked, as the shell's JSON gives it; a missing key is off.
     public struct Place: Decodable, Equatable {
-        /// tab, pinned, favorite, pane, split, group, folder, live, picked or space.
+        /// tab, pinned, favorite, pane, split, group, folder, live, picked, space or toolbar.
         public var kind: String
         public var web = false        // its page is a website's
         public var open = false       // it is the tab on screen
@@ -33,10 +33,11 @@ public enum SidebarMenu {
         public var folder = ""        // the folder the tab is in
         public var folders: [[String]] = []  // the space's pinned folders, id and name
         public var engine = ""        // the space's own search engine, none for the default
+        public var hides = false      // the toolbar stays out of sight until it is needed; `open`: it is above the page
 
         enum CodingKeys: String, CodingKey {
             case kind, web, open, muted, named, customIcon, vertical, others, below, home, away, count, inSplit, panes, isPrivate, icon, space, spaces
-            case pins, pinned, collapsed, folder, folders, engine
+            case pins, pinned, collapsed, folder, folders, engine, hides
         }
 
         public init(kind: String) { self.kind = kind }
@@ -55,6 +56,7 @@ public enum SidebarMenu {
             space = (try? c.decode(String.self, forKey: .space)) ?? ""
             spaces = (try? c.decode([[String]].self, forKey: .spaces)) ?? []
             pins = flag(.pins); pinned = flag(.pinned); collapsed = flag(.collapsed)
+            hides = flag(.hides)
             folder = (try? c.decode(String.self, forKey: .folder)) ?? ""
             folders = (try? c.decode([[String]].self, forKey: .folders)) ?? []
             engine = (try? c.decode(String.self, forKey: .engine)) ?? ""
@@ -141,6 +143,11 @@ public enum SidebarMenu {
                         [Row("clearToday", "Clear Today", enabled: p.others)],
                         [Row("newSpace", "New Space…"), Row("manageSpaces", "Manage Spaces…"),
                          Row("deleteSpace", "Delete Space…", enabled: p.spaces.count > 1)]]
+        case "toolbar":
+            // The Mac's menu on the toolbar's address; a split's toolbar never hides by itself.
+            let hides = p.open && !p.inSplit ? [Row("autoHideToolbar", "Automatically Hide Toolbar", checked: p.hides)] : []
+            sections = [[Row("copyURL", "Copy URL", enabled: p.web)],
+                        hides + [Row("toggleToolbar", p.open ? "Hide Toolbar" : "Show Toolbar Above the Page")]]
         default: return []
         }
         return Array(sections.filter { !$0.isEmpty }.joined(separator: [Row.line]))

@@ -56,6 +56,7 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state) {
        {"closeLittleWindows", "Close little windows"},
        {"-", ""},
        {"toggleSidebar", "Hide or show the sidebar"},
+       {"toggleToolbar", "Hide or show the toolbar"},
        {"toggleFullScreen", state.full_screen ? "Exit full screen" : "Full screen"},
        {"stayOnTop", "Stay on top"},
        {"<", ""},

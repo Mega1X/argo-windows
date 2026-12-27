@@ -102,6 +102,16 @@ bool KeyHeld(int vk) {
 #endif
 }
 
+bool KeyPressed(int vk) {
+#if defined(_WIN32)
+  // The high bit is the key now, the low bit a press since the last call.
+  return (GetAsyncKeyState(vk) & 0x8001) != 0;
+#else
+  (void)vk;
+  return false;
+#endif
+}
+
 void AlertSound() {
 #if defined(_WIN32)
   MessageBeep(MB_OK);

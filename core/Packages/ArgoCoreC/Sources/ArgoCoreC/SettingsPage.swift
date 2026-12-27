@@ -118,6 +118,14 @@ public enum SettingsPage {
             // where every window has them.
             Row(section: "Appearance", key: "sidebarOnRight", kind: .toggle, value: bit(s.sidebarSide == .right),
                 label: "Sidebar on the right", detail: "The sidebar sits on the right of the window, and pages on its left."),
+            // The Mac's Settings ▸ Tabs ▸ Address bar, and its toolbar that hides (ToolbarAutoHide).
+            Row(section: "Appearance", key: "showToolbar", kind: .toggle, value: bit(s.showToolbar),
+                label: "Toolbar above the page",
+                detail: "The address bar, Back, Forward, Reload and the menu sit above the page instead of in the sidebar."),
+            Row(section: "Appearance", key: "autoHideToolbar", kind: .toggle, value: bit(s.autoHideToolbar),
+                label: "Hide the toolbar until you need it",
+                detail: "Move the pointer to the top of the page to bring it back, or press Ctrl+L to edit the address. "
+                    + "Needs the toolbar above the page."),
             // Settings ▸ Max: off until turned on. Without an on-device model Argo answers with the page's own passages.
             Row(section: "Max", key: "askOnPage", kind: .toggle, value: bit(s.askOnPage),
                 label: "Ask About This Page",
@@ -254,6 +262,8 @@ public enum SettingsPage {
             s.websiteAppearance = appearance
         case "linkRoutes": guard let edited = LinkRoutes.saving(value, in: s) else { return nil }; s = edited
         case "sidebarOnRight": guard let v = on() else { return nil }; s.sidebarSide = v ? .right : .left
+        case "showToolbar": guard let v = on() else { return nil }; s.showToolbar = v
+        case "autoHideToolbar": guard let v = on() else { return nil }; s.autoHideToolbar = v
         case "searchSuggestions": guard let v = on() else { return nil }; s.searchSuggestions = v
         case "blockAdsAndTrackers": guard let v = on() else { return nil }; s.blocksAdsAndTrackers = v
         case "adBlockingLevel":
@@ -391,6 +401,8 @@ public enum SettingsPage {
         for (k, v) in after where !same(before[k], v) { object[k] = v }
         // The Mac's one-time move to "Only this space’s tabs" passes over a choice in a file without its mark.
         if !same(before["commandBarCurrentSpaceOnly"], after["commandBarCurrentSpaceOnly"] ?? true) { object["commandBarScopeMigrated"] = true }
+        // Nor does a file without this mark say whether the toolbar shows (migrateToolbarDefault).
+        if !same(before["showToolbar"], after["showToolbar"] ?? false) { object["toolbarDefaultMigrated"] = true }
         for k in before.keys where after[k] == nil { object.removeValue(forKey: k) }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else {
             return nil

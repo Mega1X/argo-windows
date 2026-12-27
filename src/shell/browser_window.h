@@ -878,6 +878,23 @@ class BrowserWindow : public CefWindowDelegate,
   FullScreenHint tab_toast_;
   void TabOpenedBehind(int id);
   void PeekSidebar();
+  // The toolbar (toolbar.cc): the address field's row in the sidebar, above the page or floating over it.
+  static void ToolbarSettingChanged();                 // every window follows the settings
+  void ToggleToolbarSetting(const std::string& key);   // showToolbar or autoHideToolbar
+  core::ToolbarPlace WantedToolbarPlace();
+  void PlaceToolbar();
+  void PlaceToolbarSoon();
+  void MoveToolbar(core::ToolbarPlace place);
+  static void ToolbarRow(CefRefPtr<CefPanel> panel);
+  void PaintToolbar();
+  void ShowToolbarPlace();                             // the bar it is in, shown, hidden and as wide as the page
+  int ToolbarOverPage() const;                         // the height it takes at the page's top now
+  void FloatBarRows();
+  void PlaceBarRows();                                 // the command bar's rows, under a field outside the sidebar
+  void BringOutAddress();                              // whatever has the field, before it gets the keys
+  void BringOutToolbar();
+  void WatchToolbar(int serial);
+  bool OverToolbar(const CefPoint& at);
   // The sidebar goes to the side Settings has it on.
   void PlaceSidebar();
   // The find bar over the page's corner, beside a sidebar on the right.
@@ -1279,6 +1296,19 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> tab_list_;
   CefRefPtr<CefPanel> tab_divider_;  // between favorites and pinned tabs, and Today
   CefRefPtr<CefPanel> content_;
+  CefRefPtr<CefPanel> page_side_;      // toolbar_ over content_
+  CefRefPtr<CefPanel> nav_;            // Back, Forward, Reload and the menu; with the field between them outside the sidebar
+  CefRefPtr<CefPanel> nav_gap_;        // between the buttons and the menu, in the sidebar
+  CefRefPtr<CefPanel> toolbar_;        // above the page
+  CefRefPtr<CefPanel> toolbar_float_;  // over the page, once it has been there
+  CefRefPtr<CefOverlayController> toolbar_overlay_;
+  CefRefPtr<CefPanel> bar_edge_, bar_ground_;  // the line around bar_ outside the sidebar, and what it is on
+  CefRefPtr<CefOverlayController> bar_overlay_;
+  core::ToolbarPlace toolbar_place_ = core::ToolbarPlace::kSidebar;
+  core::BarReveal toolbar_reveal_;
+  int toolbar_watch_ = 0;
+  bool native_menu_open_ = false;      // Back's pages, the pop-ups or a right-click menu
+  static bool toolbar_on_, toolbar_hides_;
   int content_length_ = 0;  // what LayoutContent shared out last, to share again after a resize
   CefRefPtr<CefTextfield> address_;
   CefRefPtr<CefLabelButton> back_;

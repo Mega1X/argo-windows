@@ -192,6 +192,7 @@ public enum CommandBar {
         Command(id: "appearanceLight", name: "Switch to Light Mode", triggers: ["switch light mode", "light mode", "light websites"]),
         Command(id: "appearanceDark", name: "Switch to Dark Mode", triggers: ["switch dark mode", "dark mode", "night mode", "dark websites"]),
         Command(id: "toggleSidebar", name: "Hide Sidebar", triggers: ["sidebar", "hide sidebar", "show sidebar"]),
+        Command(id: "toggleToolbar", name: "Hide / Show Toolbar", triggers: ["toolbar", "hide toolbar", "show toolbar"]),
         // The Mac's Window ▸ Stay On Top, and its Help menu's Reveal Browser Data and Copy Browser Info, last as there.
         Command(id: "stayOnTop", name: "Stay On Top", triggers: ["stay on top", "float", "always on top", "pin window"]),
         Command(id: "revealData", name: "Reveal Browser Data", triggers: ["data folder", "reveal data"]),

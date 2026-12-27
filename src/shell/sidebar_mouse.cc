@@ -31,6 +31,7 @@ namespace argo {
 namespace {
 
 constexpr int kSidebarCommand = 3000;  // the menus' commands, one for each row
+constexpr char kToolbarKey[] = "b";     // the toolbar's menu, whose rows are commands as the space's are
 constexpr int kDragStart = 6;          // the pointer goes this far before a press is a drag
 constexpr int kEdgeInside = 4, kEdgeOutside = 2;
 constexpr int kLineHeight = 2;
@@ -151,6 +152,10 @@ bool BrowserWindow::OverSidebar(const CefPoint& at) {
 bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
   PressBesideFolderPreview(at);
   PressBesideAppMenu(at);
+  if (OverToolbar(at)) {
+    AfterRightRelease([self = CefRefPtr<BrowserWindow>(this), at] { self->ShowSidebarMenu(kToolbarKey, at); });
+    return true;
+  }
   if (!OverSidebar(at)) return false;
   std::string key;
   if (Holds(tab_scroll_->GetBoundsInScreen(), at)) {
@@ -231,6 +236,13 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     for (const core::SpaceInfo& space : spaces_) {
       if (space.id == space_) place->SetString("engine", space.engine);
     }
+  } else if (key == kToolbarKey) {
+    kind = "toolbar";
+    const Tab* page = ShownTab();
+    place->SetBool("web", page && page->url.rfind("http", 0) == 0);
+    place->SetBool("open", toolbar_on_);
+    place->SetBool("hides", toolbar_hides_);
+    place->SetBool("inSplit", page && page->split != 0);
   } else {
     return;  // its tab went meanwhile
   }
@@ -259,7 +271,7 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
   value->SetDictionary(place);
   sidebar_menu_ = core::SidebarMenuRows(CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString());
   if (sidebar_menu_.empty()) return;
-  sidebar_menu_key_ = several ? "m" : key;
+  sidebar_menu_key_ = several ? "m" : key == kToolbarKey ? std::string() : key;
   CefRefPtr<CefMenuModel> model = CefMenuModel::CreateMenuModel(this);
   CefRefPtr<CefMenuModel> into = model;
   for (size_t i = 0; i < sidebar_menu_.size(); ++i) {
