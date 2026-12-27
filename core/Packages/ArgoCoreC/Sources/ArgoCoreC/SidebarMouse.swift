@@ -3,6 +3,8 @@ import Foundation
 
 /// The menus of the sidebar's rows (the Mac's SidebarMenus): right-click a tab, a pinned tab or favorite, a split and its
 /// panes, a group, a folder, a live folder, several picked tabs, or the space. What Windows has no way to do yet is left out.
+/// Windows has no menu bar, so what the Mac keeps there for a tab or a space (Pin Tab, Add to Favorites, Reset Pinned Tab,
+/// Collapse All Folders…) is in these menus: nothing about them has to be typed in the bar.
 public enum SidebarMenu {
     /// What was clicked, as the shell's JSON gives it; a missing key is off.
     public struct Place: Decodable, Equatable {
@@ -25,9 +27,16 @@ public enum SidebarMenu {
         public var icon = ""          // a folder's symbol
         public var space = ""
         public var spaces: [[String]] = []  // id and title
+        public var pins = false       // it can be pinned; of picked tabs, one of them can
+        public var pinned = false     // every picked tab is pinned already; of a space, it has pinned tabs or folders
+        public var collapsed = false  // the space's pinned tabs are folded away
+        public var folder = ""        // the folder the tab is in
+        public var folders: [[String]] = []  // the space's pinned folders, id and name
+        public var engine = ""        // the space's own search engine, none for the default
 
         enum CodingKeys: String, CodingKey {
             case kind, web, open, muted, named, customIcon, vertical, others, below, home, away, count, inSplit, panes, isPrivate, icon, space, spaces
+            case pins, pinned, collapsed, folder, folders, engine
         }
 
         public init(kind: String) { self.kind = kind }
@@ -45,6 +54,10 @@ public enum SidebarMenu {
             icon = (try? c.decode(String.self, forKey: .icon)) ?? ""
             space = (try? c.decode(String.self, forKey: .space)) ?? ""
             spaces = (try? c.decode([[String]].self, forKey: .spaces)) ?? []
+            pins = flag(.pins); pinned = flag(.pinned); collapsed = flag(.collapsed)
+            folder = (try? c.decode(String.self, forKey: .folder)) ?? ""
+            folders = (try? c.decode([[String]].self, forKey: .folders)) ?? []
+            engine = (try? c.decode(String.self, forKey: .engine)) ?? ""
         }
     }
 
@@ -80,18 +93,19 @@ public enum SidebarMenu {
             more += moveTo(p)
             var end: [Row]
             switch p.kind {
-            case "pinned": end = [Row("archive", "Remove Pin")]
-            case "favorite": end = [Row("archive", "Remove from Favorites")]
+            // The Mac's Remove Pin archives; beside Unpin Tab, which keeps the tab, it says so.
+            case "pinned", "favorite": end = [Row("archive", "Archive Tab")]
             default:
                 end = [Row("archive", p.isPrivate ? "Close Tab" : "Archive Tab"),
                        Row("archiveOthers", p.isPrivate ? "Close Other Tabs" : "Archive Other Tabs", enabled: p.others),
                        Row("archiveBelow", p.isPrivate ? "Close Tabs Below" : "Archive Tabs Below", enabled: p.below)]
             }
-            sections = [[Row("copyLink", "Copy Link", enabled: p.web)], look, more, end]
+            sections = [[Row("copyLink", "Copy Link", enabled: p.web)], keep(p), look, more, end]
         case "picked":
             sections = picked(p)
         case "pane":
-            sections = [[Row("separate", "Separate from Split View")],
+            sections = [[Row("separate", "Separate from Split View")] + (p.open ? [Row("expandPane", "Expand This Pane")] : []),
+                        keep(p),
                         [Row("mute", p.muted ? "Unmute" : "Mute"), Row("copyLink", "Copy Link", enabled: p.web),
                          Row("copyMarkdown", "Copy link as Markdown", enabled: p.web)],
                         [Row("archive", "Archive Item")]]
@@ -101,7 +115,8 @@ public enum SidebarMenu {
                         [Row("archive", "Archive")]]
         case "split":
             sections = [[Row("separateAll", "Separate All Tabs"),
-                         Row("flip", p.vertical ? "Convert to Horizontal Split View" : "Convert to Vertical Split View")],
+                         Row("flip", p.vertical ? "Convert to Horizontal Split View" : "Convert to Vertical Split View")]
+                            + (p.open && !p.isPrivate ? [Row("copySplit", "Copy Split as Markdown")] : []),
                         [Row("archive", "Archive Item")]]
         case "group":
             sections = [[Row("removeHeader", "Remove header")]]
@@ -112,13 +127,43 @@ public enum SidebarMenu {
             sections = [[Row("liveOpen", "Live Folder…"), Row("liveRefresh", "Refresh"), Row("rename", "Rename…")]]
         case "space":
             guard !p.isPrivate else { return [Row("newTab", "New Tab")] }
-            sections = [[Row("editSpace", "Edit Space…"), Row("editTheme", "Edit Theme Color…")],
+            var listed: [Row] = []
+            if p.pinned {
+                listed = [Row("collapsePinned", p.collapsed ? "Expand Pinned Tabs" : "Collapse Pinned Tabs"),
+                          Row("resetSpaceTabs", "Reset All Pinned Tabs")]
+            }
+            if !p.folders.isEmpty {
+                listed += [Row("collapseAllFolders", "Collapse All Folders"), Row("expandAllFolders", "Expand All Folders")]
+            }
+            sections = [[Row("editSpace", "Edit Space…"), Row("editTheme", "Edit Theme Color…")] + searchWith(p),
                         [Row("newTab", "New Tab"), Row("newFolder", "New Folder"), Row("newLiveFolder", "New Live Folder…")],
+                        listed,
                         [Row("clearToday", "Clear Today", enabled: p.others)],
-                        [Row("newSpace", "New Space…"), Row("manageSpaces", "Manage Spaces…")]]
+                        [Row("newSpace", "New Space…"), Row("manageSpaces", "Manage Spaces…"),
+                         Row("deleteSpace", "Delete Space…", enabled: p.spaces.count > 1)]]
         default: return []
         }
         return Array(sections.filter { !$0.isEmpty }.joined(separator: [Row.line]))
+    }
+
+    /// Where the tab is kept: pinned, among the favorites, in a folder, and back on the page it was pinned on.
+    private static func keep(_ p: Place) -> [Row] {
+        guard p.pins, !p.isPrivate else { return [] }
+        var rows = [Row("pin", p.kind == "pinned" ? "Unpin Tab" : "Pin Tab"),
+                    Row("favorite", p.kind == "favorite" ? "Remove from Favorites" : "Add to Favorites")]
+        if p.home { rows.append(Row("reset", "Reset Pinned Tab", enabled: p.away)) }
+        // Its own folder is ticked.
+        let folders = p.folders.filter { $0.count == 2 }
+        rows.append(Row(">", "Move to Folder"))
+        rows += folders.map { Row("toFolder:" + $0[0], $0[1].isEmpty ? "Untitled" : $0[1], checked: $0[0] == p.folder) }
+        if !folders.isEmpty { rows.append(.line) }
+        return rows + [Row("toNewFolder", "New Folder…"), Row("<", "")]
+    }
+
+    /// Search With ▸: the space's own engine, the settings' one first.
+    private static func searchWith(_ p: Place) -> [Row] {
+        let engines = [("", "Default Engine"), ("google", "Google"), ("duckduckgo", "DuckDuckGo"), ("bing", "Bing"), ("kagi", "Kagi")]
+        return [Row(">", "Search With")] + engines.map { Row("spaceEngine:" + $0.0, $0.1, checked: $0.0 == p.engine) } + [Row("<", "")]
     }
 
     /// Several tabs picked with Ctrl- or Shift-click: PickedTabsMenu's rows, without the ones it always dims (Change Icon…,
@@ -133,7 +178,10 @@ public enum SidebarMenu {
                 switch id {
                 case "copyLinks": return [Row(id, row.title, enabled: p.web)]
                 case "mute", "duplicate": return [row]
-                case "openInSplitView", "newFolder": return p.isPrivate ? [] : [row]
+                case "openInSplitView": return p.isPrivate ? [] : [row]
+                case "newFolder":
+                    guard !p.isPrivate else { return [] }
+                    return (p.pins ? [Row("pin", p.pinned ? "Unpin Tabs" : "Pin Tabs")] : []) + [row]
                 case "moveTo": return moveTo(p)
                 case "archive": return [Row(id, p.isPrivate ? "Close Tabs" : row.title)]
                 default: return []

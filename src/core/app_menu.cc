@@ -50,7 +50,16 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state) {
          {"manageSpaces", "Manage spaces\xE2\x80\xA6"},
          {"<", ""}});
   }
-  add({{"-", ""},
+  add({{">", "Window", true, "", "\xEE\x9C\xB7"},                                      // E737
+       {"newBlankWindow", "New blank window"},
+       {"newLittleWindow", "New little window"},
+       {"closeLittleWindows", "Close little windows"},
+       {"-", ""},
+       {"toggleSidebar", "Hide or show the sidebar"},
+       {"toggleFullScreen", state.full_screen ? "Exit full screen" : "Full screen"},
+       {"stayOnTop", "Stay on top"},
+       {"<", ""},
+       {"-", ""},
        {"clearBrowsingData", "Clear browsing data\xE2\x80\xA6", true, "", "\xEE\x9D\x8D"},  // E74D
        {"print", "Print\xE2\x80\xA6", true, "", "\xEE\x9D\x89"},                      // E749
        {"addSplitView", "Split view", true, "", "\xEE\xA2\x9F"},                      // E89F
@@ -64,6 +73,14 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state) {
        {"siteControls", "Site controls", state.page},
        {"-", ""},
        {"reopenClosedTab", "Reopen closed tab"},
+       {"showArchive", "Archived tabs"},
+       {"clearArchive", "Clear archive"},
+       {"joinNextMeeting", "Join meeting"},
+       {"pauseAllMedia", "Pause all media"},
+       {"proofDesk", "Writing desk"},
+       {"-", ""},
+       {"languageSettings", "Website languages\xE2\x80\xA6"},
+       {"setDefaultBrowser", "Set as default browser"},
        {"taskManager", "Task manager"},
        {"devTools", "Developer tools", state.page},
        {"<", ""},

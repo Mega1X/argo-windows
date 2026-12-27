@@ -178,6 +178,8 @@
 #   tab-sleep - a tab out of sight sleeps and loads again when it's shown (tab-sleep-typed: not with text typed in it)
 #   page-hung - a page that stops answering after a click: Argo asks after fifteen seconds, and Reload loads it again
 #   page-stopped - every page process ended from outside: Argo asks, and Reload loads the page again
+#   menu-pin, menu-favorite - a tab pinned, and added to the favorites, from its menu in the sidebar
+#   page-pin - the tab pinned from the menu of a right click on its page
 #   history-menu - a link followed, then a right click on Back: Down and Return go to the page before
 #               (history-hold: the same with the button held down; history-tab: a click with Ctrl opens it in a new tab)
 #   site-search - "youtu", Tab and words: YouTube's own search opens
@@ -420,6 +422,11 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       elseif ($part -eq "rclick:") {
         # A right press and release where the pointer is.
         [Argo.Keys]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+        [Argo.Keys]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
+      }
+      elseif ($part -eq "rhold:") {
+        # A right press held for a second.
+        [Argo.Keys]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
         [Argo.Keys]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
       }
       elseif ($part -eq "ctrlclick:") {
@@ -1469,7 +1476,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if ((Test-Path $againLog) -and @(Select-String -Path $againLog -Pattern "check: argo menu, ").Count -ne 1) {
     $checks += "menu-again: the button's second press opened the menu again"
   }
+  # Stay on top, in Window: each found by its first letter.
+  # (A time of 60 or more counts as none.)
+  $checks += Test-Argo "menu-window" "https://example.com/" "menubutton:||click:||chord:57||chord:0D||shot:menu-window-open||chord:53||chord:0D" $null $null "loaded 200 https://example.com/" "check: stay on top on" '{"searchSuggestions": false}' $null 45
   $checks += Test-Argo "menu-about" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D||shot:about-open" $null $null "loaded 200 https://example.com/" "check: about: Version dev: This copy of Argo was built from source" '{"searchSuggestions": false}' $null 20
+  # Alt+F with the pointer resting where the menu opens: the keys still count from its end, to Check for updates.
+  $checks += Test-Argo "menu-rest" "https://example.com/" "menubutton:||move:60,240||chord:12+46||chord:26||chord:26||chord:26||shot:menu-rest-open||chord:0D" $null $null "loaded 200 https://example.com/" "check: command aboutUpdates" '{"searchSuggestions": false}' $null 45
   $checks += Test-Argo "about-close" "https://example.com/" "{F6}||about this browser{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: about closed" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.
   $checks += Test-Argo "essentials" "https://example.com/" "{F6}||keyboard shortcuts{ENTER}" $null $null "loaded 200 https://example.com/" "check: essential shortcuts: Open a New Tab Ctrl+T; Switch to a Recent Tab Ctrl+Tab; Copy Page URL Ctrl+Shift+C; Add Split View Alt+Shift+=; Open Little Window Ctrl+Alt+N;" '{"searchSuggestions": false}' $null 20
@@ -1618,7 +1630,15 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # A Today tab dragged onto the folder goes in it.
   $checks += Test-Argo "row-filed" "https://example.org/" "row:2||dragto:1,0" "foldered" $null "loaded * https://example.org/" "check: dragged a tab to pinned, in a folder" $null $null 20
   # Edit Pinned URL… from a pinned tab's menu: the tab was on its page, so it goes to the new one.
-  $checks += Test-Argo "pinned-url" $null "example.com{ENTER}||{F6}||pin tab{ENTER}||row:1||rclick:||chord:28||chord:28||chord:28||chord:28||chord:0D||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: pinned page now https://example.org" '{"searchSuggestions": false}' $null 40
+  # Down past Pin Tab, now Unpin Tab, Add to Favorites and Move to Folder (Reset Pinned Tab is dimmed there).
+  $checks += Test-Argo "pinned-url" $null "example.com{ENTER}||row:1||rclick:||chord:28||chord:28||chord:0D||row:1||rclick:||shot:pinned-menu||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||example.org{ENTER}" $null $null "loaded 200 https://example.com/" "check: pinned page now https://example.org" '{"searchSuggestions": false}' $null 40
+  # The time counts from the page's load, about ten seconds before the first key.
+  # Pinning needs nothing typed: Pin Tab in a tab's menu, and in the menu of a right click on its page.
+  $checks += Test-Argo "menu-pin" "https://example.com/" "row:1||rclick:||shot:tab-menu||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 35
+  # The button held a while: letting it go picks nothing, so the keys still find the menu open.
+  $checks += Test-Argo "menu-favorite" "https://example.com/" "row:1||rhold:||chord:28||chord:28||chord:28||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to favorite" '{"searchSuggestions": false}' $null 35
+  # Its last rows, from the end: Inspect, More, Add to Favorites, Pin Tab.
+  $checks += Test-Argo "page-pin" "https://example.com/" "mouse:300||rclick:||shot:page-menu-open||chord:26||chord:26||chord:26||chord:26||chord:0D" $null $null "loaded 200 https://example.com/" "check: tab moved to pinned" '{"searchSuggestions": false}' $null 25
   # The sidebar's edge dragged 60 to the right; the next launch opens it as wide.
   $checks += Test-Argo "edge-drag" "https://example.com/" "edge:||drag:60" $null $null "loaded 200 https://example.com/" "check: sidebar width 332" $null $null 20
   $checks += Test-Argo "edge-kept" "https://example.com/" $null "edge-drag" $null "loaded 200 https://example.com/" "check: sidebar shown at launch, 332 wide"

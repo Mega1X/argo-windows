@@ -1166,9 +1166,11 @@ constexpr std::string_view kAppMenuPage =
     "const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};"
     "const rows=()=>[...m.querySelectorAll('.row')].filter(e=>e.getAttribute('aria-disabled')!=='true'||e.classList.contains('zoom'));"
     "function go(i){const l=rows();if(l.length)l[(i+l.length)%l.length].focus()}"
+    // A menu that opens under a still pointer is told of a move too: only another place is one.
+    "let px,py;const moved=v=>{const y=px!==undefined&&(v.screenX!==px||v.screenY!==py);px=v.screenX;py=v.screenY;return y};"
     "function make(title,glyph,on){const e=el('div','row');e.tabIndex=-1;e.setAttribute('role','menuitem');"
     "if(!on)e.setAttribute('aria-disabled','true');e.append(el('i','',glyph),el('span','t',title));"
-    "e.addEventListener('pointermove',()=>{if(document.activeElement!==e&&on)e.focus({preventScroll:true})});return e}"
+    "e.addEventListener('pointermove',v=>{if(moved(v)&&document.activeElement!==e&&on)e.focus({preventScroll:true})});return e}"
     "function zoomRow(r){const e=make(r.title,r.glyph,r.enabled);e.classList.add('zoom');"
     "const b=(k,c,g,name,off)=>{const x=el('b',c,g);x.title=name;x.setAttribute('role','button');x.setAttribute('aria-label',name);"
     "if(off)x.classList.add('off');x.addEventListener('click',()=>send('zoom',k));e.append(x);return x};"

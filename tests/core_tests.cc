@@ -835,6 +835,12 @@ void Menu() {
   CHECK(find(rows, "importBookmarks") != rows.end() && find(rows, "exportSpaces") != rows.end());
   CHECK(find(rows, "viewArchive")->keys == "viewHistory");  // History shows View History's keys
   CHECK(find(rows, "captureFullPage")->enabled && find(rows, "newSpace") != rows.end());
+  // Nothing of the whole app has to be typed in the bar.
+  for (const char* id : {"newBlankWindow", "newLittleWindow", "closeLittleWindows", "toggleSidebar", "toggleFullScreen", "stayOnTop",
+                         "showArchive", "clearArchive", "joinNextMeeting", "pauseAllMedia", "proofDesk", "languageSettings",
+                         "setDefaultBrowser"}) {
+    CHECK(find(rows, id) != rows.end());
+  }
 
   // On one of Argo's own pages, what needs a website is there but off.
   const std::vector<AppMenuRow> start = AppMenu(AppMenuState());

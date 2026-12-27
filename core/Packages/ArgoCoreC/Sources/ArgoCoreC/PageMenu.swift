@@ -19,10 +19,16 @@ public enum PageMenu {
         public var canGoForward = false
         /// An incognito or Stronghold window: nothing there opens in the person's own profile.
         public var isPrivate = false
+        /// It is the tab on screen, which the window's own commands act on.
+        public var shownTab = false
+        /// The tab can be kept in the sidebar, and where it is now.
+        public var pins = false
+        public var pinned = false
+        public var favorite = false
         public init() {}
     }
 
-    /// An item: its id, its words, whether it can be picked. An empty id is a separator.
+    /// An item: its id, its words, whether it can be picked. An empty id is a separator, ">" opens a submenu and "<" ends it.
     public struct Item: Equatable, Sendable {
         public var id: String
         public var title: String
@@ -84,9 +90,31 @@ public enum PageMenu {
             var page = [Item(id: "savePageAs", title: "Save As…"), Item(id: "print", title: "Print…")]
             if opens(place.page) { page.append(Item(id: "viewSource", title: "View Page Source")) }
             groups.append(page)
+            if place.shownTab, opens(place.page) { groups.append(tab(place)) }
         }
         groups.append([Item(id: "inspect", title: "Inspect")])
         return Array(groups.filter { !$0.isEmpty }.joined(separator: [.separator]))
+    }
+
+    /// What the Mac's menu bar has for the page: Windows has none, and nothing here should have to be typed in the bar.
+    private static func tab(_ place: Place) -> [Item] {
+        var items: [Item] = []
+        if place.pins {
+            items = [Item(id: "pinTab", title: place.pinned ? "Unpin Tab" : "Pin Tab"),
+                     Item(id: "favoriteTab", title: place.favorite ? "Remove from Favorites" : "Add to Favorites")]
+        }
+        items += [Item(id: ">", title: "More"),
+                  Item(id: "share", title: "Share…"),
+                  Item(id: "copyURLMarkdown", title: "Copy URL as Markdown"),
+                  Item(id: "captureFullPage", title: "Capture Full Page"),
+                  Item(id: "capturePortrait", title: "Capture in Portrait Mode"),
+                  Item(id: "pictureInPicture", title: "Picture in Picture"),
+                  Item(id: "pageLens", title: "Page Lens")]
+        if !place.isPrivate {
+            items += [.separator, Item(id: "argoAskPage", title: "Ask About This Page"),
+                      Item(id: "argoSummarizePage", title: "Summarize This Page"), Item(id: "newBoost", title: "New Boost")]
+        }
+        return items + [Item(id: "<", title: "")]
     }
 
     /// Where a link clicked with a key held or the middle button opens: "page" (as any click), "behind" (a tab behind,
@@ -109,7 +137,8 @@ public enum PageMenu {
 }
 
 /// A page's menu (ABI 86): "<id>\t<0|1>\t<title>" lines, an empty one between groups. `flags`: 1 a field, 2 it can go
-/// back, 4 forward, 8 an incognito or Stronghold window.
+/// back, 4 forward, 8 an incognito or Stronghold window, 16 the tab on screen, 32 it can be pinned, 64 it is pinned, 128
+/// it is a favorite.
 @_cdecl("argo_core_page_menu")
 public func argo_core_page_menu(_ engineID: UnsafePointer<CChar>?, _ page: UnsafePointer<CChar>?,
                                 _ link: UnsafePointer<CChar>?, _ source: UnsafePointer<CChar>?, _ media: Int32,
@@ -124,6 +153,10 @@ public func argo_core_page_menu(_ engineID: UnsafePointer<CChar>?, _ page: Unsaf
     place.canGoBack = flags & 2 != 0
     place.canGoForward = flags & 4 != 0
     place.isPrivate = flags & 8 != 0
+    place.shownTab = flags & 16 != 0
+    place.pins = flags & 32 != 0
+    place.pinned = flags & 64 != 0
+    place.favorite = flags & 128 != 0
     return returned(PageMenu.items(place, engine: engine(engineID))
         .map { $0.id.isEmpty ? "" : "\($0.id)\t\($0.enabled ? 1 : 0)\t\($0.title)" }.joined(separator: "\n"))
 }

@@ -3260,7 +3260,7 @@ void BrowserWindow::RunCommand(const std::string& id) {
   } else if (id == "captureFullPage" || id == "capturePortrait") {
     if (page) CapturePage(id == "capturePortrait");
   } else if (id == "resetTab") {
-    ResetPinnedTab();
+    ResetPinnedTab(shown_);
   } else if (id == "tidyTabs") {
     TidyTabs();
   } else if (id == "collapsePinned") {
@@ -7331,14 +7331,21 @@ void BrowserWindow::FinishCapture(CefRefPtr<CefDictionaryValue> shot, const std:
   ShowNotice(copied ? core::kCaptureCopied : core::kCaptureFailed);
 }
 
-void BrowserWindow::ResetPinnedTab() {
-  Tab* tab = ShownTab();
+bool BrowserWindow::CanPin(const Tab& tab) {
+  if (own_space_ || tab.url.empty() || core::IsBuiltInPage(tab.url)) return false;
+  // A live folder's tabs are its service's.
+  const Folder* folder = FindFolder(tab.parent);
+  return !(folder && folder->live);
+}
+
+void BrowserWindow::ResetPinnedTab(int id) {
+  Tab* tab = FindTab(id);
   if (!tab || tab->section == "today" || own_space_) {
     CHECK_TRACE("reset pinned tab: not a pinned tab");
     return;
   }
   SaveTabs();  // its item in sidebar.json, as it is now
-  tab = ShownTab();
+  tab = FindTab(id);
   const std::optional<core::PinnedHomePage> home = tab ? core::PinnedHome(tab->saved_id) : std::nullopt;
   if (!home) {
     CHECK_TRACE("reset pinned tab: no home");
@@ -9493,7 +9500,14 @@ void BrowserWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr
     model->Clear();
     return;
   }
-  FillPageMenu(browser, params, model, own_space_, checking_, tab && (!tab->earlier.empty() || BackTarget(*tab)));
+  core::PageMenuPlace place;
+  if (tab) {
+    place.shown_tab = tab->id == shown_;
+    place.pins = CanPin(*tab);
+    place.pinned = tab->section == "pinned";
+    place.favorite = tab->section == "favorite";
+  }
+  FillPageMenu(browser, params, model, own_space_, checking_, tab && (!tab->earlier.empty() || BackTarget(*tab)), place);
 }
 
 bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -9532,6 +9546,9 @@ bool BrowserWindow::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPt
     OpenLink("view-source:" + params->GetPageUrl().ToString(), true, source);
   } else if (item == "inspect") {
     RunDevTools(browser, DevToolsCommand::kToggle, checking_);
+  } else if (source && source == shown_) {
+    // One of the window's commands, for the tab on screen: once the menu has gone.
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::RunCommand, CefRefPtr<BrowserWindow>(this), item));
   }
   return true;
 }
