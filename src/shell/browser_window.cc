@@ -8446,6 +8446,9 @@ void BrowserWindow::ShowRecentTab(int step) {
   ShowTab(tabs_[*target].id);
 }
 
+// The keys the open switcher watches.
+constexpr int kSwitcherKeys[] = {kKeyEscape, kKeyReturn, kKeyLeft, kKeyRight};
+
 bool BrowserWindow::SwitcherPress(int step) {
   if (switcher_) {
     MoveSwitcher(step);
@@ -8471,6 +8474,8 @@ bool BrowserWindow::SwitcherPress(int step) {
   opened.step = step;
   opened.serial = ++switcher_serial_;
   opened.opened = now;
+  // Presses from before the switcher opened aren't for it.
+  for (int key : kSwitcherKeys) KeyPressed(key);
   switcher_ = std::move(opened);
   CHECK_TRACE("tab switcher: " << count << " cards, on " << switcher_->picked + 1);
   const int serial = switcher_->serial;
@@ -8565,14 +8570,10 @@ void BrowserWindow::ShowSwitcherPanel() {
 
 void BrowserWindow::WatchSwitcher(int serial) {
   if (!switcher_ || switcher_->serial != serial) return;
-  if (!KeyHeld(kKeyControl)) {
-    CommitSwitcher();
-    return;
-  }
   const bool shift = KeyHeld(kKeyShift);
   std::vector<int> down;
-  for (int key : {kKeyEscape, kKeyReturn, kKeyLeft, kKeyRight}) {
-    if (KeyHeld(key)) down.push_back(key);
+  for (int key : kSwitcherKeys) {
+    if (KeyPressed(key)) down.push_back(key);
   }
   const std::vector<int> before = switcher_->held;
   switcher_->held = down;
@@ -8588,6 +8589,11 @@ void BrowserWindow::WatchSwitcher(int serial) {
       return;
     }
     MoveSwitcher(act);
+  }
+  // After the keys: a tap and letting go of Ctrl can both come while the window is busy.
+  if (!KeyHeld(kKeyControl)) {
+    CommitSwitcher();
+    return;
   }
   if (!switcher_->shown && std::chrono::steady_clock::now() - switcher_->opened >=
                                std::chrono::milliseconds(core::kSwitcherShowDelayMs)) {
