@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,6 +43,9 @@ namespace {
 constexpr size_t kMaxFeedBytes = size_t{64} << 10;
 constexpr size_t kMaxSetupBytes = size_t{512} << 20;
 constexpr int64_t kFirstCheckMs = int64_t{60} * 1000;
+// In the Updates folder: the running installer's process, and that Argo was opened meanwhile.
+constexpr char kInstallingFile[] = "installing";
+constexpr char kOpenAfterFile[] = "open-after";
 constexpr int64_t kRecheckMs = int64_t{6} * 3600 * 1000;
 
 // UI thread only.
@@ -230,6 +234,35 @@ void Keep(bool asked, core::UpdateCheck check, std::string body) {
   CefPostTask(TID_UI, base::BindOnce(&Kept, asked, check.version, setup, download));
 }
 
+// File thread: an installer kept before Argo last quit, which didn't install, is still good while its hash is the
+// feed's. Otherwise it downloads.
+void KeptBefore(bool asked, core::UpdateCheck check) {
+  const std::filesystem::path setup = UpdatesFolder() / core::PathFromUtf8("ArgoSetup-" + check.version + ".exe");
+  std::error_code error;
+  const auto size = std::filesystem::file_size(setup, error);
+  if (!error && size > 0 && size <= kMaxSetupBytes) {
+    std::string body(static_cast<size_t>(size), '\0');
+    std::ifstream file(setup, std::ios::binary);
+    if (file.read(body.data(), static_cast<std::streamsize>(body.size()))) {
+      const core::UpdateDownload kept = core::UpdateDownloaded(check.version, check.sha256, Sha256(body));
+      if (kept.step == "ready") {
+        CefPostTask(TID_UI, base::BindOnce([](bool asked, std::string version, std::filesystem::path setup,
+                                              core::UpdateDownload kept) {
+                      UPDATE_TRACE("kept before " << version);
+                      Kept(asked, version, setup, kept);
+                    }, asked, check.version, setup, kept));
+        return;
+      }
+    }
+  }
+  CefPostTask(TID_UI, base::BindOnce([](bool asked, core::UpdateCheck check) {
+    Say(asked, check.notice);
+    Start(check.setup, kMaxSetupBytes, base::BindOnce([](bool asked, core::UpdateCheck check, bool ok, int, std::string body) {
+            CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Keep, asked, check, ok ? std::move(body) : std::string()));
+          }, asked, check));
+  }, asked, check));
+}
+
 // File thread: Argo's own check happened now.
 void NoteChecked() {
   std::ofstream file(CheckedFile(), std::ios::trunc);
@@ -254,10 +287,7 @@ void FeedRead(bool asked, std::string address, bool ok, int status, std::string 
     Say(asked, core::UpdateDownloaded(check.version, check.sha256, check.sha256).notice);
     return;
   }
-  Say(asked, check.notice);
-  Start(check.setup, kMaxSetupBytes, base::BindOnce([](bool asked, core::UpdateCheck check, bool ok, int, std::string body) {
-          CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Keep, asked, check, ok ? std::move(body) : std::string()));
-        }, asked, check));
+  CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&KeptBefore, asked, check));
 }
 
 void OwnCheck();
@@ -340,12 +370,45 @@ void InstallKeptUpdate() {
   const std::wstring file = state.ready_setup.wstring();
   SHELLEXECUTEINFOW info = {};
   info.cbSize = sizeof(info);
-  info.fMask = SEE_MASK_NOASYNC;
+  info.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS;
   info.lpVerb = L"open";
   info.lpFile = file.c_str();
   info.lpParameters = parameters.c_str();
   info.nShow = SW_SHOWNORMAL;
-  ShellExecuteExW(&info);
+  if (!ShellExecuteExW(&info) || !info.hProcess) return;
+  // Argo opened again before it's done makes way for it (LeaveToInstaller).
+  std::ofstream(state.ready_setup.parent_path() / kInstallingFile, std::ios::trunc) << GetProcessId(info.hProcess);
+  CloseHandle(info.hProcess);
+#endif
+}
+
+bool LeaveToInstaller(const std::filesystem::path& data_dir) {
+#if defined(_WIN32)
+  const std::filesystem::path updates = data_dir / "Updates";
+  std::error_code error;
+  std::filesystem::remove(updates / kOpenAfterFile, error);
+  DWORD id = 0;
+  if (!(std::ifstream(updates / kInstallingFile) >> id) || id == 0) return false;
+  // Still that installer, and not another program Windows has since given its number.
+  bool installing = false;
+  if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, id)) {
+    wchar_t path[MAX_PATH * 4];
+    DWORD length = static_cast<DWORD>(std::size(path));
+    installing = WaitForSingleObject(process, 0) == WAIT_TIMEOUT &&
+                 QueryFullProcessImageNameW(process, 0, path, &length) &&
+                 std::filesystem::path(std::wstring(path, length)).filename().wstring().rfind(L"ArgoSetup", 0) == 0;
+    CloseHandle(process);
+  }
+  if (!installing) {
+    std::filesystem::remove(updates / kInstallingFile, error);
+    return false;
+  }
+  // The installer opens Argo when it sees this (installer/argo.iss).
+  std::ofstream(updates / kOpenAfterFile, std::ios::trunc) << "1";
+  return true;
+#else
+  (void)data_dir;
+  return false;
 #endif
 }
 

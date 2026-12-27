@@ -1,5 +1,6 @@
 // Argo for Windows: the entry point for the browser and for every Chromium
 // helper process (renderer, GPU, network), which run this same executable.
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
@@ -141,6 +142,14 @@ std::vector<std::string> Arguments(int argc, char* argv[]) {
 }
 
 int Run(const CefMainArgs& main_args, void* sandbox_info, std::vector<std::string> args) {
+  const std::optional<argo::core::ProfilePaths> paths =
+      argo::core::ResolveProfile(Env("ARGO_DATA_DIR"), Env("LOCALAPPDATA"), Env("HOME"));
+  // The installer opens Argo just before it ends itself.
+  const bool stays = std::any_of(args.begin(), args.end(), [](const std::string& arg) {
+    return arg.rfind("--type=", 0) == 0 || arg == "--after-update";
+  });
+  if (!stays && paths && argo::LeaveToInstaller(paths->data_dir)) return 0;
+
   // A helper process (renderer, GPU, network) does its work here and returns.
   const int helper_exit = CefExecuteProcess(main_args, new argo::HelperApp(), sandbox_info);
   if (helper_exit >= 0) return helper_exit;
@@ -156,8 +165,6 @@ int Run(const CefMainArgs& main_args, void* sandbox_info, std::vector<std::strin
       new argo::ArgoApp(network_sandbox_off, argo::core::FirstPageArgument(args),
                         Env("ARGO_CHECK_FILE").value_or(std::string()));
 
-  const std::optional<argo::core::ProfilePaths> paths =
-      argo::core::ResolveProfile(Env("ARGO_DATA_DIR"), Env("LOCALAPPDATA"), Env("HOME"));
   if (!paths) return 1;
   std::error_code error;
   std::filesystem::create_directories(paths->profile_dir, error);

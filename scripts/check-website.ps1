@@ -297,6 +297,7 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   } else {
     $argo = Start-Process $exe -PassThru
   }
+  $null = $argo.Handle  # kept, so its exit code can be read
   if ($typed) {
     # The start page puts the cursor in the address bar.
     Start-Sleep 10
@@ -463,7 +464,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   Start-Sleep 2
   Save-Screen $name
   # Seconds Argo gets to close by itself after that ($closes: longer for work that goes on after the keys).
-  if (-not $argo.WaitForExit(1000 * $(if ($closes) { $closes } else { 30 }))) { $argo.Kill(); Write-Host "$name`: Argo was still running" }
+  if (-not $argo.WaitForExit(1000 * $(if ($closes) { $closes } else { 30 }))) {
+    $argo.Kill(); Write-Host "$name`: Argo was still running"
+    # Its window went and Argo stayed: nothing after its end happens either.
+    if ((Test-Path (Join-Path $data "argo.log")) -and (Select-String -Path (Join-Path $data "argo.log") -SimpleMatch "check: window closes" -Quiet)) { $script:crashes += "$name`: Argo stayed after its window closed" }
+  }
+  # A crash on the way out loses what comes after it: a kept update's installer never starts.
+  elseif ($argo.ExitCode -ne 0) { $script:crashes += "$name`: Argo ended with 0x$('{0:X}' -f $argo.ExitCode)"; Write-Host $script:crashes[-1] }
   $log = Join-Path $data "argo.log"
   if (Test-Path $log) {
     Copy-Item $log (Join-Path $out "$name.log")
@@ -473,6 +480,10 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   if ((Test-Path (Join-Path $copy "ArgoCoreC.dll")) -and
       -not ((Test-Path $log) -and (Select-String -Path $log -Pattern "argocore: ArgoCore " -Quiet))) {
     return "$name`: ArgoCoreC.dll is there but Argo didn't load it"
+  }
+  # A row that grows pushes New tab and the tabs out of sight: every check after it would fail too, two hours later.
+  if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: a sidebar row is too tall" -Quiet)) {
+    throw "$name`: a sidebar row is too tall"
   }
   $sidebar = Join-Path $data "sidebar.json"
   if (Test-Path $sidebar) { Write-Host "$name`: sidebar.json has $((Get-Item $sidebar).Length) bytes" }
@@ -515,6 +526,7 @@ function Reset-Windows($name) {
   Remove-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$name\windows.json") -Force -ErrorAction SilentlyContinue
 }
 
+$crashes = @()
 $checks = @(
   (Test-Argo "typed" $null "example.com{ENTER}"),
   (Test-Argo "argument" "https://example.com/" $null)
@@ -773,7 +785,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Select-String -Path $strongholdLog -Pattern "stronghold|shield" | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line }
   # New Blank Window from the bar: its own sidebar ("This Window", in its tint), example.org typed in it, then the
   # bar's "Switch to Personal" (the row under the search for the text) moves its tab to that space and closes it.
-  $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||shot:blank-window-open||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Log "blank-window" "check: sidebar (in its colors|colors wrong)" "in its colors"
   $blankData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-blank-window"
   if (-not (Select-String -Path (Join-Path $blankData "argo.log") -Pattern "check: blank window opened, This Window, look #" -SimpleMatch -Quiet)) {
     $checks += "blank-window: it didn't open as This Window in its own tint"
@@ -1004,6 +1017,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "history-menu" $lookoutPage "mouse:-80||click:||back:||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-hold" $lookoutPage "mouse:-80||click:||back:||press:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-tab" $lookoutPage "mouse:-80||click:||back:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: history page in a new tab: $lookoutPage" $local $null 25
+  # Back and the menu button, pressed: once the pointer has gone nothing says they are still chosen.
+  $checks += Test-Argo "back-let-go" $lookoutPage "mouse:-80||click:||back:||click:||mouse:200||shot:back-let-go" $null $null "loaded 200 $lookoutPage" "check: back button is painted" $local $null 25
+  $checks += Test-Log "back-let-go" "check: back button (is|isn't) painted" "is painted"
+  $checks += Test-Argo "menu-let-go" $lookoutPage "menubutton:||click:||{ESC}||mouse:200||shot:menu-let-go" $null $null "loaded 200 $lookoutPage*" "check: menu button is painted" $local $null 20
+  $checks += Test-Log "menu-let-go" "check: menu button (is|isn't) painted" "is painted"
   # Before the checks with a second tab, whose page could finish loading first.
   # Its Appearance is between the pad and the presets.
   $checks += Test-Argo "theme" "https://example.com/" "{F6}||edit theme{ENTER}||||$("{TAB}" * 8)||{ }" $null $null "loaded 200 https://example.com/" "check: theme: preset=0x5 saved" '{"searchSuggestions": false}' $null 25
@@ -1053,6 +1071,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_TABS = "$($lookoutPage)next|$($lookoutPage)typed"
   Remove-Item Env:ARGO_TEST_TAB_SLEEP
   $checks += Test-Argo "row-drag" $lookoutPage "row:1||dragto:3,10" $null $null "loaded 200 $lookoutPage*" "check: dragged a tab to today, row 3" $local $null 20
+  # A row under the pointer lights up as one shape, its x with it: once each button had a box of its own.
+  $checks += Test-Argo "row-hover" $lookoutPage "row:2||shot:row-hover||move:60||shot:row-hover-end" $null $null "loaded 200 $lookoutPage*" "check: pointer on a row, lit whole" $local $null 20
+  $hoverLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-row-hover\argo.log"
+  if ((Test-Path $hoverLog) -and (Select-String -Path $hoverLog -SimpleMatch "check: pointer on a row, lit in parts" -Quiet)) {
+    $checks += "row-hover: a row lights up in parts"
+  }
   $checks += Test-Argo "row-menu" $lookoutPage "row:1||rclick:||chord:26||chord:0D" $null $null "loaded 200 $lookoutPage*" "check: archived 2 tabs" $local $null 20
   # Several tabs at once. The first and third picked with Shift take the one between: Copy Links leaves them picked, and
   # Ctrl+W archives all three.
@@ -1236,6 +1260,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   if (-not (Test-Path (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-update-ready\Updates\ArgoSetup-99.0.0.exe"))) {
     $checks += "update-ready: no ArgoSetup-99.0.0.exe in the data folder"
   }
+  # Argo quit without it installing: the next check finds the installer still there, and downloads nothing.
+  $checks += Test-Argo "update-again" "https://example.com/" "{F6}||check for updates{ENTER}" "update-ready" $null "loaded 200 https://example.com/" "check: update: kept before 99.0.0" $null $null 20
   # Argo's menu on Alt+F, up past Quit and About to Check for updates: the About window checks and says one is ready, and
   # its button then restarts Argo.
   $checks += Test-Argo "menu-updates" "https://example.com/" "chord:12+46||chord:26||chord:26||chord:26||chord:0D||until:is ready. It installs when you quit||shot:about-ready||chord:20" $null $null "loaded 200 https://example.com/" "check: update: restart installs" '{"searchSuggestions": false}' $null 25
@@ -1562,12 +1588,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Change Icon in a folder's menu, its first row: Enter opens it, and the first icon is Star. The engine takes the
   # pointer, still at the menu's corner, for a move when the icons appear and goes back to Change Icon, so one more Enter
   # returns to Star and the last picks it. Then the same with the mouse: Change Icon is just below the press, and Star at
-  # the top of what it opens.
+  # the top of what it opens, which is as tall as the screen: its place there depends on how far down the folder is.
   $iconFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-folder-icon-mouse"
   Remove-Item $iconFolder -Recurse -Force -ErrorAction SilentlyContinue
   Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-foldered") $iconFolder -Recurse
   $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:0D||chord:0D||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 30
-  $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-190||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
+  $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-206||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
   # The pointer resting on a pinned tab at Linear: the pages history has there, and a click opens the one in the middle.
   $pagesData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-recent-pages"
   Remove-Item $pagesData -Recurse -Force -ErrorAction SilentlyContinue
@@ -1676,7 +1702,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Remove-Item Env:ARGO_TIDY_FAKE_MODEL
   $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
 }
-$failures = $checks | Where-Object { $_ }
+$failures = @($checks) + @($crashes) | Where-Object { $_ }
 # All of icacls's lines first: a pipeline cut short stops it with an exit code the step would take as a failure
 # (Windows' package for argo-model.exe adds its own lines to the folder's access list).
 $access = icacls $copy

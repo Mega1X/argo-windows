@@ -5,6 +5,7 @@
 // Argo checks on its own once a day; a build from source (version "dev") never updates.
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <string>
 
@@ -34,5 +35,9 @@ std::string UpdateReleasesPage();
 
 // After CEF has shut down: a kept update's installer starts, quietly. Never in the website check.
 void InstallKeptUpdate();
+
+// Argo was opened while its update still installs: running now would hold the files being replaced, and leave half of
+// each version. True when this copy should end at once; the installer opens the new one when it's done. Before CEF starts.
+bool LeaveToInstaller(const std::filesystem::path& data_dir);
 
 }  // namespace argo

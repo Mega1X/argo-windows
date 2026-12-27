@@ -1258,6 +1258,9 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefBrowser> ShownBrowser();
 
   void PaintTabRow(const Tab& tab);
+  void PaintPlainRow(CefRefPtr<CefPanel> row);          // any other row of the sidebar
+  bool RepaintRowOf(CefRefPtr<CefView> button);         // false for a button in none of the sidebar's rows
+  cef_color_t PointedColor() const;                     // a row's under the pointer
   void RefreshTabRow(const Tab& tab);
   void RefreshToolbar();
   void RefreshWindowTitle();
@@ -1287,6 +1290,7 @@ class BrowserWindow : public CefWindowDelegate,
   bool nav_held_ = false;                       // this one opened the menu: letting go isn't a click
   std::vector<int> popup_menu_;       // the menu's pop-up ids by command (1 on), as it was shown
   CefRefPtr<CefLabelButton> new_tab_;
+  CefRefPtr<CefPanel> space_row_, new_tab_row_;  // the rows these two are in
   CefRefPtr<CefLabelButton> space_label_;     // the shown space's name; opens the editor
   CefRefPtr<CefPanel> space_panel_;           // the editor or Delete Space's question
   CefRefPtr<CefLabelButton> space_heading_;
@@ -1490,6 +1494,7 @@ class BrowserWindow : public CefWindowDelegate,
   std::string colors_traced_;
   static int sidebar_width_;  // every window's, 0 until it is read
   bool window_closing_ = false;
+  bool window_going_ = false;  // every page agreed to close: the window and its views are being taken down
   bool sidebar_shown_ = true;  // Hide Sidebar's switch, as windows.json keeps it
   bool incognito_ = false;     // New Incognito Window's: keeps nothing, shows no other space
   bool blank_ = false;         // New Blank Window's: its own sidebar, kept nowhere, in the person's own profile
