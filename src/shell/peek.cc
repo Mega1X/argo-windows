@@ -12,6 +12,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "shell/agents.h"
 #include "shell/browser_window.h"
+#include "shell/row_paint.h"
 #include "shell/clipboard.h"
 #include "shell/overlay_paint.h"
 #include "shell/pointer_press.h"
@@ -100,7 +101,7 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   peek.tab = tab_id;
   peek.url = url;
   peek.veil = MakeButton(std::string(), "Close Peek", false);
-  peek.veil->SetInkDropEnabled(false);
+  TurnHighlightOff(peek.veil);
   peek.veil->SetFocusable(false);
 
   peek.card = CefPanel::CreatePanel(nullptr);
@@ -118,7 +119,7 @@ void BrowserWindow::OpenPeek(int tab_id, std::string url) {
   CefRefPtr<CefBoxLayout> bar_layout = bar->SetToBoxLayout(row);
   peek.heading = MakeButton(core::HostOf(url), "Peek", false);
   peek.heading->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-  peek.heading->SetInkDropEnabled(false);
+  TurnHighlightOff(peek.heading);
   peek.heading->SetFocusable(false);
   peek.expand = MakeButton("Open as Tab", "Open as Tab" + ShortcutHint("expandPeek"), false);
   peek.split = MakeButton("Split", "Add to Split View", false);

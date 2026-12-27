@@ -1,6 +1,5 @@
 #include "shell/site_icons.h"
 
-#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -100,29 +99,6 @@ void FetchSiteIcon(CefRefPtr<CefBrowser> browser, const std::vector<CefString>& 
 void LookAgainForSiteIcons() {
   CEF_REQUIRE_UI_THREAD();
   std::erase_if(Icons(), [](const auto& kept) { return !kept.second; });
-}
-
-CefRefPtr<CefImage> BlankSiteIcon() {
-  static const CefRefPtr<CefImage> blank = [] {
-    constexpr int kSide = kPoints * 2;
-    std::vector<std::uint8_t> bgra(kSide * kSide * 4);
-    for (int y = 0; y < kSide; ++y) {
-      for (int x = 0; x < kSide; ++x) {
-        // A ring of radius 10 and 2.4 wide, in Slate at half strength, its edge smoothed over a pixel.
-        const double off = std::fabs(std::hypot(x - 15.5, y - 15.5) - 10) - 1.2;
-        const double cover = 0.5 * (off <= -0.5 ? 1 : off >= 0.5 ? 0 : 0.5 - off);
-        std::uint8_t* pixel = &bgra[(y * kSide + x) * 4];
-        pixel[0] = static_cast<std::uint8_t>(0x80 * cover);
-        pixel[1] = static_cast<std::uint8_t>(0x72 * cover);
-        pixel[2] = static_cast<std::uint8_t>(0x6B * cover);
-        pixel[3] = static_cast<std::uint8_t>(255 * cover);
-      }
-    }
-    CefRefPtr<CefImage> image = CefImage::CreateImage();
-    image->AddBitmap(2.0f, kSide, kSide, CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bgra.data(), bgra.size());
-    return image;
-  }();
-  return blank;
 }
 
 void ForgetSiteIcons() {

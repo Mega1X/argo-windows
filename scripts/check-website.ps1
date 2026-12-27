@@ -474,6 +474,10 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       -not ((Test-Path $log) -and (Select-String -Path $log -Pattern "argocore: ArgoCore " -Quiet))) {
     return "$name`: ArgoCoreC.dll is there but Argo didn't load it"
   }
+  # A row that grows pushes New tab and the tabs out of sight: every check after it would fail too, two hours later.
+  if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: a sidebar row is too tall" -Quiet)) {
+    throw "$name`: a sidebar row is too tall"
+  }
   $sidebar = Join-Path $data "sidebar.json"
   if (Test-Path $sidebar) { Write-Host "$name`: sidebar.json has $((Get-Item $sidebar).Length) bytes" }
   if (-not (Test-Path $result)) { return "$name`: never finished loading" }
@@ -774,7 +778,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Select-String -Path $strongholdLog -Pattern "stronghold|shield" | Select-Object -First 10 | ForEach-Object { Write-Host $_.Line }
   # New Blank Window from the bar: its own sidebar ("This Window", in its tint), example.org typed in it, then the
   # bar's "Switch to Personal" (the row under the search for the text) moves its tab to that space and closes it.
-  $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "blank-window" "https://example.com/" "{F6}||new blank window{ENTER}||example.org{ENTER}||||shot:blank-window-open||{F6}||switch to personal||{DOWN}{ENTER}" $null $null "loaded 200 https://example.com/" "check: blank window moved 1 tabs to Personal" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Log "blank-window" "check: sidebar (in its colors|colors wrong)" "in its colors"
   $blankData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-blank-window"
   if (-not (Select-String -Path (Join-Path $blankData "argo.log") -Pattern "check: blank window opened, This Window, look #" -SimpleMatch -Quiet)) {
     $checks += "blank-window: it didn't open as This Window in its own tint"
@@ -1005,6 +1010,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "history-menu" $lookoutPage "mouse:-80||click:||back:||rclick:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-hold" $lookoutPage "mouse:-80||click:||back:||press:||chord:28||chord:0D" $null $null "loaded 200 $lookoutPage" "check: history menu goes to $lookoutPage" $local $null 25
   $checks += Test-Argo "history-tab" $lookoutPage "mouse:-80||click:||back:||ctrlclick:" $null $null "loaded 200 $lookoutPage" "check: history page in a new tab: $lookoutPage" $local $null 25
+  # Back and the menu button, pressed: once the pointer has gone nothing says they are still chosen.
+  $checks += Test-Argo "back-let-go" $lookoutPage "mouse:-80||click:||back:||click:||mouse:200||shot:back-let-go" $null $null "loaded 200 $lookoutPage" "check: back button is painted" $local $null 25
+  $checks += Test-Log "back-let-go" "check: back button (is|isn't) painted" "is painted"
+  $checks += Test-Argo "menu-let-go" $lookoutPage "menubutton:||click:||{ESC}||mouse:200||shot:menu-let-go" $null $null "loaded 200 $lookoutPage*" "check: menu button is painted" $local $null 20
+  $checks += Test-Log "menu-let-go" "check: menu button (is|isn't) painted" "is painted"
   # Before the checks with a second tab, whose page could finish loading first.
   # Its Appearance is between the pad and the presets.
   $checks += Test-Argo "theme" "https://example.com/" "{F6}||edit theme{ENTER}||||$("{TAB}" * 8)||{ }" $null $null "loaded 200 https://example.com/" "check: theme: preset=0x5 saved" '{"searchSuggestions": false}' $null 25
@@ -1054,6 +1064,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $env:ARGO_TEST_TABS = "$($lookoutPage)next|$($lookoutPage)typed"
   Remove-Item Env:ARGO_TEST_TAB_SLEEP
   $checks += Test-Argo "row-drag" $lookoutPage "row:1||dragto:3,10" $null $null "loaded 200 $lookoutPage*" "check: dragged a tab to today, row 3" $local $null 20
+  # A row under the pointer lights up as one shape, its x with it: once each button had a box of its own.
+  $checks += Test-Argo "row-hover" $lookoutPage "row:2||shot:row-hover||move:60||shot:row-hover-end" $null $null "loaded 200 $lookoutPage*" "check: pointer on a row, lit whole" $local $null 20
+  $hoverLog = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-row-hover\argo.log"
+  if ((Test-Path $hoverLog) -and (Select-String -Path $hoverLog -SimpleMatch "check: pointer on a row, lit in parts" -Quiet)) {
+    $checks += "row-hover: a row lights up in parts"
+  }
   $checks += Test-Argo "row-menu" $lookoutPage "row:1||rclick:||chord:26||chord:0D" $null $null "loaded 200 $lookoutPage*" "check: archived 2 tabs" $local $null 20
   # Several tabs at once. The first and third picked with Shift take the one between: Copy Links leaves them picked, and
   # Ctrl+W archives all three.
@@ -1560,12 +1576,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Change Icon in a folder's menu, its first row: Enter opens it, and the first icon is Star. The engine takes the
   # pointer, still at the menu's corner, for a move when the icons appear and goes back to Change Icon, so one more Enter
   # returns to Star and the last picks it. Then the same with the mouse: Change Icon is just below the press, and Star at
-  # the top of what it opens.
+  # the top of what it opens, which is as tall as the screen: its place there depends on how far down the folder is.
   $iconFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-folder-icon-mouse"
   Remove-Item $iconFolder -Recurse -Force -ErrorAction SilentlyContinue
   Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-foldered") $iconFolder -Recurse
   $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:0D||chord:0D||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 30
-  $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-190||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
+  $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-206||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
   # The pointer resting on a pinned tab at Linear: the pages history has there, and a click opens the one in the middle.
   $pagesData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-recent-pages"
   Remove-Item $pagesData -Recurse -Force -ErrorAction SilentlyContinue

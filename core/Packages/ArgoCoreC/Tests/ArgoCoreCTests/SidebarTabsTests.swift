@@ -188,7 +188,7 @@ struct SidebarTabsTests {
     @Test func renameTabIsACommand() {
         for typed in ["rename tab", "rename"] {
             let r = CommandBar.rows(for: typed, tabs: [], shown: nil, history: [], engine: .google)
-            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "renameTab", "\(typed)")
+            #expect(r.rows.first?.kind == .command && r.rows.first?.url == "renameTab", "\(typed): \(r.rows.map { "\($0.kind) \($0.title) \($0.score)" })")
         }
         // Rename Folder… still leads for its own words.
         let folder = CommandBar.rows(for: "rename folder", tabs: [], shown: nil, history: [], engine: .google)

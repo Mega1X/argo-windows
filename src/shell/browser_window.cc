@@ -74,6 +74,7 @@
 #include "shell/sync.h"
 #include "shell/updates.h"
 #include "shell/pointer_press.h"
+#include "shell/row_paint.h"
 #include "shell/tab_icon.h"
 #include "shell/tab_key.h"
 #include "shell/proof_engine.h"
@@ -405,16 +406,6 @@ std::string NewItemId() {
                 static_cast<unsigned>((high >> 16) & 0xFFFF), static_cast<unsigned>(high & 0xFFFF),
                 static_cast<unsigned>(low >> 48), static_cast<unsigned long long>(low & 0xFFFFFFFFFFFFULL));
   return text;
-}
-
-// A sidebar row's layout: its label takes the room, indented for each folder
-// it is in.
-void LayoutRow(CefRefPtr<CefPanel> row, CefRefPtr<CefView> label, int depth) {
-  CefBoxLayoutSettings settings;
-  settings.horizontal = true;
-  settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
-  settings.inside_border_insets = {2, 4 + 16 * depth, 2, 4};
-  row->SetToBoxLayout(settings)->SetFlexForView(label, 1);
 }
 
 std::string NewStartPage() {
@@ -829,6 +820,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   BuildSidebar();
   window->AddChildView(sidebar_);
+  PaintSidebar();
 
   content_ = CefPanel::CreatePanel(this);  // its size changes come to OnLayoutChanged
   LayoutContent();
@@ -1001,6 +993,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   tidy_row_ = nullptr;
   tidy_ = nullptr;
   instant_row_ = nullptr;
+  space_row_ = new_tab_row_ = nullptr;
   instant_label_ = nullptr;
   content_ = nullptr;
   address_ = nullptr;
@@ -1351,7 +1344,7 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
 CefRefPtr<CefLabelButton> BrowserWindow::MakeButton(const std::string& text,
                                                     const std::string& name, bool icon) {
   CefRefPtr<CefLabelButton> button = CefLabelButton::CreateLabelButton(this, text);
-  button->SetInkDropEnabled(true);
+  TurnHighlightOn(button);
   button->SetAccessibleName(name);
   button->SetTooltipText(name);
   button->SetEnabledTextColors(Ink());
@@ -1450,6 +1443,10 @@ void BrowserWindow::PaintSidebar() {
   if (sidebar_) sidebar_->SetBackgroundColor(SidebarColor());
   if (tab_scroll_) tab_scroll_->SetBackgroundColor(SidebarColor());
   if (tab_list_) tab_list_->SetBackgroundColor(SidebarColor());
+  if (new_tab_) new_tab_->SetImage(CEF_BUTTON_STATE_NORMAL, RowIcon(core::RowGlyph::kPlus, Secondary()));
+  for (const CefRefPtr<CefPanel>& row : {space_row_, new_tab_row_, tidy_row_, instant_row_}) PaintPlainRow(row);
+  // The title bar goes on from the sidebar, as the Mac's window has no bar of its own.
+  PaintTitleBar(window_, SidebarColor(), Ink(), dark_look_);
 }
 
 void BrowserWindow::Recolor() {
@@ -1466,7 +1463,6 @@ void BrowserWindow::Recolor() {
   for (const Folder& folder : folders_) RefreshFolderRow(folder);
   for (const SplitView& split : splits_) RefreshSplitRow(split);
   for (const TodayGroup& group : groups_) RefreshGroupRow(group);
-  if (tidy_row_) tidy_row_->SetBackgroundColor(SidebarColor());
   for (const Peek& peek : peeks_) PaintPeek(peek);
   CHECK_TRACE("sidebar colours set again, " << (dark_look_ ? "dark" : "light"));
 }
@@ -1531,7 +1527,7 @@ void BrowserWindow::BuildSidebar() {
   auto text_line = [this](const std::string& name) {
     CefRefPtr<CefLabelButton> line = MakeButton(std::string(), name, false);
     line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    line->SetInkDropEnabled(false);
+    TurnHighlightOff(line);
     line->SetEnabled(false);
     return line;
   };
@@ -1567,7 +1563,7 @@ void BrowserWindow::BuildSidebar() {
   swatch_colors_ = core::SpaceSwatches();
   for (size_t i = 0; i < swatch_colors_.size(); ++i) {
     CefRefPtr<CefLabelButton> swatch = MakeButton(std::string(), "Color " + std::to_string(i + 1), true);
-    swatch->SetInkDropEnabled(false);  // the engine's highlight stays after a press: PaintChoice shows the chosen one
+    TurnHighlightOff(swatch);  // the engine's highlight stays after a press: PaintChoice shows the chosen one
     swatch->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
     swatch->SetInsets(CefInsets(6, 0, 6, 0));
     swatch_buttons_.push_back(swatch);
@@ -1595,7 +1591,7 @@ void BrowserWindow::BuildSidebar() {
     }
     CefRefPtr<CefLabelButton> symbol = MakeButton(symbols_[i].second, "Symbol " + std::to_string(i + 1), false);
     symbol->SetFontList(kSymbolFonts);
-    symbol->SetInkDropEnabled(false);
+    TurnHighlightOff(symbol);
     symbol->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_CENTER);
     symbol->SetInsets(CefInsets(6, 0, 6, 0));
     symbol_buttons_.push_back(symbol);
@@ -1635,12 +1631,21 @@ void BrowserWindow::BuildSidebar() {
   space_label_ = MakeButton("Space", "Edit space", false);
   space_label_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   space_label_->SetFontList(kHeadingFont);
-  sidebar_->AddChildView(space_label_);
+  // In rows of their own, so their words begin where the tabs' do and a pointer lights them as it does a tab.
+  TurnHighlightOff(space_label_);
+  space_row_ = CefPanel::CreatePanel(nullptr);
+  space_row_->AddChildView(space_label_);
+  LayoutRow(space_row_, space_label_, 0);
+  sidebar_->AddChildView(space_row_);
 
   new_tab_ = MakeButton("New tab", "New tab", false);
   new_tab_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   new_tab_->SetEnabledTextColors(Secondary());
-  sidebar_->AddChildView(new_tab_);
+  TurnHighlightOff(new_tab_);
+  new_tab_row_ = CefPanel::CreatePanel(nullptr);
+  new_tab_row_->AddChildView(new_tab_);
+  LayoutRow(new_tab_row_, new_tab_, 0);
+  sidebar_->AddChildView(new_tab_row_);
 
   tab_list_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings list;
@@ -1656,7 +1661,7 @@ void BrowserWindow::BuildSidebar() {
   tidy_->SetEnabledTextColors(Secondary());
   tidy_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_RIGHT);
   tidy_row_->AddChildView(tidy_);
-  LayoutRow(tidy_row_, tidy_, 0);
+  LayoutRow(tidy_row_, tidy_, 0, kLowRow);
   // Instant Links' row while it searches, at the top of Today.
   instant_row_ = CefPanel::CreatePanel(nullptr);
   instant_label_ = MakeButton(InstantLinksSearching(), "Instant Links", false);
@@ -1684,7 +1689,7 @@ void BrowserWindow::BuildSidebar() {
   downloads_title_ = MakeButton("Downloads", "Downloads", false);
   downloads_title_->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
   downloads_title_->SetFontList(kHeadingFont);
-  downloads_title_->SetInkDropEnabled(false);
+  TurnHighlightOff(downloads_title_);
   downloads_title_->SetEnabled(false);
   downloads_title_->SetTextColor(CEF_BUTTON_STATE_DISABLED, Ink());
   downloads_head->AddChildView(downloads_title_);
@@ -1710,7 +1715,7 @@ void BrowserWindow::BuildSidebar() {
   for (size_t i = 0; i < kNoticeLines; ++i) {
     CefRefPtr<CefLabelButton> line = MakeButton(std::string(), "Notice", false);
     line->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    line->SetInkDropEnabled(false);
+    TurnHighlightOff(line);
     line->SetInsets(CefInsets(2, 8, 2, 8));
     notice_lines_.push_back(line);
     notice_->AddChildView(line);
@@ -1736,9 +1741,11 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
   // as its rows.
   if (tab_scroll_ && view->IsSame(tab_scroll_)) {
     const int height = tab_list_->GetPreferredSize().height;
+    // Down to the bottom however few the rows: what is under the list paints the theme's colour, which every window
+    // shares, so it can be another space's.
     // Room for the scroll bar only while there is one, so the rows end where the rest of the sidebar does.
     const int width = new_bounds.width - (height > new_bounds.height ? tab_scroll_->GetVerticalScrollbarWidth() : 0);
-    tab_list_->SetSize(CefSize(width, height));
+    tab_list_->SetSize(CefSize(width, (std::max)(height, new_bounds.height)));
   }
   // A split's panes have their lengths, not shares, once one is at the minimum: again at the new size.
   if (content_ && view->IsSame(content_)) {
@@ -1811,6 +1818,7 @@ void BrowserWindow::ShowNotice(const std::string& text) {
 
 void BrowserWindow::OnFocus(CefRefPtr<CefView> view) {
   CHECK_TRACE("focus " << view->GetTypeString().ToString());
+  if (view->AsButton()) RepaintRowOf(view);
   if (address_ && view->IsSame(address_)) {
     // The page's whole address to read, copy and change, in place of its short form.
     if (const Tab* tab = ShownTab()) {
@@ -2168,6 +2176,7 @@ void BrowserWindow::OnAfterUserAction(CefRefPtr<CefTextfield> textfield) {
 }
 
 void BrowserWindow::OnBlur(CefRefPtr<CefView> view) {
+  if (view->AsButton()) RepaintRowOf(view);
   if (!address_ || !view->IsSame(address_)) return;
   // A click on a row takes the focus first: let it land before the rows go.
   CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
@@ -2203,7 +2212,7 @@ void BrowserWindow::BuildFindBar() {
   find_panel_->AddChildView(find_field_);
   layout->SetFlexForView(find_field_, 1);
   find_count_ = MakeButton(std::string(), "Matches", false);
-  find_count_->SetInkDropEnabled(false);
+  TurnHighlightOff(find_count_);
   find_count_->SetEnabled(false);
   find_panel_->AddChildView(find_count_);
   auto action = [this](const std::string& glyph_text, const std::string& name) {
@@ -2614,7 +2623,7 @@ void BrowserWindow::RefreshDownloads() {
       row.name->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
       row.subtitle = MakeButton(std::string(), "Download", false);
       row.subtitle->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-      row.subtitle->SetInkDropEnabled(false);
+      TurnHighlightOff(row.subtitle);
       row.subtitle->SetEnabled(false);
       row.subtitle->SetFontList(kSmallFont);
       words->AddChildView(row.name);
@@ -2659,7 +2668,7 @@ void BrowserWindow::RefreshDownloads() {
   if (download_rows_.empty() && download_list_->GetChildViewCount() == 0) {
     CefRefPtr<CefLabelButton> none = MakeButton("No downloads", "No downloads", false);
     none->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
-    none->SetInkDropEnabled(false);
+    TurnHighlightOff(none);
     none->SetEnabled(false);
     download_list_->AddChildView(none);
   }
@@ -5038,6 +5047,7 @@ void BrowserWindow::RefreshSpaceLabel() {
   }
   if (shown && shown->picture) CHECK_TRACE("space picture " << (picture ? "shown" : "not shown"));
   space_label_->SetVisible(!title.empty());
+  space_row_->SetVisible(!title.empty());
   // The space's light tint over the sidebar, as its theme colours the Mac's, or its dark side; an
   // incognito window keeps its dark look.
   if (!incognito_) {
@@ -5689,6 +5699,7 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.row = CefPanel::CreatePanel(nullptr);
   tab.label = MakeButton("New tab", "Show tab", false);
   tab.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  TurnHighlightOff(tab.label);
   tab.mute = MakeButton(MutedGlyph(), "Unmute tab", true);
   tab.mute->SetFontList(kSymbolFonts);
   tab.mute->SetEnabledTextColors(Secondary());
@@ -5700,6 +5711,7 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.developer->SetEnabledTextColors(Secondary());
   tab.developer->SetVisible(false);
   tab.developer->SetFocusable(false);
+  for (const CefRefPtr<CefLabelButton>& button : {tab.mute, tab.close, tab.developer}) TurnHighlightOff(button);
   tab.row->AddChildView(tab.label);
   tab.row->AddChildView(tab.developer);
   tab.row->AddChildView(tab.mute);
@@ -5780,13 +5792,11 @@ void BrowserWindow::RebuildTabRows() {
   if (tidy_row_ && TidyTabsOffered()) {
     tidy_->SetText(tidying_ ? "Tidying\xE2\x80\xA6" : "Tidy");
     tidy_->SetEnabled(!tidying_);
-    tidy_row_->SetBackgroundColor(SidebarColor());
     tab_list_->AddChildView(tidy_row_);
   }
   if (instant_row_ && (instant_running_ > 0 || instant_failed_)) {
     instant_label_->SetText(instant_running_ > 0 ? InstantLinksSearching() : std::string("Oops, something went wrong."));
     instant_label_->SetEnabledTextColors(Secondary());
-    instant_row_->SetBackgroundColor(SidebarColor());
     tab_list_->AddChildView(instant_row_);
   }
   // A group holds Today tabs outside splits; one left with none goes.
@@ -5851,8 +5861,16 @@ void BrowserWindow::RebuildTabRows() {
     LayoutRow(tab.row, tab.label, tab.split ? 1 : 0);
     tab_list_->AddChildView(tab.row);
   }
+  // A row that left the list under the pointer never hears that the pointer went: it would stay lit wherever it is now.
   // A view put in the window takes its theme's colour, in place of the one it was given.
-  for (const Tab& tab : tabs_) PaintTabRow(tab);
+  for (const Tab& tab : tabs_) {
+    RestRow(tab.row);
+    PaintTabRow(tab);
+  }
+  for (const Folder& folder : folders_) RestRow(folder.row), PaintPlainRow(folder.row);
+  for (const SplitView& split : splits_) RestRow(split.row), PaintPlainRow(split.row);
+  for (const TodayGroup& group : groups_) RestRow(group.row), PaintPlainRow(group.row);
+  for (const CefRefPtr<CefPanel>& row : {tidy_row_, instant_row_}) RestRow(row), PaintPlainRow(row);
   tab_divider_->SetBackgroundColor(DividerColor());
 }
 
@@ -6475,6 +6493,7 @@ void BrowserWindow::OpenInstantLinks(const std::vector<std::string>& urls, const
     split.row = CefPanel::CreatePanel(nullptr);
     split.label = MakeButton("Split View", "Show split view", false);
     split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+    TurnHighlightOff(split.label);
     split.row->AddChildView(split.label);
     split.focus = first;
     const size_t panes = (std::min)(ids.size(), static_cast<size_t>((std::max)(2, core::SplitPaneLimit())));
@@ -6510,6 +6529,7 @@ int BrowserWindow::AddTodayGroup(const std::string& saved_id, const std::string&
   group.row = CefPanel::CreatePanel(nullptr);
   group.label = MakeButton(name, "Open or close the group", false);
   group.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  TurnHighlightOff(group.label);
   group.row->AddChildView(group.label);
   const int id = group.id;
   groups_.push_back(std::move(group));
@@ -6517,11 +6537,12 @@ int BrowserWindow::AddTodayGroup(const std::string& saved_id, const std::string&
 }
 
 void BrowserWindow::RefreshGroupRow(const TodayGroup& group) {
-  // ▾ open, ▸ closed (U+25BE, U+25B8), then the name, as a folder shows.
-  group.label->SetText(std::string(group.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
-                       (group.name.empty() ? std::string("Untitled") : group.name));
+  // Its arrow, then the name, as a folder shows.
+  group.label->SetImage(CEF_BUTTON_STATE_NORMAL,
+                        RowIcon(group.open ? core::RowGlyph::kOpen : core::RowGlyph::kClosed, Secondary()));
+  group.label->SetText(group.name.empty() ? std::string("Untitled") : group.name);
   group.label->SetEnabledTextColors(Secondary());
-  group.row->SetBackgroundColor(SidebarColor());
+  PaintPlainRow(group.row);
 }
 
 std::vector<std::string> BrowserWindow::LooseTodayKeys() const {
@@ -6712,8 +6733,10 @@ std::string BrowserWindow::AddFolder(const std::string& id, const std::string& n
   folder.row = CefPanel::CreatePanel(nullptr);
   folder.label = MakeButton(name, "Open or close folder", false);
   folder.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  TurnHighlightOff(folder.label);
   folder.row->AddChildView(folder.label);
   folder.more = MakeButton("\xE2\x8B\xAF", "Live folder", false);  // ⋯
+  TurnHighlightOff(folder.more);
   folder.more->SetVisible(false);
   folder.row->AddChildView(folder.more);
   folders_.push_back(folder);
@@ -6751,10 +6774,11 @@ void BrowserWindow::SetAllFoldersOpen(bool open) {
 }
 
 void BrowserWindow::RefreshFolderRow(const Folder& folder) {
-  // ▾ open, ▸ closed (U+25BE, U+25B8), its icon where it has one, then the name.
+  // Its arrow, its icon where it has one, then the name.
+  folder.label->SetImage(CEF_BUTTON_STATE_NORMAL,
+                         RowIcon(folder.open ? core::RowGlyph::kOpen : core::RowGlyph::kClosed, Secondary()));
   const auto icon = KeptFolderIcons().find(folder.id);
-  folder.label->SetText(std::string(folder.open ? "\xE2\x96\xBE  " : "\xE2\x96\xB8  ") +
-                        (icon == KeptFolderIcons().end() ? std::string() : icon->second.emoji + "  ") +
+  folder.label->SetText((icon == KeptFolderIcons().end() ? std::string() : icon->second.emoji + "  ") +
                         (folder.name.empty() ? std::string("Untitled") : folder.name) +
                         (folder.warning.empty() ? "" : "  \xE2\x9A\xA0"));  // ⚠
   folder.label->SetTooltipText(folder.warning);
@@ -6763,7 +6787,7 @@ void BrowserWindow::RefreshFolderRow(const Folder& folder) {
     folder.more->SetEnabledTextColors(Secondary());
   }
   folder.label->SetEnabledTextColors(Secondary());
-  folder.row->SetBackgroundColor(SidebarColor());
+  PaintPlainRow(folder.row);
 }
 
 void BrowserWindow::NewFolder() {
@@ -7494,6 +7518,7 @@ std::optional<int> BrowserWindow::RestoreTabs(std::map<std::string, Tab>* kept) 
       split.row = CefPanel::CreatePanel(nullptr);
       split.label = MakeButton("Split View", "Show split view", false);
       split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+      TurnHighlightOff(split.label);
       split.row->AddChildView(split.label);
       splits.emplace(saved.id, std::make_pair(split.id, saved.focus));
       split_widths[split.id] = saved.widths;
@@ -8074,6 +8099,7 @@ int BrowserWindow::StartSplit(int id) {
   split.row = CefPanel::CreatePanel(nullptr);
   split.label = MakeButton("Split View", "Show split view", false);
   split.label->SetHorizontalAlignment(CEF_HORIZONTAL_ALIGNMENT_LEFT);
+  TurnHighlightOff(split.label);
   split.row->AddChildView(split.label);
   FindTab(anchor)->split = split.id;
   splits_.push_back(std::move(split));
@@ -8229,7 +8255,7 @@ void BrowserWindow::RefreshSplitRow(const SplitView& split) {
   split.label->SetText(std::string(split.vertical ? "\xE2\x8A\x9F  " : "\xE2\x97\xAB  ") +
                        (split.name.empty() ? std::string("Split View") : split.name));
   split.label->SetEnabledTextColors(in_front ? Ink() : Secondary());
-  split.row->SetBackgroundColor(SidebarColor());
+  PaintPlainRow(split.row);
 }
 
 void BrowserWindow::LayoutContent() {
@@ -9676,6 +9702,9 @@ void BrowserWindow::OpenHistoryPage(bool forward) {
 }
 
 void BrowserWindow::OnButtonStateChanged(CefRefPtr<CefButton> button) {
+  if (RepaintRowOf(button)) return;
+  const bool toolbar = (back_ && button->IsSame(back_)) || (menu_ && button->IsSame(menu_));
+  LetHighlightGo(button, toolbar ? menu_ && button->IsSame(menu_) ? "menu button" : "back button" : "", SidebarColor());
   if (space_panel_ && space_panel_->IsVisible()) {
     for (size_t i = 0; i < symbol_buttons_.size() && i < symbols_.size(); ++i) {
       if (button->IsSame(symbol_buttons_[i])) return PaintChoice(symbol_buttons_[i], symbols_[i].second == icon_text_);
@@ -10092,13 +10121,48 @@ CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
   return tab && tab->view ? tab->view->GetBrowser() : nullptr;
 }
 
+cef_color_t BrowserWindow::PointedColor() const {
+  return Blend(SidebarColor(), dark_look_ ? kShownRow : kInk, dark_look_ ? 7 : 5);
+}
+
+void BrowserWindow::PaintPlainRow(CefRefPtr<CefPanel> row) {
+  if (row) PaintRow(row, RowPointed(row) ? PointedColor() : SidebarColor(), SidebarColor());
+}
+
 void BrowserWindow::PaintTabRow(const Tab& tab) {
-  // Its buttons too: one without a colour paints the sidebar's over the row's, and the shown tab looks like any other.
-  const cef_color_t color = tab.id == shown_ || picks_.count(tab.id) ? ShownColor() : SidebarColor();
-  tab.row->SetBackgroundColor(color);
-  for (const CefRefPtr<CefLabelButton>& button : {tab.label, tab.developer, tab.mute, tab.close}) {
-    if (button) button->SetBackgroundColor(color);
+  const bool pointed = RowPointed(tab.row);
+  const core::RowFill fill = core::FillOfRow(tab.id == shown_ || picks_.count(tab.id) > 0, pointed);
+  PaintRow(tab.row, fill == core::RowFill::kShown ? ShownColor() : fill == core::RowFill::kPointed ? PointedColor() : SidebarColor(),
+           SidebarColor());
+  // Its × only where it can be meant; its room stays, so the title doesn't move.
+  const bool offers = core::RowOffersClose(tab.id == shown_, pointed, tab.close->HasFocus());
+  const bool on_close = tab.close->GetState() == CEF_BUTTON_STATE_HOVERED || tab.close->GetState() == CEF_BUTTON_STATE_PRESSED;
+  tab.close->SetEnabledTextColors(!offers ? CefColorSetARGB(0, 0, 0, 0) : on_close ? Ink() : Secondary());
+}
+
+bool BrowserWindow::RepaintRowOf(CefRefPtr<CefView> button) {
+  if (!tab_list_ || window_closing_) return false;
+  CefRefPtr<CefView> row = button->GetParentView();
+  if (!row) return false;
+  const auto lit = [this](const CefRefPtr<CefPanel>& painted) {
+    if (RowPointed(painted)) CHECK_TRACE("pointer on a row, lit " << (PaintedWhole(painted) ? "whole" : "in parts"));
+    return true;
+  };
+  for (const Tab& tab : tabs_) {
+    if (!row->IsSame(tab.row)) continue;
+    PaintTabRow(tab);
+    return lit(tab.row);
   }
+  std::vector<CefRefPtr<CefPanel>> plain = {space_row_, new_tab_row_, tidy_row_, instant_row_};
+  for (const Folder& folder : folders_) plain.push_back(folder.row);
+  for (const SplitView& split : splits_) plain.push_back(split.row);
+  for (const TodayGroup& group : groups_) plain.push_back(group.row);
+  for (const CefRefPtr<CefPanel>& other : plain) {
+    if (!other || !row->IsSame(other)) continue;
+    PaintPlainRow(other);
+    return lit(other);
+  }
+  return false;
 }
 
 void BrowserWindow::RefreshTabRow(const Tab& tab) {
@@ -10112,7 +10176,7 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
   }
   // The tab's own from Change Icon… wins, wherever it goes.
   CefRefPtr<CefImage> icon = KeptTabIcon(tab.own_icon);
-  if (!icon) icon = tab.icon ? tab.icon : BlankSiteIcon();
+  if (!icon) icon = tab.icon ? tab.icon : RowIcon(core::RowGlyph::kRing, Secondary());
   if (icon != tab.icon_drawn) {
     tab.label->SetImage(CEF_BUTTON_STATE_NORMAL, icon);
     tab.icon_drawn = icon;
@@ -10137,7 +10201,6 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
   }
   tab.label->SetEnabledTextColors(shown ? Ink() : Secondary());
   // Spaces differ, and a tab can move between them.
-  tab.close->SetEnabledTextColors(Ink());
   tab.mute->SetEnabledTextColors(Secondary());
   tab.developer->SetEnabledTextColors(Secondary());
 }

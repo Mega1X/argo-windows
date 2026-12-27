@@ -25,6 +25,7 @@
 #include "core/essentials.h"
 #include "core/little.h"
 #include "core/bar_reveal.h"
+#include "core/row_look.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
 
@@ -246,6 +247,39 @@ void TabLabels() {
   for (int i = 0; i < 30; ++i) accents += "\xC3\xA9";
   const std::string label = TabLabel(accents, "");
   CHECK_EQ(label.size(), size_t{23 * 2 + 3});
+}
+
+void SidebarRowLook() {
+  CHECK(FillOfRow(true, true) == RowFill::kShown);  // the shown tab keeps its colour under the pointer
+  CHECK(FillOfRow(false, true) == RowFill::kPointed);
+  CHECK(FillOfRow(false, false) == RowFill::kPlain);
+  CHECK(!RowOffersClose(false, false, false));
+  CHECK(RowOffersClose(true, false, false));
+  CHECK(RowOffersClose(false, true, false));
+  CHECK(RowOffersClose(false, false, true));  // from the keyboard
+  for (int scale = 1; scale <= 3; ++scale) {
+    const int wide = kRowEdge * scale, high = kRowCorner * scale;
+    const auto corner = RowCornerPixels(scale, false, false, {10, 20, 30});
+    CHECK(corner.size() == static_cast<size_t>(wide * high * 4));
+    CHECK(corner[0] == 30 && corner[1] == 20 && corner[2] == 10 && corner[3] == 255);  // outside the curve
+    CHECK(corner[corner.size() - 1] == 0);                                              // inside it
+    // The other corners are the same one, turned.
+    const auto turned = RowCornerPixels(scale, true, true, {10, 20, 30});
+    bool same = true;
+    for (int at = 0; at < wide * high; ++at) same &= corner[at * 4 + 3] == turned[(wide * high - 1 - at) * 4 + 3];
+    CHECK(same);
+    for (const RowGlyph glyph : {RowGlyph::kRing, RowGlyph::kPlus, RowGlyph::kOpen, RowGlyph::kClosed}) {
+      const auto pixels = RowGlyphPixels(scale, glyph, {200, 100, 50});
+      const int side = kGlyphSide * scale;
+      CHECK(pixels.size() == static_cast<size_t>(side * side * 4));
+      bool premultiplied = true, drawn = false;
+      for (size_t at = 0; at < pixels.size(); at += 4) {
+        premultiplied &= pixels[at] <= pixels[at + 3] && pixels[at + 1] <= pixels[at + 3] && pixels[at + 2] <= pixels[at + 3];
+        drawn |= pixels[at + 3] > 100;
+      }
+      CHECK(premultiplied && drawn && pixels[3] == 0);
+    }
+  }
 }
 
 void ClosingTabs() {
@@ -972,6 +1006,7 @@ int main() {
       {"captures", Captures},
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
+      {"sidebar row look", SidebarRowLook},
       {"closing tabs", ClosingTabs},
       {"closing the last tab", ClosingTheLastTab},
       {"the icon box keeps one emoji", IconBoxKeepsOneEmoji},
