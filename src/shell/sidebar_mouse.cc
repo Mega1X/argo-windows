@@ -150,6 +150,7 @@ bool BrowserWindow::OverSidebar(const CefPoint& at) {
 
 bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
   PressBesideFolderPreview(at);
+  PressBesideAppMenu(at);
   if (!OverSidebar(at)) return false;
   std::string key;
   if (Holds(tab_scroll_->GetBoundsInScreen(), at)) {
@@ -676,6 +677,7 @@ void BrowserWindow::ResizeSidebar(int width) {
 
 PointerDrag::Press BrowserWindow::SidebarPress(const CefPoint& at) {
   PressBesideFolderPreview(at);
+  PressBesideAppMenu(at);
   hover_serial_++;  // a press on a folder waiting to be previewed is a press
   const auto now = std::chrono::steady_clock::now();
   drag_ = SidebarDrag();

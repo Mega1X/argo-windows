@@ -187,6 +187,7 @@ set(ARGO_SHELL_SRCS
   src/shell/row_paint.cc
   src/shell/row_paint.h
   src/shell/app_menu.cc
+  src/shell/changing_card.h
   src/shell/peek.cc
   src/shell/sidebar_mouse.cc
   src/shell/folder_preview.cc

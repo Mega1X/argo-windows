@@ -127,6 +127,8 @@
 #   capture   - example.com, then Capture Full Page (and capture-portrait: Capture in Portrait
 #               Mode) from the bar: the page is copied as a picture, the portrait one 1170x2532
 #   menu, menu-about - the menu button opens Argo's menu, and About Argo in it the About window (about-close: Escape)
+#   menu-zoom, menu-bookmarks, menu-saved, menu-mouse, menu-beside, menu-again - zoom from its row, the page added to the favorites and
+#               opened from Bookmarks, a row pressed, and the menu closed by a press on the page or on its button
 #   menu-updates - Check for updates in the menu (Alt+F): the About window finds one ready, and its button restarts
 #   back      - example.com, example.org typed over it, then Go Back from the bar
 #   split-copy - example.com, a split with example.org, then Copy Split as Markdown: both as links
@@ -1443,6 +1445,20 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "shortcuts-websites" "https://example.com/" "mouse:0||click:||chord:11+10+31" "shortcuts" $null "loaded 200 https://example.com/" "check: page key for newFolder, left by the page" '{"searchSuggestions": false}' $null 20
   # Argo's menu from its button: the picture shows it open, and About from it (up past Quit).
   $checks += Test-Argo "menu" "https://example.com/" "menubutton:||click:||shot:menu-open" $null $null "loaded 200 https://example.com/" "check: argo menu, " '{"searchSuggestions": false}' $null 15
+  $checks += Test-Log "menu" "check: argo menu (has|lacks) the keys" "has the keys"
+  # Down to Zoom, whose Right zooms in and leaves the menu open for the next step.
+  $checks += Test-Argo "menu-zoom" "https://example.com/" "menubutton:||click:||chord:28||chord:28||chord:28||chord:28||chord:28||chord:27||chord:27||shot:menu-zoom-open" $null $null "loaded 200 https://example.com/" "check: zoom set to 120%" '{"searchSuggestions": false}' $null 45
+  # Bookmarks, the row after it: Return opens it and Return again adds the page to the favorites; the next launch lists it there.
+  $checks += Test-Argo "menu-bookmarks" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||chord:0D" $null $null "loaded 200 https://example.com/" "check: command favoriteTab" '{"searchSuggestions": false}' $null 45
+  $checks += Test-Argo "menu-saved" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||shot:menu-saved-open||chord:28||chord:28||chord:0D" "menu-bookmarks" $null "loaded 200 https://example.com/" "check: argo menu shows a saved tab" '{"searchSuggestions": false}' $null 55
+  # The mouse: a press on History in it runs that row, one on the page closes it, and so does a second on its button.
+  $checks += Test-Argo "menu-mouse" "https://example.com/" "menubutton:||click:||move:60,240||click:" $null $null "loaded 200 https://example.com/" "check: view history" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "menu-beside" "https://example.com/" "menubutton:||click:||mouse:300||click:" $null $null "loaded 200 https://example.com/" "check: argo menu closed" '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "menu-again" "https://example.com/" "menubutton:||click:||click:||shot:menu-shut" $null $null "loaded 200 https://example.com/" "check: argo menu closed" '{"searchSuggestions": false}' $null 25
+  $againLog = Join-Path $out "menu-again.log"
+  if ((Test-Path $againLog) -and @(Select-String -Path $againLog -Pattern "check: argo menu, ").Count -ne 1) {
+    $checks += "menu-again: the button's second press opened the menu again"
+  }
   $checks += Test-Argo "menu-about" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D||shot:about-open" $null $null "loaded 200 https://example.com/" "check: about: Version dev: This copy of Argo was built from source" '{"searchSuggestions": false}' $null 20
   $checks += Test-Argo "about-close" "https://example.com/" "{F6}||about this browser{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: about closed" '{"searchSuggestions": false}' $null 20
   # Essential Keyboard Shortcuts in the bar: the Mac's five rows with their keys on Windows; Escape closes it.

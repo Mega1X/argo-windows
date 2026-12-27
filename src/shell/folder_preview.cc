@@ -17,14 +17,12 @@
 #include "core/argocore.h"
 #include "core/start_page.h"
 #include "include/base/cef_callback.h"
-#include "include/cef_display_handler.h"
-#include "include/cef_load_handler.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "shell/browser_window.h"
+#include "shell/changing_card.h"
 #include "shell/clipboard.h"
-#include "shell/link_preview.h"
 #include "shell/live_folders.h"
 #include "shell/pointer_press.h"
 #include "shell/search_page.h"
@@ -63,45 +61,6 @@ const std::string kTabMark = "tab:";  // before a tab's id, where a folder's own
 
 bool Holds(const CefRect& rect, const CefPoint& at) {
   return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
-}
-
-// The card's page: its changes come as its own fragment.
-class FolderCard : public CardPage, public CefDisplayHandler, public CefLoadHandler {
- public:
-  using Changed = std::function<void(const std::string& key, const std::string& value)>;
-  // `loaded` runs once the page is there: only then can it keep the keys.
-  FolderCard(std::string token, Changed changed, std::function<void()> loaded)
-      : token_(std::move(token)), changed_(std::move(changed)), loaded_(std::move(loaded)) {}
-
-  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
-  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
-  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int http_status_code) override {
-    if (frame->IsMain()) CefPostTask(TID_UI, base::BindOnce([](std::function<void()> loaded) { loaded(); }, loaded_));
-  }
-  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override {
-    if (!frame->IsMain()) return;
-    const auto change = core::BoostEditorChange(url.ToString(), token_);
-    // Outside the engine's call: a change may close the card.
-    if (change) CefPostTask(TID_UI, base::BindOnce([](Changed changed, std::string key, std::string value) { changed(key, value); },
-                                                   changed_, change->first, change->second));
-  }
-
- private:
-  std::string token_;
-  Changed changed_;
-  std::function<void()> loaded_;
-  IMPLEMENT_REFCOUNTING(FolderCard);
-};
-
-// A sidebar icon as a picture for the page, empty where there is none.
-std::string IconData(CefRefPtr<CefImage> icon) {
-  if (!icon || icon->IsEmpty()) return std::string();
-  int width = 0, height = 0;
-  CefRefPtr<CefBinaryValue> png = icon->GetAsPNG(2.0f, true, width, height);
-  if (!png || !png->GetSize()) return std::string();
-  std::vector<unsigned char> bytes(png->GetSize());
-  png->GetData(bytes.data(), bytes.size(), 0);
-  return "data:image/png;base64," + CefBase64Encode(bytes.data(), bytes.size()).ToString();
 }
 
 }  // namespace
@@ -312,7 +271,7 @@ void BrowserWindow::OpenFolderPreview(const std::string& id) {
   folder_preview_.urls = std::move(urls);
   const std::string token = NewSettingsToken();
   const int serial = ++folder_preview_.serial;
-  CefRefPtr<FolderCard> client(new FolderCard(token, [self = CefRefPtr<BrowserWindow>(this), serial](const std::string& key,
+  CefRefPtr<ChangingCard> client(new ChangingCard(token, [self = CefRefPtr<BrowserWindow>(this), serial](const std::string& key,
                                                                                                     const std::string& value) {
     if (self->folder_preview_.serial == serial && self->folder_preview_.view) self->FolderPreviewChanged(key, value);
   }, [self = CefRefPtr<BrowserWindow>(this), serial, pages] {
