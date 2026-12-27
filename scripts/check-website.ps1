@@ -1550,12 +1550,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Change Icon in a folder's menu, its first row: Enter opens it, and the first icon is Star. The engine takes the
   # pointer, still at the menu's corner, for a move when the icons appear and goes back to Change Icon, so one more Enter
   # returns to Star and the last picks it. Then the same with the mouse: Change Icon is just below the press, and Star at
-  # the top of what it opens.
+  # the top of what it opens, which is as tall as the screen: its place there depends on how far down the folder is.
   $iconFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-folder-icon-mouse"
   Remove-Item $iconFolder -Recurse -Force -ErrorAction SilentlyContinue
   Copy-Item (Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-foldered") $iconFolder -Recurse
   $checks += Test-Argo "folder-icon" "https://example.org/" "row:2||row:1||rclick:||chord:28||chord:0D||chord:0D||chord:0D" "foldered" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 30
-  $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-190||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
+  $checks += Test-Argo "folder-icon-mouse" "https://example.org/" "row:2||row:1||rclick:||move:50,26||move:226,-206||click:" "folder-icon-mouse" $null "loaded * https://example.org/" "check: folder icon kept: star" $null $null 25
   # The pointer resting on a pinned tab at Linear: the pages history has there, and a click opens the one in the middle.
   $pagesData = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-recent-pages"
   Remove-Item $pagesData -Recurse -Force -ErrorAction SilentlyContinue
