@@ -1543,7 +1543,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "toolbar-show" "https://example.com/" "menubutton:||rclick:||shot:toolbar-menu||chord:26||chord:0D||until:check: toolbar above the page||shot:toolbar-above||{F6}||exam||shot:toolbar-typing||{ESC}" $null $null "loaded 200 https://example.com/" "check: toolbar above the page" '{"searchSuggestions": false}' $null 50
   $checks += Test-Log "toolbar-show" "check: command bar (is|isn't) painted" "is painted"
   $checks += Test-Argo "toolbar-kept" "https://example.com/" "chord:11+53||{F6}||example.org{ENTER}||shot:toolbar-alone" "toolbar-show" $null "loaded 200 https://example.com/" "check: address field says 'example.org" $null $null 30
-  $checks += Test-Argo "toolbar-hide" "https://example.com/" "menubutton:||rclick:||shot:toolbar-own-menu||chord:26||chord:0D" "toolbar-show" $null "loaded 200 https://example.com/" "check: toolbar in the sidebar" $null $null 25
+  # The example.org tab from the check before comes back too, and either page can load first.
+  $checks += Test-Argo "toolbar-hide" "https://example.com/" "menubutton:||rclick:||shot:toolbar-own-menu||chord:26||chord:0D" "toolbar-show" $null "loaded 200 https://example.*/" "check: toolbar in the sidebar" $null $null 25
   $floating = '{"searchSuggestions": false, "showToolbar": true, "toolbarDefaultMigrated": true, "autoHideToolbar": true}'
   $checks += Test-Argo "toolbar-floats" "https://example.com/" "mouse:200||shot:toolbar-away||chord:11+4C||until:check: toolbar shown||shot:toolbar-floating||{ESC}||mouse:200||shot:toolbar-gone" $null $null "loaded 200 https://example.com/" "check: toolbar hidden" $floating $null 35
   $checks += Test-Argo "toolbar-pointer" "https://example.com/" "mouse:200||move:0,-360||until:check: toolbar shown||shot:toolbar-pointed||mouse:200" $null $null "loaded 200 https://example.com/" "check: toolbar hidden" $floating $null 30
