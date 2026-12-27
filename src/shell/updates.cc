@@ -127,10 +127,11 @@ std::string Sha256(const std::string& bytes) {
 #endif
 }
 
-// A whole response, in memory up to `limit` bytes. `done` gets the body, or nothing when the fetch failed.
+// A whole response, in memory up to `limit` bytes. `done` gets the body, or nothing when the fetch failed, and the
+// server's answer (0 without one).
 class Fetch : public CefURLRequestClient {
  public:
-  using Done = base::OnceCallback<void(bool ok, std::string body)>;
+  using Done = base::OnceCallback<void(bool ok, int status, std::string body)>;
   Fetch(size_t limit, Done done) : limit_(limit), done_(std::move(done)) {}
 
   void OnRequestComplete(CefRefPtr<CefURLRequest> request) override {
@@ -143,7 +144,7 @@ class Fetch : public CefURLRequestClient {
                        : status ? "HTTP " + std::to_string(status)
                                 : "error " + std::to_string(static_cast<int>(request->GetRequestError())));
     }
-    if (done_) std::move(done_).Run(ok, ok ? std::move(body_) : std::string());
+    if (done_) std::move(done_).Run(ok, status, ok ? std::move(body_) : std::string());
   }
 
   void OnDownloadData(CefRefPtr<CefURLRequest> request, const void* data, size_t length) override {
@@ -256,7 +257,7 @@ void KeptBefore(bool asked, core::UpdateCheck check) {
   }
   CefPostTask(TID_UI, base::BindOnce([](bool asked, core::UpdateCheck check) {
     Say(asked, check.notice);
-    Start(check.setup, kMaxSetupBytes, base::BindOnce([](bool asked, core::UpdateCheck check, bool ok, std::string body) {
+    Start(check.setup, kMaxSetupBytes, base::BindOnce([](bool asked, core::UpdateCheck check, bool ok, int, std::string body) {
             CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&Keep, asked, check, ok ? std::move(body) : std::string()));
           }, asked, check));
   }, asked, check));
@@ -268,14 +269,17 @@ void NoteChecked() {
   file << NowMs();
 }
 
-void FeedRead(bool asked, std::string address, bool ok, std::string body) {
+void FeedRead(bool asked, std::string address, bool ok, int status, std::string body) {
   CEF_REQUIRE_UI_THREAD();
   const core::UpdateCheck check = core::CheckUpdateFeed(ok ? body : std::string(), address, Version());
   UPDATE_TRACE(check.step << " " << check.version);
-  if (!asked) CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&NoteChecked));
+  // A check that reached no feed isn't the day's: it comes again in a few hours.
+  if (!asked && ok) CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&NoteChecked));
   if (check.step != "newer") {
     Finish();
-    Say(asked, check.notice);
+    const std::string notice = ok ? check.notice : core::FeedNotice(status, check.notice);
+    if (!ok) UPDATE_TRACE("says " << notice);
+    Say(asked, notice);
     return;
   }
   if (Shared().ready_version == check.version && !Shared().ready_setup.empty()) {

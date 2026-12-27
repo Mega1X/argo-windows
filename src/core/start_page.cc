@@ -679,7 +679,8 @@ bool IsBoostEditorPage(std::string_view url) {
 
 std::optional<std::pair<std::string, std::string>> BoostEditorChange(std::string_view url, std::string_view token) {
   if (!IsBoostEditorPage(url) && !IsThemeEditorPage(url) && !IsLinkRoutesPage(url) && !IsLiveFolderPage(url) &&
-      !IsAgentsPage(url) && !IsShortcutsPage(url) && !IsBlockListsPage(url) && !IsWelcomePage(url) && !IsFolderPreviewPage(url)) {
+      !IsAgentsPage(url) && !IsShortcutsPage(url) && !IsBlockListsPage(url) && !IsWelcomePage(url) && !IsFolderPreviewPage(url) &&
+      !IsAppMenuPage(url)) {
     return std::nullopt;
   }
   return FragmentChange(url, token);
@@ -1131,6 +1132,92 @@ std::string FolderPreviewPageUrl(std::string_view state, std::string_view token)
 }
 
 bool IsFolderPreviewPage(std::string_view url) { return url.substr(0, kFolderPreviewPrefix.size()) == kFolderPreviewPrefix; }
+
+namespace {
+
+constexpr std::string_view kAppMenuPrefix = "data:text/html;charset=utf-8,%3C!--argo-menu--%3E";
+
+// Argo's menu. A submenu opens in its place, under a row that goes back. The row under the pointer has the focus, as in
+// Windows' own menus, so the arrows go on from it.
+constexpr std::string_view kAppMenuPage =
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Menu</title>"
+    "<style>"
+    ":root{--ground:#fff;--ink:#111827;--soft:#4B5563;--line:#E5E0D5;--lit:#ECE8DF}"
+    ":root.dark{--ground:#1C2541;--ink:#F3F4F6;--soft:#B6BECB;--line:rgba(255,255,255,.14);--lit:rgba(255,255,255,.1)}"
+    "*{box-sizing:border-box}html,body{height:100%}"
+    "body{margin:0;overflow:hidden;background:var(--ground);color:var(--ink);font:13px/1.3 'Segoe UI',system-ui,sans-serif;"
+    "border:1px solid var(--line);user-select:none;cursor:default}"
+    "#menu{height:100%;overflow-y:auto;padding:6px;scrollbar-width:thin;outline:0}"
+    ".row{display:flex;align-items:center;gap:12px;width:100%;height:30px;padding:0 10px;border-radius:6px;outline:0}"
+    ".row:focus,.zoom b:hover{background:var(--lit)}.row[aria-disabled=true]{opacity:.45}"
+    ".row i,.zoom b{font:normal 15px/1 'Segoe Fluent Icons','Segoe MDL2 Assets',sans-serif}"
+    ".row i,.row img,.row s{flex:none;width:16px;height:16px;text-align:center}.row s{border:1px solid var(--soft);border-radius:50%;"
+    "opacity:.6}.row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    ".row .k{flex:none;color:var(--soft);font-size:12px}.row .k.to{font:10px/1 'Segoe Fluent Icons','Segoe MDL2 Assets',sans-serif}"
+    ".line{height:1px;margin:4px 10px;background:var(--line)}"
+    ".head{height:30px;padding:9px 10px 0;color:var(--soft);font-size:12px}.back{font-weight:600}"
+    ".zoom{padding-right:0}.zoom:focus b:hover{background:var(--line)}.zoom b{display:grid;place-items:center;width:32px;height:28px;border-radius:6px;"
+    "font-size:12px}.zoom .now{width:52px;margin:0 -12px;font:13px 'Segoe UI',system-ui,sans-serif}.zoom .full{margin-left:0}"
+    ".zoom[aria-disabled=true]{opacity:1}.zoom .off{opacity:.45;pointer-events:none}"
+    "</style></head><body><div id=\"menu\" role=\"menu\" aria-label=\"Argo menu\" tabindex=\"-1\"></div>"
+    "<script>const token=@TOKEN@;let n=0,sub=-1;const s=JSON.parse(@STATE@),m=document.getElementById('menu');"
+    "const send=(k,v)=>history.replaceState(null,'','#argo:'+token+':'+(++n)+':'+k+'='+v);"
+    "document.documentElement.classList.toggle('dark',s.dark);"
+    "const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};"
+    "const rows=()=>[...m.querySelectorAll('.row')].filter(e=>e.getAttribute('aria-disabled')!=='true'||e.classList.contains('zoom'));"
+    "function go(i){const l=rows();if(l.length)l[(i+l.length)%l.length].focus()}"
+    "function make(title,glyph,on){const e=el('div','row');e.tabIndex=-1;e.setAttribute('role','menuitem');"
+    "if(!on)e.setAttribute('aria-disabled','true');e.append(el('i','',glyph),el('span','t',title));"
+    "e.addEventListener('pointermove',()=>{if(document.activeElement!==e&&on)e.focus({preventScroll:true})});return e}"
+    "function zoomRow(r){const e=make(r.title,r.glyph,r.enabled);e.classList.add('zoom');"
+    "const b=(k,c,g,name,off)=>{const x=el('b',c,g);x.title=name;x.setAttribute('role','button');x.setAttribute('aria-label',name);"
+    "if(off)x.classList.add('off');x.addEventListener('click',()=>send('zoom',k));e.append(x);return x};"
+    "const off=!r.enabled;b('out','','\xEE\x9C\xB8','Zoom out',off);const now=b('reset','now',s.zoom,'Actual size',off);now.id='now';"
+    "b('in','','\xEE\x9C\x90','Zoom in',off);b('full','full',s.fullScreen?'\xEE\x9C\xBF':'\xEE\x9D\x80',"
+    "s.fullScreen?'Exit full screen':'Full screen');e.setAttribute('aria-label','Zoom '+s.zoom);return e}"
+    "function draw(at,keys){sub=at;m.textContent='';m.scrollTop=0;let inside=-1;"
+    "if(at>=0){const e=make(s.rows[at].title,'\xEE\x9D\xAB',true);e.classList.add('back');e.setAttribute('aria-label','Back');"
+    "e.addEventListener('click',()=>up());m.append(e,el('div','line'))}"
+    "s.rows.forEach((r,i)=>{if(r.id==='<'){inside=-1;return}const here=inside===at;if(r.id==='>')inside=i;if(!here)return;"
+    "if(r.id==='-'){const l=el('div','line');l.setAttribute('role','separator');m.append(l);return}"
+    "if(r.id==='#'){m.append(el('div','head',r.title));return}"
+    "if(r.id==='zoom'){m.append(zoomRow(r));return}"
+    "const e=make(r.title,r.glyph,r.enabled);e.dataset.at=i;"
+    "if(r.id.startsWith('show:')){const p=el(r.icon?'img':'s');if(r.icon){p.src=r.icon;p.alt=''}e.firstChild.replaceWith(p);e.title=r.title}"
+    "if(r.id==='>'){e.append(el('span','k to','\xEE\x9D\xAC'));e.setAttribute('aria-haspopup','menu')}"
+    "else if(r.keys)e.append(el('span','k',r.keys));"
+    "if(r.enabled)e.addEventListener('click',()=>r.id==='>'?draw(i,true):send('run',i));m.append(e)});"
+    "if(keys)go(at>=0&&rows().length>1?1:0);else m.focus()}"
+    "function up(){const from=sub;draw(-1);const e=m.querySelector('[data-at=\"'+from+'\"]');if(e)e.focus()}"
+    "function argoZoom(z){s.zoom=z;const e=document.getElementById('now');if(e){e.textContent=z;e.parentNode.setAttribute('aria-label','Zoom '+z)}}"
+    "addEventListener('contextmenu',e=>e.preventDefault());"
+    "let typed='',when=0;addEventListener('keydown',e=>{const l=rows(),a=document.activeElement,i=l.indexOf(a),k=e.key;"
+    "const z=a.classList.contains('zoom'),on=a.getAttribute('aria-disabled')!=='true';"
+    "if(k==='ArrowDown')go(i+1);else if(k==='ArrowUp')go(i<0?-1:i-1);else if(k==='Home')go(0);else if(k==='End')go(-1);"
+    "else if(k==='Tab')go(e.shiftKey?(i<0?-1:i-1):i+1);"
+    "else if(z&&on&&(k==='ArrowRight'||k==='+'||k==='='))send('zoom','in');else if(z&&on&&(k==='ArrowLeft'||k==='-'))send('zoom','out');"
+    "else if(z&&(k==='Enter'||k===' ')){if(on)send('zoom','reset')}"
+    "else if((k==='Enter'||k===' ')&&i>=0)a.click();"
+    "else if(k==='ArrowRight'){if(i>=0&&a.getAttribute('aria-haspopup'))a.click()}"
+    "else if(k==='ArrowLeft'){if(sub>=0)up()}"
+    "else if(k==='Escape'){if(sub>=0)up();else send('close',1)}"
+    "else if(k.length===1&&!e.ctrlKey&&!e.altKey&&!e.metaKey){const t=Date.now();typed=(t-when<800?typed:'')+k.toLowerCase();when=t;"
+    "const from=typed.length>1?Math.max(i,0):i+1,f=[...l.slice(from),...l.slice(0,from)].find(x=>"
+    "x.querySelector('.t').textContent.toLowerCase().startsWith(typed));if(f)f.focus()}"
+    "else return;e.preventDefault()});"
+    "draw(-1);</script></body></html>";
+
+}  // namespace
+
+std::string AppMenuPageUrl(std::string_view state, std::string_view token) {
+  std::string html(kAppMenuPage);
+  // The state last: a tab's title could hold the other's mark.
+  html.replace(html.find("@TOKEN@"), 7, JsonString(token));
+  html.replace(html.rfind("@STATE@"), 7, JsonString(state));
+  return std::string(kAppMenuPrefix) + PercentEncode(html);
+}
+
+bool IsAppMenuPage(std::string_view url) { return url.substr(0, kAppMenuPrefix.size()) == kAppMenuPrefix; }
 
 namespace {
 

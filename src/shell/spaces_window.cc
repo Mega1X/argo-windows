@@ -213,8 +213,12 @@ void SpacesWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     case Act::kLater: {
       const int to = pressed.index + (pressed.act == Act::kEarlier ? -1 : 1);
       if (checking_) LOG(WARNING) << "check: manage spaces: moved to " << to + 1;
-      actions_.move(pressed.space, to);
-      Fill(pressed.space, pressed.act);
+      // After the press is over: the rows are made anew, and the pressed button goes with them.
+      CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<SpacesWindow> self, Pressable pressed, int to) {
+        if (!self->window_) return;
+        self->actions_.move(pressed.space, to);
+        self->Fill(pressed.space, pressed.act);
+      }, CefRefPtr<SpacesWindow>(this), pressed, to));
       return;
     }
     case Act::kOpen:

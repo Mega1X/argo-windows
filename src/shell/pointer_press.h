@@ -52,5 +52,7 @@ bool ControlHeld();
 bool ShiftHeld();
 bool AltHeld();
 bool LeftButtonHeld();
+// Runs `then` once the right button is up, at once when it is: a menu opened under a held button gets its release.
+void AfterRightRelease(std::function<void()> then);
 
 }  // namespace argo

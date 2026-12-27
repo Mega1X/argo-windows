@@ -148,8 +148,8 @@ builds behave the same.
 - **App icon**: the Mac's fluid A on a cream plate, on argo.exe, the installer, the Start menu, every
   window's title bar and the taskbar. argo.exe is CEF's bootstrap.exe copied, so the build writes the
   icon into it afterwards (`tools/set_exe_icon.cc`).
-- **Argo's menu**: the ⋯ button at the sidebar's top, or Alt+F, has what the Mac keeps in its menu bar: new tabs and
-  windows, zoom, history, downloads, the Library, spaces, printing, tools, Settings and Help, each with its keys as they
+- **Argo's menu**: the Menu button at the sidebar's top, or Alt+F, has what the Mac keeps in its menu bar: new tabs and
+  windows, zoom with its buttons in the row, bookmarks (the space's favorites and pinned tabs, and adding the page to them), history, downloads, the Library, spaces, printing, tools, Settings and Help, each with its keys as they
   are now. What needs a website is off on Argo's own pages. **About Argo** in it shows the version and the engine and
   where updates stand; **Check for updates** opens the same window and checks, and its button restarts Argo once an
   update is ready.
@@ -160,7 +160,8 @@ builds behave the same.
   An installer that was downloaded but didn't run is used again, not downloaded again.
   Argo also checks on its own once a day. A build from source (version "dev") never updates.
 - **Releases**: pushing a tag like `v0.1.0` builds that version, checks it, and publishes a GitHub
-  release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). Check for
+  release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). A release published on
+  GitHub gets the same files in about half an hour, and the version before stays the latest until then. Check for
   Updates reads `releases/latest/download/argo-update.json`, so it needs releases anyone can
   download: a public repository, or `-DARGO_UPDATE_FEED=` pointing somewhere public.
 - **New Blank Window** in the bar opens a window of your own profile whose sidebar is its own
@@ -335,7 +336,7 @@ builds behave the same.
   history on this PC; Settings, Previews turns it off.
 - **New documents**: pick Google Docs, Notion, Word or Confluence in Settings, Command bar and the bar gets a command that
   makes one, such as New Google Doc. Each profile has its own choice.
-- **Mail and calendar cards**: rest the pointer on a Gmail or Outlook favorite or pinned tab and a card lists your unread mail; on
+- **Mail and calendar cards**: rest the pointer on a Gmail or Outlook tab and a card lists your unread mail; on
   Google Calendar, Outlook Calendar or Notion Calendar, what's left of today, where a click on a call that is on or about to
   start joins it. Argo asks the site only then, with the space's own sign-in, and keeps nothing. Settings, Previews turns
   each off.

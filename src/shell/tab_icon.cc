@@ -8,6 +8,7 @@
 
 #include "core/argocore.h"
 #include "core/profile.h"
+#include "include/cef_parser.h"
 #include "include/wrapper/cef_helpers.h"
 #include "shell/tab_icon_pixels.h"
 
@@ -111,6 +112,16 @@ std::string DescribeTabIcon(const std::string& key) {
   }
   return std::string(colored * 4 > covered && covered ? "in color, " : "plain, ") + std::to_string(covered) + " of " +
          std::to_string(pixels.size() / 4) + " pixels";
+}
+
+std::string IconData(CefRefPtr<CefImage> icon) {
+  if (!icon || icon->IsEmpty()) return std::string();
+  int width = 0, height = 0;
+  CefRefPtr<CefBinaryValue> png = icon->GetAsPNG(2.0f, true, width, height);
+  if (!png || !png->GetSize()) return std::string();
+  std::vector<unsigned char> bytes(png->GetSize());
+  png->GetData(bytes.data(), bytes.size(), 0);
+  return "data:image/png;base64," + CefBase64Encode(bytes.data(), bytes.size()).ToString();
 }
 
 }  // namespace argo

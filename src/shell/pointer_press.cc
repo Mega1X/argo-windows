@@ -3,7 +3,10 @@
 #include <chrono>
 #include <utility>
 
+#include "include/base/cef_callback.h"
+#include "include/cef_task.h"
 #include "include/views/cef_display.h"
+#include "include/wrapper/cef_closure_task.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -185,6 +188,18 @@ bool LeftButtonHeld() {
 #else
   return false;
 #endif
+}
+
+void AfterRightRelease(std::function<void()> then) {
+#if defined(_WIN32)
+  // The button itself, whichever hand the mouse is set for.
+  if (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_LBUTTON : VK_RBUTTON) < 0) {
+    CefPostDelayedTask(TID_UI, base::BindOnce(&AfterRightRelease, std::move(then)), 15);
+    return;
+  }
+#endif
+  // After the release has reached the window it was over.
+  CefPostTask(TID_UI, base::BindOnce([](std::function<void()> run) { run(); }, std::move(then)));
 }
 
 bool AltHeld() {

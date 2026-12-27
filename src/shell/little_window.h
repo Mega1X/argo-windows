@@ -140,6 +140,7 @@ class LittleWindow : public CefWindowDelegate,
   bool in_front_ = false;
   std::chrono::steady_clock::time_point last_used_ = std::chrono::steady_clock::now();
   bool moved_ = false;
+  bool sent_off_ = false;  // its page was told to close without asking
   int opened_width_ = 0, opened_height_ = 0;  // a size it opened at isn't the person's choice  // its page went to a browser window: it closes without asking
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> bar_;
