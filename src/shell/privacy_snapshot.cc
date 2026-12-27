@@ -101,7 +101,7 @@ void PrivacySnapshot::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   window->SetAccelerator(kCloseReturn, kKeyReturn, false, false, false, false);
   window->SetAccelerator(kCloseEscape, kKeyEscape, false, false, false, false);
-  window->CenterWindow(SizeAroundContents(window, kWidth, 300));
+  CenterInFront(window, SizeAroundContents(window, kWidth, 300));
   window->Show();
   FitWindow(window, kWidth, 300, "privacy snapshot", checking_);
   done_->RequestFocus();

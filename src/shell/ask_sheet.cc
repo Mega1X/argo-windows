@@ -90,7 +90,7 @@ void AskSheet::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window->AddChildView(buttons);
 
   window->SetAccelerator(kDismiss, kKeyEscape, false, false, false, false);
-  window->CenterWindow(SizeAroundContents(window, kWidth, 150));
+  CenterInFront(window, SizeAroundContents(window, kWidth, 150));
   if (parent_) {
     // Near the top of Argo's window, over the page that asks.
     const CefRect over = parent_->GetBounds();
