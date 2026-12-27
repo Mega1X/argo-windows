@@ -73,6 +73,7 @@
 #include "shell/spaces_window.h"
 #include "shell/sync.h"
 #include "shell/updates.h"
+#include "shell/window_fit.h"
 #include "shell/pointer_press.h"
 #include "shell/row_paint.h"
 #include "shell/tab_icon.h"
@@ -584,6 +585,33 @@ std::string BrowserWindow::LastUsedSpace() {
 }
 
 // static
+BrowserWindow* BrowserWindow::LastInFront() {
+  BrowserWindow* last = nullptr;
+  for (BrowserWindow* window : OpenWindows()) {
+    // One that is only opening hasn't been in front.
+    if (window->window_closing_ || !window->window_ || !window->activated_) continue;
+    if (!last || window->activated_ > last->activated_) last = window;
+  }
+  return last;
+}
+
+// static
+CefRect BrowserWindow::ScreenOfLast() {
+  BrowserWindow* last = LastInFront();
+  // The website check's: a build machine has one screen, so part of it stands in for Argo's.
+  if (const char* test = last && last->checking_ ? std::getenv("ARGO_TEST_SCREEN") : nullptr) {
+    CefRect area;
+    std::stringstream numbers(test);
+    if (numbers >> area.x >> area.y >> area.width >> area.height) return area;
+  }
+  CefRefPtr<CefDisplay> display = last ? last->window_->GetDisplay() : nullptr;
+  if (!display) display = CefDisplay::GetPrimaryDisplay();
+  return display ? display->GetWorkArea() : CefRect(0, 0, 1920, 1080);
+}
+
+CefRect ScreenInFront() { return BrowserWindow::ScreenOfLast(); }
+
+// static
 void BrowserWindow::NoticeInFront(const std::string& text) {
   BrowserWindow* last = nullptr;
   for (BrowserWindow* window : OpenWindows()) {
@@ -860,7 +888,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->SetTitle("Argo");
     sidebar_->SetVisible(true);
     NewTab(std::string());
-    window->CenterWindow(CefSize(kWindowWidth, kWindowHeight));
+    CenterInFront(window, CefSize(kWindowWidth, kWindowHeight));
     window->Show();
     activated_ = ++g_activations;
     BringOutToolbar();
@@ -875,7 +903,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
     window->SetTitle(look.title);
     sidebar_->SetVisible(true);
     NewTab(first_);
-    window->CenterWindow(CefSize(kWindowWidth, kWindowHeight));
+    CenterInFront(window, CefSize(kWindowWidth, kWindowHeight));
     window->Show();
     activated_ = ++g_activations;
     BringOutToolbar();
@@ -919,7 +947,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   } else {
     NewTab(first_);
   }
-  window->CenterWindow(CefSize(kWindowWidth, kWindowHeight));
+  CenterInFront(window, CefSize(kWindowWidth, kWindowHeight));
   // A window reopened at launch goes where it was, while enough of it is on a screen.
   bool placed = false;
   if (restored_ && restored_->frame) {
@@ -939,7 +967,9 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // A window after the first goes down and right of the one in front.
   for (BrowserWindow* other : OpenWindows()) {
     if (placed || restored_) break;
-    if (other == this || !other->window_ || !other->window_->IsActive()) continue;
+    // Not IsActive: Argo's menu, closing, can have the focus still.
+    if (other == this || other != LastInFront()) continue;
+    if (other->window_->IsMaximized() || other->window_->IsMinimized() || other->window_->IsFullscreen()) break;
     const CefRect from = other->window_->GetBounds();
     CefRefPtr<CefDisplay> display = other->window_->GetDisplay();
     if (!display) break;

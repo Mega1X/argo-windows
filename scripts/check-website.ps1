@@ -127,6 +127,7 @@
 #   capture   - example.com, then Capture Full Page (and capture-portrait: Capture in Portrait
 #               Mode) from the bar: the page is copied as a picture, the portrait one 1170x2532
 #   menu, menu-about - the menu button opens Argo's menu, and About Argo in it the About window (about-close: Escape)
+#   about-screen - the About window opens on the screen Argo is on
 #   menu-zoom, menu-bookmarks, menu-saved, menu-mouse, menu-beside, menu-again - zoom from its row, the page added to the favorites and
 #               opened from Bookmarks, a row pressed, and the menu closed by a press on the page or on its button
 #   menu-updates - Check for updates in the menu (Alt+F): the About window finds one ready, and its button restarts
@@ -1484,6 +1485,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # (A time of 60 or more counts as none.)
   $checks += Test-Argo "menu-window" "https://example.com/" "menubutton:||click:||chord:57||chord:0D||shot:menu-window-open||chord:53||chord:0D" $null $null "loaded 200 https://example.com/" "check: stay on top on" '{"searchSuggestions": false}' $null 45
   $checks += Test-Argo "menu-about" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D||shot:about-open" $null $null "loaded 200 https://example.com/" "check: about: Version dev: This copy of Argo was built from source" '{"searchSuggestions": false}' $null 20
+  # About opens on the screen Argo is on, not always the main one: here the left part of the one there is.
+  $env:ARGO_TEST_SCREEN = "0 0 500 700"
+  $checks += Test-Argo "about-screen" "https://example.com/" "menubutton:||click:||chord:26||chord:26||chord:0D" $null $null "loaded 200 https://example.com/" "check: about is on Argo's screen" '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_TEST_SCREEN
   # Alt+F with the pointer resting where the menu opens: the keys still count from its end, to Check for updates.
   $checks += Test-Argo "menu-rest" "https://example.com/" "menubutton:||move:60,240||chord:12+46||chord:26||chord:26||chord:26||shot:menu-rest-open||chord:0D" $null $null "loaded 200 https://example.com/" "check: command aboutUpdates" '{"searchSuggestions": false}' $null 45
   $checks += Test-Argo "about-close" "https://example.com/" "{F6}||about this browser{ENTER}||{ESC}" $null $null "loaded 200 https://example.com/" "check: about closed" '{"searchSuggestions": false}' $null 20

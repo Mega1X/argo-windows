@@ -92,6 +92,9 @@ class BrowserWindow : public CefWindowDelegate,
   static std::string LastUsedSpace();
   // Brings the browser window used last to the front; false when none is open.
   static bool ActivateLastUsed();
+  // The window last in front, null before there is one; and the work area of the screen it is on (window_fit.h).
+  static BrowserWindow* LastInFront();
+  static CefRect ScreenOfLast();
   // Agents in Argo (agent_tabs.cc). AgentTabs: one of the server's requests about tabs ("tabs", "open", "show",
   // "closeTab", "update", "page"), answered; null for a tab that isn't there. AgentBrowser: a page it named, by its
   // browser's id. AgentWindow: the window with `tab`, else the one used last.

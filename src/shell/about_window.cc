@@ -58,6 +58,11 @@ std::string ArgoInfo() {
 void AboutWindow::Open(bool checking, bool check) {
   CEF_REQUIRE_UI_THREAD();
   if (CefRefPtr<AboutWindow> shown = Shown(); shown && shown->window_) {
+    // From another screen, it comes to this one.
+    const CefRect area = ScreenInFront(), at = shown->window_->GetBounds();
+    if (at.x + at.width <= area.x || at.x >= area.x + area.width || at.y + at.height <= area.y || at.y >= area.y + area.height) {
+      CenterInFront(shown->window_, shown->window_->GetSize());
+    }
     shown->window_->Show();
     shown->window_->Activate();
     if (checking) LOG(WARNING) << "check: about brought forward";
@@ -131,9 +136,14 @@ void AboutWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   Refresh();
 
   window->SetAccelerator(kClose, kKeyEscape, false, false, false, false);
-  window->CenterWindow(SizeAroundContents(window, kWidth, 280));
+  CenterInFront(window, SizeAroundContents(window, kWidth, 280));
   window->Show();
   FitWindow(window, kWidth, 280, "about", checking_);
+  if (checking_) {
+    const CefRect area = ScreenInFront(), at = window->GetBounds();
+    const bool on = at.x >= area.x && at.y >= area.y && at.x + at.width <= area.x + area.width && at.y + at.height <= area.y + area.height;
+    LOG(WARNING) << "check: about is " << (on ? "on" : "off") << " Argo's screen, at " << at.x << " " << at.y;
+  }
   act_->RequestFocus();
 }
 

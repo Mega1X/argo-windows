@@ -5,11 +5,24 @@
 #include <algorithm>
 #include <string>
 
+#include "core/tabs.h"
 #include "include/base/cef_logging.h"
 #include "include/views/cef_window.h"
 #include "shell/sheet_color.h"
 
 namespace argo {
+
+// The work area of the screen that Argo's window last in front is on, the main screen without one (browser_window.cc).
+CefRect ScreenInFront();
+
+// CefWindow::CenterWindow puts a new window on the main screen, wherever Argo is: a person with two then sees nothing
+// open. This is for a window that isn't up yet.
+inline void CenterInFront(CefRefPtr<CefWindow> window, const CefSize& size) {
+  const CefRect area = ScreenInFront();
+  const int width = (std::min)(size.width, area.width), height = (std::min)(size.height, area.height);
+  const core::WindowSpot at = core::CenteredSpot(width, height, {area.x, area.y}, area.width, area.height);
+  window->SetBounds(CefRect(at.x, at.y, width, height));
+}
 
 // The window's size for `width` by its contents' height, or `least` when the contents don't say; wider when they need it.
 inline CefSize SizeAroundContents(CefRefPtr<CefWindow> window, int width, int least) {
