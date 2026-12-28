@@ -111,7 +111,10 @@ void BrowserWindow::MoveToolbar(core::ToolbarPlace place) {
     row->SetFlexForView(address_, 1);
     FloatBarRows();
   } else {
-    (was == core::ToolbarPlace::kAbove ? toolbar_ : toolbar_float_)->RemoveChildView(nav_);
+    const CefRefPtr<CefPanel> home = was == core::ToolbarPlace::kAbove ? toolbar_ : toolbar_float_;
+    // The share goes with the view: left on it, the row would take half of the sidebar's height.
+    home->GetLayout()->AsBoxLayout()->ClearFlexForView(nav_);
+    home->RemoveChildView(nav_);
   }
   if (place == core::ToolbarPlace::kSidebar) {
     row->ClearFlexForView(address_);
@@ -256,19 +259,31 @@ void BrowserWindow::WatchToolbar(int serial) {
 }
 
 bool BrowserWindow::OverToolbar(const CefPoint& at) {
-  if (!window_ || window_closing_ || !nav_ || !address_ || !PointerIn(window_->GetWindowHandle())) return false;
+  if (!window_ || window_closing_ || !nav_ || !address_ || !PointerIn(window_->GetWindowHandle()) || UnderOverlay(at)) return false;
   CefRefPtr<CefView> bar;
   if (toolbar_place_ == core::ToolbarPlace::kSidebar) {
-    if (sidebar_->IsVisible()) bar = nav_;
+    if (sidebar_->IsVisible()) bar = OverAddress(at) ? CefRefPtr<CefView>(address_) : CefRefPtr<CefView>(nav_);
   } else if (ToolbarOverPage()) {
     bar = toolbar_place_ == core::ToolbarPlace::kAbove ? toolbar_ : toolbar_float_;
   }
   if (!bar || !Holds(bar->GetBoundsInScreen(), at) || UnderOverlay(at)) return false;
-  // The field has its own menu, to cut and paste, and Back and Forward have their pages.
-  for (const CefRefPtr<CefView>& own : {CefRefPtr<CefView>(address_), CefRefPtr<CefView>(back_), CefRefPtr<CefView>(forward_)}) {
+  // While an address is typed the field keeps the engine's menu, and Back and Forward have their pages.
+  if (bar_->IsVisible() && OverAddress(at)) return false;
+  for (const CefRefPtr<CefView>& own : {CefRefPtr<CefView>(back_), CefRefPtr<CefView>(forward_)}) {
     if (Holds(own->GetBoundsInScreen(), at)) return false;
   }
   return true;
+}
+
+bool BrowserWindow::OverAddress(const CefPoint& at) {
+  return address_ && address_->IsDrawn() && Holds(address_->GetBoundsInScreen(), at);
+}
+
+void BrowserWindow::EditAddress(cef_text_field_commands_t command) {
+  // Not in use, the field shows a short address: with the keys it has the whole one, selected.
+  if (!address_->HasFocus()) address_->RequestFocus();
+  address_->ExecuteCommand(command);
+  CHECK_TRACE("address field edited from its menu");
 }
 
 }  // namespace argo

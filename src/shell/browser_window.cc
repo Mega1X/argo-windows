@@ -1696,7 +1696,8 @@ void BrowserWindow::BuildSidebar() {
   LayoutRow(new_tab_row_, new_tab_, 0);
   sidebar_->AddChildView(new_tab_row_);
 
-  tab_list_ = CefPanel::CreatePanel(nullptr);
+  // Reports its layouts to OnLayoutChanged.
+  tab_list_ = CefPanel::CreatePanel(this);
   CefBoxLayoutSettings list;
   list.horizontal = false;
   list.between_child_spacing = 2;
@@ -1718,8 +1719,7 @@ void BrowserWindow::BuildSidebar() {
   instant_label_->SetEnabledTextColors(Secondary());
   instant_row_->AddChildView(instant_label_);
   LayoutRow(instant_row_, instant_label_, 0);
-  // The scroll view reports its size changes to OnLayoutChanged.
-  tab_scroll_ = CefScrollView::CreateScrollView(static_cast<CefPanelDelegate*>(this));
+  tab_scroll_ = CefScrollView::CreateScrollView(nullptr);
   tab_scroll_->SetContentView(tab_list_);
   sidebar_->AddChildView(tab_scroll_);
   layout->SetFlexForView(tab_scroll_, 1);
@@ -1789,16 +1789,9 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
 }
 
 void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) {
-  // A scroll view's content keeps its own size: as wide as the sidebar, as tall
-  // as its rows.
-  if (tab_scroll_ && view->IsSame(tab_scroll_)) {
-    const int height = tab_list_->GetPreferredSize().height;
-    // Down to the bottom however few the rows: what is under the list paints the theme's colour, which every window
-    // shares, so it can be another space's.
-    // Room for the scroll bar only while there is one, so the rows end where the rest of the sidebar does.
-    const int width = new_bounds.width - (height > new_bounds.height ? tab_scroll_->GetVerticalScrollbarWidth() : 0);
-    tab_list_->SetSize(CefSize(width, (std::max)(height, new_bounds.height)));
-  }
+  // The scroll view lays the list out just before it decides on scroll bars. Sized any later, a list that was longer
+  // leaves bars around one that fits.
+  if (tab_list_ && view->IsSame(tab_list_)) FitTabList();
   // A split's panes have their lengths, not shares, once one is at the minimum: again at the new size.
   if (content_ && view->IsSame(content_)) {
     const Tab* shown = ShownTab();
@@ -1808,6 +1801,17 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
     // Outside the layout: the cards follow the page's area.
     if (!peeks_.empty()) CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::PlacePeeks, CefRefPtr<BrowserWindow>(this)));
   }
+}
+
+void BrowserWindow::FitTabList() {
+  if (!tab_scroll_ || !tab_list_) return;
+  const CefRect inside = tab_scroll_->GetBounds();
+  const int height = tab_list_->GetPreferredSize().height;
+  // Down to the bottom however few the rows: what is under the list paints the theme's colour, which every window
+  // shares, so it can be another space's.
+  // Room for the scroll bar only while there is one, so the rows end where the rest of the sidebar does.
+  const int width = inside.width - (height > inside.height ? tab_scroll_->GetVerticalScrollbarWidth() : 0);
+  tab_list_->SetSize(CefSize(width, (std::max)(height, inside.height)));
 }
 
 void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
@@ -1909,7 +1913,7 @@ void BrowserWindow::Relayout() {
   PlaceFindBar();
   if (toolbar_overlay_) ShowToolbarPlace();
   PlaceBarRows();
-  if (tab_scroll_) OnLayoutChanged(tab_scroll_, tab_scroll_->GetBounds());
+  FitTabList();
   if (checking_) TraceSidebar();
 }
 

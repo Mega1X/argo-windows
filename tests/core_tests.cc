@@ -849,6 +849,23 @@ void Menu() {
     CHECK(find(rows, id) != rows.end());
   }
 
+  // The toolbar's switch is in the menu itself, not in a submenu, and says what it does now.
+  const auto outside = [&](const std::vector<AppMenuRow>& menu, const std::string& id) {
+    const auto at = find(menu, id);
+    return at != menu.end() && std::count_if(menu.begin(), at, [](const AppMenuRow& row) { return row.id == ">"; }) ==
+                                   std::count_if(menu.begin(), at, [](const AppMenuRow& row) { return row.id == "<"; });
+  };
+  CHECK(outside(rows, "toggleToolbar") && find(rows, "toggleToolbar")->title == "Show toolbar above the page");
+  CHECK(find(rows, "autoHideToolbar") == rows.end());
+  state.toolbar = true;
+  const std::vector<AppMenuRow> above = AppMenu(state);
+  CHECK(outside(above, "toggleToolbar") && find(above, "toggleToolbar")->title == "Hide toolbar");
+  CHECK(find(above, "autoHideToolbar")->title == "Hide the toolbar until you need it");
+  state.toolbar_hides = true;
+  const std::vector<AppMenuRow> floating = AppMenu(state);
+  CHECK(find(floating, "autoHideToolbar")->title == "Keep the toolbar in sight");
+  state.toolbar = state.toolbar_hides = false;
+
   // On one of Argo's own pages, what needs a website is there but off.
   const std::vector<AppMenuRow> start = AppMenu(AppMenuState());
   CHECK(!find(start, "captureFullPage")->enabled && !find(start, "share")->enabled && find(start, "print")->enabled);
@@ -867,7 +884,7 @@ void Menu() {
   CHECK(find(incognito, "favoriteTab") == incognito.end() && find(incognito, "show:7") == incognito.end());
 
   // Submenus open and close in turn, and no line starts or ends a menu or follows another.
-  for (const std::vector<AppMenuRow>& menu : {rows, start, ready, incognito}) {
+  for (const std::vector<AppMenuRow>& menu : {rows, above, start, ready, incognito}) {
     bool inside = false;
     std::string before = "-";
     for (const AppMenuRow& row : menu) {

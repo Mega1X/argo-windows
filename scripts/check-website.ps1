@@ -505,6 +505,9 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: a sidebar row is too tall" -Quiet)) {
     throw "$name`: a sidebar row is too tall"
   }
+  if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: scroll bars around tabs that fit" -Quiet)) {
+    return "$name`: scroll bars around tabs that fit"
+  }
   $sidebar = Join-Path $data "sidebar.json"
   if (Test-Path $sidebar) { Write-Host "$name`: sidebar.json has $((Get-Item $sidebar).Length) bytes" }
   if (-not (Test-Path $result)) { return "$name`: never finished loading" }
@@ -1571,6 +1574,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "toolbar-kept" "https://example.com/" "chord:11+53||{F6}||example.org{ENTER}||shot:toolbar-alone" "toolbar-show" $null "loaded 200 https://example.com/" "check: address field says 'example.org" $null $null 30
   # The example.org tab from the check before comes back too, and either page can load first.
   $checks += Test-Argo "toolbar-hide" "https://example.com/" "menubutton:||rclick:||shot:toolbar-own-menu||chord:26||chord:0D" "toolbar-show" $null "loaded 200 https://example.*/" "check: toolbar in the sidebar" $null $null 25
+  # Shown and hidden again in one go, from Argo's menu and from the address field's own: the sidebar has its rows at the top
+  # again, and no scroll bars around tabs that fit (28 Dec).
+  $checks += Test-Argo "toolbar-back" "https://example.com/" "menubutton:||click:||shot:toolbar-app-menu||chord:53||chord:53||chord:0D||until:check: toolbar above the page||address:||rclick:||shot:toolbar-field-menu||chord:26||chord:0D||until:check: toolbar in the sidebar||address:||rclick:||shot:toolbar-sidebar-field-menu||{ESC}" $null $null "loaded 200 https://example.com/" "check: toolbar in the sidebar" '{"searchSuggestions": false}' $null 58
   $floating = '{"searchSuggestions": false, "showToolbar": true, "toolbarDefaultMigrated": true, "autoHideToolbar": true}'
   $checks += Test-Argo "toolbar-floats" "https://example.com/" "mouse:200||shot:toolbar-away||chord:11+4C||until:check: toolbar shown||shot:toolbar-floating||{ESC}||mouse:200||shot:toolbar-gone" $null $null "loaded 200 https://example.com/" "check: toolbar hidden" $floating $null 35
   $checks += Test-Argo "toolbar-pointer" "https://example.com/" "mouse:200||move:0,-360||until:check: toolbar shown||shot:toolbar-pointed||mouse:200" $null $null "loaded 200 https://example.com/" "check: toolbar hidden" $floating $null 30

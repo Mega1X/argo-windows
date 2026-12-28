@@ -56,17 +56,19 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state) {
        {"closeLittleWindows", "Close little windows"},
        {"-", ""},
        {"toggleSidebar", "Hide or show the sidebar"},
-       {"toggleToolbar", "Hide or show the toolbar"},
        {"toggleFullScreen", state.full_screen ? "Exit full screen" : "Full screen"},
-       {"stayOnTop", "Stay on top"},
-       {"<", ""},
+       {"stayOnTop", "Stay on top"}});
+  if (state.toolbar) add({{"autoHideToolbar", state.toolbar_hides ? "Keep the toolbar in sight" : "Hide the toolbar until you need it"}});
+  add({{"<", ""},
+       // In the menu itself: inside Window nobody found it.
+       {"toggleToolbar", state.toolbar ? "Hide toolbar" : "Show toolbar above the page", true, "", "\xEE\xA2\xA0"},  // E8A0
        {"-", ""},
        {"clearBrowsingData", "Clear browsing data\xE2\x80\xA6", true, "", "\xEE\x9D\x8D"},  // E74D
        {"print", "Print\xE2\x80\xA6", true, "", "\xEE\x9D\x89"},                      // E749
        {"addSplitView", "Split view", true, "", "\xEE\xA2\x9F"},                      // E89F
-       {"captureFullPage", "Capture full page", state.page, "", "\xEE\x9C\xA2"},      // E722
        {"find", "Find on page\xE2\x80\xA6", true, "", "\xEE\x9C\xA1"},                // E721
        {">", "More tools", true, "", "\xEE\xB1\xBA"},                                 // EC7A
+       {"captureFullPage", "Capture full page", state.page},
        {"savePageAs", "Save page as\xE2\x80\xA6", state.page},
        {"share", "Share\xE2\x80\xA6", state.page},
        {"copyURL", "Copy address", state.page},
