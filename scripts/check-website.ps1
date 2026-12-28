@@ -389,15 +389,16 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where Zap this is" }
       }
-      elseif ($part -match "^(row|dragto):(\d+)(?:,(-?\d+))?$|^edge:$|^drag:(-?\d+)$") {
+      elseif ($part -match "^(row|dragto):(\d+)(?:,(-?\d+))?$|^edge:(?<down>\d+)?$|^drag:(-?\d+)$") {
         # The sidebar's rows and edge, where Argo's log says they are: "row:2" and "edge:" put the pointer there,
+        # "edge:240" on the edge's line 240 below where the pointer is,
         # "dragto:3,10" drags from the pointer to 10 pixels below the middle of the third row, "drag:60" 60 to the right.
-        $row = $Matches[2]; $below = [int]$Matches[3]; $right = $Matches[4]; $drags = $part.StartsWith("drag")
+        $row = $Matches[2]; $below = [int]$Matches[3]; $right = $Matches[4]; $down = $Matches["down"]; $drags = $part.StartsWith("drag")
         $from = [System.Windows.Forms.Cursor]::Position
         $to = $null
         $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: sidebar edge (\d+) (\d+), rows(.*)$" | Select-Object -Last 1
         if ($right) { $to = @(($from.X + [int]$right), $from.Y) }
-        elseif ($at -and -not $row) { $to = @([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        elseif ($at -and -not $row) { $to = @([int]$at.Matches[0].Groups[1].Value, $(if ($down) { $from.Y + [int]$down } else { [int]$at.Matches[0].Groups[2].Value })) }
         elseif ($at) {
           $places = $at.Matches[0].Groups[3].Value.Trim() -split " "
           if ($places.Count -ge [int]$row) { $xy = $places[[int]$row - 1] -split ","; $to = @([int]$xy[0], ([int]$xy[1] + $below)) }
@@ -1475,6 +1476,12 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "menu-saved" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||shot:menu-saved-open||chord:28||chord:28||chord:0D" "menu-bookmarks" $null "loaded 200 https://example.com/" "check: argo menu shows a saved tab" '{"searchSuggestions": false}' $null 55
   # The mouse: a press on History in it runs that row, one on the page closes it, and so does a second on its button.
   $checks += Test-Argo "menu-mouse" "https://example.com/" "menubutton:||click:||move:60,240||click:" $null $null "loaded 200 https://example.com/" "check: view history" '{"searchSuggestions": false}' $null 25
+  # So does one where the menu covers the sidebar's edge, and a right press in it opens no menu of the sidebar under it.
+  $checks += Test-Argo "menu-edge" "https://example.com/" "menubutton:||click:||move:20,240||rclick:||move:-20,-240||edge:240||shot:menu-edge-open||click:" $null $null "loaded 200 https://example.com/" "check: view history" '{"searchSuggestions": false}' $null 35
+  $edgeLog = Join-Path $out "menu-edge.log"
+  if ((Test-Path $edgeLog) -and (Select-String -Path $edgeLog -SimpleMatch "check: sidebar menu: " -Quiet)) {
+    $checks += "menu-edge: a right press in Argo's menu opened the sidebar's under it"
+  }
   $checks += Test-Argo "menu-beside" "https://example.com/" "menubutton:||click:||mouse:300||click:" $null $null "loaded 200 https://example.com/" "check: argo menu closed" '{"searchSuggestions": false}' $null 25
   $checks += Test-Argo "menu-again" "https://example.com/" "menubutton:||click:||click:||shot:menu-shut" $null $null "loaded 200 https://example.com/" "check: argo menu closed" '{"searchSuggestions": false}' $null 25
   $againLog = Join-Path $out "menu-again.log"

@@ -112,6 +112,11 @@ void AgentPill::Hide() {
 bool AgentPill::Shown() { return Current().overlay && Current().overlay->IsValid(); }
 
 // static
+CefRefPtr<CefOverlayController> AgentPill::Overlay(CefRefPtr<CefWindow> window) {
+  return Shown() && Current().window->IsSame(window) ? Current().overlay : nullptr;
+}
+
+// static
 void AgentPill::Place(CefRefPtr<CefWindow> window) {
   if (Shown() && Current().window->IsSame(window)) Position(Current());
 }

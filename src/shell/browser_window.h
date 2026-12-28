@@ -770,6 +770,9 @@ class BrowserWindow : public CefWindowDelegate,
   // a tab's id, "f" a folder's, "g" a group's, "s" a split's.
   std::vector<core::SidebarRowPlace> SidebarRows();
   bool OverSidebar(const CefPoint& at);
+  // Whether something floating in the window (Argo's menu, a card, the tab switcher) is over this point: the mouse is its
+  // own there, whatever of the sidebar or the toolbar lies under it.
+  bool UnderOverlay(const CefPoint& at);
   // A right press on a row opens its menu, below the rows the space's. True takes the press.
   bool SidebarRightPress(const CefPoint& at);
   void ShowSidebarMenu(const std::string& key, const CefPoint& at);

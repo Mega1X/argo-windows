@@ -16,6 +16,7 @@
 #include "include/views/cef_fill_layout.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+#include "shell/agent_pill.h"
 #include "shell/browser_window.h"
 #include "shell/clipboard.h"
 #include "shell/overlay_paint.h"
@@ -141,10 +142,30 @@ std::vector<core::SidebarRowPlace> BrowserWindow::SidebarRows() {
   return rows;
 }
 
+bool BrowserWindow::UnderOverlay(const CefPoint& at) {
+  if (!window_) return false;
+  // Not the floating toolbar and a Peek's veil, which lie along the sidebar as the page does, nor a drag's own line.
+  std::vector<CefRefPtr<CefOverlayController>> over = {app_menu_.overlay, folder_preview_.overlay, preview_overlay_,
+                                                       bar_overlay_,      find_overlay_,           full_screen_hint_.overlay(),
+                                                       tab_toast_.overlay(), AgentPill::Overlay(window_)};
+  if (switcher_) over.push_back(switcher_->overlay);
+  if (speak_) over.push_back(speak_->overlay);
+  if (lens_) over.push_back(lens_->overlay);
+  for (const Peek& peek : peeks_) {
+    over.push_back(peek.overlay);
+    over.push_back(peek.bar_overlay);
+  }
+  const CefRect window = window_->GetClientAreaBoundsInScreen();
+  const CefPoint inside(at.x - window.x, at.y - window.y);
+  return std::any_of(over.begin(), over.end(), [&](const CefRefPtr<CefOverlayController>& overlay) {
+    return overlay && overlay->IsValid() && overlay->IsVisible() && Holds(overlay->GetBounds(), inside);
+  });
+}
+
 bool BrowserWindow::OverSidebar(const CefPoint& at) {
   // A window over this one, and the panels that open in the sidebar, keep their own clicks.
   return window_ && sidebar_ && tab_scroll_ && sidebar_->IsVisible() && tab_scroll_->IsVisible() && !window_closing_ && !(bar_ && bar_->IsVisible()) &&
-         PointerIn(window_->GetWindowHandle()) && Holds(sidebar_->GetBoundsInScreen(), at);
+         PointerIn(window_->GetWindowHandle()) && Holds(sidebar_->GetBoundsInScreen(), at) && !UnderOverlay(at);
 }
 
 // ---- The menus -----------------------------------------------------------------
@@ -722,7 +743,7 @@ bool BrowserWindow::OverSidebarEdge(const CefPoint& at) {
   if (at.y < side.y || at.y >= side.y + side.height) return false;
   // How far the pointer is outside the sidebar, on the page's side.
   const int out = core::SidebarOnRight() ? side.x - at.x : at.x - (side.x + side.width - 1);
-  return out >= -kEdgeInside && out <= kEdgeOutside;
+  return out >= -kEdgeInside && out <= kEdgeOutside && !UnderOverlay(at);
 }
 
 void BrowserWindow::ResizeSidebar(int width) {
