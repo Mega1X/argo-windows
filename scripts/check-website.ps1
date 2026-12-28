@@ -284,6 +284,16 @@ function Save-Screen($name) {
   Write-Host "screenshot-base64-end"
 }
 
+# The last line of Argo's log like $pattern. A slow machine takes its time to open the page that writes it: ten seconds
+# at most.
+function Wait-Said($log, $pattern) {
+  for ($wait = 0; ; $wait++) {
+    $said = Select-String -Path $log -Pattern $pattern | Select-Object -Last 1
+    if ($said -or $wait -ge 10) { return $said }
+    Start-Sleep 1
+  }
+}
+
 function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged, $settings, $archive, $linger, $closes) {
   $data = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-$(if ($reuse) { $reuse } else { $name })"
   $result = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-$name.txt"
@@ -349,13 +359,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       }
       elseif ($part -eq "back:") {
         # The pointer over the Back button, where Argo's log says it is.
-        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: back is at (\d+) (\d+)" | Select-Object -Last 1
+        $at = Wait-Said (Join-Path $data "argo.log") "check: back is at (\d+) (\d+)"
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where Back is" }
       }
       elseif ($part -eq "address:") {
         # The pointer over the address field, where Argo's log says it is.
-        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: address field is at (\d+) (\d+)" | Select-Object -Last 1
+        $at = Wait-Said (Join-Path $data "argo.log") "check: address field is at (\d+) (\d+)"
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where the address field is" }
       }
@@ -365,27 +375,27 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       }
       elseif ($part -eq "menubutton:") {
         # The pointer over the menu button, where Argo's log says it is.
-        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: menu button is at (\d+) (\d+)" | Select-Object -Last 1
+        $at = Wait-Said (Join-Path $data "argo.log") "check: menu button is at (\d+) (\d+)"
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where the menu button is" }
       }
       elseif ($part -match "^icon:(\d+)$") {
         # The pointer over one of the space editor's icons, where Argo's log says it is; "icon:25" is Save, after the 24.
         $number = [int]$Matches[1]
-        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: icons \d+ of \d+ in sight, at (.*)$" | Select-Object -Last 1
+        $at = Wait-Said (Join-Path $data "argo.log") "check: icons \d+ of \d+ in sight, at (.*)$"
         $places = if ($at) { @($at.Matches[0].Groups[1].Value.Trim() -split " ") } else { @() }
         if ($places.Count -ge $number) { $xy = $places[$number - 1] -split ","; $null = [Argo.Keys]::SetCursorPos([int]$xy[0], [int]$xy[1]) }
         else { Write-Host "$name`: the log doesn't say where icon $number is" }
       }
       elseif ($part -eq "peekexpand:") {
         # The pointer over a Peek's Open as Tab, where Argo's log says it is.
-        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: peek expand is at (\d+) (\d+)" | Select-Object -Last 1
+        $at = Wait-Said (Join-Path $data "argo.log") "check: peek expand is at (\d+) (\d+)"
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where the Peek's Open as Tab is" }
       }
       elseif ($part -eq "zapthis:") {
         # The pointer over "Zap this", where Argo's log says it is.
-        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: zap asks at (\d+) (\d+)" | Select-Object -Last 1
+        $at = Wait-Said (Join-Path $data "argo.log") "check: zap asks at (\d+) (\d+)"
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where Zap this is" }
       }
@@ -396,7 +406,7 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         $row = $Matches[2]; $below = [int]$Matches[3]; $right = $Matches[4]; $down = $Matches["down"]; $drags = $part.StartsWith("drag")
         $from = [System.Windows.Forms.Cursor]::Position
         $to = $null
-        $at = Select-String -Path (Join-Path $data "argo.log") -Pattern "check: sidebar edge (\d+) (\d+), rows(.*)$" | Select-Object -Last 1
+        $at = Wait-Said (Join-Path $data "argo.log") "check: sidebar edge (\d+) (\d+), rows(.*)$"
         if ($right) { $to = @(($from.X + [int]$right), $from.Y) }
         elseif ($at -and -not $row) { $to = @([int]$at.Matches[0].Groups[1].Value, $(if ($down) { $from.Y + [int]$down } else { [int]$at.Matches[0].Groups[2].Value })) }
         elseif ($at) {
@@ -470,10 +480,14 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   Start-Sleep 2
   Save-Screen $name
   # Seconds Argo gets to close by itself after that ($closes: longer for work that goes on after the keys).
-  if (-not $argo.WaitForExit(1000 * $(if ($closes) { $closes } else { 30 }))) {
+  $ended = $argo.WaitForExit(1000 * $(if ($closes) { $closes } else { 30 }))
+  $closed = -not $ended -and (Test-Path (Join-Path $data "argo.log")) -and (Select-String -Path (Join-Path $data "argo.log") -SimpleMatch "check: window closes" -Quiet)
+  # The window may have closed just now: Argo gets its time to end from there.
+  if ($closed) { $ended = $argo.WaitForExit(20000) }
+  if (-not $ended) {
     $argo.Kill(); Write-Host "$name`: Argo was still running"
     # Its window went and Argo stayed: nothing after its end happens either.
-    if ((Test-Path (Join-Path $data "argo.log")) -and (Select-String -Path (Join-Path $data "argo.log") -SimpleMatch "check: window closes" -Quiet)) { $script:crashes += "$name`: Argo stayed after its window closed" }
+    if ($closed) { $script:crashes += "$name`: Argo stayed after its window closed" }
   }
   # A crash on the way out loses what comes after it: a kept update's installer never starts.
   elseif ($argo.ExitCode -ne 0) { $script:crashes += "$name`: Argo ended with 0x$('{0:X}' -f $argo.ExitCode)"; Write-Host $script:crashes[-1] }
