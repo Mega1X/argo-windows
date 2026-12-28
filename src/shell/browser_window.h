@@ -898,10 +898,15 @@ class BrowserWindow : public CefWindowDelegate,
   void BringOutToolbar();
   void WatchToolbar(int serial);
   bool OverToolbar(const CefPoint& at);
+  bool OverAddress(const CefPoint& at);
+  // Cut, Copy and Paste from the address field's menu.
+  void EditAddress(cef_text_field_commands_t command);
   // The sidebar goes to the side Settings has it on.
   void PlaceSidebar();
   // The find bar over the page's corner, beside a sidebar on the right.
   void PlaceFindBar();
+  // The tab list's size in its scroll view: the view's own while its rows fit, or as tall as they are.
+  void FitTabList();
   void SettleSidebar();
   // Clear Cache and Refresh (`cookies` false) or Clear Cookies and Refresh on the shown page.
   void ClearSiteDataAndReload(bool cookies);

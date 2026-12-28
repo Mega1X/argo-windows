@@ -29,6 +29,8 @@ struct AppMenuState {
   bool incognito = false;
   bool own_space = false;  // incognito or blank: a window without the person's spaces
   bool full_screen = false;
+  bool toolbar = false;        // above the page, not in the sidebar
+  bool toolbar_hides = false;  // and out of sight until it is needed
   std::string update;      // the version of an update that waits for a restart
   std::string section;     // where the shown tab is: "favorite", "pinned" or "today"
   std::vector<AppMenuSaved> saved;

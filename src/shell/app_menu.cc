@@ -53,6 +53,8 @@ std::string BrowserWindow::AppMenuPageState() {
   state.incognito = incognito_;
   state.own_space = own_space_;
   state.full_screen = window_->IsFullscreen();
+  state.toolbar = toolbar_on_;
+  state.toolbar_hides = toolbar_hides_;
   state.update = CurrentUpdate().ready;
   if (tab) state.section = tab->section;
   if (!own_space_) {

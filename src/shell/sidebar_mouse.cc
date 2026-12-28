@@ -254,6 +254,7 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     place->SetBool("others", std::any_of(tabs_.begin(), tabs_.end(), [](const Tab& t) { return t.section == "today"; }));
     place->SetBool("pinned", std::any_of(order_.begin(), order_.end(), [this](const std::string& entry) { return EntrySection(entry) == "pinned"; }));
     place->SetBool("collapsed", CollapsedPinned().count(space_) > 0);
+    place->SetBool("toolbar", toolbar_on_);
     for (const core::SpaceInfo& space : spaces_) {
       if (space.id == space_) place->SetString("engine", space.engine);
     }
@@ -264,6 +265,8 @@ void BrowserWindow::ShowSidebarMenu(const std::string& key, const CefPoint& at) 
     place->SetBool("open", toolbar_on_);
     place->SetBool("hides", toolbar_hides_);
     place->SetBool("inSplit", page && page->split != 0);
+    place->SetBool("field", OverAddress(at));
+    place->SetBool("selected", address_->HasFocus() && address_->HasSelection());
   } else {
     return;  // its tab went meanwhile
   }
@@ -329,6 +332,9 @@ void BrowserWindow::RunSidebarItem(const std::string& item, const std::string& k
   CHECK_TRACE("sidebar menu picked " << item);
   if (key.empty()) {
     if (item == "newTab") NewTab(std::string());
+    else if (item == "fieldCut") EditAddress(CEF_TFC_CUT);
+    else if (item == "fieldCopy") EditAddress(CEF_TFC_COPY);
+    else if (item == "fieldPaste") EditAddress(CEF_TFC_PASTE);
     else RunCommand(item);
     return;
   }
@@ -885,6 +891,8 @@ void BrowserWindow::TraceSidebar() {
       LOG(WARNING) << "check: sidebar " << text;
       const CefRect menu = self->menu_->GetBoundsInScreen();
       LOG(WARNING) << "check: menu button is at " << menu.x + menu.width / 2 << " " << menu.y + menu.height / 2;
+      const CefRect field = self->address_->GetBoundsInScreen();
+      LOG(WARNING) << "check: address field is at " << field.x + field.width / 2 << " " << field.y + field.height / 2;
     }
     // What its views paint: the space's colour, and the shown tab's row its own from end to end.
     const Tab* shown = self->ShownTab();
@@ -902,9 +910,16 @@ void BrowserWindow::TraceSidebar() {
     paints("close", shown->close, self->ShownColor());
     // Under a list that ends early is the theme's colour, which can be another space's.
     if (self->tab_scroll_->IsDrawn() && self->tab_list_->GetBounds().height < self->tab_scroll_->GetBounds().height) wrong += " below-the-list";
+    // Scroll bars only around a list that is too long, and never one across.
+    if (self->tab_scroll_->IsDrawn() &&
+        (self->tab_scroll_->HasHorizontalScrollbar() ||
+         (self->tab_scroll_->HasVerticalScrollbar() &&
+          self->tab_list_->GetPreferredSize().height <= self->tab_scroll_->GetBounds().height))) {
+      LOG(WARNING) << "check: scroll bars around tabs that fit";
+    }
     // A row that grew takes the ones below it out of sight. Its words may ask for a little more than the row's height.
     int tallest = 0;
-    for (const CefRefPtr<CefPanel>& row : {self->space_row_, self->new_tab_row_, shown->row}) {
+    for (const CefRefPtr<CefPanel>& row : {self->nav_, self->space_row_, self->new_tab_row_, shown->row}) {
       if (row && row->IsDrawn()) tallest = (std::max)(tallest, row->GetBounds().height);
     }
     if (tallest > core::kRowHeight + 8) LOG(WARNING) << "check: a sidebar row is too tall: " << tallest;

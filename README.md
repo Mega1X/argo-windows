@@ -373,10 +373,11 @@ builds behave the same.
   Ctrl+K, F6 and a new tab bring it back for typing an address, and it hides again once the page
   has the keys; the space editor and the downloads list bring it back while they're open.
 - **The toolbar**: Back, Forward, Reload, the address and the menu are in the sidebar, as the Mac has the address to
-  begin with. Right-click there, or Settings, Appearance, puts them in a toolbar above the page, which stays with
+  begin with. The menu's Show toolbar above the page, a right-click there or on the sidebar, or Settings, Appearance, puts
+  them in a toolbar above the page, which stays with
   the sidebar hidden. Right-click the toolbar to hide it again, or to have it float over the page only while the pointer
-  is at the top (Automatically Hide Toolbar; Ctrl+L brings it out too). A split keeps it in sight. The menu's Window has
-  the switch as well, and it can get keys in Settings, Keyboard shortcuts: the Mac's are Developer Mode's here.
+  is at the top (Automatically Hide Toolbar; Ctrl+L brings it out too). A split keeps it in sight. It
+  can get keys in Settings, Keyboard shortcuts: the Mac's are Developer Mode's here.
 - **View History**: Ctrl+Y (the Mac's ⌘Y), Ctrl+H or the bar's View History opens a page of the
   pages you visited, newest first and grouped by day, with a field that narrows it as you type.
   It is built into the app from `history.json`, like the start page, and lists the newest 1,000.

@@ -33,11 +33,14 @@ public enum SidebarMenu {
         public var folder = ""        // the folder the tab is in
         public var folders: [[String]] = []  // the space's pinned folders, id and name
         public var engine = ""        // the space's own search engine, none for the default
+        public var toolbar = false    // of a space, the toolbar is above the page
+        public var field = false      // of the toolbar, the pointer is on its address field
+        public var selected = false   // and some of the address is selected
         public var hides = false      // the toolbar stays out of sight until it is needed; `open`: it is above the page
 
         enum CodingKeys: String, CodingKey {
             case kind, web, open, muted, named, customIcon, vertical, others, below, home, away, count, inSplit, panes, isPrivate, icon, space, spaces
-            case pins, pinned, collapsed, folder, folders, engine, hides
+            case pins, pinned, collapsed, folder, folders, engine, hides, toolbar, field, selected
         }
 
         public init(kind: String) { self.kind = kind }
@@ -56,7 +59,7 @@ public enum SidebarMenu {
             space = (try? c.decode(String.self, forKey: .space)) ?? ""
             spaces = (try? c.decode([[String]].self, forKey: .spaces)) ?? []
             pins = flag(.pins); pinned = flag(.pinned); collapsed = flag(.collapsed)
-            hides = flag(.hides)
+            hides = flag(.hides); toolbar = flag(.toolbar); field = flag(.field); selected = flag(.selected)
             folder = (try? c.decode(String.self, forKey: .folder)) ?? ""
             folders = (try? c.decode([[String]].self, forKey: .folders)) ?? []
             engine = (try? c.decode(String.self, forKey: .engine)) ?? ""
@@ -142,15 +145,22 @@ public enum SidebarMenu {
                         listed,
                         [Row("clearToday", "Clear Today", enabled: p.others)],
                         [Row("newSpace", "New Space…"), Row("manageSpaces", "Manage Spaces…"),
-                         Row("deleteSpace", "Delete Space…", enabled: p.spaces.count > 1)]]
+                         Row("deleteSpace", "Delete Space…", enabled: p.spaces.count > 1)],
+                        [toggleToolbar(shown: p.toolbar)]]
         case "toolbar":
             // The Mac's menu on the toolbar's address; a split's toolbar never hides by itself.
             let hides = p.open && !p.inSplit ? [Row("autoHideToolbar", "Automatically Hide Toolbar", checked: p.hides)] : []
-            sections = [[Row("copyURL", "Copy URL", enabled: p.web)],
-                        hides + [Row("toggleToolbar", p.open ? "Hide Toolbar" : "Show Toolbar Above the Page")]]
+            // This menu takes the place of the field's own, so it edits the address too.
+            let edits = p.field ? [Row("fieldCut", "Cut", enabled: p.selected), Row("fieldCopy", "Copy", enabled: p.selected),
+                                   Row("fieldPaste", "Paste"), Row("pasteAndGo", "Paste and Go")] : []
+            sections = [edits, [Row("copyURL", "Copy URL", enabled: p.web)], hides + [toggleToolbar(shown: p.open)]]
         default: return []
         }
         return Array(sections.filter { !$0.isEmpty }.joined(separator: [Row.line]))
+    }
+
+    private static func toggleToolbar(shown: Bool) -> Row {
+        Row("toggleToolbar", shown ? "Hide Toolbar" : "Show Toolbar Above the Page")
     }
 
     /// Where the tab is kept: pinned, among the favorites, in a folder, and back on the page it was pinned on.

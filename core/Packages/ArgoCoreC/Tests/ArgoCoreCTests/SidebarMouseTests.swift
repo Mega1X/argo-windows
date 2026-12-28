@@ -61,7 +61,7 @@ struct SidebarMouseTests {
         let plain = ids(#"{"kind":"space","spaces":[["A","One"]]}"#)
         #expect(plain == ["editSpace", "editTheme", ">", "spaceEngine:", "spaceEngine:google", "spaceEngine:duckduckgo", "spaceEngine:bing",
                           "spaceEngine:kagi", "<", "-", "newTab", "newFolder", "newLiveFolder", "-", "clearToday", "-", "newSpace",
-                          "manageSpaces", "deleteSpace"])
+                          "manageSpaces", "deleteSpace", "-", "toggleToolbar"])
         let full = SidebarMenu.lines(#"{"kind":"space","pinned":true,"collapsed":true,"engine":"bing","folders":[["F","R"]],"spaces":[["A",""],["B",""]]}"#)
             .split(separator: "\n")
         #expect(full.contains("collapsePinned\tExpand Pinned Tabs\t") && full.contains("resetSpaceTabs\tReset All Pinned Tabs\t"))
@@ -73,6 +73,12 @@ struct SidebarMouseTests {
         #expect(SidebarMenu.lines(#"{"kind":"toolbar"}"#) == "copyURL\tCopy URL\td\n-\t\t\ntoggleToolbar\tShow Toolbar Above the Page\t")
         #expect(SidebarMenu.lines(#"{"kind":"toolbar","web":true,"open":true,"hides":true}"#)
             == "copyURL\tCopy URL\t\n-\t\t\nautoHideToolbar\tAutomatically Hide Toolbar\tc\ntoggleToolbar\tHide Toolbar\t")
+        // On the address it edits the address too, and the space's menu has the switch for whoever looks there.
+        #expect(ids(#"{"kind":"toolbar","field":true}"#)
+            == ["fieldCut", "fieldCopy", "fieldPaste", "pasteAndGo", "-", "copyURL", "-", "toggleToolbar"])
+        #expect(SidebarMenu.lines(#"{"kind":"toolbar","field":true}"#).contains("fieldCut\tCut\td"))
+        #expect(SidebarMenu.lines(#"{"kind":"toolbar","field":true,"selected":true}"#).contains("fieldCut\tCut\t\n"))
+        #expect(SidebarMenu.lines(#"{"kind":"space","toolbar":true}"#).hasSuffix("toggleToolbar\tHide Toolbar\t"))
         // A split's never hides by itself.
         #expect(!ids(#"{"kind":"toolbar","open":true,"hides":true,"inSplit":true}"#).contains("autoHideToolbar"))
     }
