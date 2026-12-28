@@ -163,7 +163,7 @@ builds behave the same.
   Opening Argo while its update still installs leaves it to the installer, which opens the new version when it's done.
   An installer that was downloaded but didn't run is used again, not downloaded again.
   Argo also checks on its own once a day. A build from source (version "dev") never updates.
-- **Releases**: pushing a tag like `v0.1.0` builds that version, checks it, and publishes a GitHub
+- **Releases**: pushing a tag like `v0.1.0` builds that version, checks that the installed Argo says so, and publishes a GitHub
   release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). A release published on
   GitHub gets the same files in about half an hour, and the version before stays the latest until then. Check for
   Updates reads `releases/latest/download/argo-update.json`, so it needs releases anyone can

@@ -331,6 +331,7 @@ void CheckForUpdates(bool asked) {
 void StartUpdateChecks(bool checking) {
   CEF_REQUIRE_UI_THREAD();
   Shared().checking = checking;
+  UPDATE_TRACE("version " << ARGO_VERSION);
   if (checking || !core::ArgoCoreLoaded()) return;
   CefPostDelayedTask(TID_UI, base::BindOnce(&OwnCheck), kFirstCheckMs);
 }
