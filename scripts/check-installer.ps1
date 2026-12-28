@@ -3,8 +3,8 @@
 # browser, opens a page file through it as Windows would, runs Set as Default Browser, then uninstalls it and checks
 # that it's gone. Used by the Windows build.
 #
-#   scripts\check-installer.ps1 build\installer\ArgoSetup.exe
-param([Parameter(Mandatory = $true)][string]$Setup)
+#   scripts\check-installer.ps1 build\installer\ArgoSetup.exe [version]
+param([Parameter(Mandatory = $true)][string]$Setup, [string]$Version = "dev")
 $ErrorActionPreference = "Stop"
 $failures = @()
 function Fail($text) { $script:failures += $text; Write-Host "installer check: $text" }
@@ -94,6 +94,10 @@ Write-Host "installed: $loaded"
 if ($loaded -notlike "loaded * file:///*argo%20install%20page.html") { Fail "the page file didn't open: '$loaded'" }
 if (-not ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: default browser: choose, registered, settings ms-settings:defaultapps?registeredAppUser=Argo" -Quiet))) {
   Fail "Set as Default Browser didn't offer Windows' Default apps for the installed Argo"
+}
+# The version the installed Argo compares with the feed's: any other, and it would ask to update for ever.
+if (-not ((Test-Path $log) -and (Select-String -Path $log -Pattern "check: update: version $([regex]::Escape($Version))\s*$" -Quiet))) {
+  Fail "the installed Argo isn't version $Version"
 }
 
 # An update, with Argo opened again before it's done: that copy ends at once instead of holding the files being replaced,

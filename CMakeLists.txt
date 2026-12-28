@@ -29,6 +29,10 @@ option(ARGO_CORE_ONLY "Build only src/core and its tests, without CEF" OFF)
 option(ARGO_SWIFT_CORE "Build ArgoCore with Swift and ship it beside Argo" OFF)
 
 set(ARGO_VERSION "dev" CACHE STRING "Argo's version, as Copy Browser Info names it")
+if(NOT ARGO_VERSION MATCHES "^(dev|[0-9]+(\\.[0-9]+)+)$")
+  message(FATAL_ERROR "ARGO_VERSION is \"${ARGO_VERSION}\", not a version like 0.4.1 (PowerShell needs quotes around the "
+                      "whole option: scripts/configure.ps1)")
+endif()
 set(ARGO_BUILD "" CACHE STRING "The build's number, shown after the version")
 set(ARGO_UPDATE_FEED "https://github.com/Mega1X/argo-windows/releases/latest/download/argo-update.json"
     CACHE STRING "Where Check for Updates reads the newest release (src/shell/updates.cc)")

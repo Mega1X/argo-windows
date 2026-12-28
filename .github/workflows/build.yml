@@ -14,6 +14,9 @@ jobs:
       - run: cmake -S . -B build-core -DARGO_CORE_ONLY=ON
       - run: cmake --build build-core
       - run: ctest --test-dir build-core --output-on-failure
+      - name: A release's version reaches the build
+        shell: pwsh
+        run: scripts/check-version.ps1
 
   model:
     name: Argo model (Windows)
