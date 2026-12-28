@@ -14,6 +14,7 @@ class FullScreenHint {
   // `pressed`: what a click on them does, if anything.
   void Show(CefRefPtr<CefWindow> window, const std::string& text, std::function<void()> pressed = nullptr);
   void Hide();
+  CefRefPtr<CefOverlayController> overlay() const { return overlay_; }
   // The window is gone, and the overlay with it.
   void Forget() { overlay_ = nullptr; }
 

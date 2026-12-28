@@ -263,7 +263,7 @@ bool BrowserWindow::OverToolbar(const CefPoint& at) {
   } else if (ToolbarOverPage()) {
     bar = toolbar_place_ == core::ToolbarPlace::kAbove ? toolbar_ : toolbar_float_;
   }
-  if (!bar || !Holds(bar->GetBoundsInScreen(), at)) return false;
+  if (!bar || !Holds(bar->GetBoundsInScreen(), at) || UnderOverlay(at)) return false;
   // The field has its own menu, to cut and paste, and Back and Forward have their pages.
   for (const CefRefPtr<CefView>& own : {CefRefPtr<CefView>(address_), CefRefPtr<CefView>(back_), CefRefPtr<CefView>(forward_)}) {
     if (Holds(own->GetBoundsInScreen(), at)) return false;
