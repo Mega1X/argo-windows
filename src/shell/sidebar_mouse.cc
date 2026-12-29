@@ -977,7 +977,10 @@ void BrowserWindow::WatchSidebar() {
     return false;
   };
   drag.passed = [](const CefPoint& at) {
-    for (BrowserWindow* window : Windows()) window->FolderHover(at);
+    for (BrowserWindow* window : Windows()) {
+      window->FolderHover(at);
+      window->WatchTabScroll(at);
+    }
   };
   WatchPointerDrags(std::move(drag));
 }

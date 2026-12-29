@@ -912,6 +912,9 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefView> BuildTabScroll();
   void PlaceTabBarSoon();
   void PlaceTabBar();
+  void HideEngineBar();
+  // The wheel moves the list without a word: followed for as long as the pointer is over it.
+  void WatchTabScroll(const CefPoint& at);
   void ScrollTabsTo(int offset);
   void KeepShownTabInSight();
   bool PressTabBar(const CefPoint& at);
@@ -1317,7 +1320,9 @@ class BrowserWindow : public CefWindowDelegate,
   int thumb_length_ = 0;
   bool tab_bar_asked_ = false;
   bool menu_in_full_ = true;
-  int tabs_traced_ = 0;  // how far the list was scrolled when a check was last told
+  int tabs_at_ = 0;            // how far the list was scrolled when the bar was last placed
+  int tab_past_edge_ = 0;      // how far the scroll view goes past tab_clip_: the engine's bar
+  bool tab_scroll_watched_ = false;
   CefRefPtr<CefPanel> tab_list_;
   CefRefPtr<CefPanel> tab_divider_;  // between favorites and pinned tabs, and Today
   CefRefPtr<CefPanel> content_;

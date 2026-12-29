@@ -10,6 +10,7 @@
 #include "include/views/cef_box_layout.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "shell/browser_window.h"
+#include "shell/pointer_press.h"
 
 #define CHECK_TRACE(msg)                             \
   do {                                               \
@@ -18,8 +19,6 @@
 
 namespace argo {
 namespace {
-
-constexpr int kPastEdge = 48;
 
 bool Holds(const CefRect& rect, const CefPoint& at) {
   return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
@@ -31,13 +30,9 @@ CefRefPtr<CefView> BrowserWindow::BuildTabScroll() {
   tab_scroll_ = CefScrollView::CreateScrollView(nullptr);
   tab_scroll_->SetContentView(tab_list_);
   tab_clip_ = CefPanel::CreatePanel(this);
-  CefBoxLayoutSettings wide;
-  wide.horizontal = true;
-  // Wider than any bar of Windows: it has no width to ask for before the view is in a window.
-  wide.inside_border_insets = {0, 0, 0, -kPastEdge};
-  CefRefPtr<CefBoxLayout> clip = tab_clip_->SetToBoxLayout(wide);
   tab_clip_->AddChildView(tab_scroll_);
-  clip->SetFlexForView(tab_scroll_, 1);
+  tab_past_edge_ = -1;
+  HideEngineBar();
 
   tab_bar_ = CefPanel::CreatePanel(this);
   tab_thumb_ = CefPanel::CreatePanel(this);
@@ -54,6 +49,19 @@ CefRefPtr<CefView> BrowserWindow::BuildTabScroll() {
   return tab_side_;
 }
 
+void BrowserWindow::HideEngineBar() {
+  // No further than its width: what the rows scroll in has a layer of its own, which tab_clip_ doesn't cut off, and would
+  // lie over Argo's bar. The width is only known once the view is in a window.
+  const int wide = tab_scroll_->GetVerticalScrollbarWidth();
+  if (wide == tab_past_edge_) return;
+  tab_past_edge_ = wide;
+  CefBoxLayoutSettings row;
+  row.horizontal = true;
+  row.inside_border_insets = {0, 0, 0, -wide};
+  tab_clip_->SetToBoxLayout(row)->SetFlexForView(tab_scroll_, 1);
+  tab_clip_->Layout();
+}
+
 void BrowserWindow::PlaceTabBarSoon() {
   // Outside the layout or the scroll that asks for it, once for all of them.
   if (std::exchange(tab_bar_asked_, true)) return;
@@ -65,11 +73,15 @@ void BrowserWindow::PlaceTabBarSoon() {
 
 void BrowserWindow::PlaceTabBar() {
   if (!window_ || window_closing_ || !tab_bar_ || !tab_list_) return;
+  HideEngineBar();
   const core::ScrollThumb thumb =
       core::ThumbFor(tab_clip_->GetBounds().height, tab_list_->GetBounds().height, -tab_list_->GetPosition().y);
   thumb_length_ = thumb.length;
   const int scrolled = -tab_list_->GetPosition().y;
-  if (std::exchange(tabs_traced_, scrolled) != scrolled) CHECK_TRACE("tabs scrolled to " << scrolled);
+  if (std::exchange(tabs_at_, scrolled) != scrolled && checking_) {
+    LOG(WARNING) << "check: tabs scrolled to " << scrolled;
+    TraceSidebar();
+  }
   if (thumb.length) {
     CefBoxLayoutSettings column;
     column.horizontal = false;
@@ -84,6 +96,18 @@ void BrowserWindow::PlaceTabBar() {
   } else if (thumb.length) {
     tab_bar_->Layout();
   }
+}
+
+void BrowserWindow::WatchTabScroll(const CefPoint& at) {
+  constexpr int64_t kEach = 40;
+  if (tab_scroll_watched_ || !tab_bar_ || !tab_bar_->IsDrawn() || !Holds(tab_clip_->GetBoundsInScreen(), at)) return;
+  tab_scroll_watched_ = true;
+  CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    self->tab_scroll_watched_ = false;
+    if (!self->window_ || self->window_closing_ || !self->tab_list_) return;
+    if (-self->tab_list_->GetPosition().y != self->tabs_at_) self->PlaceTabBar();
+    if (const std::optional<CefPoint> now = PointerAt()) self->WatchTabScroll(*now);
+  }, CefRefPtr<BrowserWindow>(this)), kEach);
 }
 
 void BrowserWindow::ScrollTabsTo(int offset) {

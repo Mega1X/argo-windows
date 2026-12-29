@@ -389,7 +389,14 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       elseif ($part -eq "tabbar:") {
         # The pointer over the tab list's scroll bar, where Argo's log says it is.
         $at = Wait-Said (Join-Path $data "argo.log") "check: tab bar is at (\d+) (\d+)"
-        if ($at) { Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value }
+        if ($at) {
+          # The picture has to show it, too: what the rows scroll in can lie over it.
+          $x = Get-Scaled $at.Matches[0].Groups[1].Value; $y = Get-Scaled $at.Matches[0].Groups[2].Value
+          $spot = New-Object System.Drawing.Bitmap 9, 1
+          [System.Drawing.Graphics]::FromImage($spot).CopyFromScreen($x - 8, $y, 0, 0, (New-Object System.Drawing.Size 9, 1))
+          $script:tabBarSeen = $spot.GetPixel(0, 0).ToArgb() -ne $spot.GetPixel(8, 0).ToArgb()
+          Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value
+        }
         else { Write-Host "$name`: the log doesn't say where the tabs' scroll bar is" }
       }
       elseif ($part -match "^icon:(\d+)$") {
@@ -1527,9 +1534,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     Set-Content -Path $longFile -Value "<!doctype html><title>Long list $n</title><p>Page $n" -Encoding ascii
     ([System.Uri]$longFile).AbsoluteUri
   }) -join "|")
+  $script:tabBarSeen = $false
   $checks += Test-Argo "tabs-long" "https://example.com/" "size:900,600||chord:11+39||shot:tabs-long||tabbar:||pull:-600||shot:tabs-long-up||row:4||wheel:-3" $null $null "loaded *" "check: tabs scrolled to 0" '{"searchSuggestions": false}' $null 40
   Remove-Item Env:ARGO_TEST_TABS
   $checks += Test-Log "tabs-long" "check: shown tab (in|out of) sight" "in sight, scrolled [1-9]"
+  if (-not $script:tabBarSeen) { $checks += "tabs-long: the tabs' scroll bar isn't in the picture" }
   # And the wheel still moves it.
   $checks += Test-Log "tabs-long" "check: tabs scrolled to" "to [1-9]"
   # The command bar's list stays under its field when the window is pulled narrower.
