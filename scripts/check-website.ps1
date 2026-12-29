@@ -240,7 +240,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # A chord pressed key by key ("chord:11+31" is Ctrl+1), each key down before the
 # next and up in reverse: SendKeys can let Ctrl up before the key it holds.
-Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags); [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
 function Send-Chord($keys) {
   $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
   foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
@@ -368,6 +368,10 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         $at = Wait-Said (Join-Path $data "argo.log") "check: address field is at (\d+) (\d+)"
         if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
         else { Write-Host "$name`: the log doesn't say where the address field is" }
+      }
+      elseif ($part -match "^size:(\d+),(\d+)$") {
+        # "size:700,500" makes the window in front that big, as dragging its edge does, in the screen's corner.
+        $null = [Argo.Keys]::SetWindowPos([Argo.Keys]::GetForegroundWindow(), [IntPtr]::Zero, 0, 0, [int]$Matches[1], [int]$Matches[2], 0x14)
       }
       elseif ($part.StartsWith("shot:")) {
         # A picture now: the one at the end comes once Argo's windows have gone.
