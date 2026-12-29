@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Build)
+param([Parameter(Mandatory)][string]$Build, [int]$Part = 0, [int]$Parts = 1)
 $source = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot "check-website.ps1"))
 $head = $source.Substring(0, $source.IndexOf('$crashes = @()'))
 $head = $head.Substring($head.IndexOf('$ErrorActionPreference'))
@@ -31,6 +31,7 @@ function Save-Screen($name) {
 }
 $ErrorActionPreference = "Continue"
 $crashes = @()
+$turn = 0
 Write-Host "screen: $([Tour.Screen]::Set(1920, 1080))"
 $folder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-tour"
 New-Item -ItemType Directory -Force $folder | Out-Null
@@ -50,6 +51,7 @@ $floats = "$above, `"autoHideToolbar`": true"
 $right = '"sidebarOnRight": true'
 $many = ($urls[1..26] -join "|"); $few = ($urls[1..3] -join "|")
 function Tour($name, $keys, $settings, $tabs, $page = $one, $scale = "", $dark = $false, $linger = 58) {
+  if (($script:turn++ % $Parts) -ne $Part) { return }
   $env:ARGO_TEST_TABS = $tabs; $env:ARGO_TEST_SCALE = $scale; $env:ARGO_TEST_DARK = if ($dark) { "1" } else { "" }
   if (-not $dark) { Remove-Item Env:ARGO_TEST_DARK -ErrorAction SilentlyContinue }
   try { Test-Argo "t-$name" $page $keys $null $null "loaded *" $null "{$settings}" $null $linger | Out-Host } catch { Write-Host "t-$name threw: $_" }
