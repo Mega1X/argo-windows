@@ -1495,6 +1495,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Bookmarks, the row after it: Return opens it and Return again adds the page to the favorites; the next launch lists it there.
   $checks += Test-Argo "menu-bookmarks" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||chord:0D" $null $null "loaded 200 https://example.com/" "check: command favoriteTab" '{"searchSuggestions": false}' $null 45
   $checks += Test-Argo "menu-saved" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||shot:menu-saved-open||chord:28||chord:28||chord:0D" "menu-bookmarks" $null "loaded 200 https://example.com/" "check: argo menu shows a saved tab" '{"searchSuggestions": false}' $null 55
+  # Its card is as high as Bookmarks while that is open, not as high as the menu.
+  $checks += Test-Log "menu-saved" "check: argo menu card" "card (\d+) of \1 high"
+  # Pulled as small as it goes, the window keeps room for the sidebar and the page.
+  $checks += Test-Argo "window-least" "https://example.com/" "size:200,200||shot:window-least" $null $null "loaded 200 https://example.com/" "check: window is 640 by 420" '{"searchSuggestions": false}' $null 15
   # The mouse: a press on History in it runs that row, one on the page closes it, and so does a second on its button.
   $checks += Test-Argo "menu-mouse" "https://example.com/" "menubutton:||click:||move:60,240||click:" $null $null "loaded 200 https://example.com/" "check: view history" '{"searchSuggestions": false}' $null 25
   # So does one where the menu covers the sidebar's edge, and a right press in it opens no menu of the sidebar under it.

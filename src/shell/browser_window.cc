@@ -732,6 +732,7 @@ void BrowserWindow::SaveWindows(const BrowserWindow* leaving) {
 void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect& new_bounds) {
   // Where it goes back to, and opens at next time: never the maximized or minimized frame.
   if (!window->IsMaximized() && !window->IsMinimized() && !window->IsFullscreen() && new_bounds.width > 0) {
+    CHECK_TRACE("window is " << new_bounds.width << " by " << new_bounds.height);
     last_bounds_ = new_bounds;
   }
   AgentPill::Place(window);
@@ -1771,6 +1772,11 @@ void BrowserWindow::BuildSidebar() {
   }
   notice_->SetVisible(false);
   sidebar_->AddChildView(notice_);
+}
+
+CefSize BrowserWindow::GetMinimumSize(CefRefPtr<CefView> view) {
+  if (window_ && view->IsSame(window_)) return CefSize(core::kWindowMinWidth, core::kWindowMinHeight);
+  return CefSize();
 }
 
 CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {

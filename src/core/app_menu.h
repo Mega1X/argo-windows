@@ -40,7 +40,8 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state);
 
 // How the menu's card is measured, in points; its page (start_page.cc) draws to the same numbers.
 constexpr int kAppMenuWidth = 312, kAppMenuRow = 30, kAppMenuLine = 9, kAppMenuEdge = 7;
-// The height of the menu itself, its submenus closed. They open in its place.
-int AppMenuHeight(const std::vector<AppMenuRow>& rows);
+// The height of the menu itself, or of the submenu whose ">" is row `open`: it opens in the menu's place, under a row
+// that goes back.
+int AppMenuHeight(const std::vector<AppMenuRow>& rows, int open = -1);
 
 }  // namespace argo::core

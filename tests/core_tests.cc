@@ -840,6 +840,10 @@ void Menu() {
   CHECK(find(rows, "show:7")->title == "Mail" && (find(rows, "show:7") - 1)->title == "Favorites");
   CHECK((find(rows, "show:9") - 1)->title == "Pinned" && (find(rows, "show:9") + 1)->id == "show:12");
   CHECK(find(rows, "importBookmarks") != rows.end() && find(rows, "exportSpaces") != rows.end());
+  // A submenu's card is as high as the submenu: Bookmarks has Back, two rows to keep the page, two headings, three saved
+  // tabs, Import and Export, and four lines.
+  CHECK(AppMenuHeight(rows, static_cast<int>(bookmarks - rows.begin())) == 2 * kAppMenuEdge + 10 * kAppMenuRow + 4 * kAppMenuLine);
+  CHECK(AppMenuHeight(rows, 0) == AppMenuHeight(rows));  // not a submenu's row
   CHECK(find(rows, "viewArchive")->keys == "viewHistory");  // History shows View History's keys
   CHECK(find(rows, "captureFullPage")->enabled && find(rows, "newSpace") != rows.end());
   // Nothing of the whole app has to be typed in the bar.

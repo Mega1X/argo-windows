@@ -141,7 +141,8 @@ void BrowserWindow::ShowAppMenu() {
     bottom = (std::min)(bottom, screen.y + screen.height);
   }
   const int y = at.y - window.y + at.height + kBelowButton;
-  const int height = (std::max)(kLowest, (std::min)(core::AppMenuHeight(app_menu_.rows), bottom - window.y - y - kInsideWindow));
+  app_menu_.room = (std::max)(kLowest, bottom - window.y - y - kInsideWindow);
+  const int height = (std::min)(core::AppMenuHeight(app_menu_.rows), app_menu_.room);
   int x = right ? at.x + at.width - core::kAppMenuWidth - window.x : at.x - window.x;
   x = (std::max)(kInsideWindow, (std::min)(x, window.width - core::kAppMenuWidth - kInsideWindow));
   app_menu_.overlay->SetBounds(CefRect(x, y, core::kAppMenuWidth, height));
@@ -217,6 +218,13 @@ void BrowserWindow::AppMenuChanged(const std::string& key, const std::string& va
     if (value != "1" && app_menu_.tries + 1 < kKeysTries) GiveAppMenuKeys(app_menu_.serial, app_menu_.tries + 1);
   } else if (key == "close") {
     CloseAppMenu(true);
+  } else if (key == "open") {
+    // A submenu opens in the menu's place: the card is as high as what it now holds.
+    const int wanted = core::AppMenuHeight(app_menu_.rows, std::atoi(value.c_str()));
+    CefRect card = app_menu_.overlay->GetBounds();
+    card.height = (std::min)(wanted, app_menu_.room);
+    app_menu_.overlay->SetBounds(card);
+    CHECK_TRACE("argo menu card " << app_menu_.overlay->GetBounds().height << " of " << wanted << " high");
   } else if (key == "zoom" && value != "full") {
     // The menu stays, for the next step.
     Zoom(value == "in" ? core::ZoomStep::kIn : value == "out" ? core::ZoomStep::kOut : core::ZoomStep::kReset);

@@ -113,8 +113,15 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state) {
   return rows;
 }
 
-int AppMenuHeight(const std::vector<AppMenuRow>& rows) {
+int AppMenuHeight(const std::vector<AppMenuRow>& rows, int open) {
   int height = 2 * kAppMenuEdge;
+  if (open >= 0 && open < static_cast<int>(rows.size()) && rows[open].id == ">") {
+    height += kAppMenuRow + kAppMenuLine;
+    for (size_t i = static_cast<size_t>(open) + 1; i < rows.size() && rows[i].id != "<"; ++i) {
+      height += rows[i].id == "-" ? kAppMenuLine : kAppMenuRow;
+    }
+    return height;
+  }
   bool inside = false;
   for (const AppMenuRow& row : rows) {
     if (row.id == "<") inside = false;

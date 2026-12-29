@@ -155,6 +155,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefViewDelegate (shared by the delegates above)
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
+  CefSize GetMinimumSize(CefRefPtr<CefView> view) override;
   void OnFocus(CefRefPtr<CefView> view) override;
   void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override;
   void OnBlur(CefRefPtr<CefView> view) override;
@@ -651,6 +652,7 @@ class BrowserWindow : public CefWindowDelegate,
     int serial = 0;
     int tries = 0;   // to give its page the keys
     CefRect window;  // where the window's inside was as it opened
+    int room = 0;    // the height there is for it
     std::chrono::steady_clock::time_point button_pressed;  // the menu's button, while the menu was open
     CefRefPtr<CefBrowserView> view;
     CefRefPtr<CefOverlayController> overlay;

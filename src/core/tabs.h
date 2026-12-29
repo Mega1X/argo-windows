@@ -95,6 +95,9 @@ struct WindowSpot {
 WindowSpot CascadedSpot(WindowSpot from, int width, int height, WindowSpot area_origin, int area_width,
                         int area_height, int step = 32);
 
+// The smallest a browser window goes (the Mac's MainWindowController): below it the sidebar leaves the page no room.
+constexpr int kWindowMinWidth = 640, kWindowMinHeight = 420;
+
 // Where a window opens in the middle of a screen's work area; one that is too big keeps its title bar on it.
 WindowSpot CenteredSpot(int width, int height, WindowSpot area_origin, int area_width, int area_height);
 

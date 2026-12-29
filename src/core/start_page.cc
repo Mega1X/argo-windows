@@ -1177,7 +1177,7 @@ constexpr std::string_view kAppMenuPage =
     "const off=!r.enabled;b('out','','\xEE\x9C\xB8','Zoom out',off);const now=b('reset','now',s.zoom,'Actual size',off);now.id='now';"
     "b('in','','\xEE\x9C\x90','Zoom in',off);b('full','full',s.fullScreen?'\xEE\x9C\xBF':'\xEE\x9D\x80',"
     "s.fullScreen?'Exit full screen':'Full screen');e.setAttribute('aria-label','Zoom '+s.zoom);return e}"
-    "function draw(at,keys){sub=at;m.textContent='';m.scrollTop=0;let inside=-1;"
+    "function draw(at,keys){if(at!==sub)send('open',at);sub=at;m.textContent='';m.scrollTop=0;let inside=-1;"
     "if(at>=0){const e=make(s.rows[at].title,'\xEE\x9D\xAB',true);e.classList.add('back');e.setAttribute('aria-label','Back');"
     "e.addEventListener('click',()=>up());m.append(e,el('div','line'))}"
     "s.rows.forEach((r,i)=>{if(r.id==='<'){inside=-1;return}const here=inside===at;if(r.id==='>')inside=i;if(!here)return;"
