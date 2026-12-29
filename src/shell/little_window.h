@@ -146,6 +146,10 @@ class LittleWindow : public CefWindowDelegate,
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> bar_;
   CefRefPtr<CefTextfield> address_;
+  // The bar's look goes with its field's.
+  bool DarkField();
+  cef_color_t BarColor();
+  void PaintBar();
   CefRefPtr<CefLabelButton> open_in_;
   CefRefPtr<CefMenuButton> open_in_menu_;  // the chevron: every space to open the page in
   std::vector<std::string> menu_spaces_;     // the shown menu's spaces, by command id

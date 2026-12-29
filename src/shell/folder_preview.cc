@@ -66,7 +66,7 @@ bool Holds(const CefRect& rect, const CefPoint& at) {
 }  // namespace
 
 std::string BrowserWindow::PreviewedAt(const CefPoint& at) {
-  if (!OverSidebar(at) || !Holds(tab_scroll_->GetBoundsInScreen(), at)) return std::string();
+  if (!OverSidebar(at) || !Holds(tab_clip_->GetBoundsInScreen(), at)) return std::string();
   for (const Folder& folder : folders_) {
     if (!folder.open && folder.row && folder.row->IsDrawn() && Holds(folder.row->GetBoundsInScreen(), at)) return folder.id;
   }

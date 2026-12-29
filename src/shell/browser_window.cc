@@ -23,6 +23,7 @@
 #include "core/argocore.h"
 #include "core/find.h"
 #include "core/profile.h"
+#include "core/scroll_thumb.h"
 #include "core/space_icon.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
@@ -736,6 +737,16 @@ void BrowserWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const Cef
     last_bounds_ = new_bounds;
   }
   AgentPill::Place(window);
+  // Once the window has laid itself out at its new size: the command bar's list hangs from the field.
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
+    if (!self->window_ || self->window_closing_ || !self->sidebar_) return;
+    self->PlaceBarRows();
+    if (self->checking_) self->TraceSidebar();
+    if (self->checking_ && self->bar_overlay_ && self->bar_overlay_->IsVisible()) {
+      LOG(WARNING) << "check: command bar's list " << self->bar_overlay_->GetBounds().width << " wide under a field "
+                   << self->address_->GetBounds().width << " wide";
+    }
+  }, CefRefPtr<BrowserWindow>(this)));
 }
 
 BrowserWindow* BrowserWindow::HolderOf(const std::string& space, bool shown_only) {
@@ -1036,6 +1047,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   window_ = nullptr;
   sidebar_ = nullptr;
   tab_scroll_ = nullptr;
+  tab_side_ = tab_clip_ = tab_bar_ = tab_thumb_ = nullptr;
   tab_list_ = nullptr;
   tab_divider_ = nullptr;
   tidy_row_ = nullptr;
@@ -1420,6 +1432,7 @@ void BrowserWindow::ThemeFields(CefRefPtr<CefWindow> window, bool changed) {
   if (!dark_look_ && !fields_themed_ && !core::SystemDark()) {
     window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
     window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());
+    window->SetThemeColor(CEF_ColorSeparator, DividerColor());  // the line where the tab list goes on out of sight
     if (changed) window->ThemeChanged();
     return;
   }
@@ -1429,6 +1442,7 @@ void BrowserWindow::ThemeFields(CefRefPtr<CefWindow> window, bool changed) {
   window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
   // A scroll view's viewport (the tab list's) paints the dialog background.
   window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());
+  window->SetThemeColor(CEF_ColorSeparator, DividerColor());
   window->SetThemeColor(CEF_ColorTextfieldBackground, dark_look_ ? ShownColor() : kShownRow);
   window->SetThemeColor(CEF_ColorTextfieldForeground, Ink());
   window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, Secondary());
@@ -1490,6 +1504,10 @@ void BrowserWindow::PaintSidebar() {
   // The tab list's scroll view and its rows' panel too: a view without a colour
   // of its own shows the theme's, white.
   if (sidebar_) sidebar_->SetBackgroundColor(SidebarColor());
+  for (const CefRefPtr<CefPanel>& panel : {tab_side_, tab_clip_, tab_bar_}) {
+    if (panel) panel->SetBackgroundColor(SidebarColor());
+  }
+  if (tab_thumb_) tab_thumb_->SetBackgroundColor(Blend(SidebarColor(), Ink(), 40));
   if (tab_scroll_) tab_scroll_->SetBackgroundColor(SidebarColor());
   if (tab_list_) tab_list_->SetBackgroundColor(SidebarColor());
   if (new_tab_) new_tab_->SetImage(CEF_BUTTON_STATE_NORMAL, RowIcon(core::RowGlyph::kPlus, Secondary()));
@@ -1720,10 +1738,9 @@ void BrowserWindow::BuildSidebar() {
   instant_label_->SetEnabledTextColors(Secondary());
   instant_row_->AddChildView(instant_label_);
   LayoutRow(instant_row_, instant_label_, 0);
-  tab_scroll_ = CefScrollView::CreateScrollView(nullptr);
-  tab_scroll_->SetContentView(tab_list_);
-  sidebar_->AddChildView(tab_scroll_);
-  layout->SetFlexForView(tab_scroll_, 1);
+  const CefRefPtr<CefView> tabs = BuildTabScroll();
+  sidebar_->AddChildView(tabs);
+  layout->SetFlexForView(tabs, 1);
 
   // The downloads list, as the Mac's downloads tray: a heading with a close button, then the rows.
   downloads_panel_ = CefPanel::CreatePanel(nullptr);
@@ -1785,6 +1802,9 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if (sidebar_ && view->IsSame(sidebar_)) return CefSize(SidebarWide(), SidebarWide());
   // A hairline between favorites and pinned tabs, and Today.
   if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(SidebarWide() - 2 * kPadding, 1);
+  if ((tab_side_ && view->IsSame(tab_side_)) || (tab_clip_ && view->IsSame(tab_clip_))) return CefSize(1, 1);
+  if (tab_bar_ && view->IsSame(tab_bar_)) return CefSize(core::kThumbRoom, 1);
+  if (tab_thumb_ && view->IsSame(tab_thumb_)) return CefSize(core::kThumbWide, (std::max)(1, thumb_length_));
   // The page's side takes the room the sidebar leaves, whatever its pages would ask for.
   if (page_side_ && view->IsSame(page_side_)) return CefSize(1, 1);
   if ((toolbar_ && view->IsSame(toolbar_)) || (toolbar_float_ && view->IsSame(toolbar_float_))) return CefSize(1, core::kToolbarHeight);
@@ -1797,7 +1817,14 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
 void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) {
   // The scroll view lays the list out just before it decides on scroll bars. Sized any later, a list that was longer
   // leaves bars around one that fits.
-  if (tab_list_ && view->IsSame(tab_list_)) FitTabList();
+  if (tab_list_ && view->IsSame(tab_list_)) {
+    FitTabList();
+    PlaceTabBarSoon();  // the wheel moves the list, too
+  }
+  // A window pulled shorter or taller, with the space editor open.
+  if (sidebar_ && view->IsSame(sidebar_) && space_panel_ && space_panel_->IsVisible()) {
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::FitSpacePanel, CefRefPtr<BrowserWindow>(this)));
+  }
   // A split's panes have their lengths, not shares, once one is at the minimum: again at the new size.
   if (content_ && view->IsSame(content_)) {
     const Tab* shown = ShownTab();
@@ -1811,13 +1838,11 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
 
 void BrowserWindow::FitTabList() {
   if (!tab_scroll_ || !tab_list_) return;
-  const CefRect inside = tab_scroll_->GetBounds();
+  const CefRect inside = tab_clip_->GetBounds();
   const int height = tab_list_->GetPreferredSize().height;
   // Down to the bottom however few the rows: what is under the list paints the theme's colour, which every window
   // shares, so it can be another space's.
-  // Room for the scroll bar only while there is one, so the rows end where the rest of the sidebar does.
-  const int width = inside.width - (height > inside.height ? tab_scroll_->GetVerticalScrollbarWidth() : 0);
-  tab_list_->SetSize(CefSize(width, (std::max)(height, inside.height)));
+  tab_list_->SetSize(CefSize(inside.width, (std::max)(height, inside.height)));
 }
 
 void BrowserWindow::OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) {
@@ -1920,7 +1945,25 @@ void BrowserWindow::Relayout() {
   if (toolbar_overlay_) ShowToolbarPlace();
   PlaceBarRows();
   FitTabList();
+  PlaceTabBarSoon();
+  FitSpacePanel();
   if (checking_) TraceSidebar();
+}
+
+void BrowserWindow::FitSpacePanel() {
+  if (!space_panel_ || !space_panel_->IsVisible() || !space_symbols_) return;
+  // Only the editor and the icon picker have them.
+  const bool offered = space_picture_ && space_picture_->IsVisible() && !symbol_buttons_.empty();
+  if (!offered) return;
+  constexpr int kGap = 8;
+  const int without = space_panel_->GetPreferredSize().height -
+                      (space_symbols_->IsVisible() ? space_symbols_->GetPreferredSize().height + kGap : 0);
+  const int with = without + space_symbols_->GetPreferredSize().height + kGap;
+  const bool fits = space_panel_->GetBounds().y + with + kPadding <= sidebar_->GetBounds().height;
+  if (fits == space_symbols_->IsVisible()) return;
+  // Without the icons an emoji can still be typed, and Save is in reach.
+  space_symbols_->SetVisible(fits);
+  Relayout();
 }
 
 void BrowserWindow::StopLoading() {
@@ -8110,6 +8153,7 @@ void BrowserWindow::ShowTab(int id) {
   RefreshToolbar();
   RefreshWindowTitle();
   Relayout();
+  if (switched) KeepShownTabInSight();
   if (!core::IsStartPage(tab->url)) tab->view->RequestFocus();
   // The find bar stays and finds its text on the page now in front.
   if (find_visible_) FindOnShownPage(true);

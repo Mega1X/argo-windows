@@ -179,7 +179,7 @@ bool BrowserWindow::SidebarRightPress(const CefPoint& at) {
   }
   if (!OverSidebar(at)) return false;
   std::string key;
-  if (Holds(tab_scroll_->GetBoundsInScreen(), at)) {
+  if (Holds(tab_clip_->GetBoundsInScreen(), at)) {
     for (const core::SidebarRowPlace& row : SidebarRows()) {
       if (at.y >= row.top && at.y < row.top + row.height && row.kind != 'd') key = row.key;
     }
@@ -723,7 +723,7 @@ void BrowserWindow::DropRow(const std::string& key, const core::SidebarLanding& 
 }
 
 void BrowserWindow::ShowDropLine(const std::optional<core::SidebarLanding>& landing) {
-  const CefRect list = tab_scroll_->GetBoundsInScreen();
+  const CefRect list = tab_clip_->GetBoundsInScreen();
   if (!landing || landing->line < list.y || landing->line > list.y + list.height) {
     if (drop_line_ && drop_line_->IsValid()) drop_line_->SetVisible(false);
     return;
@@ -788,7 +788,8 @@ PointerDrag::Press BrowserWindow::SidebarPress(const CefPoint& at) {
     core::BeginSidebarResize(SidebarWide());
     return PointerDrag::Press::kTake;
   }
-  if (!core::ArgoCoreLoaded() || !OverSidebar(at) || !Holds(tab_scroll_->GetBoundsInScreen(), at)) return PointerDrag::Press::kNotMine;
+  if (PressTabBar(at)) return PointerDrag::Press::kTake;
+  if (!core::ArgoCoreLoaded() || !OverSidebar(at) || !Holds(tab_clip_->GetBoundsInScreen(), at)) return PointerDrag::Press::kNotMine;
   for (const core::SidebarRowPlace& row : SidebarRows()) {
     if (at.y < row.top || at.y >= row.top + row.height || (row.kind != 't' && row.kind != 'f')) continue;
     // Its close button and the like keep their own presses; a local site's host and port drag with the row.
@@ -821,6 +822,10 @@ void BrowserWindow::SidebarDragged(const CefPoint& at) {
     ResizeSidebar(core::SidebarResizedTo(went, seconds > 0 ? std::abs(step) / seconds : 0));
     return;
   }
+  if (drag_.kind == SidebarDrag::Kind::kBar) {
+    DragTabBar(at);
+    return;
+  }
   if (drag_.kind != SidebarDrag::Kind::kRow || drag_.off) return;
   if (!drag_.going) {
     if (std::abs(at.x - drag_.start.x) < kDragStart && std::abs(at.y - drag_.start.y) < kDragStart) return;
@@ -829,7 +834,7 @@ void BrowserWindow::SidebarDragged(const CefPoint& at) {
   }
   // Escape calls it off; so does going away from the list.
   if (EscapeHeld()) drag_.off = true;
-  const CefRect list = tab_scroll_->GetBoundsInScreen();
+  const CefRect list = tab_clip_->GetBoundsInScreen();
   const bool near_list = at.x >= list.x - 24 && at.x < list.x + list.width + 24;
   drag_.landing = drag_.off || !near_list ? std::nullopt : core::SidebarDrop(SidebarRows(), drag_.key, at.y);
   ShowDropLine(drag_.landing);
@@ -887,12 +892,20 @@ void BrowserWindow::TraceSidebar() {
       places += " " + std::to_string(save.x + save.width / 2) + "," + std::to_string(save.y + save.height / 2);
       LOG(WARNING) << "check: icons " << inside << " of " << self->symbol_buttons_.size() << " in sight, at" << places;
     }
+    if (self->space_panel_ && self->space_panel_->IsVisible()) {
+      const CefRect save = self->space_confirm_->GetBoundsInScreen();
+      LOG(WARNING) << "check: space editor's Save is " << (save.y + save.height <= side.y + side.height ? "in sight" : "out of sight");
+    }
     if (std::exchange(self->sidebar_traced_, text) != text) {
       LOG(WARNING) << "check: sidebar " << text;
       const CefRect menu = self->menu_->GetBoundsInScreen();
       LOG(WARNING) << "check: menu button is at " << menu.x + menu.width / 2 << " " << menu.y + menu.height / 2;
       const CefRect field = self->address_->GetBoundsInScreen();
       LOG(WARNING) << "check: address field is at " << field.x + field.width / 2 << " " << field.y + field.height / 2;
+      if (self->tab_bar_ && self->tab_bar_->IsDrawn()) {
+        const CefRect thumb = self->tab_thumb_->GetBoundsInScreen();
+        LOG(WARNING) << "check: tab bar is at " << thumb.x + thumb.width / 2 << " " << thumb.y + thumb.height / 2;
+      }
     }
     // What its views paint: the space's colour, and the shown tab's row its own from end to end.
     const Tab* shown = self->ShownTab();

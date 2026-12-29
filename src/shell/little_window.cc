@@ -150,7 +150,6 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
   // The bar: its page's address, and "Open in <space>".
   bar_ = CefPanel::CreatePanel(this);
-  bar_->SetBackgroundColor(kBar);
   CefBoxLayoutSettings row;
   row.horizontal = true;
   row.inside_border_insets = {8, 12, 8, 8};
@@ -188,6 +187,7 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   open_in_menu_->SetEnabledTextColors(kAegean);
   bar_->AddChildView(open_in_menu_);
   window->AddChildView(bar_);
+  PaintBar();
 
   const std::string first = url_.empty() ? std::string("about:blank") : url_;
   CefBrowserSettings settings;
@@ -216,9 +216,34 @@ void LittleWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
                          << ", open in '" << SpaceName(space_) << "'");
 }
 
+bool LittleWindow::DarkField() {
+  const cef_color_t field = window_->GetThemeColor(CEF_ColorTextfieldBackground);
+  return CefColorGetR(field) + CefColorGetG(field) + CefColorGetB(field) < 3 * 128;
+}
+
+cef_color_t LittleWindow::BarColor() {
+  // Every window's text fields share the colours of the browser window's space: under a dark one the bar goes along, or a
+  // black field would lie in a light strip.
+  return window_ && DarkField() ? window_->GetThemeColor(CEF_ColorPrimaryBackground) : kBar;
+}
+
+void LittleWindow::PaintBar() {
+  if (!window_ || !bar_) return;
+  const bool dark = DarkField();
+  const cef_color_t ink = dark ? window_->GetThemeColor(CEF_ColorTextfieldForeground) : kInk;
+  if (open_in_) open_in_->SetEnabledTextColors(dark ? ink : kAegean);
+  if (open_in_menu_) open_in_menu_->SetEnabledTextColors(dark ? ink : kAegean);
+  if (profile_button_) profile_button_->SetEnabledTextColors(ink);
+  PaintOverlay(bar_, BarColor());
+  PaintTitleBar(window_, BarColor(), ink, dark);
+  LITTLE_TRACE("bar is " << (dark ? "dark" : "light"));
+}
+
 void LittleWindow::OnThemeChanged(CefRefPtr<CefView> view) {
   // The window itself is its page's.
-  if (view->AsButton() || (bar_ && view->IsSame(bar_))) KeepSheetColor(view, kBar);
+  if (view->AsButton() || (bar_ && view->IsSame(bar_))) KeepSheetColor(view, BarColor());
+  // The space went dark or light, and the field with it.
+  if (address_ && view->IsSame(address_)) CefPostTask(TID_UI, base::BindOnce(&LittleWindow::PaintBar, CefRefPtr<LittleWindow>(this)));
 }
 
 void LittleWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
@@ -462,7 +487,7 @@ void LittleWindow::FloatBar() {
   window_->RemoveChildView(bar_);
   bar_overlay_ = window_->AddOverlayView(bar_, CEF_DOCKING_MODE_CUSTOM, true);
   if (!bar_overlay_) return;
-  PaintOverlay(bar_, kBar);
+  PaintOverlay(bar_, BarColor());
   window_->Layout();
   ShowBar(false);
   WatchBar();
@@ -471,9 +496,9 @@ void LittleWindow::FloatBar() {
 void LittleWindow::ShowBar(bool shown) {
   if (!bar_overlay_ || !window_) return;
   if (shown) bar_overlay_->SetBounds(CefRect(0, 0, window_->GetClientAreaBoundsInScreen().width, core::kLittleBarHeight));
-  if (shown) PaintOverlay(bar_, kBar);
+  if (shown) PaintOverlay(bar_, BarColor());
   bar_overlay_->SetVisible(shown);
-  if (shown) WatchOverlayPaint("little window toolbar", bar_, kBar);
+  if (shown) WatchOverlayPaint("little window toolbar", bar_, BarColor());
   LITTLE_TRACE("toolbar " << (shown ? "shown" : "hidden"));
 }
 
@@ -509,7 +534,7 @@ void LittleWindow::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
 }
 
 void LittleWindow::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
-  if (window_) window_->SetTitle(title.empty() ? CefString("Little Window") : title);
+  if (window_) window_->SetTitle(title.empty() || title == "about:blank" ? CefString("Little Window") : title);
 }
 
 void LittleWindow::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,

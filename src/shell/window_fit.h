@@ -40,6 +40,9 @@ inline void FitWindow(CefRefPtr<CefWindow> window, int width, int least, const s
   const CefSize size = SizeAroundContents(window, width, least);
   const CefRect now = window->GetBounds();
   if (now.width != size.width || now.height != size.height) window->SetSize(size);
+  // At 125% or 150% the title bar isn't a whole number of points: the last row can still be one short.
+  const int missing = window->GetPreferredSize().height - window->GetClientAreaBoundsInScreen().height;
+  if (missing > 0 && missing <= 2) window->SetSize(CefSize(size.width, size.height + missing));
   if (!checking) return;
   const int wanted = window->GetPreferredSize().height;
   const int given = window->GetClientAreaBoundsInScreen().height;

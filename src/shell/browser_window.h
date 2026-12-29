@@ -909,6 +909,15 @@ class BrowserWindow : public CefWindowDelegate,
   void PlaceFindBar();
   // The tab list's size in its scroll view: the view's own while its rows fit, or as tall as they are.
   void FitTabList();
+  CefRefPtr<CefView> BuildTabScroll();
+  void PlaceTabBarSoon();
+  void PlaceTabBar();
+  void ScrollTabsTo(int offset);
+  void KeepShownTabInSight();
+  bool PressTabBar(const CefPoint& at);
+  void DragTabBar(const CefPoint& at);
+  // The space editor's icons, while its Save and Cancel fit under them.
+  void FitSpacePanel();
   void SettleSidebar();
   // Clear Cache and Refresh (`cookies` false) or Clear Cookies and Refresh on the shown page.
   void ClearSiteDataAndReload(bool cookies);
@@ -1303,6 +1312,11 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> sidebar_;
   CefRefPtr<CefScrollView> tab_scroll_;
+  CefRefPtr<CefPanel> tab_side_, tab_clip_;  // the list's place in the sidebar, and what of the scroll view is in sight
+  CefRefPtr<CefPanel> tab_bar_, tab_thumb_;  // its scroll bar (tab_bar.cc)
+  int thumb_length_ = 0;
+  bool tab_bar_asked_ = false;
+  int tabs_traced_ = 0;  // how far the list was scrolled when a check was last told
   CefRefPtr<CefPanel> tab_list_;
   CefRefPtr<CefPanel> tab_divider_;  // between favorites and pinned tabs, and Today
   CefRefPtr<CefPanel> content_;
@@ -1517,12 +1531,13 @@ class BrowserWindow : public CefWindowDelegate,
   int next_id_ = 1;
   // The drag under way, of a row or the sidebar's edge.
   struct SidebarDrag {
-    enum class Kind { kNone, kRow, kEdge };
+    enum class Kind { kNone, kRow, kEdge, kBar };
     Kind kind = Kind::kNone;
     std::string key;
     CefPoint start, last;
     std::chrono::steady_clock::time_point moved_at;
     bool right = false;  // the sidebar is on the right
+    int grip = 0;        // how far down the scroll bar's thumb it was taken
     bool going = false;  // past the first few pixels
     bool off = false;    // called off with Escape
     std::optional<core::SidebarLanding> landing;

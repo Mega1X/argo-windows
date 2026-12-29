@@ -26,6 +26,7 @@
 #include "core/little.h"
 #include "core/bar_reveal.h"
 #include "core/row_look.h"
+#include "core/scroll_thumb.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
 
@@ -1023,6 +1024,21 @@ void WrappedWords() {
   CHECK(tight.size() == 2 && tight[0] == "a-very-long-name-of-a-download.txt" && tight[1] == "is here now and it stays");
 }
 
+void ScrollThumbs() {
+  // No bar around tabs that fit.
+  CHECK(ThumbFor(400, 400, 0).length == 0 && ThumbFor(400, 100, 0).length == 0 && ThumbFor(0, 100, 0).length == 0);
+  // Half in sight, half as long; at the end it is at the bottom, and no scroll takes it past.
+  CHECK(ThumbFor(400, 800, 0).length == 200 && ThumbFor(400, 800, 0).top == 0);
+  CHECK(ThumbFor(400, 800, 400).top == 200 && ThumbFor(400, 800, 900).top == 200 && ThumbFor(400, 800, -5).top == 0);
+  CHECK(ThumbFor(400, 100000, 0).length == kThumbLeast && ThumbFor(20, 1000, 0).length == 20);
+  // Dragged, the list follows it to both ends.
+  CHECK(OffsetForThumb(400, 800, 0) == 0 && OffsetForThumb(400, 800, 100) == 200 && OffsetForThumb(400, 800, 200) == 400);
+  CHECK(OffsetForThumb(400, 800, 500) == 400 && OffsetForThumb(400, 800, -50) == 0 && OffsetForThumb(400, 300, 50) == 0);
+  // The shown tab comes into sight by the least way, and one that is in sight moves nothing.
+  CHECK(OffsetToShow(400, 1000, 0, 38, 36) == 0 && OffsetToShow(400, 1000, 300, 350, 36) == 300);
+  CHECK(OffsetToShow(400, 1000, 0, 964, 36) == 600 && OffsetToShow(400, 1000, 600, 0, 36) == 0);
+}
+
 int main() {
   const std::vector<std::pair<const char*, std::function<void()>>> tests = {
       {"typed addresses", TypedAddresses},
@@ -1045,6 +1061,7 @@ int main() {
       {"restored frames", RestoredFrames},
       {"tab labels", TabLabels},
       {"sidebar row look", SidebarRowLook},
+      {"the tab list's bar", ScrollThumbs},
       {"closing tabs", ClosingTabs},
       {"closing the last tab", ClosingTheLastTab},
       {"the icon box keeps one emoji", IconBoxKeepsOneEmoji},
