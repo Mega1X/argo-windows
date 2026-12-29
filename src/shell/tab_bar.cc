@@ -19,6 +19,8 @@
 namespace argo {
 namespace {
 
+constexpr int kPastEdge = 48;
+
 bool Holds(const CefRect& rect, const CefPoint& at) {
   return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
 }
@@ -31,7 +33,8 @@ CefRefPtr<CefView> BrowserWindow::BuildTabScroll() {
   tab_clip_ = CefPanel::CreatePanel(this);
   CefBoxLayoutSettings wide;
   wide.horizontal = true;
-  wide.inside_border_insets = {0, 0, 0, -tab_scroll_->GetVerticalScrollbarWidth()};
+  // Wider than any bar of Windows: it has no width to ask for before the view is in a window.
+  wide.inside_border_insets = {0, 0, 0, -kPastEdge};
   CefRefPtr<CefBoxLayout> clip = tab_clip_->SetToBoxLayout(wide);
   tab_clip_->AddChildView(tab_scroll_);
   clip->SetFlexForView(tab_scroll_, 1);

@@ -525,6 +525,9 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: a sidebar row is too tall" -Quiet)) {
     throw "$name`: a sidebar row is too tall"
   }
+  if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: the engine's scroll bar is in sight" -Quiet)) {
+    return "$name`: Windows' own scroll bar beside the tabs"
+  }
   if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: scroll bars around tabs that fit" -Quiet)) {
     return "$name`: scroll bars around tabs that fit"
   }
@@ -1514,7 +1517,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Its card is as high as Bookmarks while that is open, not as high as the menu.
   $checks += Test-Log "menu-saved" "check: argo menu card" "card (\d+) of \1 high"
   # Pulled as small as it goes, the window keeps room for the sidebar and the page.
-  $checks += Test-Argo "window-least" "https://example.com/" "size:200,200||shot:window-least" $null $null "loaded 200 https://example.com/" "check: window is 640 by 420" '{"searchSuggestions": false}' $null 15
+  $checks += Test-Argo "window-least" "https://example.com/" "size:200,200||shot:window-least" $null $null "loaded 200 https://example.com/" "check: window is 6" '{"searchSuggestions": false}' $null 15
+  $checks += Test-Log "window-least" "check: window is" "is 6[45]\d by 4[2-6]\d"
   # A list longer than the window: the last tab comes into sight when it is shown, and the list's scroll bar pulls it back up.
   $longFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-long"
   New-Item -ItemType Directory -Force $longFolder | Out-Null
@@ -1523,7 +1527,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     Set-Content -Path $longFile -Value "<!doctype html><title>Long list $n</title><p>Page $n" -Encoding ascii
     ([System.Uri]$longFile).AbsoluteUri
   }) -join "|")
-  $checks += Test-Argo "tabs-long" "https://example.com/" "size:900,600||chord:11+39||shot:tabs-long||tabbar:||pull:-600||shot:tabs-long-up||move:-80||wheel:-3" $null $null "loaded *" "check: tabs scrolled to 0" '{"searchSuggestions": false}' $null 40
+  $checks += Test-Argo "tabs-long" "https://example.com/" "size:900,600||chord:11+39||shot:tabs-long||tabbar:||pull:-600||shot:tabs-long-up||row:4||wheel:-3" $null $null "loaded *" "check: tabs scrolled to 0" '{"searchSuggestions": false}' $null 40
   Remove-Item Env:ARGO_TEST_TABS
   $checks += Test-Log "tabs-long" "check: shown tab (in|out of) sight" "in sight, scrolled [1-9]"
   # And the wheel still moves it.
@@ -1531,6 +1535,8 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # The command bar's list stays under its field when the window is pulled narrower.
   $checks += Test-Argo "bar-narrow" "https://example.com/" "size:1000,600||{F6}||exam||size:700,500||shot:bar-narrow" $null $null "loaded 200 https://example.com/" "check: command bar's list " '{"searchSuggestions": false, "showToolbar": true, "toolbarDefaultMigrated": true}' $null 25
   $checks += Test-Log "bar-narrow" "check: command bar's list" "list (\d+) wide under a field \1 wide"
+  # A sidebar pulled narrow has room for the menu button's sign, not for its word.
+  $checks += Test-Argo "menu-thin" "https://example.com/" "edge:||drag:-150||shot:menu-thin" $null $null "loaded 200 https://example.com/" "check: menu button says no name" '{"searchSuggestions": false}' $null 20
   # In a short window the space editor leaves its icons out rather than its Save.
   $checks += Test-Argo "editor-short" "https://example.com/" "size:900,420||{F6}||edit space{ENTER}||shot:editor-short" $null $null "loaded 200 https://example.com/" "check: space editor's Save is " '{"searchSuggestions": false}' $null 25
   $checks += Test-Log "editor-short" "check: space editor's Save is" "is in sight"

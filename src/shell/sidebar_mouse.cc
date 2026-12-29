@@ -923,11 +923,16 @@ void BrowserWindow::TraceSidebar() {
     paints("close", shown->close, self->ShownColor());
     // Under a list that ends early is the theme's colour, which can be another space's.
     if (self->tab_scroll_->IsDrawn() && self->tab_list_->GetBounds().height < self->tab_scroll_->GetBounds().height) wrong += " below-the-list";
-    // Scroll bars only around a list that is too long, and never one across.
+    // A scroll bar only beside a list that is too long; the engine's own never one across, nor in sight.
+    const CefRect scroll = self->tab_scroll_->GetBounds(), clip = self->tab_clip_->GetBounds();
+    const bool fits = self->tab_list_->GetPreferredSize().height <= clip.height;
+    if (self->tab_scroll_->IsDrawn() && self->tab_scroll_->HasVerticalScrollbar() &&
+        scroll.width - self->tab_scroll_->GetVerticalScrollbarWidth() < clip.width) {
+      LOG(WARNING) << "check: the engine's scroll bar is in sight: " << scroll.width << " around " << clip.width;
+    }
     if (self->tab_scroll_->IsDrawn() &&
         (self->tab_scroll_->HasHorizontalScrollbar() ||
-         (self->tab_scroll_->HasVerticalScrollbar() &&
-          self->tab_list_->GetPreferredSize().height <= self->tab_scroll_->GetBounds().height))) {
+         (fits && (self->tab_scroll_->HasVerticalScrollbar() || self->tab_bar_->IsVisible())))) {
       LOG(WARNING) << "check: scroll bars around tabs that fit";
     }
     // A row that grew takes the ones below it out of sight. Its words may ask for a little more than the row's height.

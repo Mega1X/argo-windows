@@ -1024,6 +1024,11 @@ void WrappedWords() {
   CHECK(tight.size() == 2 && tight[0] == "a-very-long-name-of-a-download.txt" && tight[1] == "is here now and it stays");
 }
 
+void MenuButtonWords() {
+  CHECK(MenuButtonInFull(272, 0) && MenuButtonInFull(272, 1));
+  CHECK(!MenuButtonInFull(180, 0) && !MenuButtonInFull(220, 1));
+}
+
 void ScrollThumbs() {
   // No bar around tabs that fit.
   CHECK(ThumbFor(400, 400, 0).length == 0 && ThumbFor(400, 100, 0).length == 0 && ThumbFor(0, 100, 0).length == 0);
@@ -1062,6 +1067,7 @@ int main() {
       {"tab labels", TabLabels},
       {"sidebar row look", SidebarRowLook},
       {"the tab list's bar", ScrollThumbs},
+      {"the menu button's word", MenuButtonWords},
       {"closing tabs", ClosingTabs},
       {"closing the last tab", ClosingTheLastTab},
       {"the icon box keeps one emoji", IconBoxKeepsOneEmoji},

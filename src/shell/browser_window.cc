@@ -87,6 +87,7 @@ namespace argo {
 namespace {
 
 constexpr int kPadding = 12;
+constexpr char kMenuWords[] = "\xE2\x98\xB0  Menu", kMenuShort[] = "\xE2\x98\xB0";  // ☰ U+2630
 constexpr int kWindowWidth = 1440, kWindowHeight = 900;  // a new window's; a smaller screen's work area limits it
 // The sidebar's words, for reading at arm's length: the engine's own 12 pixels are a caption's size.
 constexpr char kTextFont[] = "Segoe UI, 14px";
@@ -1566,7 +1567,8 @@ void BrowserWindow::BuildSidebar() {
   nav_->AddChildView(nav_gap_);
   nav_layout->SetFlexForView(nav_gap_, 1);
   // In a word: three dots alone were passed over.
-  menu_ = MakeButton("\xE2\x98\xB0  Menu", "Menu", true);  // ☰ U+2630
+  menu_ = MakeButton(kMenuWords, "Menu", true);
+  menu_in_full_ = true;
   menu_->SetTooltipText("Bookmarks, zoom, history, settings and more" + ShortcutHint("argoMenu"));
   nav_->AddChildView(menu_);
   sidebar_->AddChildView(nav_);
@@ -1802,7 +1804,8 @@ CefSize BrowserWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if (sidebar_ && view->IsSame(sidebar_)) return CefSize(SidebarWide(), SidebarWide());
   // A hairline between favorites and pinned tabs, and Today.
   if (tab_divider_ && view->IsSame(tab_divider_)) return CefSize(SidebarWide() - 2 * kPadding, 1);
-  if ((tab_side_ && view->IsSame(tab_side_)) || (tab_clip_ && view->IsSame(tab_clip_))) return CefSize(1, 1);
+  // As wide as the sidebar even with no height left for it, under the space editor in a short window.
+  if ((tab_side_ && view->IsSame(tab_side_)) || (tab_clip_ && view->IsSame(tab_clip_))) return CefSize(SidebarWide() - 2 * kPadding, 1);
   if (tab_bar_ && view->IsSame(tab_bar_)) return CefSize(core::kThumbRoom, 1);
   if (tab_thumb_ && view->IsSame(tab_thumb_)) return CefSize(core::kThumbWide, (std::max)(1, thumb_length_));
   // The page's side takes the room the sidebar leaves, whatever its pages would ask for.
@@ -1839,6 +1842,8 @@ void BrowserWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_
 void BrowserWindow::FitTabList() {
   if (!tab_scroll_ || !tab_list_) return;
   const CefRect inside = tab_clip_->GetBounds();
+  // A view without a size takes the one it prefers and is laid out again, which comes back here, without end.
+  if (inside.width <= 0) return;
   const int height = tab_list_->GetPreferredSize().height;
   // Down to the bottom however few the rows: what is under the list paints the theme's colour, which every window
   // shares, so it can be another space's.
@@ -1940,6 +1945,12 @@ void BrowserWindow::SelectAddressAfterPress() {
 
 void BrowserWindow::Relayout() {
   if (!window_) return;
+  const bool in_full = toolbar_place_ != core::ToolbarPlace::kSidebar || core::MenuButtonInFull(SidebarWide(), popups_ && popups_->IsVisible() ? 1 : 0);
+  if (menu_ && std::exchange(menu_in_full_, in_full) != in_full) {
+    menu_->SetText(in_full ? kMenuWords : kMenuShort);
+    menu_->SetAccessibleName("Menu");
+    CHECK_TRACE("menu button says " << (in_full ? "its name" : "no name"));
+  }
   window_->Layout();
   PlaceFindBar();
   if (toolbar_overlay_) ShowToolbarPlace();
