@@ -51,6 +51,7 @@ add_library(argo_core STATIC
   src/core/sqlite_copy.cc
   src/core/bar_reveal.cc
   src/core/row_look.cc
+  src/core/scroll_thumb.cc
   src/core/row_look.h
   src/core/profile.cc
   src/core/space_icon.cc
@@ -194,6 +195,7 @@ set(ARGO_SHELL_SRCS
   src/shell/changing_card.h
   src/shell/peek.cc
   src/shell/sidebar_mouse.cc
+  src/shell/tab_bar.cc
   src/shell/toolbar.cc
   src/shell/folder_preview.cc
   src/shell/welcome.cc

@@ -42,6 +42,10 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   if (!check_file_.empty() && std::getenv("ARGO_TEST_FAKE_CAMERA")) {
     command_line->AppendSwitch("use-fake-device-for-media-stream");
   }
+  // The website check's screen: a build machine's is at 100%, and people's are at 125% or 150%.
+  if (const char* scale = check_file_.empty() ? nullptr : std::getenv("ARGO_TEST_SCALE")) {
+    command_line->AppendSwitchWithValue("force-device-scale-factor", scale);
+  }
   // When Argo already runs, the engine hands this launch's command line to it, but the engine's copy has
   // lost the plain arguments; the page goes along as a switch of Argo's own (OnAlreadyRunningAppRelaunch).
   if (!first_page_.empty()) command_line->AppendSwitchWithValue(kOpenPageSwitch, first_page_);

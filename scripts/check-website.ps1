@@ -240,7 +240,10 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # A chord pressed key by key ("chord:11+31" is Ctrl+1), each key down before the
 # next and up in reverse: SendKeys can let Ctrl up before the key it holds.
-Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+Add-Type -Namespace Argo -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags); [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr window); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+# Argo's log says where things are in its own points; the pointer goes by the screen's pixels (ARGO_TEST_SCALE of them a point).
+function Get-Scaled($value) { [int]([double]$value * $(if ($env:ARGO_TEST_SCALE) { [double]$env:ARGO_TEST_SCALE } else { 1 })) }
+function Set-Pointer($x, $y) { $null = [Argo.Keys]::SetCursorPos((Get-Scaled $x), (Get-Scaled $y)) }
 function Send-Chord($keys) {
   $codes = @($keys -split '\+' | ForEach-Object { [byte][Convert]::ToInt32($_, 16) })
   foreach ($code in $codes) { [Argo.Keys]::keybd_event($code, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
@@ -360,14 +363,18 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       elseif ($part -eq "back:") {
         # The pointer over the Back button, where Argo's log says it is.
         $at = Wait-Said (Join-Path $data "argo.log") "check: back is at (\d+) (\d+)"
-        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        if ($at) { Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value }
         else { Write-Host "$name`: the log doesn't say where Back is" }
       }
       elseif ($part -eq "address:") {
         # The pointer over the address field, where Argo's log says it is.
         $at = Wait-Said (Join-Path $data "argo.log") "check: address field is at (\d+) (\d+)"
-        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        if ($at) { Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value }
         else { Write-Host "$name`: the log doesn't say where the address field is" }
+      }
+      elseif ($part -match "^size:(\d+),(\d+)$") {
+        # "size:700,500" makes the window in front that big, as dragging its edge does, in the screen's corner.
+        $null = [Argo.Keys]::SetWindowPos([Argo.Keys]::GetForegroundWindow(), [IntPtr]::Zero, 0, 0, [int]$Matches[1], [int]$Matches[2], 0x14)
       }
       elseif ($part.StartsWith("shot:")) {
         # A picture now: the one at the end comes once Argo's windows have gone.
@@ -376,42 +383,59 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
       elseif ($part -eq "menubutton:") {
         # The pointer over the menu button, where Argo's log says it is.
         $at = Wait-Said (Join-Path $data "argo.log") "check: menu button is at (\d+) (\d+)"
-        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        if ($at) { Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value }
         else { Write-Host "$name`: the log doesn't say where the menu button is" }
+      }
+      elseif ($part -eq "tabbar:") {
+        # The pointer over the tab list's scroll bar, where Argo's log says it is.
+        $at = Wait-Said (Join-Path $data "argo.log") "check: tab bar is at (\d+) (\d+)"
+        if ($at) {
+          # The picture has to show it, too: what the rows scroll in can lie over it, or the engine's
+          # bar, which is wider and of another colour than the sidebar.
+          $x = Get-Scaled $at.Matches[0].Groups[1].Value; $y = Get-Scaled $at.Matches[0].Groups[2].Value
+          $spot = New-Object System.Drawing.Bitmap 19, 1
+          [System.Drawing.Graphics]::FromImage($spot).CopyFromScreen($x - 8, $y, 0, 0, (New-Object System.Drawing.Size 19, 1))
+          $beside = $spot.GetPixel(3, 0).ToArgb()
+          $script:tabBarSeen = $spot.GetPixel(8, 0).ToArgb() -ne $beside -and $spot.GetPixel(18, 0).ToArgb() -eq $beside
+          Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value
+        }
+        else { Write-Host "$name`: the log doesn't say where the tabs' scroll bar is" }
       }
       elseif ($part -match "^icon:(\d+)$") {
         # The pointer over one of the space editor's icons, where Argo's log says it is; "icon:25" is Save, after the 24.
         $number = [int]$Matches[1]
         $at = Wait-Said (Join-Path $data "argo.log") "check: icons \d+ of \d+ in sight, at (.*)$"
         $places = if ($at) { @($at.Matches[0].Groups[1].Value.Trim() -split " ") } else { @() }
-        if ($places.Count -ge $number) { $xy = $places[$number - 1] -split ","; $null = [Argo.Keys]::SetCursorPos([int]$xy[0], [int]$xy[1]) }
+        if ($places.Count -ge $number) { $xy = $places[$number - 1] -split ","; Set-Pointer $xy[0] $xy[1] }
         else { Write-Host "$name`: the log doesn't say where icon $number is" }
       }
       elseif ($part -eq "peekexpand:") {
         # The pointer over a Peek's Open as Tab, where Argo's log says it is.
         $at = Wait-Said (Join-Path $data "argo.log") "check: peek expand is at (\d+) (\d+)"
-        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        if ($at) { Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value }
         else { Write-Host "$name`: the log doesn't say where the Peek's Open as Tab is" }
       }
       elseif ($part -eq "zapthis:") {
         # The pointer over "Zap this", where Argo's log says it is.
         $at = Wait-Said (Join-Path $data "argo.log") "check: zap asks at (\d+) (\d+)"
-        if ($at) { $null = [Argo.Keys]::SetCursorPos([int]$at.Matches[0].Groups[1].Value, [int]$at.Matches[0].Groups[2].Value) }
+        if ($at) { Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value }
         else { Write-Host "$name`: the log doesn't say where Zap this is" }
       }
-      elseif ($part -match "^(row|dragto):(\d+)(?:,(-?\d+))?$|^edge:(?<down>\d+)?$|^drag:(-?\d+)$") {
+      elseif ($part -match "^(row|dragto):(\d+)(?:,(-?\d+))?$|^edge:(?<down>\d+)?$|^drag:(-?\d+)$|^pull:(?<pull>-?\d+)$") {
         # The sidebar's rows and edge, where Argo's log says they are: "row:2" and "edge:" put the pointer there,
         # "edge:240" on the edge's line 240 below where the pointer is,
-        # "dragto:3,10" drags from the pointer to 10 pixels below the middle of the third row, "drag:60" 60 to the right.
-        $row = $Matches[2]; $below = [int]$Matches[3]; $right = $Matches[4]; $down = $Matches["down"]; $drags = $part.StartsWith("drag")
+        # "dragto:3,10" drags from the pointer to 10 pixels below the middle of the third row, "drag:60" 60 to the right,
+        # "pull:60" 60 down.
+        $row = $Matches[2]; $below = [int]$Matches[3]; $right = $Matches[4]; $down = $Matches["down"]; $pull = $Matches["pull"]; $drags = $pull -or $part.StartsWith("drag")
         $from = [System.Windows.Forms.Cursor]::Position
         $to = $null
         $at = Wait-Said (Join-Path $data "argo.log") "check: sidebar edge (\d+) (\d+), rows(.*)$"
-        if ($right) { $to = @(($from.X + [int]$right), $from.Y) }
-        elseif ($at -and -not $row) { $to = @([int]$at.Matches[0].Groups[1].Value, $(if ($down) { $from.Y + [int]$down } else { [int]$at.Matches[0].Groups[2].Value })) }
+        if ($pull) { $to = @($from.X, ($from.Y + [int]$pull)) }
+        elseif ($right) { $to = @(($from.X + [int]$right), $from.Y) }
+        elseif ($at -and -not $row) { $to = @((Get-Scaled $at.Matches[0].Groups[1].Value), $(if ($down) { $from.Y + [int]$down } else { Get-Scaled $at.Matches[0].Groups[2].Value })) }
         elseif ($at) {
           $places = $at.Matches[0].Groups[3].Value.Trim() -split " "
-          if ($places.Count -ge [int]$row) { $xy = $places[[int]$row - 1] -split ","; $to = @([int]$xy[0], ([int]$xy[1] + $below)) }
+          if ($places.Count -ge [int]$row) { $xy = $places[[int]$row - 1] -split ","; $to = @((Get-Scaled $xy[0]), ((Get-Scaled $xy[1]) + $below)) }
         }
         if (-not $to) { Write-Host "$name`: the log doesn't say where $part is" }
         elseif (-not $drags) { $null = [Argo.Keys]::SetCursorPos($to[0], $to[1]) }
@@ -429,6 +453,11 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         # "move:200,-40" puts the pointer 200 pixels right of where it is and 40 above.
         $from = [System.Windows.Forms.Cursor]::Position
         $null = [Argo.Keys]::SetCursorPos($from.X + [int]$Matches[1], $from.Y + [int]$Matches[2])
+      }
+      elseif ($part -match "^wheel:(-?\d+)$") {
+        # "wheel:-3" turns the wheel three notches down where the pointer is.
+        $turn = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$Matches[1] * 120), 0)
+        [Argo.Keys]::mouse_event(0x800, 0, 0, $turn, [UIntPtr]::Zero)
       }
       elseif ($part -eq "press:") {
         # A left press held for a second.
@@ -504,6 +533,9 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
   # A row that grows pushes New tab and the tabs out of sight: every check after it would fail too, two hours later.
   if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: a sidebar row is too tall" -Quiet)) {
     throw "$name`: a sidebar row is too tall"
+  }
+  if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: the engine's scroll bar is in sight" -Quiet)) {
+    return "$name`: Windows' own scroll bar beside the tabs"
   }
   if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch "check: scroll bars around tabs that fit" -Quiet)) {
     return "$name`: scroll bars around tabs that fit"
@@ -1491,6 +1523,38 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Bookmarks, the row after it: Return opens it and Return again adds the page to the favorites; the next launch lists it there.
   $checks += Test-Argo "menu-bookmarks" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||chord:0D" $null $null "loaded 200 https://example.com/" "check: command favoriteTab" '{"searchSuggestions": false}' $null 45
   $checks += Test-Argo "menu-saved" "https://example.com/" "chord:12+46||chord:28||chord:28||chord:28||chord:28||chord:28||chord:28||chord:0D||shot:menu-saved-open||chord:28||chord:28||chord:0D" "menu-bookmarks" $null "loaded 200 https://example.com/" "check: argo menu shows a saved tab" '{"searchSuggestions": false}' $null 55
+  # Its card is as high as Bookmarks while that is open, not as high as the menu.
+  $checks += Test-Log "menu-saved" "check: argo menu card" "card (\d+) of \1 high"
+  # Pulled as small as it goes, the window keeps room for the sidebar and the page.
+  $checks += Test-Argo "window-least" "https://example.com/" "size:200,200||shot:window-least" $null $null "loaded 200 https://example.com/" "check: window is 6" '{"searchSuggestions": false}' $null 15
+  $checks += Test-Log "window-least" "check: window is" "is 6[45]\d by 4[2-6]\d"
+  # A list longer than the window: the last tab comes into sight when it is shown, and the list's scroll bar pulls it back up.
+  $longFolder = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-long"
+  New-Item -ItemType Directory -Force $longFolder | Out-Null
+  $env:ARGO_TEST_TABS = (@(foreach ($n in 1..26) {
+    $longFile = Join-Path $longFolder "long$n.html"
+    Set-Content -Path $longFile -Value "<!doctype html><title>Long list $n</title><p>Page $n" -Encoding ascii
+    ([System.Uri]$longFile).AbsoluteUri
+  }) -join "|")
+  $script:tabBarSeen = $false
+  $checks += Test-Argo "tabs-long" "https://example.com/" "size:900,600||chord:11+39||shot:tabs-long||tabbar:||pull:-600||shot:tabs-long-up||row:4||wheel:-3" $null $null "loaded *" "check: tabs scrolled to 0" '{"searchSuggestions": false}' $null 40
+  Remove-Item Env:ARGO_TEST_TABS
+  $checks += Test-Log "tabs-long" "check: shown tab (in|out of) sight" "in sight, scrolled [1-9]"
+  if (-not $script:tabBarSeen) { $checks += "tabs-long: the tabs' scroll bar isn't in the picture, or not alone" }
+  # And the wheel still moves it.
+  $checks += Test-Log "tabs-long" "check: tabs scrolled to" "to [1-9]"
+  # The command bar's list stays under its field when the window is pulled narrower.
+  $checks += Test-Argo "bar-narrow" "https://example.com/" "size:1000,600||{F6}||exam||size:700,500||shot:bar-narrow" $null $null "loaded 200 https://example.com/" "check: command bar's list " '{"searchSuggestions": false, "showToolbar": true, "toolbarDefaultMigrated": true}' $null 25
+  $checks += Test-Log "bar-narrow" "check: command bar's list" "list (\d+) wide under a field \1 wide"
+  # A sidebar pulled narrow has room for the menu button's sign, not for its word.
+  $checks += Test-Argo "menu-thin" "https://example.com/" "edge:||drag:-150||shot:menu-thin" $null $null "loaded 200 https://example.com/" "check: menu button says no name" '{"searchSuggestions": false}' $null 20
+  # In a short window the space editor leaves its icons out rather than its Save.
+  $checks += Test-Argo "editor-short" "https://example.com/" "size:900,420||{F6}||edit space{ENTER}||shot:editor-short" $null $null "loaded 200 https://example.com/" "check: space editor's Save is " '{"searchSuggestions": false}' $null 25
+  $checks += Test-Log "editor-short" "check: space editor's Save is" "is in sight"
+  # Over a dark space a Little Window's bar is dark, as its field is.
+  $env:ARGO_TEST_DARK = "1"
+  $checks += Test-Argo "little-dark" "https://example.com/" "{F6}||new little window{ENTER}||shot:little-dark" $null $null "loaded 200 https://example.com/" "check: little window bar is dark" '{"searchSuggestions": false}' $null 20
+  Remove-Item Env:ARGO_TEST_DARK
   # The mouse: a press on History in it runs that row, one on the page closes it, and so does a second on its button.
   $checks += Test-Argo "menu-mouse" "https://example.com/" "menubutton:||click:||move:60,240||click:" $null $null "loaded 200 https://example.com/" "check: view history" '{"searchSuggestions": false}' $null 25
   # So does one where the menu covers the sidebar's edge, and a right press in it opens no menu of the sidebar under it.

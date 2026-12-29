@@ -155,6 +155,7 @@ class BrowserWindow : public CefWindowDelegate,
 
   // CefViewDelegate (shared by the delegates above)
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
+  CefSize GetMinimumSize(CefRefPtr<CefView> view) override;
   void OnFocus(CefRefPtr<CefView> view) override;
   void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override;
   void OnBlur(CefRefPtr<CefView> view) override;
@@ -651,6 +652,7 @@ class BrowserWindow : public CefWindowDelegate,
     int serial = 0;
     int tries = 0;   // to give its page the keys
     CefRect window;  // where the window's inside was as it opened
+    int room = 0;    // the height there is for it
     std::chrono::steady_clock::time_point button_pressed;  // the menu's button, while the menu was open
     CefRefPtr<CefBrowserView> view;
     CefRefPtr<CefOverlayController> overlay;
@@ -907,6 +909,18 @@ class BrowserWindow : public CefWindowDelegate,
   void PlaceFindBar();
   // The tab list's size in its scroll view: the view's own while its rows fit, or as tall as they are.
   void FitTabList();
+  CefRefPtr<CefView> BuildTabScroll();
+  void PlaceTabBarSoon();
+  void PlaceTabBar();
+  void PaintTabThumb();
+  // The wheel moves the list without a word: followed for as long as the pointer is over it.
+  void WatchTabScroll(const CefPoint& at);
+  void ScrollTabsTo(int offset);
+  void KeepShownTabInSight();
+  bool PressTabBar(const CefPoint& at);
+  void DragTabBar(const CefPoint& at);
+  // The space editor's icons, while its Save and Cancel fit under them.
+  void FitSpacePanel();
   void SettleSidebar();
   // Clear Cache and Refresh (`cookies` false) or Clear Cookies and Refresh on the shown page.
   void ClearSiteDataAndReload(bool cookies);
@@ -1289,6 +1303,7 @@ class BrowserWindow : public CefWindowDelegate,
   void PaintPlainRow(CefRefPtr<CefPanel> row);          // any other row of the sidebar
   bool RepaintRowOf(CefRefPtr<CefView> button);         // false for a button in none of the sidebar's rows
   cef_color_t PointedColor() const;                     // a row's under the pointer
+  cef_color_t ThumbColor() const;  // the tab list's scroll bar
   void RefreshTabRow(const Tab& tab);
   void RefreshToolbar();
   void RefreshWindowTitle();
@@ -1301,6 +1316,15 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> sidebar_;
   CefRefPtr<CefScrollView> tab_scroll_;
+  CefRefPtr<CefPanel> tab_side_, tab_clip_;  // the list's place in the sidebar, and what of the scroll view is in sight
+  CefRefPtr<CefPanel> tab_bar_;               // its scroll bar (tab_bar.cc)
+  CefRefPtr<CefLabelButton> tab_thumb_;
+  std::pair<int, cef_color_t> thumb_painted_;  // its length and colour
+  int thumb_length_ = 0;
+  bool tab_bar_asked_ = false;
+  bool menu_in_full_ = true;
+  int tabs_at_ = 0;            // how far the list was scrolled when the bar was last placed
+  bool tab_scroll_watched_ = false;
   CefRefPtr<CefPanel> tab_list_;
   CefRefPtr<CefPanel> tab_divider_;  // between favorites and pinned tabs, and Today
   CefRefPtr<CefPanel> content_;
@@ -1515,12 +1539,13 @@ class BrowserWindow : public CefWindowDelegate,
   int next_id_ = 1;
   // The drag under way, of a row or the sidebar's edge.
   struct SidebarDrag {
-    enum class Kind { kNone, kRow, kEdge };
+    enum class Kind { kNone, kRow, kEdge, kBar };
     Kind kind = Kind::kNone;
     std::string key;
     CefPoint start, last;
     std::chrono::steady_clock::time_point moved_at;
     bool right = false;  // the sidebar is on the right
+    int grip = 0;        // how far down the scroll bar's thumb it was taken
     bool going = false;  // past the first few pixels
     bool off = false;    // called off with Escape
     std::optional<core::SidebarLanding> landing;
