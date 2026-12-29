@@ -56,7 +56,7 @@ function Tour($name, $keys, $settings, $tabs, $page = $one, $scale = "", $dark =
   if (-not $dark) { Remove-Item Env:ARGO_TEST_DARK -ErrorAction SilentlyContinue }
   try { Test-Argo "t-$name" $page $keys $null $null "loaded *" $null "{$settings}" $null $linger | Out-Host } catch { Write-Host "t-$name threw: $_" }
 }
-Tour "many" "size:900,600||chord:11+39||shot:many-last||tabbar:||pull:-600||shot:many-up||move:-80||wheel:-5||shot:many-wheel||chord:11+54||$($urls[28]){ENTER}||shot:many-new" $base $many
+Tour "many" "size:900,600||chord:11+31||chord:11+39||shot:many-last||tabbar:||pull:-600||shot:many-up||row:4||wheel:-5||shot:many-wheel||chord:11+54||$($urls[28]){ENTER}||shot:many-new" $base $many
 Tour "few" "size:1100,700||shot:few||edge:||drag:-150||shot:thin||edge:||drag:300||shot:wide||{F6}||edit space{ENTER}||shot:wide-editor||size:900,420||shot:wide-editor-short" $base $few
 Tour "right" "size:1100,700||shot:right||tabbar:||shot:right-bar||{F3}||page||shot:right-find||{ESC}||menubutton:||click:||shot:right-menu||{ESC}||chord:11+53||shot:right-hidden" "$base, $right" $many
 Tour "above-right" "size:1100,700||shot:above-right||menubutton:||click:||shot:above-right-menu||{ESC}||{F6}||page||shot:above-right-typing||size:700,500||shot:above-right-narrow" "$above, $right" $few
