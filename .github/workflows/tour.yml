@@ -1,0 +1,18 @@
+name: Tour
+on: push
+jobs:
+  tour:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: scripts/fetch-cef.ps1
+      - uses: compnerd/gha-setup-swift@main
+        with:
+          branch: swift-6.2-release
+          tag: 6.2-RELEASE
+      - run: cmake -S . -B build -A x64 -DARGO_SWIFT_CORE=ON
+      - run: cmake --build build --config Release --parallel
+      - shell: pwsh
+        timeout-minutes: 80
+        run: scripts/tour.ps1 build/Release
