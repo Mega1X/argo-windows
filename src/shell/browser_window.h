@@ -912,7 +912,7 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefView> BuildTabScroll();
   void PlaceTabBarSoon();
   void PlaceTabBar();
-  void HideEngineBar();
+  void PaintTabThumb();
   // The wheel moves the list without a word: followed for as long as the pointer is over it.
   void WatchTabScroll(const CefPoint& at);
   void ScrollTabsTo(int offset);
@@ -1303,6 +1303,7 @@ class BrowserWindow : public CefWindowDelegate,
   void PaintPlainRow(CefRefPtr<CefPanel> row);          // any other row of the sidebar
   bool RepaintRowOf(CefRefPtr<CefView> button);         // false for a button in none of the sidebar's rows
   cef_color_t PointedColor() const;                     // a row's under the pointer
+  cef_color_t ThumbColor() const;  // the tab list's scroll bar
   void RefreshTabRow(const Tab& tab);
   void RefreshToolbar();
   void RefreshWindowTitle();
@@ -1316,12 +1317,13 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> sidebar_;
   CefRefPtr<CefScrollView> tab_scroll_;
   CefRefPtr<CefPanel> tab_side_, tab_clip_;  // the list's place in the sidebar, and what of the scroll view is in sight
-  CefRefPtr<CefPanel> tab_bar_, tab_thumb_;  // its scroll bar (tab_bar.cc)
+  CefRefPtr<CefPanel> tab_bar_;               // its scroll bar (tab_bar.cc)
+  CefRefPtr<CefLabelButton> tab_thumb_;
+  std::pair<int, cef_color_t> thumb_painted_;  // its length and colour
   int thumb_length_ = 0;
   bool tab_bar_asked_ = false;
   bool menu_in_full_ = true;
   int tabs_at_ = 0;            // how far the list was scrolled when the bar was last placed
-  int tab_past_edge_ = 0;      // how far the scroll view goes past tab_clip_: the engine's bar
   bool tab_scroll_watched_ = false;
   CefRefPtr<CefPanel> tab_list_;
   CefRefPtr<CefPanel> tab_divider_;  // between favorites and pinned tabs, and Today

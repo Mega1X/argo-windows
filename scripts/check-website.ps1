@@ -390,11 +390,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         # The pointer over the tab list's scroll bar, where Argo's log says it is.
         $at = Wait-Said (Join-Path $data "argo.log") "check: tab bar is at (\d+) (\d+)"
         if ($at) {
-          # The picture has to show it, too: what the rows scroll in can lie over it.
+          # The picture has to show it, too: what the rows scroll in can lie over it, or the engine's
+          # bar, which is wider and of another colour than the sidebar.
           $x = Get-Scaled $at.Matches[0].Groups[1].Value; $y = Get-Scaled $at.Matches[0].Groups[2].Value
-          $spot = New-Object System.Drawing.Bitmap 9, 1
-          [System.Drawing.Graphics]::FromImage($spot).CopyFromScreen($x - 8, $y, 0, 0, (New-Object System.Drawing.Size 9, 1))
-          $script:tabBarSeen = $spot.GetPixel(0, 0).ToArgb() -ne $spot.GetPixel(8, 0).ToArgb()
+          $spot = New-Object System.Drawing.Bitmap 19, 1
+          [System.Drawing.Graphics]::FromImage($spot).CopyFromScreen($x - 8, $y, 0, 0, (New-Object System.Drawing.Size 19, 1))
+          $beside = $spot.GetPixel(3, 0).ToArgb()
+          $script:tabBarSeen = $spot.GetPixel(8, 0).ToArgb() -ne $beside -and $spot.GetPixel(18, 0).ToArgb() -eq $beside
           Set-Pointer $at.Matches[0].Groups[1].Value $at.Matches[0].Groups[2].Value
         }
         else { Write-Host "$name`: the log doesn't say where the tabs' scroll bar is" }
@@ -1538,7 +1540,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "tabs-long" "https://example.com/" "size:900,600||chord:11+39||shot:tabs-long||tabbar:||pull:-600||shot:tabs-long-up||row:4||wheel:-3" $null $null "loaded *" "check: tabs scrolled to 0" '{"searchSuggestions": false}' $null 40
   Remove-Item Env:ARGO_TEST_TABS
   $checks += Test-Log "tabs-long" "check: shown tab (in|out of) sight" "in sight, scrolled [1-9]"
-  if (-not $script:tabBarSeen) { $checks += "tabs-long: the tabs' scroll bar isn't in the picture" }
+  if (-not $script:tabBarSeen) { $checks += "tabs-long: the tabs' scroll bar isn't in the picture, or not alone" }
   # And the wheel still moves it.
   $checks += Test-Log "tabs-long" "check: tabs scrolled to" "to [1-9]"
   # The command bar's list stays under its field when the window is pulled narrower.

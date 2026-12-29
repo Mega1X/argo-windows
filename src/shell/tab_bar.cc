@@ -1,11 +1,15 @@
-// The tab list's scroll bar, and keeping the shown tab in sight. The engine's own bar lies past the edge of tab_clip_, out
+// The tab list's scroll bar, and keeping the shown tab in sight. The engine's own bar lies past the sidebar's edge, out
 // of sight: it still turns the wheel into scrolling. The list's place in it is its scroll (views' ScrollView, which on
 // Windows moves its contents instead of a layer).
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 #include <utility>
+#include <vector>
 
 #include "core/scroll_thumb.h"
 #include "include/base/cef_callback.h"
+#include "include/cef_image.h"
 #include "include/cef_task.h"
 #include "include/views/cef_box_layout.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -20,6 +24,10 @@
 namespace argo {
 namespace {
 
+// How far the scroll view goes past what is in sight: the engine's bar, with any width Windows gives it, is then under the
+// page or past the window.
+constexpr int kPastEdge = 48;
+
 bool Holds(const CefRect& rect, const CefPoint& at) {
   return at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height;
 }
@@ -30,12 +38,19 @@ CefRefPtr<CefView> BrowserWindow::BuildTabScroll() {
   tab_scroll_ = CefScrollView::CreateScrollView(nullptr);
   tab_scroll_->SetContentView(tab_list_);
   tab_clip_ = CefPanel::CreatePanel(this);
+  CefBoxLayoutSettings wide;
+  wide.horizontal = true;
+  wide.inside_border_insets = {0, 0, 0, -kPastEdge};
+  CefRefPtr<CefBoxLayout> clip = tab_clip_->SetToBoxLayout(wide);
   tab_clip_->AddChildView(tab_scroll_);
-  tab_past_edge_ = -1;
-  HideEngineBar();
+  clip->SetFlexForView(tab_scroll_, 1);
 
   tab_bar_ = CefPanel::CreatePanel(this);
-  tab_thumb_ = CefPanel::CreatePanel(this);
+  tab_thumb_ = CefLabelButton::CreateLabelButton(this, CefString());
+  tab_thumb_->SetAccessibleName("Scroll bar");
+  tab_thumb_->SetFocusable(false);
+  tab_thumb_->SetInkDropEnabled(false);
+  tab_thumb_->SetInsets(CefInsets());
   tab_bar_->AddChildView(tab_thumb_);
   tab_bar_->SetVisible(false);
 
@@ -49,17 +64,25 @@ CefRefPtr<CefView> BrowserWindow::BuildTabScroll() {
   return tab_side_;
 }
 
-void BrowserWindow::HideEngineBar() {
-  // No further than its width: what the rows scroll in has a layer of its own, which tab_clip_ doesn't cut off, and would
-  // lie over Argo's bar. The width is only known once the view is in a window.
-  const int wide = tab_scroll_->GetVerticalScrollbarWidth();
-  if (wide == tab_past_edge_) return;
-  tab_past_edge_ = wide;
-  CefBoxLayoutSettings row;
-  row.horizontal = true;
-  row.inside_border_insets = {0, 0, 0, -wide};
-  tab_clip_->SetToBoxLayout(row)->SetFlexForView(tab_scroll_, 1);
-  tab_clip_->Layout();
+void BrowserWindow::PaintTabThumb() {
+  // What the rows scroll in is a layer of its own, which tab_clip_ doesn't cut off: it lies over any panel here. A
+  // button's image has a layer as well, and the bar comes after the list.
+  if (!tab_thumb_ || !thumb_length_) return;
+  const cef_color_t color = ThumbColor();
+  const std::pair<int, cef_color_t> look(thumb_length_, color);
+  if (std::exchange(thumb_painted_, look) == look) return;
+  CefRefPtr<CefImage> image = CefImage::CreateImage();
+  for (int scale = 1; scale <= 3; ++scale) {
+    const int wide = core::kThumbWide * scale, high = thumb_length_ * scale;
+    std::vector<uint8_t> bgra;
+    bgra.reserve(static_cast<size_t>(wide) * static_cast<size_t>(high) * 4);
+    for (int i = 0; i < wide * high; ++i) {
+      for (const auto part : {CefColorGetB(color), CefColorGetG(color), CefColorGetR(color)}) bgra.push_back(static_cast<uint8_t>(part));
+      bgra.push_back(0xFF);
+    }
+    image->AddBitmap(static_cast<float>(scale), wide, high, CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, bgra.data(), bgra.size());
+  }
+  tab_thumb_->SetImage(CEF_BUTTON_STATE_NORMAL, image);
 }
 
 void BrowserWindow::PlaceTabBarSoon() {
@@ -73,7 +96,6 @@ void BrowserWindow::PlaceTabBarSoon() {
 
 void BrowserWindow::PlaceTabBar() {
   if (!window_ || window_closing_ || !tab_bar_ || !tab_list_) return;
-  HideEngineBar();
   const core::ScrollThumb thumb =
       core::ThumbFor(tab_clip_->GetBounds().height, tab_list_->GetBounds().height, -tab_list_->GetPosition().y);
   thumb_length_ = thumb.length;
@@ -88,6 +110,7 @@ void BrowserWindow::PlaceTabBar() {
     column.inside_border_insets = {thumb.top, 0, 0, 0};
     column.cross_axis_alignment = CEF_AXIS_ALIGNMENT_END;
     tab_bar_->SetToBoxLayout(column);
+    PaintTabThumb();
   }
   if ((thumb.length > 0) != tab_bar_->IsVisible()) {
     // The rows give it its room, or have it back.

@@ -1048,7 +1048,9 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   window_ = nullptr;
   sidebar_ = nullptr;
   tab_scroll_ = nullptr;
-  tab_side_ = tab_clip_ = tab_bar_ = tab_thumb_ = nullptr;
+  tab_side_ = tab_clip_ = tab_bar_ = nullptr;
+  tab_thumb_ = nullptr;
+  thumb_painted_ = {};
   tab_list_ = nullptr;
   tab_divider_ = nullptr;
   tidy_row_ = nullptr;
@@ -1433,7 +1435,7 @@ void BrowserWindow::ThemeFields(CefRefPtr<CefWindow> window, bool changed) {
   if (!dark_look_ && !fields_themed_ && !core::SystemDark()) {
     window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
     window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());
-    window->SetThemeColor(CEF_ColorSeparator, DividerColor());  // the line where the tab list goes on out of sight
+    window->SetThemeColor(CEF_ColorSeparator, SidebarColor());  // no line where the tab list goes on out of sight: it runs past the rows
     if (changed) window->ThemeChanged();
     return;
   }
@@ -1443,7 +1445,7 @@ void BrowserWindow::ThemeFields(CefRefPtr<CefWindow> window, bool changed) {
   window->SetThemeColor(CEF_ColorPrimaryBackground, SidebarColor());
   // A scroll view's viewport (the tab list's) paints the dialog background.
   window->SetThemeColor(CEF_ColorDialogBackground, SidebarColor());
-  window->SetThemeColor(CEF_ColorSeparator, DividerColor());
+  window->SetThemeColor(CEF_ColorSeparator, SidebarColor());
   window->SetThemeColor(CEF_ColorTextfieldBackground, dark_look_ ? ShownColor() : kShownRow);
   window->SetThemeColor(CEF_ColorTextfieldForeground, Ink());
   window->SetThemeColor(CEF_ColorTextfieldForegroundPlaceholder, Secondary());
@@ -1508,7 +1510,8 @@ void BrowserWindow::PaintSidebar() {
   for (const CefRefPtr<CefPanel>& panel : {tab_side_, tab_clip_, tab_bar_}) {
     if (panel) panel->SetBackgroundColor(SidebarColor());
   }
-  if (tab_thumb_) tab_thumb_->SetBackgroundColor(Blend(SidebarColor(), Ink(), 40));
+  if (tab_thumb_) tab_thumb_->SetBackgroundColor(SidebarColor());
+  PaintTabThumb();
   if (tab_scroll_) tab_scroll_->SetBackgroundColor(SidebarColor());
   if (tab_list_) tab_list_->SetBackgroundColor(SidebarColor());
   if (new_tab_) new_tab_->SetImage(CEF_BUTTON_STATE_NORMAL, RowIcon(core::RowGlyph::kPlus, Secondary()));
@@ -10278,6 +10281,8 @@ CefRefPtr<CefBrowser> BrowserWindow::ShownBrowser() {
   Tab* tab = ShownTab();
   return tab && tab->view ? tab->view->GetBrowser() : nullptr;
 }
+
+cef_color_t BrowserWindow::ThumbColor() const { return Blend(SidebarColor(), Ink(), 40); }
 
 cef_color_t BrowserWindow::PointedColor() const {
   return Blend(SidebarColor(), dark_look_ ? kShownRow : kInk, dark_look_ ? 7 : 5);
