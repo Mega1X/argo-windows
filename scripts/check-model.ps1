@@ -58,6 +58,19 @@ $busy = [System.Diagnostics.Process]::Start($start)
 Start-Sleep 2
 if ($busy.HasExited) { $failures += "argo-model --ask didn't wait for its question" }
 
+# The update as Argo 0.4.4 and earlier tried it, with nothing ended first: Windows refuses, and can leave a package
+# whose program no longer starts. The setup that follows has to mend that too.
+$update = Join-Path $work "update.msix"
+Copy-Item (Join-Path $work "current.msix") $update
+$key = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq "CN=Argo Local Package" } | Select-Object -First 1
+& (Join-Path $makeappx.DirectoryName "signtool.exe") sign /fd SHA256 /sha1 $key.Thumbprint $update | Out-Host
+if ($LASTEXITCODE) { throw "signtool couldn't sign the update" }
+$refused = $null
+try { Add-AppxPackage -Path $update -ExternalLocation $Folder -ErrorAction Stop } catch { $refused = "$_" }
+Write-Host "an update with argo-model.exe running: $refused"
+if ($refused -notmatch "0x80073D02") { $failures += "Windows didn't refuse to update the package in use: $refused" }
+try { Write-Host "argo-model.exe after it: $(& $model --status | Select-Object -Last 1)" } catch { Write-Host "argo-model.exe after it: $_" }
+
 $setup = Invoke-Model @("--setup", $Folder)
 if (-not $busy.HasExited) { $busy.Kill() }
 if (-not $setup.ok) { $failures += "setup failed at $($setup.step): $($setup.error)" }
