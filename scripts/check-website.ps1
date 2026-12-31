@@ -1502,7 +1502,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "stepped" $null "{F6}||chord:11+12+27" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
   # Two fingers over the sidebar go there too, stop at the last space, and come back.
   Reset-Windows "spaces"
-  $checks += Test-Argo "swiped" $null "row:1||swipe:360||until:check: next space, Work||swipe:360||shot:swiped||swipe:-360" "spaces" $null "loaded *" "check: previous space, " '{"searchSuggestions": false}' $null 25
+  $checks += Test-Argo "swiped" $null "row:1||swipe:360||until:check: next space, Work||swipe:360||shot:swiped-work||swipe:-360" "spaces" $null "loaded *" "check: previous space, " '{"searchSuggestions": false}' $null 25
   $checks += Test-Log "swiped" "check: swiped to the" "previous space"
   # Next Recent Tab in All Spaces (Ctrl+`): example.org in the first space, Next Space to Work, then
   # Ctrl+` goes back to example.org in the first space.
