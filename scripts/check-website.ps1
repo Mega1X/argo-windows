@@ -1123,7 +1123,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   $checks += Test-Argo "zap" "$($lookoutPage)ad" "{F6}||new boost{ENTER}||||$("{TAB}" * 13)||{ }||mouse:-200||mouse:-80||click:||zapthis:||click:" $null $null "loaded 200 $lookoutPage*" 'check: boost: zapped=["div.ad"] saved' $local $null 35
   # A video playing with sound pops out as its tab is left, and comes home when it's back.
   # Now playing: a page's sound goes on in a tab behind. Its card pauses and plays it, and a press on its name goes there.
-  $checks += Test-Argo "now-playing" "$($lookoutPage)song" "mouse:-200||mouse:-80||click:||chord:11+54||$($lookoutPage)next{ENTER}||until:check: now playing card: playing||at:now playing button||shot:now-playing||click:||until:check: now playing card: paused||move:0,-120||shot:now-playing-paused||at:now playing button||click:||move:-90||click:" $null $null "loaded 200 $lookoutPage*" "check: now playing: 0 cards" $local $null 40
+  $checks += Test-Argo "now-playing" "$($lookoutPage)song" "mouse:-200||mouse:-80||click:||chord:11+54||$($lookoutPage)next{ENTER}||until:check: now playing card: playing||at:now playing button||shot:now-playing-card||click:||until:check: now playing card: paused||move:0,-120||shot:now-playing-paused||at:now playing button||click:||move:-90||click:" $null $null "loaded 200 $lookoutPage*" "check: now playing: 0 cards" $local $null 40
   $checks += Test-Log "now-playing" "check: now playing card" "card: playing Song playing"
   $playLog = Join-Path $out "now-playing.log"
   if ((Test-Path $playLog) -and -not (Select-String -Path $playLog -SimpleMatch "check: now playing card: paused Song playing" -Quiet)) {
