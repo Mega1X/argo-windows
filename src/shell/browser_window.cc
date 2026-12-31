@@ -3200,6 +3200,11 @@ void BrowserWindow::RunCommand(const std::string& id) {
   CefRefPtr<CefBrowser> browser = ShownBrowser();
   CefRefPtr<CefBrowserHost> host = browser ? browser->GetHost() : nullptr;
   const bool page = tab && !tab->url.empty() && !core::IsBuiltInPage(tab->url);
+  // On its own: the list below is as long as Windows' compiler takes.
+  if (id == "nextSpace" || id == "previousSpace") {
+    StepSpace(id == "nextSpace" ? 1 : -1);
+    return;
+  }
   if (id == "newTab") {
     NewTab(std::string());
   } else if (id == "newBlankWindow") {
@@ -3449,8 +3454,6 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const std::vector<core::HistoryRow> visited = core::VisitedPages(1000);
     CHECK_TRACE("view history, " << visited.size() << " pages");
     OpenTab(core::HistoryPageUrl(visited));
-  } else if (id == "nextSpace" || id == "previousSpace") {
-    StepSpace(id == "nextSpace" ? 1 : -1);
   } else if (id == "taskManager") {
     OpenTaskManager();
   } else if (id == "openLibrary") {
