@@ -1,6 +1,7 @@
 # Checks argo-model.exe on this PC: without its package it has no identity; --setup installs the Windows App
 # Runtime's framework package, makes this PC's key, signs and registers Argo's package with external location, after
 # which argo-model.exe runs with that identity and asks Windows about its language model; --remove takes it all away.
+# It starts from an older version of the package, as a PC does whose Argo has updated.
 # A CI runner has no model to lend, so the model's state is printed, not required.
 #
 #   scripts/check-model.ps1 <folder with argo-model.exe and model\>
@@ -23,6 +24,30 @@ function Invoke-Model([string[]]$arguments) {
 $before = Invoke-Model @("--status")
 if ($before.identity) { $failures += "argo-model had an identity before setup" }
 
+# An Argo from before an update: the same package with an older version, set up as Argo sets it up. What follows then
+# updates it, as turning Max on does after Argo has updated.
+$package = Join-Path $Folder "model\argo-identity.msix"
+$work = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-model"
+Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+New-Item (Join-Path $work "older") -ItemType Directory -Force | Out-Null
+Copy-Item $package (Join-Path $work "current.msix")
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $work "current.msix"))
+$reader = New-Object System.IO.StreamReader($zip.GetEntry("AppxManifest.xml").Open())
+$manifest = $reader.ReadToEnd()
+$reader.Dispose()
+$zip.Dispose()
+$older = $manifest -replace '(<Identity [^>]*?Version=")([^"]+)"', '${1}0.0.0.9"'
+$version = [regex]::Match($manifest, '<Identity [^>]*?Version="([^"]+)"').Groups[1].Value
+[System.IO.File]::WriteAllText((Join-Path $work "older\AppxManifest.xml"), $older)
+$makeappx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
+& $makeappx.FullName pack /o /nv /d (Join-Path $work "older") /p $package | Out-Host
+if ($LASTEXITCODE) { throw "makeappx couldn't pack the older package" }
+try { $first = Invoke-Model @("--setup", $Folder) } finally { Copy-Item (Join-Path $work "current.msix") $package -Force }
+if (-not $first.ok) { $failures += "setup of an older version failed at $($first.step): $($first.error)" }
+$old = Invoke-Model @("--status")
+if (-not $old.identity -or $old.package -ne "0.0.0.9") { $failures += "the older version isn't in use before the update: $($old.package)" }
+
 $setup = Invoke-Model @("--setup", $Folder)
 if (-not $setup.ok) { $failures += "setup failed at $($setup.step): $($setup.error)" }
 Get-AppxPackage -Name "ArgoWindows" | Format-List Name, Version, Publisher, InstallLocation, IsDevelopmentMode, SignatureKind
@@ -30,6 +55,7 @@ Get-AppxPackage -Name "Microsoft.WindowsAppRuntime.2" | Format-List Name, Versio
 
 $after = Invoke-Model @("--status")
 if (-not $after.identity) { $failures += "argo-model had no identity after setup: $($after.error)" }
+if ($after.package -ne $version) { $failures += "setup left version $($after.package), not $version" }
 Write-Host "model state on this PC: $($after.state) $($after.error)"
 
 # A question on its input: answered where Windows has the model, otherwise notReady with the state; never a crash or
