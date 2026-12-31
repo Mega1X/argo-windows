@@ -143,8 +143,13 @@ import Testing
         _ = try shell.writeSidebar()
         try await shell.connect(signer: node)
         #expect(try await shell.call(1, "tabs_list").failed)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(!(try await shell.call(2, "tabs_list").failed))
+        // The answer reaches the server in its own time: calls are refused until it has.
+        var id = 100
+        while try await shell.call(id, "tabs_list").failed {
+            try #require(id < 600, "the allowed connection was never let through")
+            id += 1
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(shell.settings.answers.agents.isEmpty && shell.ops("approve").count == 1)
         // Another program started the same way, giving the same name, is asked about on its own.
         try await shell.connect(2, signer: node)
