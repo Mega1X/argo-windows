@@ -2,7 +2,7 @@
 # works in Argo's tabs over it. A line for each step, "ok ..." or "FAILED ...", goes to -Out.
 #
 #   scripts/check-agent-client.ps1 -Bridge argo-mcp.exe -Log <data folder>\argo.log -Page http://127.0.0.1:1234/agent -Out out.txt
-#   -TakeOver: allowed already, it clicks in its tab until the person takes over with Ctrl+. and the bridge ends.
+#   -TakeOver: once allowed, it clicks in its tab until the person takes over with Ctrl+. and the bridge ends.
 param([string]$Bridge, [string]$Log, [string]$Page, [string]$Out, [switch]$TakeOver)
 $ErrorActionPreference = "Stop"
 $script:next = 0
