@@ -131,6 +131,11 @@ builds behave the same.
 - **Automatic Picture in Picture**: a video playing with sound pops out when you go to another tab, and
   goes back into its page when you return. Settings, Advanced turns it off, and Site Controls
   (Ctrl+E) does for one site. Going to another space or app leaves the video in its page.
+- **Now playing**: music in a tab out of sight has a card at the sidebar's foot: press its name to go to
+  the tab, pause and play it there, or × to stop it and put the card away.
+- **A red mark** leads a tab that uses the camera or microphone.
+- **YouTube's video ads** are skipped while Block ads and trackers is on, and Settings says there how much
+  was kept from loading, counted on this PC.
 - **Save Page As**: Ctrl+Shift+S (the Mac's ⇧⌘S) or the bar's Save Page As asks where, with
   the page's title as the name, and saves the whole page in one `.mhtml` file; a `.html` name
   saves its HTML only. The sidebar's foot says when it's saved.
@@ -275,6 +280,8 @@ builds behave the same.
   the split's next or previous pane, as the Mac's View menu does.
 - **Capture Full Page** and **Capture in Portrait Mode** in the bar copy the page as a picture,
   the whole page or as a phone shows it (390 wide, at 3x), as the Mac's File menu does.
+- **Capture part of the page**, in the menu under More tools, a right-click's More and on Ctrl+Shift+2:
+  drag around a part of the page or click it, and it is copied as a picture. Esc cancels.
 - **Go Back** and **Go Forward** are in the bar too, beside Alt+Left and Alt+Right.
 - **Copy Split as Markdown** in the bar copies the shown split's pages as a list of links, as the
   Mac's Edit menu does, leaving out any page whose address would share a sign-in or a secret.
