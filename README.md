@@ -161,8 +161,14 @@ builds behave the same.
   ArgoSetup.exe from the same host with no cookies, and keeps it only when its SHA-256 matches. It
   installs quietly when you quit, or now with **Restart to Update**, which opens Argo again after.
   Opening Argo while its update still installs leaves it to the installer, which opens the new version when it's done.
-  An installer that was downloaded but didn't run is used again, not downloaded again.
+  An installer that was downloaded but didn't run is used again, not downloaded again, and it runs only while its
+  SHA-256 still matches.
   Argo also checks on its own once a day. A build from source (version "dev") never updates.
+- **Signed updates**: a build given `-DARGO_UPDATE_KEY=` takes only an update signed with that key. Run
+  `pwsh scripts/new-update-key.ps1` once, then put the public key in the repository's Actions variable
+  `ARGO_UPDATE_KEY` and the private key in the secret `ARGO_UPDATE_SIGNING_KEY`. Without them, updates are checked
+  against the feed's SHA-256 only. Keep a copy of the private key: copies of Argo built with the public one install
+  nothing signed by another.
 - **Releases**: pushing a tag like `v0.1.0` builds that version, checks that the installed Argo says so, and publishes a GitHub
   release with ArgoSetup.exe and argo-update.json (`.github/workflows/release.yml`). A release published on
   GitHub gets the same files in about half an hour, and the version before stays the latest until then. Check for
@@ -396,7 +402,7 @@ builds behave the same.
   or reviewed shows with the next read.
 - **Agents in Argo** (Settings, or Agents… in the bar) lets AI agents on this PC, such as Claude Code and Cursor,
   work in your tabs through `argo-mcp.exe`. It is off until you turn it on, Argo asks before an agent does the first
-  time, a pill says what it is doing, and Ctrl+. takes over. They can tidy the sidebar too: move tabs and make folders. Agents never reach incognito or Stronghold windows, or
+  time (every time it connects, when a shell or runtime such as `node` or `cmd` started it, since any script could), a pill says what it is doing, and Ctrl+. takes over. They can tidy the sidebar too: move tabs and make folders. Agents never reach incognito or Stronghold windows, or
   Argo's own pages; running JavaScript and reading history are off until you allow them.
 - **Air Traffic Control…** (Settings, Links, or the bar) chooses where links from other apps open: the
   most recent space, a space, or a Little Window, by routes you write and a default for the rest. The routes

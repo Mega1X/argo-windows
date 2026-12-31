@@ -21,8 +21,10 @@
 #include "core/about.h"
 #include "core/argocore.h"
 #include "core/profile.h"
+#include "core/update_signature.h"
 #include "include/base/cef_callback.h"
 #include "include/base/cef_logging.h"
+#include "include/cef_parser.h"
 #include "include/cef_request.h"
 #include "include/cef_task.h"
 #include "include/cef_urlrequest.h"
@@ -35,6 +37,9 @@
 #endif
 #ifndef ARGO_UPDATE_FEED
 #define ARGO_UPDATE_FEED ""
+#endif
+#ifndef ARGO_UPDATE_KEY
+#define ARGO_UPDATE_KEY ""
 #endif
 
 namespace argo {
@@ -54,6 +59,7 @@ struct State {
   bool busy = false;       // a check or a download in flight
   std::string ready_version;
   std::filesystem::path ready_setup;
+  std::string ready_sha256;
   bool relaunch = false;   // Restart to Update: Argo opens again after the installer
   CefRefPtr<CefURLRequest> request;
   std::string said;                // what the last step said, for the About window
@@ -199,13 +205,15 @@ void Finish() {
 }
 
 // UI thread: the installer was kept (or not) on a file thread.
-void Kept(bool asked, std::string version, std::filesystem::path setup, core::UpdateDownload download) {
+void Kept(bool asked, core::UpdateCheck check, std::filesystem::path setup, core::UpdateDownload download) {
+  const std::string version = check.version;
   CEF_REQUIRE_UI_THREAD();
   Finish();
   UPDATE_TRACE(download.step << " " << version);
   if (download.step == "ready") {
     Shared().ready_version = version;
     Shared().ready_setup = setup;
+    Shared().ready_sha256 = check.sha256;
     Say(true, download.notice);  // news even when Argo checked on its own
   } else {
     Say(asked, download.notice);
@@ -231,7 +239,7 @@ void Keep(bool asked, core::UpdateCheck check, std::string body) {
       setup.clear();
     }
   }
-  CefPostTask(TID_UI, base::BindOnce(&Kept, asked, check.version, setup, download));
+  CefPostTask(TID_UI, base::BindOnce(&Kept, asked, check, setup, download));
 }
 
 // File thread: an installer kept before Argo last quit, which didn't install, is still good while its hash is the
@@ -246,11 +254,11 @@ void KeptBefore(bool asked, core::UpdateCheck check) {
     if (file.read(body.data(), static_cast<std::streamsize>(body.size()))) {
       const core::UpdateDownload kept = core::UpdateDownloaded(check.version, check.sha256, Sha256(body));
       if (kept.step == "ready") {
-        CefPostTask(TID_UI, base::BindOnce([](bool asked, std::string version, std::filesystem::path setup,
+        CefPostTask(TID_UI, base::BindOnce([](bool asked, core::UpdateCheck check, std::filesystem::path setup,
                                               core::UpdateDownload kept) {
-                      UPDATE_TRACE("kept before " << version);
-                      Kept(asked, version, setup, kept);
-                    }, asked, check.version, setup, kept));
+                      UPDATE_TRACE("kept before " << check.version);
+                      Kept(asked, check, setup, kept);
+                    }, asked, check, setup, kept));
         return;
       }
     }
@@ -263,6 +271,21 @@ void KeptBefore(bool asked, core::UpdateCheck check) {
   }, asked, check));
 }
 
+// The feed's "signature", or empty.
+std::string SignatureIn(const std::string& feed) {
+  CefRefPtr<CefValue> value = CefParseJSON(feed, JSON_PARSER_RFC);
+  if (!value || value->GetType() != VTYPE_DICTIONARY) return std::string();
+  return value->GetDictionary()->GetString("signature").ToString();
+}
+
+// A build with a key takes only what its holder signed. One without takes the feed's word.
+bool Signed(const core::UpdateCheck& check) {
+  const std::string key = ARGO_UPDATE_KEY;
+  // The website check reads a feed of its own, and never installs.
+  return Shared().checking || key.empty() ||
+         core::UpdateSignatureValid(key, check.version, check.sha256, check.signature);
+}
+
 // File thread: Argo's own check happened now.
 void NoteChecked() {
   std::ofstream file(CheckedFile(), std::ios::trunc);
@@ -271,7 +294,8 @@ void NoteChecked() {
 
 void FeedRead(bool asked, std::string address, bool ok, int status, std::string body) {
   CEF_REQUIRE_UI_THREAD();
-  const core::UpdateCheck check = core::CheckUpdateFeed(ok ? body : std::string(), address, Version());
+  core::UpdateCheck check = core::CheckUpdateFeed(ok ? body : std::string(), address, Version());
+  check.signature = SignatureIn(ok ? body : std::string());
   UPDATE_TRACE(check.step << " " << check.version);
   // A check that reached no feed isn't the day's: it comes again in a few hours.
   if (!asked && ok) CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&NoteChecked));
@@ -280,6 +304,12 @@ void FeedRead(bool asked, std::string address, bool ok, int status, std::string 
     const std::string notice = ok ? check.notice : core::FeedNotice(status, check.notice);
     if (!ok) UPDATE_TRACE("says " << notice);
     Say(asked, notice);
+    return;
+  }
+  if (!Signed(check)) {
+    LOG(WARNING) << "update: the feed for " << check.version << " isn't signed by Argo's key";
+    Finish();
+    Say(asked, "Couldn\xE2\x80\x99t check for updates");
     return;
   }
   if (Shared().ready_version == check.version && !Shared().ready_setup.empty()) {
@@ -369,6 +399,24 @@ void InstallKeptUpdate() {
   std::wstring parameters = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER";
   if (state.relaunch) parameters += L" /relaunch=1";
   const std::wstring file = state.ready_setup.wstring();
+  // It waited in a folder other programs of this person can write to: only the bytes that were checked run. Held
+  // open, so that no one can change or replace them until Windows has started it.
+  HANDLE held = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                            nullptr);
+  if (held == INVALID_HANDLE_VALUE) return;
+  std::string bytes;
+  std::string part(size_t{1} << 20, '\0');
+  DWORD got = 0;
+  BOOL read = FALSE;
+  while ((read = ReadFile(held, part.data(), static_cast<DWORD>(part.size()), &got, nullptr)) && got &&
+         bytes.size() <= kMaxSetupBytes) {
+    bytes.append(part.data(), got);
+  }
+  if (!read || bytes.size() > kMaxSetupBytes || Sha256(bytes) != state.ready_sha256) {
+    LOG(WARNING) << "update: the kept installer changed, so it doesn't run";
+    CloseHandle(held);
+    return;
+  }
   SHELLEXECUTEINFOW info = {};
   info.cbSize = sizeof(info);
   info.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS;
@@ -376,7 +424,9 @@ void InstallKeptUpdate() {
   info.lpFile = file.c_str();
   info.lpParameters = parameters.c_str();
   info.nShow = SW_SHOWNORMAL;
-  if (!ShellExecuteExW(&info) || !info.hProcess) return;
+  const BOOL started = ShellExecuteExW(&info);
+  CloseHandle(held);
+  if (!started || !info.hProcess) return;
   // Argo opened again before it's done makes way for it (LeaveToInstaller).
   std::ofstream(state.ready_setup.parent_path() / kInstallingFile, std::ios::trunc) << GetProcessId(info.hProcess);
   CloseHandle(info.hProcess);

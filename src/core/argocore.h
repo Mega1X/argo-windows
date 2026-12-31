@@ -514,6 +514,7 @@ struct UpdateCheck {
   std::string setup;
   std::string sha256;
   std::string notice;
+  std::string signature;  // the feed's, read by src/shell/updates.cc
 };
 UpdateCheck CheckUpdateFeed(const std::string& feed, const std::string& feed_address, const std::string& current);
 // The installer downloaded: step "ready", "mismatch" or "failed" (`actual` empty, or without ArgoCore), and the notice.

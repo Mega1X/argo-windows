@@ -506,9 +506,14 @@ int main(int argc, char* argv[]) {
         Check(HeldEmbed("https://www.youtube.com/embed/x", "https://news.example/") == (ArgoCoreLoaded() ? "YouTube" : ""),
               "a video from another site waits");
         Check(HeldEmbed("https://ads.example/frame", "https://news.example/").empty(), "other frames don't");
-        Check(ReleasedEmbed("https://www.youtube.com/embed/x?argo-embed-go=1") ==
+        // The box's own key, new each run; the Mac's fixed one is no longer taken.
+        const std::string box = ThirdPartiesScript();
+        const size_t at = box.find("set('argo-embed-go-");
+        const std::string release = at == std::string::npos ? "argo-embed-go" : box.substr(at + 5, box.find('\'', at + 5) - at - 5);
+        Check(ReleasedEmbed("https://www.youtube.com/embed/x?" + release + "=1") ==
                   (ArgoCoreLoaded() ? "https://www.youtube.com/embed/x" : ""),
               "the release key comes off");
+        Check(ReleasedEmbed("https://www.youtube.com/embed/x?argo-embed-go=1").empty(), "a key a page knows doesn't");
         Check(ArgoCoreLoaded() == (ThirdPartiesScript().find("Click to load") != std::string::npos),
               "the box comes from ArgoCore");
         Check(ArgoCoreLoaded() == (PasswordWatchScript(false).find("typed:") != std::string::npos),

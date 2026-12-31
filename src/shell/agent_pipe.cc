@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "core/shared_launcher.h"
+
 #if defined(_WIN32)
 #include <windows.h>
 
@@ -189,6 +191,10 @@ std::pair<std::string, std::string> PeerOf(HANDLE pipe) {
   if (!process.path.empty()) {
     const std::string publisher = PublisherOf(process.path);
     signer = publisher.empty() ? "path:" + Utf8(process.path) : "publisher:" + publisher;
+  }
+  // AgentServer keeps no Allow for these.
+  if (process.path.empty() || core::IsSharedLauncher(Utf8(process.path.substr(process.path.find_last_of(L'\\') + 1)))) {
+    signer = "shared:" + signer;
   }
   std::string via;
   for (int i = 0; i < 12; ++i) {

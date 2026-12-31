@@ -49,8 +49,8 @@ import Testing
             throw MCPCDP.Failure(message: "waited too long")
         }
 
-        func connect(_ client: Int = 1, name: String = "claude-code") async throws {
-            server.connected(client, signer: "path:C:\\claude.exe", via: "Windows Terminal")
+        func connect(_ client: Int = 1, name: String = "claude-code", signer: String = "path:C:\\claude.exe") async throws {
+            server.connected(client, signer: signer, via: "Windows Terminal")
             server.received(client, #"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"\#(name)","version":"1"}}}"#)
             _ = try await reply(0, to: client)
             server.received(client, #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
@@ -133,6 +133,23 @@ import Testing
         // Forgotten: the open connection closes and it is asked about again.
         shell.server.change("forget", shell.settings.answers.agents[0].id)
         #expect(shell.settings.answers.agents.isEmpty && shell.said.contains { $0.op == "close" && $0.id == 2 })
+    }
+
+    @AgentActor @Test func aSharedLaunchersAllowIsForOneConnection() async throws {
+        let shell = try Shell()
+        let node = "shared:publisher:OpenJS Foundation"
+        shell.answers["approve"] = { _ in ["allow": true] }
+        shell.answers["tabs"] = { _ in ["tabs": [String: Any]()] }
+        _ = try shell.writeSidebar()
+        try await shell.connect(signer: node)
+        #expect(try await shell.call(1, "tabs_list").failed)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!(try await shell.call(2, "tabs_list").failed))
+        #expect(shell.settings.answers.agents.isEmpty && shell.ops("approve").count == 1)
+        // Another program started the same way, giving the same name, is asked about on its own.
+        try await shell.connect(2, signer: node)
+        #expect(try await shell.call(3, "tabs_list", client: 2).failed)
+        try await shell.until { shell.ops("approve").count == 2 }
     }
 
     @AgentActor @Test func theTabsAreTheSidebars() async throws {

@@ -159,6 +159,7 @@ void ApplyWebsiteAppearanceEverywhere() {
     if (context) ApplyWebsiteAppearance(context);
   }
   if (Incognito()) ApplyWebsiteAppearance(Incognito());
+  if (Stronghold()) ApplyWebsiteAppearance(Stronghold());
 }
 
 CefRefPtr<CefRequestContext> IncognitoContext() {

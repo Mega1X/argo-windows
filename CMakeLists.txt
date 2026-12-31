@@ -37,6 +37,9 @@ set(ARGO_BUILD "" CACHE STRING "The build's number, shown after the version")
 set(ARGO_UPDATE_FEED "https://github.com/Mega1X/argo-windows/releases/latest/download/argo-update.json"
     CACHE STRING "Where Check for Updates reads the newest release (src/shell/updates.cc)")
 
+set(ARGO_UPDATE_KEY "" CACHE STRING
+    "The public key an update must be signed with (scripts/new-update-key.ps1); empty: updates aren't checked for one")
+
 # ---- Core: decisions with no window and no engine, each with a test ----------
 
 add_library(argo_core STATIC
@@ -64,9 +67,14 @@ add_library(argo_core STATIC
   src/core/little.cc
   src/core/essentials.cc
   src/core/max.cc
+  src/core/shared_launcher.cc
+  src/core/update_signature.cc
 )
 target_include_directories(argo_core PUBLIC src)
 target_link_libraries(argo_core PUBLIC ${CMAKE_DL_LIBS})
+if(WIN32)
+  target_link_libraries(argo_core PUBLIC bcrypt)
+endif()
 
 enable_testing()
 add_executable(argo_core_tests tests/core_tests.cc)
@@ -293,7 +301,7 @@ if(OS_WINDOWS)
   add_dependencies(argo libcef_dll_wrapper)
   # Argo's version, for Copy Browser Info; a build without one says "dev".
   target_compile_definitions(argo PRIVATE ARGO_VERSION="${ARGO_VERSION}" ARGO_BUILD="${ARGO_BUILD}"
-                                         ARGO_UPDATE_FEED="${ARGO_UPDATE_FEED}")
+                                         ARGO_UPDATE_FEED="${ARGO_UPDATE_FEED}" ARGO_UPDATE_KEY="${ARGO_UPDATE_KEY}")
   # shell32 and ole32: the Downloads folder, and opening a download (src/shell/files.cc); advapi32: the registry
   # (src/shell/default_browser.cc); bcrypt: an update's SHA-256 (src/shell/updates.cc); runtimeobject: Windows' Share
   # window (src/shell/share.cc); windowscodecs: the Library's small copies of pictures, shlwapi: the app a file

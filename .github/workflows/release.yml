@@ -70,7 +70,7 @@ jobs:
           tag: 6.2-RELEASE
       - name: Configure
         shell: pwsh
-        run: scripts/configure.ps1 build "${{ steps.version.outputs.version }}" "${{ github.run_number }}" -Options "-A", "x64", "-DARGO_SWIFT_CORE=ON"
+        run: scripts/configure.ps1 build "${{ steps.version.outputs.version }}" "${{ github.run_number }}" -Options "-A", "x64", "-DARGO_SWIFT_CORE=ON", "-DARGO_UPDATE_KEY=${{ vars.ARGO_UPDATE_KEY }}"
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Core tests
@@ -86,7 +86,9 @@ jobs:
         run: scripts/check-installer.ps1 build/installer/ArgoSetup.exe "${{ steps.version.outputs.version }}"
       - name: Write the update feed
         shell: pwsh
-        run: scripts/write-update-feed.ps1 build/installer/ArgoSetup.exe ${{ steps.version.outputs.version }} "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/ArgoSetup.exe" build/installer/argo-update.json
+        env:
+          ARGO_UPDATE_SIGNING_KEY: ${{ secrets.ARGO_UPDATE_SIGNING_KEY }}
+        run: scripts/write-update-feed.ps1 build/installer/ArgoSetup.exe ${{ steps.version.outputs.version }} "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/ArgoSetup.exe" build/installer/argo-update.json -PublicKey "${{ vars.ARGO_UPDATE_KEY }}"
       - name: Publish the release
         shell: pwsh
         env:

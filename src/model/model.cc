@@ -9,8 +9,9 @@
 //                                     key and registers it with <folder> as its external location. One line of
 //                                     JSON: {"ok", "step", "error"}
 //   argo-model.exe --remove           unregisters the package and deletes the PC's key for it
-//   argo-model.exe --trust <file>     (run as administrator by --setup, once) trusts Argo's certificate in <file>
-//                                     for packages on this PC
+//   argo-model.exe --trust <file> <sha256>
+//                                     (run as administrator by --setup, once) trusts Argo's certificate in <file>
+//                                     for packages on this PC, when its SHA-256 is <sha256>
 //   argo-model.exe --ask              reads one request as JSON on its input ({"instructions", "prompt", "schema"},
 //                                     made by ArgoCore's AskModel) and answers with Windows' model, on this PC.
 //                                     One line of JSON: {"ok", "status", "text", "error"}; "status" is complete,
@@ -406,7 +407,7 @@ int wmain(int argc, wchar_t** argv) {
     if (mode == L"--status") return Status();
     if (mode == L"--setup" && argc > 2) return Setup(std::filesystem::path(argv[2]));
     if (mode == L"--remove") return Remove();
-    if (mode == L"--trust" && argc > 2) return argo::model::TrustCertificateFile(argv[2]);
+    if (mode == L"--trust" && argc > 3) return argo::model::TrustCertificateFile(argv[2], argv[3]);
     if (mode == L"--ask") return Ask();
   } catch (const winrt::hresult_error& e) {
     return Fail("error", Error(e));
