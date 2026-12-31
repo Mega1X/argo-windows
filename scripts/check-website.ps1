@@ -157,6 +157,8 @@
 #   popups   - the local server's /popup, whose script opens /popped without a click: the pop-up is held back, and
 #               Open Blocked Pop-ups from the bar opens it as a tab
 #   popups-allow - the same page, then Allow Pop-ups on This Site from the bar and Refresh the Page: it opens
+#   sign-in-prompt - a page that asks the browser for a "Sign in with" prompt (FedCM), as Reddit does with Google's:
+#               Argo goes on, and the page shows its own
 #   toolbar-show, toolbar-kept, toolbar-hide - a right click beside the menu button puts the toolbar above the page, the next
 #               launch has it there, with the sidebar hidden too, and its own menu puts it back
 #   toolbar-floats, toolbar-pointer, toolbar-split - Automatically Hide Toolbar: Ctrl+L or the pointer at the page's top brings it
@@ -896,6 +898,11 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
     $setupSha = (-join ([System.Security.Cryptography.SHA256]::Create().ComputeHash($setupBytes) | ForEach-Object { $_.ToString("x2") }))
     $setupAddress = "http://127.0.0.1:$port/ArgoSetup-test.exe"
     $feeds = @{
+      # A site and the account service it signs in with, in one: someone is signed in there.
+      "/sign-in-prompt" = "<!doctype html><title>Sign in</title><script>if (!('IdentityCredential' in window)) document.title = 'Own sign-in card'; else { navigator.login.setStatus('logged-in'); setTimeout(() => navigator.credentials.get({identity: {providers: [{configURL: 'http://localhost:$port/fedcm.json', clientId: 'argo', nonce: '1'}]}}).catch(e => document.title = 'Refused: ' + e), 500); }</script><p>Sign in</p>"
+      "/.well-known/web-identity" = "{`"provider_urls`": [`"http://localhost:$port/fedcm.json`"]}"
+      "/fedcm.json" = '{"accounts_endpoint": "/fedcm-accounts", "id_assertion_endpoint": "/fedcm-token", "login_url": "/marsh"}'
+      "/fedcm-accounts" = '{"accounts": [{"id": "1", "name": "Ada Oar", "given_name": "Ada", "email": "ada@example.com"}]}'
       "/mail-feed" = '<?xml version="1.0"?><feed><fullcount>3</fullcount>' + ((1..3 | ForEach-Object { '<entry><title>Oars {0}</title><link rel="alternate" href="https://mail.google.com/mail/u/0?message_id={0}"/><author><name>Ada</name></author></entry>' -f $_ }) -join "") + "</feed>"
       "/outlook" = '<!doctype html><title>Outlook</title><script>setTimeout(()=>fetch("/owa/0/service.svc?action=Start",{headers:{"x-owa-canary":"c"}}),500)</script>'
       "/owa/0/service.svc?action=FindItem&app=Mail" = '{"Body":{"ResponseMessages":{"Items":[{"RootFolder":{"Items":[{"ItemId":{"Id":"one"},"Subject":"Oars","From":{"Mailbox":{"Name":"Ada"}}},{"ItemId":{"Id":"two"},"Subject":"Sails","From":{"Mailbox":{"Name":"Bo"}}},{"ItemId":{"Id":"three"},"Subject":"Ropes","From":{"Mailbox":{"Name":"Cy"}}}]}}]}}}'
@@ -927,8 +934,9 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
         $path = ($request -split ' ')[1]
         if ($feeds.ContainsKey($path)) { $body = $feeds[$path] }
         if ($path -eq "/update-missing.json") { $status = "404 Not Found" }
+        $type = if ($path -like "*fedcm*" -or $path -like "/.well-known/*") { "application/json" } else { "text/html; charset=utf-8" }
         $bytes = if ($path -eq "/ArgoSetup-test.exe") { $setupBytes } else { [System.Text.Encoding]::UTF8.GetBytes($body) }
-        $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+        $head = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
         $stream.Write($head, 0, $head.Length)
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
@@ -1276,6 +1284,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   Use-SpeakModel "proof-instruct-speak"
   $checks += Test-Argo "proof-instruct-speak" "$draftPage-select" "{F6}||rewrite with an instruction{ENTER}||chord:09||chord:20||chord:20||until:check: proof: instruction heard||chord:0D" "proof-instruct-speak" $null "loaded 200 $draftPage-select" "check: proof: instruction gives shorter" $speakSettings $null 55
   Remove-Item Env:ARGO_TEST_SPEAK_WAV -ErrorAction SilentlyContinue
+  # A page that asks the browser itself for a "Sign in with" prompt, as Reddit does with Google's: the engine has nowhere
+  # to show one in Argo and took all of it down (0.4.4). The page must find no such prompt and show its own.
+  $promptPage = "http://localhost:$port/sign-in-prompt"
+  $checks += Test-Argo "sign-in-prompt" $promptPage $null $null $null "loaded 200 $promptPage" "check: title Own sign-in card" '{"searchSuggestions": false, "httpsOnly": false}' $null 10
   # The pop-up blocker: /popup's script opens /popped without a click, which is held back until Open Blocked Pop-ups;
   # Allow Pop-ups on This Site lets it through when the page loads again.
   $popupPage = "http://127.0.0.1:$port/popup"
