@@ -28,8 +28,9 @@ struct RowColor {
 // kRowEdge by kRowCorner points at `scale` pixels to the point; premultiplied BGRA.
 std::vector<uint8_t> RowCornerPixels(int scale, bool right, bool bottom, RowColor outside);
 
-// What stands where a site's icon would: a quiet ring for a page without one, a plus for New tab, and a folder's arrow.
-enum class RowGlyph { kRing, kPlus, kOpen, kClosed };
+// What stands where a site's icon would: a quiet ring for a page without one, a plus for New tab, and a folder's arrow. A
+// playing tab's card has the pause and play signs, and a tab that uses the camera or the microphone a dot.
+enum class RowGlyph { kRing, kPlus, kOpen, kClosed, kPause, kPlay, kDot };
 constexpr int kGlyphSide = 16;
 std::vector<uint8_t> RowGlyphPixels(int scale, RowGlyph glyph, RowColor color);
 

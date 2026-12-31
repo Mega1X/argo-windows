@@ -918,6 +918,10 @@ std::string ReloadBlockerWithLists();
 // that host only. Empty when nothing applies, and without ArgoCore.
 std::string PageFilterScript(const std::string& url);
 
+// Adds what the blocker stopped, by the Mac engine's type bits, to blocking-savings.json, and gives Settings' line of
+// what that kept from loading: "" until something was stopped, and without ArgoCore. Numbers only, on this PC only.
+std::string KeepBlockedSavings(const std::map<int, int>& stopped);
+
 // What the last SaveTodayTabs did, step by step, for the log.
 std::string ArgoCoreLastSave();
 

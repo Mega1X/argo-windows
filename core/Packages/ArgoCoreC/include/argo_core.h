@@ -617,6 +617,10 @@ char *argo_core_calendar_countdown(const char *answer);
 char *argo_core_little_space(const char *sidebar, const char *windows, const char *url, const char *last_used);
 char *argo_core_little_remember(const char *windows, const char *url, const char *profile);
 char *argo_core_little_reload(const char *opened, const char *shown, int32_t went_on);
+/* ABI 112. What the blocker kept from loading: `counts` ("8=12 16=3", the resource type bits of the Mac's engine) added to
+   blocking-savings.json's text (NULL: no file yet). Answers the settings page's line ("" until something was blocked), a
+   newline, and the file's new text ("" when it stays as it is). `now` is in seconds since 1970. */
+char *argo_core_blocked_savings(const char *json, const char *counts, double now);
 
 #ifdef __cplusplus
 }

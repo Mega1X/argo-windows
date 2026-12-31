@@ -21,6 +21,13 @@ constexpr int kPortraitScale = 3;
 // CSS pixels (Page.getLayoutMetrics' cssContentSize), clipped to the tallest.
 std::string FullPageCaptureParams(double width, double height);
 
+// Capture… (the Mac's ⇧⌘2): the page dims, a click takes the part under the pointer and a drag a rectangle, Escape or a
+// right click neither. A promise of {x, y, width, height} in the page's CSS pixels, from its top left corner, or null.
+// For a world of Argo's own in the page's top frame.
+extern const char kCaptureAreaScript[];
+// Page.captureScreenshot's parameters for that part of the page.
+std::string AreaCaptureParams(double x, double y, double width, double height);
+
 // The clipboard's CF_DIB for top-down BGRA pixels: a BITMAPINFOHEADER (40 bytes,
 // 32 bits a pixel, no compression) and the rows bottom-up. Empty when the pixels
 // don't fill `width` × `height`.

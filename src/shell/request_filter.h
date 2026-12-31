@@ -59,6 +59,10 @@ class RequestFilter : public CefRequestHandler, public CefResourceRequestHandler
   // "12 blocked: 7 script, 5 image", or "nothing blocked".
   std::string Summary() const;
 
+  // Adds what every window's filter stopped since it was last asked to blocking-savings.json, and gives Settings' line
+  // of what that saved. UI thread.
+  static std::string KeepSavings();
+
  private:
   static constexpr size_t kTypes = 32;
   std::array<std::atomic<int>, kTypes> blocked_{};

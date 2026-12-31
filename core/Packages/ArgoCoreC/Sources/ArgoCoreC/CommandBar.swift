@@ -143,6 +143,8 @@ public enum CommandBar {
         // The Mac's Edit ▸ Copy URL as Quote (⌃⇧⌘C), from the bar only: Ctrl+Alt+Shift+C is Copy URL as Markdown's.
         Command(id: "copyURLQuote", name: "Copy URL as Quote", triggers: ["quote", "highlight"]),
         Command(id: "pasteAndGo", name: "Paste and Go", triggers: ["paste and go", "paste clipboard", "open clipboard"]),
+        // The Mac's File ▸ Capture… (⇧⌘2): a part of the page, clicked or dragged around, on the clipboard.
+        Command(id: "capturePage", name: "Capture Part of the Page", triggers: ["capture", "capture area", "snip"]),
         // The Mac's File ▸ Capture Full Page and Capture in Portrait Mode: the page as a picture on the clipboard.
         Command(id: "captureFullPage", name: "Capture Full Page", triggers: ["full page", "screenshot"]),
         Command(id: "capturePortrait", name: "Capture in Portrait Mode", triggers: ["portrait", "mobile screenshot"]),
