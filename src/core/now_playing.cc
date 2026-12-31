@@ -4,11 +4,12 @@
 
 namespace argo::core {
 
+// A sound of five seconds or less is a page's ping, unless it goes round and round.
 // The list holds the elements' prototypes too, whose properties throw.
 #define ARGO_MEDIA_STATE                                                                                          \
   "const of=list=>{const out=[];for(const e of list){try{if(typeof e.paused==='boolean')out.push(e)}catch{}}"     \
   "return out};"                                                                                                  \
-  "const heard=e=>!e.muted&&e.volume>0&&!e.ended&&!(e.duration<=5);"                                              \
+  "const heard=e=>!e.muted&&e.volume>0&&!e.ended&&(e.loop||!(e.duration<=5));"                                              \
   "const live=e=>heard(e)&&!e.paused&&e.readyState>1,held=e=>heard(e)&&e.paused&&e.currentTime>0;"                \
   "const say=all=>all.some(live)?'playing':all.some(held)?'paused':'';"
 
