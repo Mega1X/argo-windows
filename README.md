@@ -212,6 +212,8 @@ builds behave the same.
   of it and is asked every time. A question waits for its tab to be shown and goes with its page.
 - **A server's own sign-in** (HTTP Basic and the like) asks for its user name and password there too,
   only for the page being opened, never for something inside it.
+- **"Sign in with Google"** and the like come up as the site's own card or button. The browser prompt some
+  sites ask for instead (FedCM) needs Chrome's own tabs and took Argo down, so sites don't find it.
 - **Links to other apps** (`zoommtg:`, `spotify:`) ask "Open Zoom?" first and mail links open the mail
   app, without a blank tab. Without a click a page may ask once. Schemes known to run things on
   Windows (`ms-msdt:`, `search-ms:`) are never handed over.
