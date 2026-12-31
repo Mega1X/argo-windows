@@ -332,7 +332,7 @@ bool TrustForPackages(PCCERT_CONTEXT certificate, std::string* error) {
     *error = "trust: " + Describe(HRESULT_FROM_WIN32(GetLastError()));
     return false;
   }
-  // Windows asks the person, once: argo-model.exe again, as administrator, with only the public certificate.
+  // Windows asks the person, once: argo-identity.exe again, as administrator, with only the public certificate.
   wchar_t temp[MAX_PATH];
   if (!GetTempPathW(MAX_PATH, temp)) {
     *error = "trust: no temporary folder";

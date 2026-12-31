@@ -32,10 +32,10 @@ std::wstring Folder() {
   return slash == std::wstring::npos ? std::wstring() : folder.substr(0, slash);
 }
 
-// argo-model.exe with `arguments` and `input` on its standard input, its last line of output; empty when it couldn't
-// run.
-std::string RunModel(const std::wstring& arguments, const std::string& input = std::string()) {
-  const std::wstring exe = Folder() + L"\\argo-model.exe";
+// `program`, beside argo.exe, with `arguments` and `input` on its standard input: its last line of output, empty when it
+// could not run.
+std::string Run(const std::wstring& program, const std::wstring& arguments, const std::string& input = std::string()) {
+  const std::wstring exe = Folder() + L"\\" + program;
   std::wstring command = L"\"" + exe + L"\" " + arguments;
   // Windows may still be finishing a registration for a moment ("currently updating"): a few tries.
   for (int attempt = 0; attempt < 5; ++attempt) {
@@ -94,8 +94,12 @@ std::string RunModel(const std::wstring& arguments, const std::string& input = s
   return std::string();
 }
 #else
-std::string RunModel(const std::wstring&, const std::string& = std::string()) { return std::string(); }
+std::string Run(const std::wstring&, const std::wstring&, const std::string& = std::string()) { return std::string(); }
 #endif
+
+std::string RunModel(const std::wstring& arguments, const std::string& input = std::string()) {
+  return Run(L"argo-model.exe", arguments, input);
+}
 
 CefRefPtr<CefDictionaryValue> Parsed(const std::string& line) {
   CefRefPtr<CefValue> value = CefParseJSON(line, JSON_PARSER_RFC);
@@ -124,6 +128,25 @@ void OnUi(std::function<void()> task) {
   CefPostTask(TID_UI, base::BindOnce([](std::function<void()> f) { f(); }, std::move(task)));
 }
 
+// A PC that can run the model may not have fetched it yet, and Windows fetches it only when asked: asks, in the
+// background, and calls `done` again with what Windows says then.
+void PrepareIfNeeded(std::function<void()> done) {
+  static bool preparing = false;
+  if (preparing || !Shared().identity || Shared().state != "notReady") return;
+  preparing = true;
+  std::function<void()> work = [done]() {
+    const std::string line = RunModel(L"--prepare");
+    OnUi([line, done]() {
+      preparing = false;
+      // Ended by a setup meanwhile: that one says the state.
+      if (line.empty() || Shared().setting_up) return;
+      TakeStatus(line);
+      if (done) done();
+    });
+  };
+  std::thread(std::move(work)).detach();
+}
+
 }  // namespace
 
 // static
@@ -136,6 +159,7 @@ void ModelBridge::Refresh(std::function<void()> done) {
     OnUi([line, done]() {
       TakeStatus(line);
       if (done) done();
+      PrepareIfNeeded(done);
     });
   };
   // A thread of its own: setup can wait minutes on Windows' permission prompt.
@@ -161,7 +185,7 @@ void ModelBridge::SetUp(std::function<void()> done) {
   state.setup_error.clear();
   std::function<void()> work = [done]() {
 #if defined(_WIN32)
-    const std::string setup = RunModel(L"--setup \"" + Folder() + L"\"");
+    const std::string setup = Run(L"argo-identity.exe", L"--setup \"" + Folder() + L"\"");
 #else
     const std::string setup;
 #endif
@@ -171,7 +195,7 @@ void ModelBridge::SetUp(std::function<void()> done) {
       state.setting_up = false;
       CefRefPtr<CefDictionaryValue> result = Parsed(setup);
       if (!result) {
-        state.setup_error = "argo-model.exe didn't run";
+        state.setup_error = "argo-identity.exe didn't run";
       } else if (!result->GetBool("ok")) {
         const std::string step = result->GetString("step").ToString();
         const std::string error = result->GetString("error").ToString();
@@ -180,6 +204,7 @@ void ModelBridge::SetUp(std::function<void()> done) {
       LOG(WARNING) << "model: setup " << (state.setup_error.empty() ? "done" : state.setup_error);
       TakeStatus(status);
       if (done) done();
+      PrepareIfNeeded(done);
     });
   };
   // A thread of its own: setup can wait minutes on Windows' permission prompt.

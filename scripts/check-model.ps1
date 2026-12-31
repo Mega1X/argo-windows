@@ -1,4 +1,4 @@
-# Checks argo-model.exe on this PC: without its package it has no identity; --setup installs the Windows App
+# Checks argo-model.exe and argo-identity.exe on this PC: without its package argo-model has no identity; argo-identity --setup installs the Windows App
 # Runtime's framework package, makes this PC's key, signs and registers Argo's package with external location, after
 # which argo-model.exe runs with that identity and asks Windows about its language model; --remove takes it all away.
 # It starts from an older version of the package, as a PC does whose Argo has updated.
@@ -9,15 +9,17 @@ param([Parameter(Mandatory = $true)][string]$Folder)
 $ErrorActionPreference = "Stop"
 $Folder = (Resolve-Path $Folder).Path
 $model = Join-Path $Folder "argo-model.exe"
+$identity = Join-Path $Folder "argo-identity.exe"
 $failures = @()
 
 function Invoke-Model([string[]]$arguments) {
+  $program = if ($arguments[0] -in "--setup", "--remove") { $identity } else { $model }
   # Windows may still be finishing a registration for a few seconds ("currently updating").
   $line = $null
   for ($try = 0; $try -lt 10 -and -not $line; $try++) {
-    try { $line = & $model @arguments | Select-Object -Last 1 } catch { Write-Host "try $($try + 1): $_"; Start-Sleep 3 }
+    try { $line = & $program @arguments | Select-Object -Last 1 } catch { Write-Host "try $($try + 1): $_"; Start-Sleep 3 }
   }
-  Write-Host "argo-model $($arguments -join ' '): $line"
+  Write-Host "$(Split-Path $program -Leaf) $($arguments -join ' '): $line"
   return ($line | ConvertFrom-Json)
 }
 
@@ -48,7 +50,16 @@ if (-not $first.ok) { $failures += "setup of an older version failed at $($first
 $old = Invoke-Model @("--status")
 if (-not $old.identity -or $old.package -ne "0.0.0.9") { $failures += "the older version isn't in use before the update: $($old.package)" }
 
+# One argo-model.exe is still at work, waiting for its question, while the package is updated.
+$start = New-Object System.Diagnostics.ProcessStartInfo($model, "--ask")
+$start.UseShellExecute = $false
+$start.RedirectStandardInput = $true
+$busy = [System.Diagnostics.Process]::Start($start)
+Start-Sleep 2
+if ($busy.HasExited) { $failures += "argo-model --ask didn't wait for its question" }
+
 $setup = Invoke-Model @("--setup", $Folder)
+if (-not $busy.HasExited) { $busy.Kill() }
 if (-not $setup.ok) { $failures += "setup failed at $($setup.step): $($setup.error)" }
 Get-AppxPackage -Name "ArgoWindows" | Format-List Name, Version, Publisher, InstallLocation, IsDevelopmentMode, SignatureKind
 Get-AppxPackage -Name "Microsoft.WindowsAppRuntime.2" | Format-List Name, Version, Architecture
@@ -57,6 +68,10 @@ $after = Invoke-Model @("--status")
 if (-not $after.identity) { $failures += "argo-model had no identity after setup: $($after.error)" }
 if ($after.package -ne $version) { $failures += "setup left version $($after.package), not $version" }
 Write-Host "model state on this PC: $($after.state) $($after.error)"
+
+# Asks Windows for its model where it isn't there yet; the state either way.
+$prepared = Invoke-Model @("--prepare")
+if (-not $prepared.identity -or -not $prepared.state) { $failures += "--prepare gave no state" }
 
 # A question on its input: answered where Windows has the model, otherwise notReady with the state; never a crash or
 # silence. A broken request is an error of its own.

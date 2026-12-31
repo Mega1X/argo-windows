@@ -5,7 +5,8 @@ namespace argo::core {
 std::string MaxExplanation(const ModelState& model) {
   const std::string without = " Until then, Ask About This Page shows passages from the page.";
   if (model.setting_up) return "Setting up Windows' on-device model for Argo.";
-  if (!model.setup_error.empty()) {
+  // A setup that failed over an earlier one that still works takes nothing away.
+  if (!model.setup_error.empty() && !ModelReady(model)) {
     if (model.setup_error == "trust: declined") {
       return "Windows' on-device model needs your permission once to set up. Turn this off and on to ask again." +
              without;
