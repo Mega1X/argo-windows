@@ -3843,6 +3843,7 @@ void BrowserWindow::LeaveVideoTab(Tab& tab) {
     if (answer != "ok") {
       // No video playing aloud, which is most tabs, or the page said no.
       if (Tab* left = self->FindHeldTab(id)) left->video_out = false;
+      self->AskPlaying();  // it counted as on screen till now: a song in it gets its card
       if (!answer.empty() && answer != "none") LOG(WARNING) << "automatic picture in picture: the page refuses: " << answer;
       return;
     }
