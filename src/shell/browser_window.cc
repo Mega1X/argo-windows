@@ -847,6 +847,7 @@ void BrowserWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
                     })) {
       ModelBridge::Refresh([self = CefRefPtr<BrowserWindow>(this)]() {
         if (self->checking_) LOG(WARNING) << "check: model: state " << ModelBridge::State().state;
+        RefreshSettingsPages();
       });
     }
   }

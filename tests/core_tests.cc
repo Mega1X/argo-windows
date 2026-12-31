@@ -362,6 +362,9 @@ void MaxExplains() {
   CHECK(MaxExplanation(model).find("permission once") != std::string::npos);
   model.setup_error = "register: 0x80073CF0";
   CHECK(MaxExplanation(model).find("(register: 0x80073CF0)") != std::string::npos);
+  // An update of the package that failed, with the model still there from the setup before.
+  model.state = "ready";
+  CHECK(MaxExplanation(model).find("sends nothing anywhere") != std::string::npos);
   model.setting_up = true;
   CHECK(MaxExplanation(model) == "Setting up Windows' on-device model for Argo.");
   // No word of a cloud service, a key or an account, in any case.

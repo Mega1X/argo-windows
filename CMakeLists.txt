@@ -310,9 +310,9 @@ if(OS_WINDOWS)
     COMMAND set_exe_icon "${CEF_TARGET_OUT_DIR}/argo.exe" "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.ico"
     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/resources/win/argo.png" "${CEF_TARGET_OUT_DIR}/argo.png"
     VERBATIM)
-  # argo-model.exe and its packages, beside argo.exe: Windows' on-device model for Max (src/model).
+  # argo-model.exe, argo-identity.exe (which sets it up) and its packages, beside argo.exe: Windows' on-device model for Max (src/model).
   add_subdirectory(src/model)
-  set_target_properties(argo-model PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+  set_target_properties(argo-model argo-identity PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
   add_dependencies(argo argo-model)
   # argo-speak.exe, beside argo.exe: Argo Speak's microphone and Whisper, on this PC (src/speak).
   add_subdirectory(src/speak)

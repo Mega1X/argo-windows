@@ -85,7 +85,7 @@ Filename: "{app}\argo.exe"; Parameters: "--after-update"; Flags: nowait; Check: 
 
 [UninstallRun]
 ; Max's package identity and this PC's key for it, if Max was ever turned on.
-Filename: "{app}\argo-model.exe"; Parameters: "--remove"; Flags: runhidden waituntilterminated; RunOnceId: "ArgoModelRemove"
+Filename: "{app}\argo-identity.exe"; Parameters: "--remove"; Flags: runhidden waituntilterminated; RunOnceId: "ArgoModelRemove"
 
 [Code]
 function Relaunch: Boolean;

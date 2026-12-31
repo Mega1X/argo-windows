@@ -1,7 +1,7 @@
 # argo-model.exe: Argo's door to Windows' on-device language model (Phi Silica, through the Windows App SDK's AI
 # APIs). Windows lends the model only to a packaged app, so argo-model.exe carries the identity of a package with
 # external location ("ArgoWindows", packaging/AppxManifest.xml) that it signs on the PC and registers itself when
-# Max is turned on (argo-model.exe --setup). Nothing here reaches the network: the model runs on the PC.
+# Max is turned on (argo-identity.exe --setup). Nothing here reaches the network: the model runs on the PC.
 #
 # Built with Argo on Windows, or on its own:
 #   cmake -S src/model -B build-model -A x64 && cmake --build build-model --config Release
@@ -73,6 +73,16 @@ target_compile_definitions(argo-model PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICO
                                               ARGO_PACKAGE_VERSION=L"${ARGO_PACKAGE_VERSION}")
 target_compile_options(argo-model PRIVATE /EHsc /permissive- /bigobj /utf-8 /W4)
 target_link_libraries(argo-model PRIVATE windowsapp crypt32 ncrypt ole32 shell32)
+
+# argo-identity.exe: the same program without the package's name in its manifest, which sets up, updates and removes
+# the package. A program that has the identity can't: Windows doesn't update a package that is running.
+add_executable(argo-identity model.cc signing.cc)
+target_include_directories(argo-identity PRIVATE "${ARGO_WINRT_DIR}")
+target_compile_definitions(argo-identity PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
+                                                 ARGO_PACKAGE_VERSION=L"${ARGO_PACKAGE_VERSION}")
+target_compile_options(argo-identity PRIVATE /EHsc /permissive- /bigobj /utf-8 /W4)
+target_link_libraries(argo-identity PRIVATE windowsapp crypt32 ncrypt ole32 shell32)
+add_dependencies(argo-model argo-identity)
 
 # Beside argo-model.exe, in model\: the identity package (unsigned: each PC signs it with a key of its own) and the
 # Windows App Runtime's framework package for x64.

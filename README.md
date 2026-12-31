@@ -227,7 +227,7 @@ builds behave the same.
   PC and sends nothing anywhere, and never runs in incognito windows.
 - **Settings ▸ Max** runs Max features only on Windows' own on-device model (Phi Silica, on a
   Copilot+ PC), never a cloud service or an API key. Turning Ask About This Page on sets it up:
-  `argo-model.exe` gets a package identity of its own, signed with a key this PC makes and
+  `argo-identity.exe` gives `argo-model.exe` a package identity of its own, signed with a key this PC makes and
   trusted only here (Windows asks once, as administrator), so Windows lends it the model.
   Settings says what the model can do on this PC. Uninstalling Argo removes the package and key.
   Once the model is ready, Ask About This Page answers with it, using the Mac's prompt: an answer

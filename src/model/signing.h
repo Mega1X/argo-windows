@@ -19,7 +19,7 @@ inline constexpr wchar_t kPublisher[] = L"CN=Argo Local Package";
 PCCERT_CONTEXT LocalCertificate(std::string* error);
 
 // Windows' package installer trusts a self-signed key only from the PC's own Trusted People store, which takes an
-// administrator: Windows asks once (UAC) for argo-model.exe to add the certificate there, and only Argo's own
+// administrator: Windows asks once (UAC) for argo-identity.exe to add the certificate there, and only Argo's own
 // certificate can be added that way (TrustCertificateFile). True when it's trusted.
 bool TrustForPackages(PCCERT_CONTEXT certificate, std::string* error);
 // The elevated half of TrustForPackages: adds the certificate in `path` (DER) to the PC's Trusted People store when
