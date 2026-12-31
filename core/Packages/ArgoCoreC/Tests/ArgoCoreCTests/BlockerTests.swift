@@ -97,6 +97,18 @@ struct BlockerTests {
         #expect(b.summary.contains("hiding rules and scriptlets"))
     }
 
+    /// YouTube's video ads go with or without a downloaded list, while ads are blocked there.
+    @Test func youTubeSkipsVideoAds() {
+        let youTube = "https://www.youtube.com/watch?v=1"
+        let script = blocker().pageScript(url: youTube)
+        #expect(script.contains("ad-showing") && script.contains("location.hostname!==\"www.youtube.com\""))
+        #expect(blocker().pageScript(url: "https://youtube.example/") == "")
+        var off = AppSettings()
+        off.blocksAdsAndTrackers = false
+        #expect(Blocker(domains: "", filters: "", settings: off).pageScript(url: youTube) == "")
+        #expect(blocker().pausing(["www.youtube.com"]).pageScript(url: youTube) == "")
+    }
+
     @Test func nothingIsHiddenWithoutAListOnAPausedSiteOrOffTheWeb() {
         #expect(blocker().pageScript(url: "https://other.example/") == "")
         var paused = AppSettings()

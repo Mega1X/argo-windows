@@ -55,6 +55,10 @@ std::vector<uint8_t> RowGlyphPixels(int scale, RowGlyph glyph, RowColor color) {
         case RowGlyph::kPlus: away = (std::min)(FromLine(x, y, 8, 3.5, 8, 12.5), FromLine(x, y, 3.5, 8, 12.5, 8)); break;
         case RowGlyph::kOpen: away = (std::min)(FromLine(x, y, 4.5, 6.5, 8, 10), FromLine(x, y, 8, 10, 11.5, 6.5)); break;
         case RowGlyph::kClosed: away = (std::min)(FromLine(x, y, 6.5, 4.5, 10, 8), FromLine(x, y, 10, 8, 6.5, 11.5)); break;
+        case RowGlyph::kPause: away = (std::min)(FromLine(x, y, 5.5, 4, 5.5, 12), FromLine(x, y, 10.5, 4, 10.5, 12)) - 0.6; break;
+        // Inside its three sides, or on them.
+        case RowGlyph::kPlay: away = (std::max)(5.5 - x, (std::fabs(y - 8) * 6.5 + (x - 12) * 4.5) / std::hypot(6.5, 4.5)); break;
+        case RowGlyph::kDot: away = std::hypot(x - 8, y - 8) - 2.85; break;  // the Mac's, 7 points across
       }
       const double cover = std::clamp((0.65 - away) * scale + 0.5, 0.0, 1.0);
       Put(bgra, static_cast<size_t>(row) * side + column, color, glyph == RowGlyph::kRing ? cover * 0.6 : cover);

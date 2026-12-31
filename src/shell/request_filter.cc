@@ -1,5 +1,7 @@
 #include "shell/request_filter.h"
 
+#include <map>
+
 #include "core/argocore.h"
 #include "include/base/cef_logging.h"
 #include "shell/site_shield.h"
@@ -29,6 +31,25 @@ const char* TypeName(cef_resource_type_t type) {
     default: return "other";
   }
 }
+
+// The Mac engine's bit for a type (BlockedSavings.Kind in ArgoCore).
+int TypeBit(cef_resource_type_t type) {
+  switch (type) {
+    case RT_SUB_FRAME: return 2;
+    case RT_STYLESHEET: return 4;
+    case RT_SCRIPT: return 8;
+    case RT_IMAGE: return 16;
+    case RT_FONT_RESOURCE: return 32;
+    case RT_OBJECT: return 64;
+    case RT_XHR: return 128;
+    case RT_PING: return 256;
+    case RT_MEDIA: return 512;
+    default: return 2048;
+  }
+}
+
+// What every window's filter stopped since KeepSavings last took it, by type.
+std::array<std::atomic<int>, 32> not_kept{};
 
 }  // namespace
 
@@ -96,11 +117,21 @@ CefResourceRequestHandler::ReturnValue RequestFilter::OnBeforeResourceLoad(
   if (verdict == core::Verdict::kAllow) return RV_CONTINUE;
   const size_t slot = static_cast<size_t>(type) < kTypes ? static_cast<size_t>(type) : kTypes - 1;
   blocked_[slot].fetch_add(1, std::memory_order_relaxed);
+  not_kept[slot].fetch_add(1, std::memory_order_relaxed);
   if (trace_) {
     LOG(WARNING) << "check: blocked " << TypeName(type) << " by "
                  << (verdict == core::Verdict::kDomain ? "domain" : "filter");
   }
   return RV_CANCEL;
+}
+
+// static
+std::string RequestFilter::KeepSavings() {
+  std::map<int, int> stopped;
+  for (size_t i = 0; i < not_kept.size(); ++i) {
+    if (const int n = not_kept[i].exchange(0, std::memory_order_relaxed)) stopped[TypeBit(static_cast<cef_resource_type_t>(i))] += n;
+  }
+  return core::KeepBlockedSavings(stopped);
 }
 
 std::string RequestFilter::Summary() const {

@@ -53,6 +53,7 @@ enum Command {
   kCommandOpenLibrary,
   kCommandToggleDeveloperMode,
   kCommandSiteControls,
+  kCommandCapturePage,
   kCommandProofCheck,
   kCommandProofRewrite,
   kCommandFullScreen,

@@ -106,6 +106,7 @@ public enum PageMenu {
         items += [Item(id: ">", title: "More"),
                   Item(id: "share", title: "Share…"),
                   Item(id: "copyURLMarkdown", title: "Copy URL as Markdown"),
+                  Item(id: "capturePage", title: "Capture Part of the Page"),
                   Item(id: "captureFullPage", title: "Capture Full Page"),
                   Item(id: "capturePortrait", title: "Capture in Portrait Mode"),
                   Item(id: "pictureInPicture", title: "Picture in Picture"),

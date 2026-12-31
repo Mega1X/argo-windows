@@ -25,6 +25,7 @@
 #include "core/essentials.h"
 #include "core/little.h"
 #include "core/bar_reveal.h"
+#include "core/now_playing.h"
 #include "core/row_look.h"
 #include "core/scroll_thumb.h"
 #include "core/tabs.h"
@@ -276,7 +277,8 @@ void SidebarRowLook() {
     bool same = true;
     for (int at = 0; at < wide * high; ++at) same &= corner[at * 4 + 3] == turned[(wide * high - 1 - at) * 4 + 3];
     CHECK(same);
-    for (const RowGlyph glyph : {RowGlyph::kRing, RowGlyph::kPlus, RowGlyph::kOpen, RowGlyph::kClosed}) {
+    for (const RowGlyph glyph : {RowGlyph::kRing, RowGlyph::kPlus, RowGlyph::kOpen, RowGlyph::kClosed,
+                                RowGlyph::kPause, RowGlyph::kPlay, RowGlyph::kDot}) {
       const auto pixels = RowGlyphPixels(scale, glyph, {200, 100, 50});
       const int side = kGlyphSide * scale;
       CHECK(pixels.size() == static_cast<size_t>(side * side * 4));
@@ -288,6 +290,41 @@ void SidebarRowLook() {
       CHECK(premultiplied && drawn && pixels[3] == 0);
     }
   }
+}
+
+void NowPlayingCards() {
+  PlayingTab song;
+  song.tab = 1;
+  CHECK(AsksAgain(song) && PlayingCards({song}, {}).empty());  // nothing known yet
+  song.media = "list";
+  song.sounded = false;
+  TakePlayAnswer(song, "playing");
+  CHECK(PlayingCards({song}, {}) == std::vector<int>{1} && PlayingCards({song}, {1}).empty());
+  // Between two songs the page has nothing for a moment.
+  TakePlayAnswer(song, "");
+  CHECK(PlayingCards({song}, {}) == std::vector<int>{1} && AsksAgain(song));
+  TakePlayAnswer(song, "playing");
+  TakePlayAnswer(song, "");
+  CHECK(song.state == PlayState::kPlaying);
+  TakePlayAnswer(song, "");
+  CHECK(song.state == PlayState::kGone && PlayingCards({song}, {}).empty() && !AsksAgain(song));
+  // Paused it keeps its card, and its page is left alone.
+  TakePlayAnswer(song, "paused");
+  CHECK(PlayingCards({song}, {}) == std::vector<int>{1} && !AsksAgain(song));
+  // A new sound may be a new element's: the list is made again, once.
+  song.sounded = true;
+  CHECK(!WantsNewList(song, "playing") && song.media == "list");
+  song.sounded = true;
+  CHECK(WantsNewList(song, "paused") && song.media.empty() && !WantsNewList(song, ""));
+  // The newest three.
+  std::vector<PlayingTab> many;
+  for (int tab = 1; tab <= 5; ++tab) {
+    PlayingTab one;
+    one.tab = tab;
+    TakePlayAnswer(one, tab == 4 ? "paused" : "playing");
+    many.push_back(one);
+  }
+  CHECK((PlayingCards(many, {5}) == std::vector<int>{2, 3, 4}));
 }
 
 void ClosingTabs() {
@@ -876,6 +913,7 @@ void Menu() {
 
   // On one of Argo's own pages, what needs a website is there but off.
   const std::vector<AppMenuRow> start = AppMenu(AppMenuState());
+  CHECK(find(rows, "capturePage")->enabled && !find(start, "capturePage")->enabled);
   CHECK(!find(start, "captureFullPage")->enabled && !find(start, "share")->enabled && find(start, "print")->enabled);
   CHECK(!find(start, "zoom")->enabled && !find(start, "favoriteTab")->enabled && find(start, "pinTab")->title == "Pin page");
 
@@ -1071,6 +1109,7 @@ int main() {
       {"sidebar row look", SidebarRowLook},
       {"the tab list's bar", ScrollThumbs},
       {"the menu button's word", MenuButtonWords},
+      {"now playing cards", NowPlayingCards},
       {"closing tabs", ClosingTabs},
       {"closing the last tab", ClosingTheLastTab},
       {"the icon box keeps one emoji", IconBoxKeepsOneEmoji},

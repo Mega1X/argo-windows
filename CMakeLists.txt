@@ -50,6 +50,7 @@ add_library(argo_core STATIC
   src/core/argocore.cc
   src/core/sqlite_copy.cc
   src/core/bar_reveal.cc
+  src/core/now_playing.cc
   src/core/row_look.cc
   src/core/scroll_thumb.cc
   src/core/row_look.h
@@ -196,6 +197,7 @@ set(ARGO_SHELL_SRCS
   src/shell/peek.cc
   src/shell/sidebar_mouse.cc
   src/shell/tab_bar.cc
+  src/shell/now_playing.cc
   src/shell/toolbar.cc
   src/shell/folder_preview.cc
   src/shell/welcome.cc

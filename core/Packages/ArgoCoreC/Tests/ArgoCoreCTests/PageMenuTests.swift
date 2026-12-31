@@ -23,7 +23,7 @@ struct PageMenuTests {
 
     @Test func theTabOnScreenIsKeptFromItsPage() {
         let base = ["back", "forward", "reload", "", "savePageAs", "print", "viewSource", ""]
-        let more = [">", "share", "copyURLMarkdown", "captureFullPage", "capturePortrait", "pictureInPicture", "pageLens"]
+        let more = [">", "share", "copyURLMarkdown", "capturePage", "captureFullPage", "capturePortrait", "pictureInPicture", "pageLens"]
         #expect(ids { $0.shownTab = true; $0.pins = true }
             == base + ["pinTab", "favoriteTab"] + more + ["", "argoAskPage", "argoSummarizePage", "newBoost", "<", "", "inspect"])
         #expect(ids { $0.shownTab = true; $0.isPrivate = true } == base + more + ["<", "", "inspect"])

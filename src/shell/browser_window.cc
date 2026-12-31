@@ -128,6 +128,7 @@ cef_color_t ColorOf(const std::string& hex) {
   return CefColorSetARGB(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
 }
 // A space's symbol is an emoji (ArgoCore's SpaceIcons): Windows' icon fonts draw as boxes in Argo's controls.
+constexpr cef_color_t kRecording = CefColorSetARGB(255, 0xD0, 0x3B, 0x2F);
 constexpr char kSymbolFonts[] = "Segoe UI Emoji, Segoe UI Symbol, 16px";
 // The space editor's icons in a row: six fit the narrowest sidebar, and the 24 of them fill four rows.
 constexpr size_t kSymbolsAcross = 6;
@@ -1024,6 +1025,7 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   }
   // Counts by type only: what was stopped, never where it was going.
   LOG(WARNING) << "blocker: " << request_filter_->Summary();
+  RequestFilter::KeepSavings();
   if (asks_) asks_->Close();
   request_filter_->set_link_clicked(nullptr);
   full_screen_hint_.Forget();
@@ -1056,6 +1058,9 @@ void BrowserWindow::OnWindowDestroyed(CefRefPtr<CefWindow> window) {
   tab_divider_ = nullptr;
   tidy_row_ = nullptr;
   tidy_ = nullptr;
+  playing_panel_ = nullptr;
+  playing_cards_.clear();
+  playing_.clear();
   instant_row_ = nullptr;
   space_row_ = new_tab_row_ = nullptr;
   instant_label_ = nullptr;
@@ -1358,6 +1363,9 @@ bool BrowserWindow::OnAccelerator(CefRefPtr<CefWindow> window, int command_id) {
     case kCommandToggleDeveloperMode:
       RunCommand("toggleDeveloperMode");
       return true;
+    case kCommandCapturePage:
+      RunCommand("capturePage");
+      return true;
     case kCommandSiteControls:
       RunCommand("siteControls");
       return true;
@@ -1517,6 +1525,7 @@ void BrowserWindow::PaintSidebar() {
   if (tab_list_) tab_list_->SetBackgroundColor(SidebarColor());
   if (new_tab_) new_tab_->SetImage(CEF_BUTTON_STATE_NORMAL, RowIcon(core::RowGlyph::kPlus, Secondary()));
   for (const CefRefPtr<CefPanel>& row : {space_row_, new_tab_row_, tidy_row_, instant_row_}) PaintPlainRow(row);
+  ShowPlaying(true);
   PaintToolbar();
   // The title bar goes on from the sidebar, as the Mac's window has no bar of its own.
   PaintTitleBar(window_, SidebarColor(), Ink(), dark_look_);
@@ -1747,6 +1756,8 @@ void BrowserWindow::BuildSidebar() {
   const CefRefPtr<CefView> tabs = BuildTabScroll();
   sidebar_->AddChildView(tabs);
   layout->SetFlexForView(tabs, 1);
+
+  BuildNowPlaying();
 
   // The downloads list, as the Mac's downloads tray: a heading with a close button, then the rows.
   downloads_panel_ = CefPanel::CreatePanel(nullptr);
@@ -2089,7 +2100,7 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
         return;
       }
     }
-    if (PeekPressed(button)) return;
+    if (PeekPressed(button) || PlayingPressed(button)) return;
     if (bar_pill_ && button->IsSame(bar_pill_)) {
       // Once this press is done: the pill can't be destroyed inside it.
       CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self) {
@@ -2151,7 +2162,8 @@ void BrowserWindow::OnButtonPressed(CefRefPtr<CefButton> button) {
     }
     for (const Tab& tab : tabs_) {
       // A local site's host and port are part of the row: a press there is one on the tab.
-      if (button->IsSame(tab.label) || (tab.developer && button->IsSame(tab.developer))) {
+      if (button->IsSame(tab.label) || (tab.developer && button->IsSame(tab.developer)) ||
+          button->IsSame(tab.recording)) {
         const int id = tab.id;
         if ((ControlHeld() || ShiftHeld()) && PickRow(id, ShiftHeld())) return;
         ClearPicks(id);
@@ -3380,6 +3392,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     }
   } else if (id == "copySplitReferences") {
     CopySplitReferences();
+  } else if (id == "capturePage") {
+    if (page) CaptureArea();
   } else if (id == "captureFullPage" || id == "capturePortrait") {
     if (page) CapturePage(id == "capturePortrait");
   } else if (id == "resetTab") {
@@ -3830,6 +3844,7 @@ void BrowserWindow::LeaveVideoTab(Tab& tab) {
     if (answer != "ok") {
       // No video playing aloud, which is most tabs, or the page said no.
       if (Tab* left = self->FindHeldTab(id)) left->video_out = false;
+      self->AskPlaying();  // it counted as on screen till now: a song in it gets its card
       if (!answer.empty() && answer != "none") LOG(WARNING) << "automatic picture in picture: the page refuses: " << answer;
       return;
     }
@@ -4019,6 +4034,10 @@ std::vector<core::SettingRow> BrowserWindow::SettingsRowsWithModel(CefRefPtr<Cef
   std::vector<core::SettingRow> rows = core::SettingsRows(profile);
   for (core::SettingRow& row : rows) {
     if (row.key == "askOnPage") row.detail += " " + core::MaxExplanation(ModelBridge::State());
+    // How much that kept from loading, as the Mac's quiet line under the same switch.
+    if (row.key == "blockAdsAndTrackers") {
+      if (const std::string saved = RequestFilter::KeepSavings(); !saved.empty()) row.detail += " " + saved;
+    }
   }
   // Secure DNS and spell check go before Data, after every row the page had before them.
   const std::vector<core::SettingRow> engine = core::EngineSettingsRows(EngineNow(context));
@@ -5835,13 +5854,20 @@ int BrowserWindow::AddTab(CefRefPtr<CefBrowserView> view, const std::string& sec
   tab.mute->SetEnabledTextColors(Secondary());
   tab.mute->SetVisible(false);
   tab.close = MakeButton(CloseIcon(), "Close tab", true);
+  tab.recording = MakeButton("", "Using the camera or the microphone", false);
+  tab.recording->SetImage(CEF_BUTTON_STATE_NORMAL, RowIcon(core::RowGlyph::kDot, kRecording));
+  tab.recording->SetInsets(CefInsets(0, 6, 0, 0));
+  tab.recording->SetMinimumSize(CefSize(core::kGlyphSide + 6, core::kGlyphSide));
+  tab.recording->SetFocusable(false);
+  tab.recording->SetVisible(false);
   // Developer Mode's host and port (the Mac's subtitle), beside the title in the row.
   tab.developer = MakeButton("", "Developer Mode", false);
   tab.developer->SetFontList(kSmallFont);
   tab.developer->SetEnabledTextColors(Secondary());
   tab.developer->SetVisible(false);
   tab.developer->SetFocusable(false);
-  for (const CefRefPtr<CefLabelButton>& button : {tab.mute, tab.close, tab.developer}) TurnHighlightOff(button);
+  for (const CefRefPtr<CefLabelButton>& button : {tab.mute, tab.close, tab.developer, tab.recording}) TurnHighlightOff(button);
+  tab.row->AddChildView(tab.recording);  // leads the row, as the Mac's dot
   tab.row->AddChildView(tab.label);
   tab.row->AddChildView(tab.developer);
   tab.row->AddChildView(tab.mute);
@@ -7438,6 +7464,55 @@ void BrowserWindow::CapturePage(bool portrait) {
   });
 }
 
+void BrowserWindow::CaptureArea() {
+  Tab* tab = ShownTab();
+  CefRefPtr<CefBrowser> browser = ShownBrowser();
+  // One at a time: the page being picked from already has the cover.
+  if (!tab || !tab->view || !browser || capturing_area_ == browser->GetIdentifier()) return;
+  capturing_area_ = browser->GetIdentifier();
+  tab->view->RequestFocus();  // Escape is the page's to hear
+  CefRefPtr<BrowserWindow> self(this);
+  auto refused = [self]() {
+    self->capturing_area_ = 0;
+    self->FinishCapture(nullptr, "area");
+  };
+  SendDevTools(browser, "Page.getFrameTree", CefDictionaryValue::Create(), [self, browser, refused](CefRefPtr<CefDictionaryValue> tree) {
+    CefRefPtr<CefDictionaryValue> frame_tree = tree ? tree->GetDictionary("frameTree") : nullptr;
+    CefRefPtr<CefDictionaryValue> frame = frame_tree ? frame_tree->GetDictionary("frame") : nullptr;
+    if (!frame) return refused();
+    CefRefPtr<CefDictionaryValue> world = CefDictionaryValue::Create();
+    world->SetString("frameId", frame->GetString("id"));
+    world->SetString("worldName", "argo-capture");
+    self->SendDevTools(browser, "Page.createIsolatedWorld", world, [self, browser, refused](CefRefPtr<CefDictionaryValue> made) {
+      if (!made || made->GetType("executionContextId") != VTYPE_INT) return refused();
+      CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+      params->SetString("expression", core::kCaptureAreaScript);
+      params->SetInt("contextId", made->GetInt("executionContextId"));
+      params->SetBool("returnByValue", true);
+      params->SetBool("awaitPromise", true);
+      CHECK_TRACE_OF(self, "capture area: picking");
+      self->SendDevTools(browser, "Runtime.evaluate", params, [self, browser](CefRefPtr<CefDictionaryValue> answer) {
+        self->capturing_area_ = 0;
+        CefRefPtr<CefDictionaryValue> inner = answer ? answer->GetDictionary("result") : nullptr;
+        CefRefPtr<CefDictionaryValue> area = inner && inner->GetType("value") == VTYPE_DICTIONARY ? inner->GetDictionary("value") : nullptr;
+        if (!area) {
+          // Escape, or the page went.
+          CHECK_TRACE_OF(self, "capture area: called off");
+          return;
+        }
+        const auto number = [&area](const char* key) {
+          return area->GetType(key) == VTYPE_INT ? static_cast<double>(area->GetInt(key)) : area->GetDouble(key);
+        };
+        CefRefPtr<CefValue> shot = CefParseJSON(core::AreaCaptureParams(number("x"), number("y"), number("width"), number("height")),
+                                                JSON_PARSER_RFC);
+        if (!shot || shot->GetType() != VTYPE_DICTIONARY) return;
+        self->SendDevTools(browser, "Page.captureScreenshot", shot->GetDictionary()->Copy(false),
+                           [self](CefRefPtr<CefDictionaryValue> png) { self->FinishCapture(png, "area"); });
+      });
+    });
+  });
+}
+
 void BrowserWindow::FinishCapture(CefRefPtr<CefDictionaryValue> shot, const std::string& kind) {
   CefRefPtr<CefBinaryValue> png = shot && shot->HasKey("data") ? CefBase64Decode(shot->GetString("data")) : nullptr;
   std::vector<unsigned char> bytes;
@@ -8157,6 +8232,7 @@ void BrowserWindow::ShowTab(int id) {
     RefreshTabRow(t);
   }
   for (const SplitView& s : splits_) RefreshSplitRow(s);
+  AskPlaying();  // a tab left while it plays gets its card, one come back to loses it
   LayoutContent();
   // A closed folder, or a collapsed pinned section, keeps only the shown tab in sight.
   if (collapsed_pinned || std::any_of(folders_.begin(), folders_.end(), [](const Folder& f) { return !f.open; }) ||
@@ -9300,6 +9376,12 @@ void BrowserWindow::GoToEarlier(CefRefPtr<CefBrowser> browser, size_t index) {
 void BrowserWindow::OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool has_video_access, bool has_audio_access) {
   if (Tab* tab = FindTab(browser)) {
     tab->capturing = has_video_access || has_audio_access;
+    const char* what = has_video_access && has_audio_access ? "Using the camera and the microphone"
+                       : has_video_access                   ? "Using the camera"
+                                                            : "Using the microphone";
+    tab->recording->SetTooltipText(what);
+    tab->recording->SetAccessibleName(what);
+    RefreshTabRow(*tab);
     return;
   }
   for (auto& [space, parked] : parked_) {
@@ -10351,6 +10433,11 @@ void BrowserWindow::RefreshTabRow(const Tab& tab) {
     tab.mute->SetVisible(tab.muted);
     tab.row->Layout();
   }
+  if (tab.recording && tab.recording->IsVisible() != tab.capturing) {
+    tab.recording->SetVisible(tab.capturing);
+    tab.row->Layout();
+    CHECK_TRACE("recording mark " << (tab.capturing ? "on" : "off"));
+  }
   if (tab.developer) {
     std::string subtitle = core::DeveloperSubtitle(tab.url);
     const bool counting = subtitle.empty();
@@ -10650,6 +10737,7 @@ void BrowserWindow::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
     if (tab->id == shown_) RefreshPopupsButton();
   }
   if (asks_) asks_->PageLeft(browser->GetIdentifier());
+  StopPlaying(browser);  // what played was the last page's
   ApplyPageFilter(browser, frame->GetURL().ToString(), false);
   // A new page has none of the last one's worlds, nor the selection an instruction was for.
   if (ShownBrowser() && ShownBrowser()->IsSame(browser) && ProofInstruction::OpenOver(window_)) {

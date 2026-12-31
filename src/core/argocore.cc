@@ -346,9 +346,10 @@ struct Api {
   char* (*speak_settings_rows)(const char*, double, const char*) = nullptr;
   char* (*speak_page)(const char*) = nullptr;
   char* (*speak_show)(const char*, const char*, int, int) = nullptr;
+  char* (*blocked_savings)(const char*, const char*, double) = nullptr;
 };
 
-constexpr int kAbi = 111;
+constexpr int kAbi = 112;
 
 struct State {
   std::once_flag once;
@@ -808,6 +809,7 @@ void Load(State& state, const std::filesystem::path& folder,
                      Bind(library, "argo_core_speak_settings_rows", &api.speak_settings_rows) &&
                      Bind(library, "argo_core_speak_page", &api.speak_page) &&
                      Bind(library, "argo_core_speak_show", &api.speak_show) &&
+                     Bind(library, "argo_core_blocked_savings", &api.blocked_savings) &&
                      Bind(library, "argo_core_sidebar_set_tabs", &api.sidebar_set_tabs);
   if (!found) {
     state.status = "ArgoCore not loaded from " + PathToUtf8(path) + ": a function is missing";
@@ -971,6 +973,22 @@ std::string PageFilterScript(const std::string& url) {
   const State& state = Shared();
   if (!state.loaded) return std::string();
   return Take(state.api, state.api.page_filter(url.c_str()));
+}
+
+std::string KeepBlockedSavings(const std::map<int, int>& stopped) {
+  const State& state = Shared();
+  if (!state.loaded || state.data_dir.empty()) return std::string();
+  const std::filesystem::path file = state.data_dir / "blocking-savings.json";
+  std::string counts;
+  for (const auto& [type, count] : stopped) counts += std::to_string(type) + "=" + std::to_string(count) + " ";
+  const std::optional<std::string> saved = ReadFile(file);
+  const std::string answer = Take(state.api, state.api.blocked_savings(saved ? saved->c_str() : nullptr, counts.c_str(),
+                                                                       static_cast<double>(std::time(nullptr))));
+  const size_t end = answer.find('\n');
+  if (end == std::string::npos) return answer;
+  std::string note;
+  if (end + 1 < answer.size()) WriteAtomically(file, answer.substr(end + 1), &note);
+  return answer.substr(0, end);
 }
 
 std::filesystem::path DataFolder() { return Shared().data_dir; }
