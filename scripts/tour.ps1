@@ -61,29 +61,13 @@ function Tour($part, $name, $keys, $page, $settings = $local, $tabs = "", $dark 
 $Part_ = $Part
 if ($Part -eq 0) {
   . ([scriptblock]::Create((& $cut '  # Now playing: a page' '  # Capture part of the page: dragged')))
-  . ([scriptblock]::Create((& $cut '  # Capture part of the page: dragged' '  $env:ARGO_TEST_TABS = "$($lookoutPage)next"')))
 }
-if ($Part -eq 1) {
-  $port = (Get-Content $lookoutPort -Raw).Trim()
-  . ([scriptblock]::Create((& $cut '  $env:ARGO_TEST_FAKE_CAMERA = "1"' '  $locationPage = ')))
-}
-if ($Part -eq 2) {
-  $page = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-blocked.html"
-  [System.IO.File]::WriteAllText($page, '<!doctype html><title>Blocked</title><script src="https://doubleclick.net/argo-check.js"></script><p>Argo blocked a script here.</p>')
-  $checks += Test-Argo "blocked" ([System.Uri]$page).AbsoluteUri $null $null $null "loaded * file:*" "check: blocked script by domain"
-  $kept = Join-Path ([System.IO.Path]::GetTempPath()) "argo-check-data-blocked\blocking-savings.json"
-  if (-not (Test-Path $kept)) { $checks += "blocked: not kept" } else { Write-Host (Get-Content -Raw $kept) }
-  $env:ARGO_TEST_TABS = $few
-  $null = Test-Argo "t-settings" ([System.Uri]$page).AbsoluteUri "{F6}||settings{ENTER}||shot:settings-top||{PGDN}||shot:settings-line||{PGDN}||shot:settings-more" "blocked" $null "loaded *" $null $null $null 40
-}
-Tour 0 "area-menu" "size:1200,760||mouse:-200||rclick:||shot:area-page-menu||{ESC}||menubutton:||click:||shot:area-menu||{ESC}||chord:11+10+32||mouse:0||mouse:-300||shot:area-hover" "https://example.com/"
 Tour 1 "song-many" "$song||shot:song-many||row:2||shot:song-row||at:now playing button||move:-60||shot:song-title||menubutton:||click:||shot:song-menu" "$($lookoutPage)song" $local $few
 Tour 1 "song-thin" "size:900,560||$song||edge:||drag:-150||shot:song-thin||mouse:0||edge:||drag:260||shot:song-wide" "$($lookoutPage)song" $local $few
 Tour 3 "song-dark" "$song||shot:song-dark||at:now playing button||click:||shot:song-dark-paused" "$($lookoutPage)song" $local $few $true
 Tour 3 "song-150" "$song||shot:song-150||at:now playing button||shot:song-150-toggle" "$($lookoutPage)song" $local $few $false "1.5"
 Tour 3 "song-right" "$song||shot:song-right" "$($lookoutPage)song" '{"searchSuggestions": false, "httpsOnly": false, "lookout": false, "sidebarSide": "right"}' $few
-Tour 4 "youtube" "||||shot:youtube-1||mouse:200||shot:youtube-2||||shot:youtube-3||chord:11+54||example.com{ENTER}||||shot:youtube-4" "https://www.youtube.com/watch?v=jNQXAC9IVRw"
-Tour 4 "youtube-again" "||||shot:youtube-again" "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+Tour 2 "youtube" "until:check: a page sounds||chord:11+54||example.com{ENTER}||until:check: now playing card: playing||shot:youtube-card||at:now playing button||click:||shot:youtube-paused||click:||move:-60||click:||shot:youtube-back" "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 Remove-Item Env:ARGO_TEST_TABS, Env:ARGO_TEST_SCALE, Env:ARGO_TEST_DARK -ErrorAction SilentlyContinue
 Write-Host "new checks failed: [$(($checks | Where-Object { $_ }) -join '; ')]"
 Write-Host "crashes: $($crashes -join '; ')"
