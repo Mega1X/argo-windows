@@ -48,6 +48,9 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state) {
          {"newSpace", "New space\xE2\x80\xA6"},
          {"editSpace", "Edit space\xE2\x80\xA6"},
          {"manageSpaces", "Manage spaces\xE2\x80\xA6"},
+         {"-", ""},
+         {"nextSpace", "Next space", state.spaces > 1},
+         {"previousSpace", "Previous space", state.spaces > 1},
          {"<", ""}});
   }
   add({{">", "Window", true, "", "\xEE\x9C\xB7"},                                      // E737
@@ -68,6 +71,8 @@ std::vector<AppMenuRow> AppMenu(const AppMenuState& state) {
        {"addSplitView", "Split view", true, "", "\xEE\xA2\x9F"},                      // E89F
        {"find", "Find on page\xE2\x80\xA6", true, "", "\xEE\x9C\xA1"},                // E721
        {">", "More tools", true, "", "\xEE\xB1\xBA"},                                 // EC7A
+       {"argoAskPage", "Ask about this page", state.page},
+       {"argoSummarizePage", "Summarize this page", state.page},
        {"capturePage", "Capture part of the page", state.page},
        {"captureFullPage", "Capture full page", state.page},
        {"savePageAs", "Save page as\xE2\x80\xA6", state.page},

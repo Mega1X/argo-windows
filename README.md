@@ -61,7 +61,9 @@ builds behave the same.
 - **Go to a tab or a space by number**, as on the Mac: Ctrl+1 to Ctrl+8 show the sidebar's first
   to eighth tab (favorites, then pinned tabs, then Today, a folder's tabs where it sits) and Ctrl+9
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
-  previous space, round to the first or last. Ctrl+Alt+1 to Ctrl+Alt+9 move the shown tab to that
+  previous space, round to the first or last, as the menu's Spaces does. Two fingers sideways on a
+  touchpad over the sidebar go to the next or previous space too, and so does the wheel with Shift
+  held. Ctrl+Alt+1 to Ctrl+Alt+9 move the shown tab to that
   space, and the window follows it. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
 - **More than one window**: Ctrl+N (or the bar's New Window) opens another window, and Ctrl+Shift+W
@@ -231,7 +233,9 @@ builds behave the same.
   browser window, as the Mac's page assistant does without Apple Intelligence: the passages from
   the page that answer the question, or its key passages, and a passage pressed is found on the
   page. It is off until Settings ▸ Max turns it on, only reads what the page shows, works on this
-  PC and sends nothing anywhere, and never runs in incognito windows.
+  PC and sends nothing anywhere, and never runs in incognito windows. A right-click's More and the
+  menu's More tools have them too, and pinching a page inward on a touchpad at its actual size
+  summarizes it; a page that uses the pinch itself, as a map does, keeps it.
 - **Settings ▸ Max** runs Max features only on Windows' own on-device model (Phi Silica, on a
   Copilot+ PC), never a cloud service or an API key. Turning Ask About This Page on sets it up:
   `argo-identity.exe` gives `argo-model.exe` a package identity of its own, signed with a key this PC makes and

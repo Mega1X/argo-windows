@@ -32,6 +32,7 @@
 #include "core/app_menu.h"
 #include "core/argocore.h"
 #include "core/bar_reveal.h"
+#include "core/gestures.h"
 #include "core/now_playing.h"
 #include "core/zoom.h"
 #include "shell/full_screen_hint.h"
@@ -470,6 +471,8 @@ class BrowserWindow : public CefWindowDelegate,
     int left = 0;    // frames, and the engine's count of calls, still to answer
     int scroll = 0;
   };
+  core::SpaceSwipe space_swipe_;
+  bool pinch_with_key_ = false;  // Ctrl was down as it began: the page is being zoomed with a mouse
   std::map<std::string, SleepProbe> sleep_probes_;  // by the mark their answers carry
   // "Auto archived 3 tabs" at the foot of the sidebar, once the window is active.
   void ShowArchiveNotice();
@@ -805,6 +808,11 @@ class BrowserWindow : public CefWindowDelegate,
   // a tab's id, "f" a folder's, "g" a group's, "s" a split's.
   std::vector<core::SidebarRowPlace> SidebarRows();
   bool OverSidebar(const CefPoint& at);
+  // Two fingers or the wheel over the sidebar: sideways changes the space. True when the list doesn't scroll by it.
+  bool SidebarWheel(double right, double down, bool shift);
+  // A page pinched inward at its actual size: its summary, when Ask About This Page is on (the Mac's ArgoPagePinch).
+  bool PinchSaid(CefRefPtr<CefBrowser> browser, const std::string& text);
+  void SummarizePinched(int browser_id);
   // Whether something floating in the window (Argo's menu, a card, the tab switcher) is over this point: the mouse is its
   // own there, whatever of the sidebar or the toolbar lies under it.
   bool UnderOverlay(const CefPoint& at);

@@ -2,6 +2,7 @@
 // edge to make it wider. What a menu holds, where a drag lands and how wide the sidebar gets is ArgoCore's
 // (SidebarMouse.swift, with the Mac's SidebarResize); the presses come from the hook in pointer_press.
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <functional>
 #include <set>
@@ -983,6 +984,29 @@ void BrowserWindow::WatchSidebar() {
     }
   };
   WatchPointerDrags(std::move(drag));
+  WatchWheel([](const CefPoint& at, double right, double down, bool shift) {
+    for (BrowserWindow* window : Windows()) {
+      if (window->OverSidebar(at)) return window->SidebarWheel(right, down, shift);
+    }
+    return false;
+  });
+}
+
+bool BrowserWindow::SidebarWheel(double right, double down, bool shift) {
+  if (own_space_ || spaces_.size() < 2) return false;
+  const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const core::SpaceSwipe::Step step = space_swipe_.Wheel(right, down, shift, now);
+  if (step.spaces) {
+    // Outside the hook, and not around the ends, as on the Mac.
+    CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, int by) {
+      if (!self->window_ || self->window_closing_) return;
+      const auto here = std::find_if(self->spaces_.begin(), self->spaces_.end(), [&](const auto& s) { return s.id == self->space_; });
+      if (here == self->spaces_.end() || (by > 0 ? here + 1 == self->spaces_.end() : here == self->spaces_.begin())) return;
+      if (self->checking_) LOG(WARNING) << "check: swiped to the " << (by > 0 ? "next" : "previous") << " space";
+      self->StepSpace(by);
+    }, CefRefPtr<BrowserWindow>(this), step.spaces));
+  }
+  return step.taken;
 }
 
 }  // namespace argo

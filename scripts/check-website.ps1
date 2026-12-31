@@ -46,6 +46,7 @@
 #               goes to the first tab, the pinned example.com
 #   stepped   - Argo again on spaces' data: F6, then Ctrl+Alt+Right goes to the
 #               next space, Work
+#   swiped    - the same with two fingers sideways over the sidebar, and back; pinched: a page pinched inward is summarized
 #   sidebar   - example.com, then Hide Sidebar from the bar: the sidebar hides
 #   sidebar-kept - Argo again on sidebar's data: it opens with the sidebar hidden
 #   history   - with completed's history.json, example.com, then Ctrl+Y on the page:
@@ -469,6 +470,13 @@ function Test-Argo($name, $argument, $typed, $reuse, $history, $expect, $logged,
         # "wheel:-3" turns the wheel three notches down where the pointer is.
         $turn = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$Matches[1] * 120), 0)
         [Argo.Keys]::mouse_event(0x800, 0, 0, $turn, [UIntPtr]::Zero)
+      }
+      elseif ($part -match "^swipe:(-?\d+)$") {
+        # "swipe:300" is two fingers going 300 sideways on a touchpad, towards the next space, as Windows tells of them:
+        # a wheel turned sideways in small steps.
+        $steps = [Math]::Max(1, [int]([Math]::Abs([int]$Matches[1]) / 30))
+        $turn = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]([int]$Matches[1] / $steps)), 0)
+        foreach ($step in 1..$steps) { [Argo.Keys]::mouse_event(0x1000, 0, 0, $turn, [UIntPtr]::Zero); Start-Sleep -Milliseconds 10 }
       }
       elseif ($part -eq "press:") {
         # A left press held for a second.
@@ -1323,6 +1331,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   & (Join-Path $copy "argo-identity.exe") --remove | Write-Host
   $checks += Test-Argo "ask-off" $marshPage "{F6}||ask about this page{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: off in Settings" '{"searchSuggestions": false, "httpsOnly": false}' $null 15
   $checks += Test-Argo "ask" $marshPage "{F6}||ask about this page{ENTER}||bird counts{ENTER}||{TAB}{TAB}{ENTER}||{TAB}{ENTER}" $null $null "loaded 200 $marshPage" "check: ask: find Silver Marsh is recovering" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
+  # The page pinched inward, which the engine makes up (ARGO_TEST_PINCH): its summary opens.
+  $env:ARGO_TEST_PINCH = "0.5"
+  $checks += Test-Argo "pinched" $marshPage "mouse:-80||until:check: ask opened||shot:pinched" $null $null "loaded 200 $marshPage" "check: pinched: summary" '{"searchSuggestions": false, "httpsOnly": false, "askOnPage": true}' $null 30
+  Remove-Item Env:ARGO_TEST_PINCH
   $askLog = Join-Path $out "ask.log"
   if ((Test-Path $askLog) -and -not (Select-String -Path $askLog -SimpleMatch "check: ask question: ok, 1 passages: Bird counts doubled across Silver Mars" -Quiet)) {
     $checks += "ask: the question didn't find its passage"
@@ -1488,6 +1500,10 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   # Next Space (Ctrl+Alt+Right) from the first space to Work.
   Reset-Windows "spaces"
   $checks += Test-Argo "stepped" $null "{F6}||chord:11+12+27" "spaces" $null "loaded *" "check: next space, Work" '{"searchSuggestions": false}' $null 20
+  # Two fingers over the sidebar go there too, stop at the last space, and come back.
+  Reset-Windows "spaces"
+  $checks += Test-Argo "swiped" $null "row:1||swipe:360||until:check: next space, Work||swipe:360||shot:swiped||swipe:-360" "spaces" $null "loaded *" "check: previous space, " '{"searchSuggestions": false}' $null 25
+  $checks += Test-Log "swiped" "check: swiped to the" "previous space"
   # Next Recent Tab in All Spaces (Ctrl+`): example.org in the first space, Next Space to Work, then
   # Ctrl+` goes back to example.org in the first space.
   Reset-Windows "spaces"

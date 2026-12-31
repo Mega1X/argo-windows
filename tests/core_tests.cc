@@ -25,6 +25,7 @@
 #include "core/essentials.h"
 #include "core/little.h"
 #include "core/bar_reveal.h"
+#include "core/gestures.h"
 #include "core/now_playing.h"
 #include "core/row_look.h"
 #include "core/scroll_thumb.h"
@@ -290,6 +291,41 @@ void SidebarRowLook() {
       CHECK(premultiplied && drawn && pixels[3] == 0);
     }
   }
+}
+
+void SpaceSwipes() {
+  // `n` turns of `right` and `down`, 10 ms apart, from `at`: the spaces they change, one after the other.
+  const auto turns = [](SpaceSwipe& swipe, double right, double down, int n, double& at, bool shift = false) {
+    int sum = 0;
+    for (int i = 0; i < n; ++i) sum += swipe.Wheel(right, down, shift, at += .01).spaces;
+    return sum;
+  };
+  double at = 1;
+  {
+    SpaceSwipe swipe;
+    CHECK(turns(swipe, 30, 2, 40, at) == 1);          // one space, however long the swipe
+    for (double left = 28; left > 1; left *= .8) CHECK(swipe.Wheel(left, 0, false, at += .01).spaces == 0);  // running out
+    CHECK(turns(swipe, -30, 0, 10, at) == -1);        // the fingers are back before it has rested
+    at += .3;
+    CHECK(turns(swipe, 30, 0, 10, at) == 1);
+  }
+  {
+    SpaceSwipe swipe;
+    CHECK(turns(swipe, 3, 30, 20, at) == 0);          // the list's own scrolling
+    CHECK(!swipe.Wheel(200, 0, false, at += .01).taken);  // and what drifts sideways in it
+    at += .3;
+    CHECK(swipe.Wheel(30, 0, false, at).taken);
+  }
+  {
+    SpaceSwipe swipe;                                 // a mouse, with Shift
+    CHECK(swipe.Wheel(0, 120, true, at += 1).spaces == 0);
+    CHECK(swipe.Wheel(0, 120, true, at += .1).spaces == 1);
+    CHECK(swipe.Wheel(0, 120, true, at += 1).spaces == 0);  // slow notches never add up
+    CHECK(swipe.Wheel(0, -120, true, at += 1).spaces == 0 && swipe.Wheel(0, -120, true, at += .1).spaces == -1);
+    CHECK(!swipe.Wheel(0, 120, false, at += 1).taken);  // without it the list scrolls
+  }
+  const std::string script = PinchScript("mark-1:");
+  CHECK(script.find("'mark-1:in'") != std::string::npos && script.find("passive: true") != std::string::npos);
 }
 
 void NowPlayingCards() {
@@ -887,6 +923,12 @@ void Menu() {
   CHECK(AppMenuHeight(rows, 0) == AppMenuHeight(rows));  // not a submenu's row
   CHECK(find(rows, "viewArchive")->keys == "viewHistory");  // History shows View History's keys
   CHECK(find(rows, "captureFullPage")->enabled && find(rows, "newSpace") != rows.end());
+  // The touchpad's gestures have their rows too; one space has nowhere to go.
+  CHECK(find(rows, "argoSummarizePage")->enabled && !find(rows, "nextSpace")->enabled);
+  state.spaces = 2;
+  const std::vector<AppMenuRow> two = AppMenu(state);
+  CHECK(find(two, "nextSpace")->enabled && find(two, "previousSpace")->enabled);
+  state.spaces = 1;
   // Nothing of the whole app has to be typed in the bar.
   for (const char* id : {"newBlankWindow", "newLittleWindow", "closeLittleWindows", "toggleSidebar", "toggleToolbar", "toggleFullScreen", "stayOnTop",
                          "showArchive", "clearArchive", "joinNextMeeting", "pauseAllMedia", "proofDesk", "languageSettings",
@@ -1109,6 +1151,7 @@ int main() {
       {"sidebar row look", SidebarRowLook},
       {"the tab list's bar", ScrollThumbs},
       {"the menu button's word", MenuButtonWords},
+      {"space swipes", SpaceSwipes},
       {"now playing cards", NowPlayingCards},
       {"closing tabs", ClosingTabs},
       {"closing the last tab", ClosingTheLastTab},

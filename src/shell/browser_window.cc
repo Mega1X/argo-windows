@@ -3449,6 +3449,8 @@ void BrowserWindow::RunCommand(const std::string& id) {
     const std::vector<core::HistoryRow> visited = core::VisitedPages(1000);
     CHECK_TRACE("view history, " << visited.size() << " pages");
     OpenTab(core::HistoryPageUrl(visited));
+  } else if (id == "nextSpace" || id == "previousSpace") {
+    StepSpace(id == "nextSpace" ? 1 : -1);
   } else if (id == "taskManager") {
     OpenTaskManager();
   } else if (id == "openLibrary") {
@@ -9112,6 +9114,15 @@ namespace {
 
 constexpr char kSleepMark[] = "argo-sleep-";
 
+// What a pinch's lines begin with: only Argo's own world knows it, so a page can't say it was pinched.
+const std::string& PinchMark() {
+  static const std::string mark = [] {
+    std::random_device random;
+    return "argo-pinch-" + std::to_string(random()) + "-" + std::to_string(random()) + ":";
+  }();
+  return mark;
+}
+
 // A page's address and what Back leads to from it, oldest first.
 class EntriesBefore : public CefNavigationEntryVisitor {
  public:
@@ -9266,6 +9277,7 @@ void BrowserWindow::AskToSleep(int id, const std::string& reason) {
 bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message,
                                      const CefString& source, int line) {
   const std::string text = message.ToString();
+  if (PinchSaid(browser, text)) return true;
   if (text.rfind(kSleepMark, 0) != 0) return false;
   const size_t colon = text.find(':');
   if (colon == std::string::npos) return false;
@@ -9285,6 +9297,34 @@ bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_seve
   // Outside the engine's call: the page may close now.
   CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::SleepAnswered, CefRefPtr<BrowserWindow>(this), mark));
   return true;
+}
+
+bool BrowserWindow::PinchSaid(CefRefPtr<CefBrowser> browser, const std::string& text) {
+  const std::string& mark = PinchMark();
+  if (text.rfind(mark, 0) != 0) return false;
+  const std::string what = text.substr(mark.size());
+  if (what == "start") pinch_with_key_ = ControlHeld();
+  if (what == "in" && !pinch_with_key_ && !ControlHeld()) {
+    CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::SummarizePinched, CefRefPtr<BrowserWindow>(this), browser->GetIdentifier()));
+  }
+  return true;
+}
+
+void BrowserWindow::SummarizePinched(int browser_id) {
+  const Tab* tab = FindTabByBrowser(browser_id);
+  CefRefPtr<CefBrowser> browser = tab && tab->view && tab->view->IsDrawn() ? tab->view->GetBrowser() : nullptr;
+  if (!window_ || window_closing_ || !window_->IsActive() || !browser || browser->IsLoading()) return;
+  // Not in a page already made larger or smaller, nor over the bar or Find; and only once it is turned on, as on the Mac.
+  if (std::abs(browser->GetHost()->GetZoomLevel()) >= 0.01 || find_visible_ || (bar_ && bar_->IsVisible())) return;
+  const std::string url = browser->GetMainFrame()->GetURL().ToString();
+  if (!core::AskCanOffer(url, incognito_) ||
+      core::Ask(std::string(), url, std::nullopt, incognito_).find("\"state\":\"off\"") != std::string::npos) {
+    CHECK_TRACE("pinched: nothing to do");
+    return;
+  }
+  CHECK_TRACE("pinched: summary");
+  if (tab->id != shown_) ShowTab(tab->id);  // the other pane of a split
+  OpenAskPage(true);
 }
 
 void BrowserWindow::SleepAnswered(const std::string& mark) {
@@ -10697,6 +10737,7 @@ void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::st
                 " if (s) f.setAttribute('src', s); }\n";
     }
   }
+  if (core::AskCanOffer(url, incognito_)) script += (script.empty() ? "" : "\n") + core::PinchScript(PinchMark());
   PageFilter& filter = page_filters_[browser->GetIdentifier()];
   if (again) CHECK_TRACE("page filter again for " << url.substr(0, 60) << ": " << script.size() << " bytes");
   if (script == filter.script && (!again || script.empty())) return;
@@ -10792,6 +10833,17 @@ void BrowserWindow::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>
     if (const Tab* tab = FindTab(browser); tab && tab->id == shown_ && tab->view) tab->view->RequestFocus();
   }
   if (check_file_.empty()) return;
+  if (const char* pinch = checking_ ? std::getenv("ARGO_TEST_PINCH") : nullptr; pinch && url.rfind("http", 0) == 0) {
+    // The website check has no touchpad: the engine makes its pinch up, once the window is in front.
+    CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> page, double scale) {
+      CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+      params->SetInt("x", 300);
+      params->SetInt("y", 200);
+      params->SetDouble("scaleFactor", scale);
+      params->SetString("gestureSourceType", "mouse");
+      page->GetHost()->ExecuteDevToolsMethod(0, "Input.synthesizePinchGesture", params);
+    }, browser, std::atof(pinch)), 12000);
+  }
   CHECK_TRACE("load end " << http_status_code << " " << url.substr(0, 80) << " at "
                           << core::ZoomPercent(browser->GetHost()->GetZoomLevel()));
   if (core::IsBuiltInPage(url) || url == "about:blank") return;
