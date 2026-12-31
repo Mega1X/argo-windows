@@ -2,6 +2,7 @@
 // menus is one press away here. What it holds, in order, and what is left out where it can't work.
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,7 @@ struct AppMenuSaved {
 struct AppMenuState {
   bool page = false;       // a website is shown, not one of Argo's own pages
   bool incognito = false;
+  size_t spaces = 1;
   bool own_space = false;  // incognito or blank: a window without the person's spaces
   bool full_screen = false;
   bool toolbar = false;        // above the page, not in the sidebar

@@ -129,7 +129,8 @@ public enum SettingsPage {
             // Settings ▸ Max: off until turned on. Without an on-device model Argo answers with the page's own passages.
             Row(section: "Max", key: "askOnPage", kind: .toggle, value: bit(s.askOnPage),
                 label: "Ask About This Page",
-                detail: "Ask about a page, or summarize it, from the address bar. Argo shows the passages from the page "
+                detail: "Ask about a page, or summarize it, from the menu or a right-click. Pinch a page inward on a "
+                    + "touchpad to summarize it. Argo shows the passages from the page "
                     + "that answer it. It reads the page on this PC and sends nothing anywhere."),
             Row(section: "Max", key: "instantLinks", kind: .toggle, value: bit(s.instantLinks),
                 label: InstantLinks.settingsTitle, detail: InstantLinks.settingsDetail),

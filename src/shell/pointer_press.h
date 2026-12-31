@@ -36,6 +36,11 @@ struct PointerDrag {
 };
 void WatchPointerDrags(PointerDrag drag);
 
+// `turned` runs at each turn of the wheel, or of two fingers on a touchpad, over Argo's own controls: how far right and
+// down, 120 to a notch, and whether Shift is held. True takes it, and what is under it never scrolls. Over a page the
+// touchpad's own turns go to the engine without passing here.
+void WatchWheel(std::function<bool(const CefPoint& at, double right, double down, bool shift)> turned);
+
 // Whether what is under the pointer is `window`, not another one over it; and whether Escape is down now.
 bool PointerIn(cef_window_handle_t window);
 bool EscapeHeld();

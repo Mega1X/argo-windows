@@ -52,6 +52,7 @@ std::string BrowserWindow::AppMenuPageState() {
   state.page = tab && !tab->url.empty() && !core::IsBuiltInPage(tab->url);
   state.incognito = incognito_;
   state.own_space = own_space_;
+  state.spaces = spaces_.size();
   state.full_screen = window_->IsFullscreen();
   state.toolbar = toolbar_on_;
   state.toolbar_hides = toolbar_hides_;
