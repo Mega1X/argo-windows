@@ -27,6 +27,7 @@
 #include "core/space_icon.h"
 #include "core/start_page.h"
 #include "core/tabs.h"
+#include "core/video_ad.h"
 #include "core/zoom.h"
 #include "shell/app.h"
 #include "include/cef_preference.h"
@@ -9126,6 +9127,15 @@ const std::string& PinchMark() {
   return mark;
 }
 
+// The same for a video ad's Skip button, which asks for a real press.
+const std::string& SkipMark() {
+  static const std::string mark = [] {
+    std::random_device random;
+    return "argo-skip-" + std::to_string(random()) + "-" + std::to_string(random()) + ":";
+  }();
+  return mark;
+}
+
 // A page's address and what Back leads to from it, oldest first.
 class EntriesBefore : public CefNavigationEntryVisitor {
  public:
@@ -9280,7 +9290,7 @@ void BrowserWindow::AskToSleep(int id, const std::string& reason) {
 bool BrowserWindow::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message,
                                      const CefString& source, int line) {
   const std::string text = message.ToString();
-  if (PinchSaid(browser, text)) return true;
+  if (PinchSaid(browser, text) || SkipSaid(browser, text)) return true;
   if (text.rfind(kSleepMark, 0) != 0) return false;
   const size_t colon = text.find(':');
   if (colon == std::string::npos) return false;
@@ -9310,6 +9320,29 @@ bool BrowserWindow::PinchSaid(CefRefPtr<CefBrowser> browser, const std::string& 
   if (what == "in" && !pinch_with_key_ && !ControlHeld()) {
     CefPostTask(TID_UI, base::BindOnce(&BrowserWindow::SummarizePinched, CefRefPtr<BrowserWindow>(this), browser->GetIdentifier()));
   }
+  return true;
+}
+
+// A video ad's Skip button is up and takes only a real press (VideoAdSkipper): the engine gives it one, in the page alone,
+// without moving the pointer.
+bool BrowserWindow::SkipSaid(CefRefPtr<CefBrowser> browser, const std::string& text) {
+  const std::string& mark = SkipMark();
+  if (text.rfind(mark, 0) != 0) return false;
+  const std::optional<std::pair<int, int>> at = core::SkipSpot(text.substr(mark.size()));
+  if (!at) return true;
+  CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<BrowserWindow> self, CefRefPtr<CefBrowser> page, int x, int y) {
+    if (self->window_closing_ || !page->IsValid()) return;
+    for (const char* type : {"mousePressed", "mouseReleased"}) {
+      CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+      params->SetString("type", type);
+      params->SetInt("x", x);
+      params->SetInt("y", y);
+      params->SetString("button", "left");
+      params->SetInt("clickCount", 1);
+      page->GetHost()->ExecuteDevToolsMethod(0, "Input.dispatchMouseEvent", params);
+    }
+    CHECK_TRACE_OF(self, "video ad: skip pressed");
+  }, CefRefPtr<BrowserWindow>(this), browser, at->first, at->second));
   return true;
 }
 
@@ -10724,6 +10757,13 @@ void BrowserWindow::ApplyPageFilters() {
 void BrowserWindow::ApplyPageFilter(CefRefPtr<CefBrowser> browser, const std::string& url, bool again,
                                     bool boost_changed) {
   std::string script = core::PageFilterScript(url);
+  if (checking_ && std::getenv("ARGO_TEST_VIDEO_ADS") && url.rfind("http://127.0.0.1", 0) == 0) {
+    // The website check can't make YouTube show an ad: its own page with a player gets YouTube's script.
+    script = core::PageFilterScript("https://www.youtube.com/watch");
+    const std::string host = "www.youtube.com";
+    if (const size_t at = script.find(host); at != std::string::npos) script.replace(at, host.size(), "127.0.0.1");
+  }
+  if (script.find("argoSkipMark") != std::string::npos) script = "globalThis.argoSkipMark='" + SkipMark() + "';\n" + script;
   // The site's boost: its stylesheet, adopted from Argo's own world (the script in the page's comes at load end). A
   // changed boost clears what the one before put on the page.
   const std::optional<core::BoostPage> boost = core::BoostsForPage(url);
