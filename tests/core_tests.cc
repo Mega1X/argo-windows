@@ -26,6 +26,7 @@
 #include "core/little.h"
 #include "core/bar_reveal.h"
 #include "core/gestures.h"
+#include "core/video_ad.h"
 #include "core/now_playing.h"
 #include "core/row_look.h"
 #include "core/scroll_thumb.h"
@@ -324,6 +325,9 @@ void SpaceSwipes() {
     CHECK(swipe.Wheel(0, -120, true, at += 1).spaces == 0 && swipe.Wheel(0, -120, true, at += .1).spaces == -1);
     CHECK(!swipe.Wheel(0, 120, false, at += 1).taken);  // without it the list scrolls
   }
+  // Where a video ad's Skip button asks for its press.
+  CHECK(SkipSpot("1040,543") == std::make_pair(1040, 543));
+  for (const char* wrong : {"", "1040", "1040,", ",5", "-1,5", "10,5x", "1e3,5", "99999999999,5", "1,2,3"}) CHECK(!SkipSpot(wrong));
   const std::string script = PinchScript("mark-1:");
   CHECK(script.find("'mark-1:in'") != std::string::npos && script.find("passive: true") != std::string::npos);
 }

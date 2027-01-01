@@ -136,7 +136,7 @@ builds behave the same.
 - **Now playing**: music in a tab out of sight has a card at the sidebar's foot: press its name to go to
   the tab, pause and play it there, or × to stop it and put the card away.
 - **A red mark** leads a tab that uses the camera or microphone.
-- **YouTube's video ads** are skipped while Block ads and trackers is on, and Settings says there how much
+- **YouTube's video ads** are skipped while Block ads and trackers is on, the card some end on too, and Settings says there how much
   was kept from loading, counted on this PC.
 - **Save Page As**: Ctrl+Shift+S (the Mac's ⇧⌘S) or the bar's Save Page As asks where, with
   the page's title as the name, and saves the whole page in one `.mhtml` file; a `.html` name

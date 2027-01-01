@@ -813,6 +813,8 @@ class BrowserWindow : public CefWindowDelegate,
   // A page pinched inward at its actual size: its summary, when Ask About This Page is on (the Mac's ArgoPagePinch).
   bool PinchSaid(CefRefPtr<CefBrowser> browser, const std::string& text);
   void SummarizePinched(int browser_id);
+  // A video ad's Skip button asks for a real press.
+  bool SkipSaid(CefRefPtr<CefBrowser> browser, const std::string& text);
   // Whether something floating in the window (Argo's menu, a card, the tab switcher) is over this point: the mouse is its
   // own there, whatever of the sidebar or the toolbar lies under it.
   bool UnderOverlay(const CefPoint& at);

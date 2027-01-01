@@ -51,6 +51,7 @@ add_library(argo_core STATIC
   src/core/sqlite_copy.cc
   src/core/bar_reveal.cc
   src/core/gestures.cc
+  src/core/video_ad.cc
   src/core/now_playing.cc
   src/core/row_look.cc
   src/core/scroll_thumb.cc
