@@ -25,6 +25,9 @@
 #include "core/essentials.h"
 #include "core/little.h"
 #include "core/bar_reveal.h"
+#include "core/gestures.h"
+#include "core/video_ad.h"
+#include "core/now_playing.h"
 #include "core/row_look.h"
 #include "core/scroll_thumb.h"
 #include "core/shared_launcher.h"
@@ -278,7 +281,8 @@ void SidebarRowLook() {
     bool same = true;
     for (int at = 0; at < wide * high; ++at) same &= corner[at * 4 + 3] == turned[(wide * high - 1 - at) * 4 + 3];
     CHECK(same);
-    for (const RowGlyph glyph : {RowGlyph::kRing, RowGlyph::kPlus, RowGlyph::kOpen, RowGlyph::kClosed}) {
+    for (const RowGlyph glyph : {RowGlyph::kRing, RowGlyph::kPlus, RowGlyph::kOpen, RowGlyph::kClosed,
+                                RowGlyph::kPause, RowGlyph::kPlay, RowGlyph::kDot}) {
       const auto pixels = RowGlyphPixels(scale, glyph, {200, 100, 50});
       const int side = kGlyphSide * scale;
       CHECK(pixels.size() == static_cast<size_t>(side * side * 4));
@@ -290,6 +294,79 @@ void SidebarRowLook() {
       CHECK(premultiplied && drawn && pixels[3] == 0);
     }
   }
+}
+
+void SpaceSwipes() {
+  // `n` turns of `right` and `down`, 10 ms apart, from `at`: the spaces they change, one after the other.
+  const auto turns = [](SpaceSwipe& swipe, double right, double down, int n, double& at, bool shift = false) {
+    int sum = 0;
+    for (int i = 0; i < n; ++i) sum += swipe.Wheel(right, down, shift, at += .01).spaces;
+    return sum;
+  };
+  double at = 1;
+  {
+    SpaceSwipe swipe;
+    CHECK(turns(swipe, 30, 2, 40, at) == 1);          // one space, however long the swipe
+    for (double left = 28; left > 1; left *= .8) CHECK(swipe.Wheel(left, 0, false, at += .01).spaces == 0);  // running out
+    CHECK(turns(swipe, -30, 0, 10, at) == -1);        // the fingers are back before it has rested
+    at += .3;
+    CHECK(turns(swipe, 30, 0, 10, at) == 1);
+  }
+  {
+    SpaceSwipe swipe;
+    CHECK(turns(swipe, 3, 30, 20, at) == 0);          // the list's own scrolling
+    CHECK(!swipe.Wheel(200, 0, false, at += .01).taken);  // and what drifts sideways in it
+    at += .3;
+    CHECK(swipe.Wheel(30, 0, false, at).taken);
+  }
+  {
+    SpaceSwipe swipe;                                 // a mouse, with Shift
+    CHECK(swipe.Wheel(0, 120, true, at += 1).spaces == 0);
+    CHECK(swipe.Wheel(0, 120, true, at += .1).spaces == 1);
+    CHECK(swipe.Wheel(0, 120, true, at += 1).spaces == 0);  // slow notches never add up
+    CHECK(swipe.Wheel(0, -120, true, at += 1).spaces == 0 && swipe.Wheel(0, -120, true, at += .1).spaces == -1);
+    CHECK(!swipe.Wheel(0, 120, false, at += 1).taken);  // without it the list scrolls
+  }
+  // Where a video ad's Skip button asks for its press.
+  CHECK(SkipSpot("1040,543") == std::make_pair(1040, 543));
+  for (const char* wrong : {"", "1040", "1040,", ",5", "-1,5", "10,5x", "1e3,5", "99999999999,5", "1,2,3"}) CHECK(!SkipSpot(wrong));
+  const std::string script = PinchScript("mark-1:");
+  CHECK(script.find("'mark-1:in'") != std::string::npos && script.find("passive: true") != std::string::npos);
+}
+
+void NowPlayingCards() {
+  PlayingTab song;
+  song.tab = 1;
+  CHECK(AsksAgain(song) && PlayingCards({song}, {}).empty());  // nothing known yet
+  song.media = "list";
+  song.sounded = false;
+  TakePlayAnswer(song, "playing");
+  CHECK(PlayingCards({song}, {}) == std::vector<int>{1} && PlayingCards({song}, {1}).empty());
+  // Between two songs the page has nothing for a moment.
+  TakePlayAnswer(song, "");
+  CHECK(PlayingCards({song}, {}) == std::vector<int>{1} && AsksAgain(song));
+  TakePlayAnswer(song, "playing");
+  TakePlayAnswer(song, "");
+  CHECK(song.state == PlayState::kPlaying);
+  TakePlayAnswer(song, "");
+  CHECK(song.state == PlayState::kGone && PlayingCards({song}, {}).empty() && !AsksAgain(song));
+  // Paused it keeps its card, and its page is left alone.
+  TakePlayAnswer(song, "paused");
+  CHECK(PlayingCards({song}, {}) == std::vector<int>{1} && !AsksAgain(song));
+  // A new sound may be a new element's: the list is made again, once.
+  song.sounded = true;
+  CHECK(!WantsNewList(song, "playing") && song.media == "list");
+  song.sounded = true;
+  CHECK(WantsNewList(song, "paused") && song.media.empty() && !WantsNewList(song, ""));
+  // The newest three.
+  std::vector<PlayingTab> many;
+  for (int tab = 1; tab <= 5; ++tab) {
+    PlayingTab one;
+    one.tab = tab;
+    TakePlayAnswer(one, tab == 4 ? "paused" : "playing");
+    many.push_back(one);
+  }
+  CHECK((PlayingCards(many, {5}) == std::vector<int>{2, 3, 4}));
 }
 
 void ClosingTabs() {
@@ -364,6 +441,9 @@ void MaxExplains() {
   CHECK(MaxExplanation(model).find("permission once") != std::string::npos);
   model.setup_error = "register: 0x80073CF0";
   CHECK(MaxExplanation(model).find("(register: 0x80073CF0)") != std::string::npos);
+  // An update of the package that failed, with the model still there from the setup before.
+  model.state = "ready";
+  CHECK(MaxExplanation(model).find("sends nothing anywhere") != std::string::npos);
   model.setting_up = true;
   CHECK(MaxExplanation(model) == "Setting up Windows' on-device model for Argo.");
   // No word of a cloud service, a key or an account, in any case.
@@ -849,6 +929,12 @@ void Menu() {
   CHECK(AppMenuHeight(rows, 0) == AppMenuHeight(rows));  // not a submenu's row
   CHECK(find(rows, "viewArchive")->keys == "viewHistory");  // History shows View History's keys
   CHECK(find(rows, "captureFullPage")->enabled && find(rows, "newSpace") != rows.end());
+  // The touchpad's gestures have their rows too; one space has nowhere to go.
+  CHECK(find(rows, "argoSummarizePage")->enabled && !find(rows, "nextSpace")->enabled);
+  state.spaces = 2;
+  const std::vector<AppMenuRow> two = AppMenu(state);
+  CHECK(find(two, "nextSpace")->enabled && find(two, "previousSpace")->enabled);
+  state.spaces = 1;
   // Nothing of the whole app has to be typed in the bar.
   for (const char* id : {"newBlankWindow", "newLittleWindow", "closeLittleWindows", "toggleSidebar", "toggleToolbar", "toggleFullScreen", "stayOnTop",
                          "showArchive", "clearArchive", "joinNextMeeting", "pauseAllMedia", "proofDesk", "languageSettings",
@@ -875,6 +961,7 @@ void Menu() {
 
   // On one of Argo's own pages, what needs a website is there but off.
   const std::vector<AppMenuRow> start = AppMenu(AppMenuState());
+  CHECK(find(rows, "capturePage")->enabled && !find(start, "capturePage")->enabled);
   CHECK(!find(start, "captureFullPage")->enabled && !find(start, "share")->enabled && find(start, "print")->enabled);
   CHECK(!find(start, "zoom")->enabled && !find(start, "favoriteTab")->enabled && find(start, "pinTab")->title == "Pin page");
 
@@ -1096,6 +1183,8 @@ int main() {
       {"sidebar row look", SidebarRowLook},
       {"the tab list's bar", ScrollThumbs},
       {"the menu button's word", MenuButtonWords},
+      {"space swipes", SpaceSwipes},
+      {"now playing cards", NowPlayingCards},
       {"closing tabs", ClosingTabs},
       {"closing the last tab", ClosingTheLastTab},
       {"the icon box keeps one emoji", IconBoxKeepsOneEmoji},

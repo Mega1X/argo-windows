@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "include/cef_audio_handler.h"
 #include "include/cef_client.h"
 #include "include/cef_download_handler.h"
 #include "include/cef_menu_model.h"
@@ -31,6 +32,8 @@
 #include "core/app_menu.h"
 #include "core/argocore.h"
 #include "core/bar_reveal.h"
+#include "core/gestures.h"
+#include "core/now_playing.h"
 #include "core/zoom.h"
 #include "shell/full_screen_hint.h"
 #include "shell/page_asks.h"
@@ -45,6 +48,7 @@ namespace argo {
 
 class BrowserWindow : public CefWindowDelegate,
                       public CefBrowserViewDelegate,
+                      public CefAudioHandler,
                       public CefButtonDelegate,
                       public CefTextfieldDelegate,
                       public CefClient,
@@ -165,6 +169,15 @@ class BrowserWindow : public CefWindowDelegate,
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  CefRefPtr<CefAudioHandler> GetAudioHandler() override { return this; }
+
+  // CefAudioHandler: the engine asks as a page starts to sound, which is all Argo wants of it. The sound is never
+  // captured (that would take it from the speakers): the answer is always no, so nothing after it is called.
+  bool GetAudioParameters(CefRefPtr<CefBrowser> browser, CefAudioParameters& params) override;
+  void OnAudioStreamStarted(CefRefPtr<CefBrowser>, const CefAudioParameters&, int) override {}
+  void OnAudioStreamPacket(CefRefPtr<CefBrowser>, const float**, int, int64_t) override {}
+  void OnAudioStreamStopped(CefRefPtr<CefBrowser>) override {}
+  void OnAudioStreamError(CefRefPtr<CefBrowser>, const CefString&) override {}
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
 
   // CefFocusHandler: a pane of the split shown takes the keys, and becomes the shown tab.
@@ -248,6 +261,7 @@ class BrowserWindow : public CefWindowDelegate,
     CefRefPtr<CefLabelButton> developer;  // Developer Mode's host and port, shown for a site in it, or the countdown
     std::string countdown;                // the time to the next meeting, on a calendar
     CefRefPtr<CefLabelButton> close;      // closes it
+    CefRefPtr<CefLabelButton> recording;  // the red dot while its page has the camera or the microphone
     // Its site's icon, the file that names it, and what its row shows now.
     mutable CefRefPtr<CefImage> icon;
     mutable std::string icon_file;
@@ -457,6 +471,8 @@ class BrowserWindow : public CefWindowDelegate,
     int left = 0;    // frames, and the engine's count of calls, still to answer
     int scroll = 0;
   };
+  core::SpaceSwipe space_swipe_;
+  bool pinch_with_key_ = false;  // Ctrl was down as it began: the page is being zoomed with a mouse
   std::map<std::string, SleepProbe> sleep_probes_;  // by the mark their answers carry
   // "Auto archived 3 tabs" at the foot of the sidebar, once the window is active.
   void ShowArchiveNotice();
@@ -615,6 +631,26 @@ class BrowserWindow : public CefWindowDelegate,
   // page it was pinned on.
   void ResetPinnedTab(int id);
   bool CanPin(const Tab& tab);  // Pin Tab and Add to Favorites can take it
+  // The sidebar's cards for what plays in tabs out of sight (src/shell/now_playing.cc).
+  struct PlayingCard {
+    int tab = 0;
+    std::string shows;  // its title and state, as drawn
+    CefRefPtr<CefPanel> row;
+    CefRefPtr<CefLabelButton> title, toggle, dismiss;
+  };
+  void BuildNowPlaying();
+  void Sounds(int browser_id);              // a page started to sound
+  void StopPlaying(CefRefPtr<CefBrowser> browser);
+  std::vector<int> TabsOnScreen();
+  void AskPlaying();                        // asks the pages out of sight, and shows the cards
+  void AskPlayer(int tab, bool toggle);
+  void PlayerSaid(int tab, const std::string& media, const std::string& answer);
+  void ShowPlaying(bool again);
+  bool PlayingPressed(CefRefPtr<CefButton> button);
+  void GoToPlaying(int tab);
+
+  // Capture Part of the Page (the Mac's Capture…): picked on the page itself, then copied.
+  void CaptureArea();
   // Capture Full Page and Capture in Portrait Mode (the Mac's File menu): the shown
   // page as a PNG on the clipboard, the whole page, or laid out for a phone at 3x.
   void CapturePage(bool portrait);
@@ -772,6 +808,13 @@ class BrowserWindow : public CefWindowDelegate,
   // a tab's id, "f" a folder's, "g" a group's, "s" a split's.
   std::vector<core::SidebarRowPlace> SidebarRows();
   bool OverSidebar(const CefPoint& at);
+  // Two fingers or the wheel over the sidebar: sideways changes the space. True when the list doesn't scroll by it.
+  bool SidebarWheel(double right, double down, bool shift);
+  // A page pinched inward at its actual size: its summary, when Ask About This Page is on (the Mac's ArgoPagePinch).
+  bool PinchSaid(CefRefPtr<CefBrowser> browser, const std::string& text);
+  void SummarizePinched(int browser_id);
+  // A video ad's Skip button asks for a real press.
+  bool SkipSaid(CefRefPtr<CefBrowser> browser, const std::string& text);
   // Whether something floating in the window (Argo's menu, a card, the tab switcher) is over this point: the mouse is its
   // own there, whatever of the sidebar or the toolbar lies under it.
   bool UnderOverlay(const CefPoint& at);
@@ -1052,6 +1095,11 @@ class BrowserWindow : public CefWindowDelegate,
   void RefreshGroupRow(const TodayGroup& group);
   std::vector<TodayGroup> groups_;
   int next_group_ = 1;
+  CefRefPtr<CefPanel> playing_panel_;
+  std::vector<core::PlayingTab> playing_;    // oldest first
+  std::vector<PlayingCard> playing_cards_;
+  bool play_asked_ = false;                  // the next look is on its way
+  int capturing_area_ = 0;  // the page a part is being picked from, 0 when none
   CefRefPtr<CefPanel> tidy_row_;         // under the divider while Tidy is offered
   CefRefPtr<CefLabelButton> tidy_;       // runs Tidy Tabs
   bool tidying_ = false;

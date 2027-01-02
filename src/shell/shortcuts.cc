@@ -129,6 +129,8 @@ constexpr Keys kDefaults[] = {
     {kCommandMenu, 'F', false, false, true},
     // Site Controls, the Mac's ⌘E.
     {kCommandSiteControls, 'E', false, true, false},
+    // Capture Part of the Page, the Mac's Capture… (⇧⌘2).
+    {kCommandCapturePage, '2', true, true, false},
     // Argo Proof's Check This Draft and Fix Selected Text, the Mac's ⌥⇧P and ⌥⇧R.
     {kCommandProofCheck, 'P', true, false, true},
     {kCommandProofRewrite, 'R', true, false, true},
@@ -222,6 +224,7 @@ constexpr Name kNames[] = {
     {kCommandPrint, "print", "Print"},
     {kCommandMenu, "argoMenu", "Open the Menu"},
     {kCommandSiteControls, "siteControls", "Site Controls"},
+    {kCommandCapturePage, "capturePage", "Capture Part of the Page"},
     {kCommandProofCheck, "proofCheck", "Check This Draft"},
     {kCommandProofRewrite, "proofRewrite", "Fix Selected Text"},
     {kCommandSavePageAs, "savePageAs", "Save Page As"},

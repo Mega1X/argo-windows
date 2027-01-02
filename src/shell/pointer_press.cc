@@ -25,6 +25,11 @@ std::function<bool(const CefPoint&)>& RightPressed() {
   return pressed;
 }
 
+std::function<bool(const CefPoint&, double, double, bool)>& Wheel() {
+  static std::function<bool(const CefPoint&, double, double, bool)> turned;
+  return turned;
+}
+
 #if defined(_WIN32)
 // Where the pointer last was, in pixels.
 POINT& LastPoint() {
@@ -110,6 +115,12 @@ LRESULT CALLBACK MouseHook(int code, WPARAM message, LPARAM info) {
     if (GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0) MiddleClick() = std::chrono::steady_clock::now();
     else MiddleClick().reset();
   }
+  if (code == HC_ACTION && (message == WM_MOUSEWHEEL || message == WM_MOUSEHWHEEL) && Wheel()) {
+    const short turn = static_cast<short>(HIWORD(reinterpret_cast<const MOUSEHOOKSTRUCTEX*>(info)->mouseData));
+    // The wheel's own up is positive, and its right.
+    const bool sideways = message == WM_MOUSEHWHEEL;
+    if (Wheel()(PlaceOf(info), sideways ? turn : 0, sideways ? 0 : -turn, GetKeyState(VK_SHIFT) < 0)) return 1;
+  }
   if (code == HC_ACTION && message == WM_RBUTTONDOWN && RightPressed() && RightPressed()(PlaceOf(info))) return 1;
   return CallNextHookEx(nullptr, code, message, info);
 }
@@ -138,6 +149,11 @@ void WatchPointerDrags(PointerDrag drag) {
 
 void WatchRightPresses(std::function<bool(const CefPoint&)> pressed) {
   RightPressed() = std::move(pressed);
+  Watch();
+}
+
+void WatchWheel(std::function<bool(const CefPoint&, double, double, bool)> turned) {
+  Wheel() = std::move(turned);
   Watch();
 }
 

@@ -61,7 +61,9 @@ builds behave the same.
 - **Go to a tab or a space by number**, as on the Mac: Ctrl+1 to Ctrl+8 show the sidebar's first
   to eighth tab (favorites, then pinned tabs, then Today, a folder's tabs where it sits) and Ctrl+9
   the last one; Alt+1 to Alt+9 show a space, and Ctrl+Alt+Right and Ctrl+Alt+Left the next and
-  previous space, round to the first or last. Ctrl+Alt+1 to Ctrl+Alt+9 move the shown tab to that
+  previous space, round to the first or last, as the menu's Spaces does. Two fingers sideways on a
+  touchpad over the sidebar go to the next or previous space too, and so does the wheel with Shift
+  held. Ctrl+Alt+1 to Ctrl+Alt+9 move the shown tab to that
   space, and the window follows it. Ctrl+Shift+C copies the page's address, without
   tracking parameters.
 - **More than one window**: Ctrl+N (or the bar's New Window) opens another window, and Ctrl+Shift+W
@@ -131,6 +133,11 @@ builds behave the same.
 - **Automatic Picture in Picture**: a video playing with sound pops out when you go to another tab, and
   goes back into its page when you return. Settings, Advanced turns it off, and Site Controls
   (Ctrl+E) does for one site. Going to another space or app leaves the video in its page.
+- **Now playing**: music in a tab out of sight has a card at the sidebar's foot: press its name to go to
+  the tab, pause and play it there, or × to stop it and put the card away.
+- **A red mark** leads a tab that uses the camera or microphone.
+- **YouTube's video ads** are skipped while Block ads and trackers is on, the card some end on too, and Settings says there how much
+  was kept from loading, counted on this PC.
 - **Save Page As**: Ctrl+Shift+S (the Mac's ⇧⌘S) or the bar's Save Page As asks where, with
   the page's title as the name, and saves the whole page in one `.mhtml` file; a `.html` name
   saves its HTML only. The sidebar's foot says when it's saved.
@@ -218,6 +225,8 @@ builds behave the same.
   of it and is asked every time. A question waits for its tab to be shown and goes with its page.
 - **A server's own sign-in** (HTTP Basic and the like) asks for its user name and password there too,
   only for the page being opened, never for something inside it.
+- **"Sign in with Google"** and the like come up as the site's own card or button. The browser prompt some
+  sites ask for instead (FedCM) needs Chrome's own tabs and took Argo down, so sites don't find it.
 - **Links to other apps** (`zoommtg:`, `spotify:`) ask "Open Zoom?" first and mail links open the mail
   app, without a blank tab. Without a click a page may ask once. Schemes known to run things on
   Windows (`ms-msdt:`, `search-ms:`) are never handed over.
@@ -230,10 +239,12 @@ builds behave the same.
   browser window, as the Mac's page assistant does without Apple Intelligence: the passages from
   the page that answer the question, or its key passages, and a passage pressed is found on the
   page. It is off until Settings ▸ Max turns it on, only reads what the page shows, works on this
-  PC and sends nothing anywhere, and never runs in incognito windows.
+  PC and sends nothing anywhere, and never runs in incognito windows. A right-click's More and the
+  menu's More tools have them too, and pinching a page inward on a touchpad at its actual size
+  summarizes it; a page that uses the pinch itself, as a map does, keeps it.
 - **Settings ▸ Max** runs Max features only on Windows' own on-device model (Phi Silica, on a
   Copilot+ PC), never a cloud service or an API key. Turning Ask About This Page on sets it up:
-  `argo-model.exe` gets a package identity of its own, signed with a key this PC makes and
+  `argo-identity.exe` gives `argo-model.exe` a package identity of its own, signed with a key this PC makes and
   trusted only here (Windows asks once, as administrator), so Windows lends it the model.
   Settings says what the model can do on this PC. Uninstalling Argo removes the package and key.
   Once the model is ready, Ask About This Page answers with it, using the Mac's prompt: an answer
@@ -281,6 +292,8 @@ builds behave the same.
   the split's next or previous pane, as the Mac's View menu does.
 - **Capture Full Page** and **Capture in Portrait Mode** in the bar copy the page as a picture,
   the whole page or as a phone shows it (390 wide, at 3x), as the Mac's File menu does.
+- **Capture part of the page**, in the menu under More tools, a right-click's More and on Ctrl+Shift+2:
+  drag around a part of the page or click it, and it is copied as a picture. Esc cancels.
 - **Go Back** and **Go Forward** are in the bar too, beside Alt+Left and Alt+Right.
 - **Copy Split as Markdown** in the bar copies the shown split's pages as a list of links, as the
   Mac's Edit menu does, leaving out any page whose address would share a sign-in or a secret.

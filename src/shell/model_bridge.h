@@ -13,7 +13,8 @@ class ModelBridge {
  public:
   // What argo-model.exe last said.
   static const core::ModelState& State();
-  // Asks argo-model.exe for the model's state; `done` runs on the UI thread afterwards.
+  // Asks argo-model.exe for the model's state; `done` runs on the UI thread afterwards, and once more when Windows
+  // has first had to fetch its model.
   static void Refresh(std::function<void()> done);
   // Gives argo-model.exe its package identity (Windows may ask once, as administrator), then asks for the state.
   static void SetUp(std::function<void()> done);

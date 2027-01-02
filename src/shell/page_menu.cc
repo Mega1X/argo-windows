@@ -17,7 +17,7 @@ constexpr const char* kItems[] = {"linkTab",   "linkSplit",  "linkLittle", "link
                                   "back",      "forward",    "reload",     "savePageAs",    "print",    "viewSource",
                                   "inspect",   "pinTab",     "favoriteTab", "share",       "copyURLMarkdown",
                                   "captureFullPage", "capturePortrait", "pictureInPicture", "pageLens", "argoAskPage",
-                                  "argoSummarizePage", "newBoost"};
+                                  "argoSummarizePage", "newBoost", "capturePage"};
 constexpr int kSubmenu = MENU_ID_USER_FIRST + static_cast<int>(std::size(kItems));
 
 int CommandFor(const std::string& item) {

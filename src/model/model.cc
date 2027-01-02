@@ -2,14 +2,16 @@
 // window and never reaches the network.
 //
 //   argo-model.exe --status           one line of JSON: {"identity", "package", "state", "error"}
-//   argo-model.exe --setup <folder>   gives argo-model.exe in <folder> its package identity: installs the Windows
+//   argo-model.exe --prepare          has Windows fetch its model when it's notReady (minutes, the first time), then
+//                                     answers as --status does
+//   argo-identity.exe --setup <folder> gives argo-model.exe in <folder> its package identity: installs the Windows
 //                                     App Runtime's framework package (model\Microsoft.WindowsAppRuntime.2.msix)
 //                                     when it's missing, makes the PC's own key (Windows asks once, as
 //                                     administrator, to trust it for packages), signs a copy of model\argo-identity.msix with the PC's own
 //                                     key and registers it with <folder> as its external location. One line of
 //                                     JSON: {"ok", "step", "error"}
-//   argo-model.exe --remove           unregisters the package and deletes the PC's key for it
-//   argo-model.exe --trust <file> <sha256>
+//   argo-identity.exe --remove         unregisters the package and deletes the PC's key for it
+//   argo-identity.exe --trust <file> <sha256>
 //                                     (run as administrator by --setup, once) trusts Argo's certificate in <file>
 //                                     for packages on this PC, when its SHA-256 is <sha256>
 //   argo-model.exe --ask              reads one request as JSON on its input ({"instructions", "prompt", "schema"},
@@ -17,6 +19,10 @@
 //                                     One line of JSON: {"ok", "status", "text", "error"}; "status" is complete,
 //                                     tooLong (ask again with less of the page), refused (moderation or a broken
 //                                     structure: ask again in plain form), notReady or error
+//
+// argo-identity.exe is this same program without the package's name in its manifest, so it never has the identity
+// itself. Windows doesn't update a package while one of its programs runs (0x80073D02), and argo-model.exe is one
+// from its first setup on: it could never set up the package again after Argo had updated.
 //
 // "state" is Windows' answer for its language model: ready, notReady (Windows can still fetch it), notSupported
 // (this PC can't run it), disabledByUser (off in Windows' privacy settings) or unavailable (no identity yet, no
@@ -167,6 +173,20 @@ int Status() {
   return 0;
 }
 
+// Windows fetches its own model through Windows Update; Argo sends nothing. Then the state, as --status gives it.
+int Prepare() {
+  using winrt::Microsoft::Windows::AI::AIFeatureReadyState;
+  using winrt::Microsoft::Windows::AI::Text::LanguageModel;
+  if (!OwnFamily().empty()) {
+    try {
+      if (LanguageModel::GetReadyState() == AIFeatureReadyState::NotReady) LanguageModel::EnsureReadyAsync().get();
+    } catch (const winrt::hresult_error&) {
+      // Status says what the model can do.
+    }
+  }
+  return Status();
+}
+
 // Waits for a deployment and gives its error, empty when it worked.
 std::string Deployed(const winrt::Windows::Foundation::IAsyncOperationWithProgress<
                      deployment::DeploymentResult, deployment::DeploymentProgress>& operation) {
@@ -223,6 +243,8 @@ bool AlreadySetUp(deployment::PackageManager& manager, const std::filesystem::pa
 }
 
 int Setup(const std::filesystem::path& folder) {
+  // A program of the package can't update it (see above).
+  if (!OwnFamily().empty()) return Fail("identity", "only argo-identity.exe sets up the package");
   deployment::PackageManager manager;
   if (AlreadySetUp(manager, folder)) {
     Print("{\"ok\":true,\"step\":\"already\",\"error\":\"\"}");
@@ -283,6 +305,8 @@ int Setup(const std::filesystem::path& folder) {
   }
   deployment::AddPackageOptions options;
   options.ExternalLocationUri(FileUri(folder));
+  // An argo-model.exe still answering from the version before is ended: Argo asks again.
+  options.ForceTargetAppShutdown(true);
   error = Deployed(manager.AddPackageByUriAsync(FileUri(signed_copy), options));
   if (!error.empty()) return Fail("register", error);
   Print("{\"ok\":true,\"step\":\"done\",\"error\":\"\"}");
@@ -405,6 +429,7 @@ int wmain(int argc, wchar_t** argv) {
   const std::wstring mode = argc > 1 ? argv[1] : L"";
   try {
     if (mode == L"--status") return Status();
+    if (mode == L"--prepare") return Prepare();
     if (mode == L"--setup" && argc > 2) return Setup(std::filesystem::path(argv[2]));
     if (mode == L"--remove") return Remove();
     if (mode == L"--trust" && argc > 3) return argo::model::TrustCertificateFile(argv[2], argv[3]);
@@ -414,6 +439,6 @@ int wmain(int argc, wchar_t** argv) {
   } catch (const std::exception& e) {
     return Fail("error", e.what());
   }
-  std::fputs("argo-model.exe --status | --setup <folder> | --remove | --ask\n", stderr);
+  std::fputs("argo-model.exe --status | --prepare | --ask\nargo-identity.exe --setup <folder> | --remove\n", stderr);
   return 2;
 }

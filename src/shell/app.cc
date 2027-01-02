@@ -35,9 +35,15 @@ void ArgoApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   // No first-run or default-browser prompts from the engine.
   command_line->AppendSwitch("no-first-run");
   command_line->AppendSwitch("no-default-browser-check");
-  if (network_sandbox_off_) {
-    command_line->AppendSwitchWithValue("disable-features", "NetworkServiceSandbox");
+  // "Sign in with Google" on Reddit and many other sites asks the browser for the prompt itself (FedCM). The engine
+  // shows it through Chrome's own tab, which a page of Argo's doesn't have, and all of Argo went down with it. Without
+  // the API a site shows its own sign-in card or button, as it does in Firefox.
+  std::string off = "FedCm";
+  if (network_sandbox_off_) off += ",NetworkServiceSandbox";
+  if (const std::string others = command_line->GetSwitchValue("disable-features").ToString(); !others.empty()) {
+    off = others + "," + off;
   }
+  command_line->AppendSwitchWithValue("disable-features", off);
   // The website check's page that asks for the camera: a build machine has none, so the engine makes one up.
   if (!check_file_.empty() && std::getenv("ARGO_TEST_FAKE_CAMERA")) {
     command_line->AppendSwitch("use-fake-device-for-media-stream");
