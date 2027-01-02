@@ -218,7 +218,8 @@
 #   agents-on - Agents… from the bar and its switch: Argo listens for agents on this PC
 #   agents   - an agent (scripts/check-agent-client.ps1) starts argo-mcp.exe: Argo asks, Tab and Enter allow it, and
 #               it works in a tab of its own behind the person's
-#   agents-take-over - the same agent at work, and Ctrl+.: it is disconnected
+#   agents-take-over - the same agent again: PowerShell started it, so Argo asks again, and at work, Ctrl+.
+#               disconnects it
 #   link-route - Air Traffic Control… from the bar, a new route for example.org to the first space, then Argo started
 #               again with that page: it opens in the space, not a Little Window
 #   link-typed - the same address typed in a new window, on another space: it opens in the route's space
@@ -1299,7 +1300,7 @@ if (Test-Path (Join-Path $copy "ArgoCoreC.dll")) {
   [System.IO.File]::WriteAllText((Join-Path $agentData "agents.json"), '{"enabled": true}')
   $shellExe = (Get-Process -Id $PID).Path
   foreach ($agent in @(@("agents", "mouse:0||mouse:0||mouse:0||{TAB}||{ENTER}", "check: agents: allowed", @()),
-                       @("agents-take-over", "mouse:0||mouse:0||mouse:0||chord:11+BE||chord:11+BE||chord:11+BE", "check: agents: taken over", @("-TakeOver")))) {
+                       @("agents-take-over", "mouse:0||mouse:0||mouse:0||{TAB}||{ENTER}||until:check: agents: pill: check-agent is clicking||chord:11+BE||chord:11+BE||chord:11+BE", "check: agents: taken over", @("-TakeOver")))) {
     $agentOut = Join-Path $out "$($agent[0])-client.txt"
     Remove-Item $agentOut, (Join-Path $agentData "argo.log") -Force -ErrorAction SilentlyContinue
     $client = Start-Process $shellExe -PassThru -WindowStyle Hidden -ArgumentList (@("-NoProfile", "-ExecutionPolicy", "Bypass", "-File",

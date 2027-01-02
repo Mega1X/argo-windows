@@ -4,7 +4,7 @@ import Foundation
 /// Third parties wait their turn on Windows (the Mac's Settings ▸ Privacy ▸ Speed ▸ "Load the page first", with
 /// ArgoCore's ThirdPartyWait): an embed from another site (video, map, post, player) is held by the shell's request
 /// filter and shows a quiet box from Argo's own world of the page; a click, or the page settling with the box on screen
-/// or near it, lets it load. The box adds ThirdPartyWait.releaseKey to the frame's address, which the filter takes
+/// or near it, lets it load. The box adds ThirdParties.releaseKey to the frame's address, which the filter takes
 /// off again before the request leaves, as the Mac's engine does.
 ///
 /// Windows doesn't yet hold other sites' async scripts until the first largest paint (the Mac's Blink patch).
@@ -14,11 +14,22 @@ public enum ThirdParties {
         settings.thirdPartiesWait(on: page)
     }
 
+    /// ThirdPartyWait.releaseKey with a random end, new each time Argo starts: a page can't write the key into its
+    /// own embeds' addresses before the box has let one go. It keeps the Mac's name in front, which is all the request
+    /// filter looks for before asking here.
+    public static let releaseKey = ThirdPartyWait.releaseKey + "-" + String(UInt64.random(in: .min ... .max), radix: 16)
+
+    /// The Mac's box, adding and looking for this run's key.
+    public static func script() -> String {
+        ThirdPartyWait.placeholderScript()
+            .replacingOccurrences(of: "'\(ThirdPartyWait.releaseKey)'", with: "'\(releaseKey)'")
+    }
+
     /// `address` without the release key, or nil when it has none.
     public static func released(_ address: String) -> String? {
         guard var parts = URLComponents(string: address), let items = parts.queryItems,
-              items.contains(where: { $0.name == ThirdPartyWait.releaseKey }) else { return nil }
-        let kept = items.filter { $0.name != ThirdPartyWait.releaseKey }
+              items.contains(where: { $0.name == releaseKey }) else { return nil }
+        let kept = items.filter { $0.name != releaseKey }
         parts.queryItems = kept.isEmpty ? nil : kept
         return parts.string
     }
@@ -46,5 +57,5 @@ public func argo_core_third_parties_released(_ address: UnsafePointer<CChar>?) -
 /// The box's script, for Argo's own world of the page.
 @_cdecl("argo_core_third_parties_script")
 public func argo_core_third_parties_script() -> UnsafeMutablePointer<CChar> {
-    returned(ThirdPartyWait.placeholderScript())
+    returned(ThirdParties.script())
 }

@@ -24,7 +24,7 @@ PCCERT_CONTEXT LocalCertificate(std::string* error);
 bool TrustForPackages(PCCERT_CONTEXT certificate, std::string* error);
 // The elevated half of TrustForPackages: adds the certificate in `path` (DER) to the PC's Trusted People store when
 // it is Argo's. 0 when it worked.
-int TrustCertificateFile(const std::wstring& path);
+int TrustCertificateFile(const std::wstring& path, const std::wstring& thumbprint);
 
 // Signs the package at `path` in place with `certificate`, as SignTool signs a package (SHA-256), with Windows' own
 // mssign32.dll and its package signer.

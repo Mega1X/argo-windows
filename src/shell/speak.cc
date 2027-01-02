@@ -46,9 +46,11 @@ constexpr int kKeyRightControl = 0xA3;
 // The model's size, as the Mac pins it (argo-speak.exe checks its digest before each use).
 constexpr std::uintmax_t kModelBytes = 77'704'715;
 
+#if defined(_WIN32)
 void OnUi(std::function<void()> task) {
   CefPostTask(TID_UI, base::BindOnce([](std::function<void()> f) { f(); }, std::move(task)));
 }
+#endif
 
 void OnUiLater(int milliseconds, std::function<void()> task) {
   CefPostDelayedTask(TID_UI, base::BindOnce([](std::function<void()> f) { f(); }, std::move(task)), milliseconds);

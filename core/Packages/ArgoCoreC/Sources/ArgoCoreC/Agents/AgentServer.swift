@@ -36,6 +36,10 @@ final class AgentServer {
         /// Past the limit: told so, and closed.
         let refused: Bool
         var identity = ""
+        /// A shell or a language runtime started the bridge (agent_pipe.cc marks its signer): any script can be
+        /// started the same way and give the same name, so an Allow is for this connection only and isn't kept.
+        var sharedLauncher: Bool { signer.hasPrefix("shared:") }
+        var allowedOnce = false
         var requests: [String: Reply] = [:]
         var pending = 0
         /// The agent closed its side: what it already asked is answered, and nothing more is typed or clicked.
@@ -224,27 +228,36 @@ final class AgentServer {
     private func authorize(_ client: Client, completion: @escaping ([String: Any]) -> Void) -> Bool {
         let id = MCPAgents.identity(clientName: client.session.clientName ?? "", signer: client.signer)
         client.identity = id
-        switch MCPAgents.decision(for: id, in: settings.answers.agents) {
+        if client.sharedLauncher && client.allowedOnce { return true }
+        let kept = MCPAgents.decision(for: id, in: settings.answers.agents)
+        switch client.sharedLauncher && kept == true ? nil : kept {
         case true?: return true
         case false?:
             completion(MCPProtocol.content("The user didn't allow \(client.agent) to use Argo. They can change that in Settings ▸ Agents in Argo.", failed: true))
         case nil:
-            ask(id: id, name: client.agent, via: client.via)
+            ask(id: id, client: client)
             completion(MCPProtocol.content("Argo is asking the user to allow \(client.agent). Wait for their answer, then try again.", failed: true))
         }
         return false
     }
 
-    private func ask(id: String, name: String, via: String) {
-        guard asking.insert(id).inserted else { return }
+    private func ask(id: String, client: Client) {
+        let name = client.agent, via = client.via, shared = client.sharedLauncher
+        // Each connection that shares its launcher is its own question.
+        let question = shared ? "\(id)#\(client.id)" : id
+        guard asking.insert(question).inserted else { return }
         let from = via.isEmpty ? "" : " It’s asking from \(via)."
+        let after = shared
+            ? "Argo can’t tell it apart from other programs started the same way, so it asks again each time one connects."
+            : "You can take this back in Settings, under Agents in Argo."
         Task { @AgentActor in
             let answer = await host.ask("approve", [
                 "title": "Let “\(name)” use Argo?",
-                "detail": "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from) You can take this back in Settings, under Agents in Argo."])
-            asking.remove(id)
+                "detail": "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from) \(after)"])
+            asking.remove(question)
             // Closed unanswered: it is asked again next time.
             guard let allowed = answer?["allow"] as? Bool else { return }
+            if shared && allowed { client.allowedOnce = true; return }
             settings.answers.agents = MCPAgents.recording(MCPAgent(id: id, name: name, via: via, allowed: allowed, decided: Date()), in: settings.answers.agents)
             if !allowed { for client in clients.values where client.identity == id { drop(client) } }
             showPage()

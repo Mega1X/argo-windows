@@ -30,6 +30,8 @@
 #include "core/now_playing.h"
 #include "core/row_look.h"
 #include "core/scroll_thumb.h"
+#include "core/shared_launcher.h"
+#include "core/update_signature.h"
 #include "core/tabs.h"
 #include "core/zoom.h"
 
@@ -1131,6 +1133,32 @@ void ScrollThumbs() {
   CHECK(OffsetToShow(400, 1000, 0, 964, 36) == 600 && OffsetToShow(400, 1000, 600, 0, 36) == 0);
 }
 
+void SharedLaunchers() {
+  for (const char* name : {"node.exe", "Node.EXE", "cmd.exe", "powershell.exe", "python3.12.exe", "pythonw.exe",
+                           "argo-mcp.exe", "explorer.exe"}) {
+    CHECK(IsSharedLauncher(name));
+  }
+  for (const char* name : {"claude.exe", "Code.exe", "Cursor.exe", "nodepad.exe", "zed.exe"}) {
+    CHECK(!IsSharedLauncher(name));
+  }
+}
+
+void UpdateSignatures() {
+  // Made with openssl over "argo-update\n1.2.3\n<sha>\n".
+  const std::string key = "VQHpnJzcLw+XkOOHXwt+zMPgagyU77sI7lXYfjTXqKgNNtO5TNkiLQocXaMZXCFtyj5P/Np0xHlmdwWHswc0ug==";
+  const std::string signature = "hVH7+DRYg3PJ8g4m2BFximhEuul/sp1rkz/jE7wRmUnrlIWU44vYV2ccVAbaZU5gnDC6vu5IV30cnLuvyGun+Q==";
+  const std::string sha = "9c0d294c05fc1d88d698034609bb81c0c69196327594e4c69d2915c80fd9850c";
+#if defined(_WIN32)
+  CHECK(UpdateSignatureValid(key, "1.2.3", sha, signature));
+#else
+  CHECK(!UpdateSignatureValid(key, "1.2.3", sha, signature));
+#endif
+  CHECK(!UpdateSignatureValid(key, "1.2.4", sha, signature));
+  CHECK(!UpdateSignatureValid(key, "1.2.3", std::string(64, '0'), signature));
+  CHECK(!UpdateSignatureValid(key, "1.2.3", sha, ""));
+  CHECK(!UpdateSignatureValid("", "1.2.3", sha, signature));
+}
+
 int main() {
   const std::vector<std::pair<const char*, std::function<void()>>> tests = {
       {"typed addresses", TypedAddresses},
@@ -1182,6 +1210,8 @@ int main() {
       {"zoom", Zoom},
       {"download names", DownloadNames},
       {"download sizes", DownloadSizes},
+      {"shared launchers", SharedLaunchers},
+      {"update signatures", UpdateSignatures},
   };
   for (const auto& [name, run] : tests) {
     const int before = g_failures;

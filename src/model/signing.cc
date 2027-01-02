@@ -1,5 +1,6 @@
 #include "signing.h"
 
+#include <bcrypt.h>
 #include <ncrypt.h>
 #include <objbase.h>
 #include <shellapi.h>
@@ -162,6 +163,22 @@ bool HasKey(PCCERT_CONTEXT certificate) {
   }
   if (free_key) NCryptFreeObject(key);
   return true;
+}
+
+// The certificate's SHA-256 in hex; empty where it can't be worked out.
+std::wstring Thumbprint(PCCERT_CONTEXT certificate) {
+  BYTE hash[32] = {};
+  DWORD size = sizeof hash;
+  if (!CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0, nullptr, certificate->pbCertEncoded,
+                             certificate->cbCertEncoded, hash, &size)) {
+    return std::wstring();
+  }
+  std::wstring hex;
+  for (DWORD i = 0; i < size; ++i) {
+    hex += L"0123456789abcdef"[hash[i] >> 4];
+    hex += L"0123456789abcdef"[hash[i] & 15];
+  }
+  return hex;
 }
 
 std::vector<BYTE> Encode(LPCSTR type, const void* value) {
@@ -351,7 +368,15 @@ bool TrustForPackages(PCCERT_CONTEXT certificate, std::string* error) {
   }
   wchar_t self[MAX_PATH];
   GetModuleFileNameW(nullptr, self, MAX_PATH);
-  const std::wstring arguments = L"--trust \"" + file + L"\"";
+  // The file lies where this person's other programs can change it, so the elevated run is told which certificate it
+  // is for on its command line, which they can't.
+  const std::wstring thumbprint = Thumbprint(certificate);
+  if (thumbprint.empty()) {
+    DeleteFileW(file.c_str());
+    *error = "trust: no thumbprint";
+    return false;
+  }
+  const std::wstring arguments = L"--trust \"" + file + L"\" " + thumbprint;
   SHELLEXECUTEINFOW run{};
   run.cbSize = sizeof run;
   run.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NO_CONSOLE;
@@ -377,7 +402,7 @@ bool TrustForPackages(PCCERT_CONTEXT certificate, std::string* error) {
   return true;
 }
 
-int TrustCertificateFile(const std::wstring& path) {
+int TrustCertificateFile(const std::wstring& path, const std::wstring& thumbprint) {
   HANDLE in = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
   if (in == INVALID_HANDLE_VALUE) return 3;
   std::vector<BYTE> bytes(16384);
@@ -388,7 +413,7 @@ int TrustCertificateFile(const std::wstring& path) {
   PCCERT_CONTEXT certificate = CertCreateCertificateContext(X509_ASN_ENCODING, bytes.data(), read);
   if (!certificate) return 4;
   // Only Argo's own certificate: this can't be used to trust anything else.
-  const bool argos = IsArgos(certificate);
+  const bool argos = IsArgos(certificate) && !thumbprint.empty() && Thumbprint(certificate) == thumbprint;
   const bool added = argos && AddToMachine(certificate->pbCertEncoded, certificate->cbCertEncoded);
   CertFreeCertificateContext(certificate);
   return !argos ? 5 : added ? 0 : 6;

@@ -39,14 +39,24 @@ struct ThirdPartiesTests {
     }
 
     @Test func theReleaseKeyComesOffBeforeTheRequestLeaves() {
-        #expect(take(argo_core_third_parties_released("https://www.youtube.com/embed/abc?argo-embed-go=1")) == "https://www.youtube.com/embed/abc")
-        #expect(take(argo_core_third_parties_released("https://www.youtube.com/embed/abc?rel=0&argo-embed-go=1")) == "https://www.youtube.com/embed/abc?rel=0")
+        let key = ThirdParties.releaseKey
+        #expect(take(argo_core_third_parties_released("https://www.youtube.com/embed/abc?\(key)=1")) == "https://www.youtube.com/embed/abc")
+        #expect(take(argo_core_third_parties_released("https://www.youtube.com/embed/abc?rel=0&\(key)=1")) == "https://www.youtube.com/embed/abc?rel=0")
         #expect(take(argo_core_third_parties_released("https://www.youtube.com/embed/abc?rel=0")) == "")
     }
 
-    @Test func theBoxIsTheMacs() {
+    @Test func aPageCantNameTheReleaseKeyItself() {
+        #expect(ThirdParties.releaseKey != ThirdPartyWait.releaseKey)
+        #expect(ThirdParties.releaseKey.hasPrefix(ThirdPartyWait.releaseKey))
+        #expect(take(argo_core_third_parties_released("https://www.youtube.com/embed/abc?\(ThirdPartyWait.releaseKey)=1")) == "")
+    }
+
+    @Test func theBoxIsTheMacsWithThisRunsKey() {
         let script = take(argo_core_third_parties_script())
-        #expect(script == ThirdPartyWait.placeholderScript())
-        #expect(script.contains("Click to load") && script.contains(ThirdPartyWait.releaseKey))
+        #expect(script == ThirdParties.script())
+        #expect(script.contains("Click to load"))
+        #expect(script.contains("has('\(ThirdParties.releaseKey)')") && script.contains("set('\(ThirdParties.releaseKey)'"))
+        #expect(script.replacingOccurrences(of: ThirdParties.releaseKey, with: ThirdPartyWait.releaseKey)
+            == ThirdPartyWait.placeholderScript())
     }
 }
